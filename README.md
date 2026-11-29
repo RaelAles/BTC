@@ -58,11 +58,19 @@ background watch with the page closed.
    fee stays only in the summary because it has no address. The sign follows
    the wallet flow: `+` for money in and `−` for money out. Above the list,
    the summary shows the unique addresses used and the totals of received,
-   sent and fees. The list is paginated, with the page size fitted to the
-   visible area. A pending transaction that still has an unspent wallet output
-   gets the actions line with the **accelerate** button, which builds an
-   unsigned CPFP child PSBT. If it has unspent change, it also gets the
-   **replace** button, which builds the replacement transaction.
+   sent and fees. The value on each line is what passed through that address
+   in the transaction, gross: on an input, the previous output in full, fee
+   included (the fee appears separately in the summary). The same address can
+   appear twice in one transaction when it takes part as an input and as
+   change; each role becomes its own line, with the matching sign. The summary
+   counts received and sent by transaction direction — a transaction that only
+   moves funds inside the wallet does not enter those totals —, while the list
+   shows each address flow, including change; that is why the `+` on change may
+   not appear in the received total. The list is paginated, with the page size
+   fitted to the visible area. A pending transaction that still has an unspent
+   wallet output gets the actions line with the **accelerate** button, which
+   builds an unsigned CPFP child PSBT. If it has unspent change, it also gets
+   the **replace** button, which builds the replacement transaction.
 4. **Send BTC**: amount, destination and the fee calculated live from the
    primary source (2-block target), refreshed every 60 seconds. The screen does not show the source host.
    There is no fee picker. The amount uses a BTC mask: digits only, with the

@@ -3948,7 +3948,10 @@ class WalletScanner {
     /* Cada endereço participa da transação como entrada (gasto) ou saída
        (recebimento ou troco); o valor é o que passa por ele nessa
        participação, somado quando o mesmo endereço aparece mais de uma vez
-       no mesmo papel. O extrato em tabela usa esse valor por endereço. */
+       no mesmo papel. Na entrada o valor é bruto (a saída anterior inteira,
+       taxa inclusive). O mesmo endereço em papéis distintos vira uma linha
+       por papel, de propósito; o extrato em tabela usa esse valor por
+       endereço. */
     const addresses = [];
     const seen = new Map();
     const addAddress = (row, role, value) => {

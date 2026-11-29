@@ -195,8 +195,10 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
      Worker quem troca o status para 404. */
   const rwf = read('wrangler.jsonc').match(/"run_worker_first":\s*\[([^\]]*)\]/);
   assert.ok(rwf, 'wrangler.jsonc declara run_worker_first');
-  assert.ok(rwf[1].includes('"/*"'),
-    'run_worker_first cobre todos os caminhos, inclusive / e as páginas HTML');
+  /* A lista exata importa: um `!/api/*` junto de `/*` desviaria a API do
+     Worker em produção, embora o `includes` antigo ainda passasse. */
+  assert.deepEqual(JSON.parse('[' + rwf[1].trim() + ']'), ['/*'],
+    'run_worker_first é exatamente ["/*"], sem negações');
   /* O Worker não reescreve caminho de estático: o asset layer vê a rota crua,
      e é ele quem aplica o Content-Disposition de public/_headers. */
   const vistos = [];
@@ -222,7 +224,35 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
   console.log('ok   /cofre-btc e /cofre-btc.html servidos sem reescrita e com os cabeçalhos');
 }
 
-/* ---------------- 7. sha256 do Cofre publicado nos READMEs ---------------- */
+/* ---------------- 7. privacidade dos logs ---------------- */
+{
+  /* Com `run_worker_first: ["/*"]`, qualquer log de invocação ou console.*
+     deixaria de cobrir só a API e passaria a registrar o site inteiro,
+     inclusive query strings e assets. A postura é de logs desligados e
+     nenhum console do Worker com URL, caminho, cabeçalho, IP ou sessão. */
+  const wrangler = read('wrangler.jsonc');
+  const bloco = wrangler.match(/"observability"\s*:\s*\{([\s\S]*?)\}/);
+  assert.ok(bloco, 'wrangler.jsonc declara observability');
+  assert.match(bloco[1], /"enabled"\s*:\s*false/,
+    'observability.enabled continua false');
+  assert.doesNotMatch(bloco[1], /"enabled"\s*:\s*true/,
+    'observability não pode ser ligada sem revisar a privacidade dos logs');
+
+  const proibido = /(request|url|pathname|searchparams|headers?|clientip|session|query)/i;
+  for (const arquivo of fs.readdirSync(path.join(root, 'src')).filter(n => n.endsWith('.js'))) {
+    /* Olha a chamada inteira, não só a linha do `console.*`: um argumento
+       quebrado na linha seguinte também seria registrado. */
+    const chamadas = read('src/' + arquivo).match(/console\.[a-z]+\([\s\S]*?\);/g) || [];
+    chamadas.forEach((chamada) => {
+      assert.ok(!proibido.test(chamada),
+        'src/' + arquivo + ' não pode registrar URL, caminho, cabeçalhos, IP, ' +
+        'sessão ou query: ' + chamada.trim());
+    });
+  }
+  console.log('ok   observability desligada e nenhum log de URL/cabeçalho no Worker');
+}
+
+/* ---------------- 8. sha256 do Cofre publicado nos READMEs ---------------- */
 {
   /* A tela “sobre” do Cofre manda conferir o sha256 do arquivo antes de
      abrir, então o valor precisa estar publicado e em dia nos dois idiomas:
