@@ -38,8 +38,8 @@ const read = p => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
   const wrangler = read('wrangler.jsonc');
   const rwf = wrangler.match(/"run_worker_first":\s*\[([^\]]*)\]/);
   assert.ok(rwf, 'wrangler.jsonc declara run_worker_first');
-  assert.ok(rwf[1].includes('"/*"'),
-    'run_worker_first cobre /.well-known/* e o resto dos caminhos');
+  assert.deepEqual(JSON.parse('[' + rwf[1].trim() + ']'), ['/*'],
+    'run_worker_first é exatamente ["/*"] e cobre /.well-known/*');
 
   /* Os dois manifestos são lidos por agentes de outra origem. */
   const headers = read('public/_headers');

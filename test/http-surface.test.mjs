@@ -40,12 +40,12 @@ function envComAssets(chamadas) {
 
 /* ---------------- 2. páginas publicadas continuam 200 ---------------- */
 {
-  for (const path of ['/', '/cofre-btc', '/cofre-btc.html']) {
+  for (const path of ['/', '/cofre-btc', '/cofre-btc.html', '/cofre-btc/']) {
     const env = envComAssets([]);
     const r = await worker.fetch(new Request('https://x' + path), env);
     assert.equal(r.status, 200, path + ' continua 200');
   }
-  console.log('ok   /, /cofre-btc e /cofre-btc.html continuam 200');
+  console.log('ok   /, /cofre-btc, /cofre-btc.html e /cofre-btc/ continuam 200');
 }
 
 /* ---------------- 3. só GET/HEAD chegam ao asset layer ---------------- */
@@ -118,6 +118,25 @@ function envComAssets(chamadas) {
   const ausente = await worker.fetch(new Request('https://x/.well-known/nao-existe.json'), env);
   assert.equal(ausente.status, 404, 'manifesto ausente responde 404, não 200 com HTML');
   console.log('ok   /.well-known preserva o JSON e devolve 404 no que não existe');
+}
+
+/* ---------------- 7. falha do asset layer não vira 500 JSON ---------------- */
+{
+  /* Com run_worker_first em todos os caminhos, o estático também passa pelo
+     Worker. Uma falha do asset layer tem de responder texto e manter os
+     cabeçalhos de segurança, não o JSON reservado às rotas da API. */
+  const env = {
+    ASSETS: { fetch: async () => { throw new Error('asset layer falhou'); } }
+  };
+  const r = await worker.fetch(new Request('https://x/dist/app.min.js'), env);
+  assert.equal(r.status, 500, 'falha do asset layer responde 500');
+  assert.match(r.headers.get('Content-Type'), /text\/plain/,
+    'a falha do estático é texto, não o JSON da API');
+  assert.equal(r.headers.get('X-Content-Type-Options'), 'nosniff',
+    'a falha do estático mantém os cabeçalhos de segurança');
+  assert.doesNotMatch(await r.text(), /^\{/,
+    'a falha do estático não devolve um corpo JSON');
+  console.log('ok   falha do asset layer responde texto simples com os cabeçalhos');
 }
 
 console.log('\ntestes da superfície HTTP passaram');
