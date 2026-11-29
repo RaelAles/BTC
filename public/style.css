@@ -1861,7 +1861,7 @@
   #history-summary { margin: 0 0 var(--space-7); }
   /* Com dados, o resumo vira a leitura curta do extrato (VG-ABS-04): quatro
      pares legenda/valor — a legenda em cima e o valor embaixo, na mesma
-     coluna (transações, recebido, saídas, taxas). Os valores seguem a
+     coluna (transações, recebido, enviado, taxas). Os valores seguem a
      marcação do extrato (VG-COR-16) — legenda em --dim, valor com o sinal e a
      cor da direção. O vão fica com o bloco, e o resumo não justifica nem
      hifeniza, porque é leitura de dado, não prosa. Sem dados, o texto
