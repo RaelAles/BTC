@@ -2870,10 +2870,11 @@
     return (state.data && state.data.transactions) || [];
   }
 
-  /* Linhas da tabela: os endereços de cada transação, a taxa e as ações, todas
-     com o bloco a que pertencem. Sem legenda de direção: o sinal e a cor do
-     valor já dizem o que entrou e o que saiu. As ações de CPFP/RBF ficam numa
-     linha própria, para os botões não se repetirem em cada endereço. */
+  /* Linhas da tabela: os endereços de cada transação e as ações, todos com o
+     bloco a que pertencem. A taxa fica só no resumo: ela não tem endereço,
+     então não vira linha nesta lista. Sem legenda de direção: o sinal e a cor
+     do valor já dizem o que entrou e o que saiu. As ações de CPFP/RBF ficam
+     numa linha própria, para os botões não se repetirem em cada endereço. */
   function historyTableRows() {
     var rows = [];
     historyRows().forEach(function (tx) {
@@ -2887,9 +2888,6 @@
           address: a.address
         });
       });
-      if (Number(tx.fee_sats) > 0) {
-        rows.push({ tx: tx, block: block, dir: 'out', value: tx.fee_sats, fee: true });
-      }
       var actions = historyActionsHtml(tx);
       if (actions) rows.push({ tx: tx, block: block, actions: actions });
     });
@@ -3024,8 +3022,7 @@
 
   /* Linha da lista: o bloco é o rótulo da linha, no desenho dos endereços da
      carteira, e o endereço leva o valor no lugar do botão de copiar. As linhas
-     do mesmo bloco ficam sob o mesmo rótulo (rowspan). A taxa é a única linha
-     com legenda, porque não tem endereço. */
+     do mesmo bloco ficam sob o mesmo rótulo (rowspan). */
   function historyRowNode(row, group) {
     var tr = document.createElement('tr');
     if (group.start) {
@@ -3040,11 +3037,6 @@
     var td = document.createElement('td');
     if (row.actions) {
       td.innerHTML = '<span class="history-actions">' + row.actions + '</span>';
-    } else if (row.fee) {
-      td.innerHTML = '<span class="receive-line">' +
-        '<span class="history-fee">' + esc(t('taxa')) + '</span>' +
-        '<span class="history-value">' + signedBtc(row.value, row.dir) + '</span>' +
-        '</span>';
     } else {
       td.innerHTML = '<span class="receive-line">' +
         '<code>' + esc(row.address) + '</code>' +
