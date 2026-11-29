@@ -1851,10 +1851,9 @@
   }
   #broadcast-warn:empty { display: none; }
 
-  /* Histórico: o resumo e a explicação são notas de apoio, e a lista começa
-     depois do vão da régua do título. O vão até a lista usa --space-7, o mesmo
-     respiro que separa um item do outro, para a leitura dos totais não
-     encostar no primeiro endereço. */
+  /* Histórico: o resumo e a explicação são notas de apoio, e a régua fica
+     entre o resumo e a tabela dos endereços. O vão até a régua usa --space-7,
+     para a leitura dos totais não encostar no separador. */
   #history-summary { margin: 0 0 var(--space-7); }
   /* Com dados, o resumo vira a leitura curta do extrato (VG-ABS-04): quatro
      pares legenda/valor — a legenda em cima e o valor embaixo, na mesma
@@ -1897,54 +1896,27 @@
     }
   }
 
-  /* A lista do extrato é uma coluna só, em qualquer largura (VG-LST-07). O
-     endereço é o título do item, em texto simples e sem a caixa do <code>,
-     ocupando a coluna inteira; caminho, ramo e tipo ficam na linha de dados e
-     o item não tem ação: o histórico é só leitura. */
-  .item-list {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .item-list > .rule-dots { margin: var(--space-7) 0; }
-  /* A linha de valores fica no tom do texto, com o rótulo em --dim: o sinal
-     e a cor dos valores já dizem a direção (VG-COR-16), e o saldo é o
-     resultado, sem direção própria. Os campos se separam pelo `|` do
-     divisor, como na linha de dados dos itens. */
-  .history-values { color: var(--fg); }
-  .history-values .value-label { color: var(--dim); }
-  .history-values .value-sep { color: var(--sep); }
-  /* O txid é o título do item: o corpo desce para o tamanho de leitura, e a
-     quebra em qualquer ponto impede que 64 caracteres empurrem a coluna. */
-  .item h3 .history-txid {
-    font-size: var(--text-md);
-    letter-spacing: .02em;
-    overflow-wrap: anywhere;
-  }
-  .history-address { overflow-wrap: anywhere; }
-  .history-addresses { color: var(--fg-weak); }
-  /* Estado e ações formam uma coluna à direita das duas linhas de metadados.
-     A coluna tem a largura do maior dos dois e cada um fica centralizado
-     nela, então os botões caem no eixo do [ pendente ]. As ações usam o
-     desenho do copiar dos endereços: botões simples, no corpo --text-sm. */
-  .history-body {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: var(--space-4);
-  }
-  .history-counts { grid-area: 1 / 1; }
-  .history-status { grid-area: 1 / 2; justify-self: center; }
-  .history-values { grid-area: 2 / 1; }
+  /* O extrato é uma tabela (VG-LST-01): data, valor, tipo e endereço, sem
+     separador entre as linhas além do fio pontilhado da própria tabela. As
+     três primeiras colunas têm largura fixa e o endereço fica com a sobra,
+     quebrando dentro da célula. */
+  #history-list col.is-date { width: 22%; }
+  #history-list col.is-btc { width: 30%; }
+  #history-list col.is-type { width: 18%; }
+  /* O respiro lateral menor que o das outras tabelas dá espaço ao endereço e
+     ao valor no piso do card. */
+  #history-list th,
+  #history-list td { padding-left: var(--space-2); padding-right: var(--space-2); }
+  /* A transação no mempool troca a altura pela etiqueta, no --warning do
+     aviso. */
+  #history-list .is-pending { color: var(--warning); }
+  /* Ações de CPFP/RBF: a linha da transação inteira, alinhada à direita, com
+     os botões no desenho do copiar dos endereços. */
   .history-actions {
-    grid-area: 2 / 2;
-    align-self: center;
-    justify-self: center;
     display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: .2em;
-    /* O contêiner é um span: sem a fonte e a entrelinha aqui, a coluna
-       perde a altura do texto e os botões saem do eixo do [ pendente ]. */
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-2) var(--space-4);
     font-size: var(--text-sm);
     line-height: 1.2;
   }
