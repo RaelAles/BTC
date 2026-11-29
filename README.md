@@ -55,12 +55,13 @@ background watch with the page closed.
    `pending`) as the row label, the address and the signed value where the
    copy button sits. There is no received, sent or change label: the sign and
    colour of the value already show what came in and what went out, and the
-   fee is the only line with a label. The sign follows the wallet flow: `+`
-   for money in and `−` for money out. The list is paginated, with the page
-   size fitted to the visible area. A pending transaction that still has an
-   unspent wallet output gets the actions line with the **accelerate** button,
-   which builds an unsigned CPFP child PSBT. If it has unspent change, it also
-   gets the **replace** button, which builds the replacement transaction.
+   fee stays only in the summary because it has no address. The sign follows
+   the wallet flow: `+` for money in and `−` for money out. The list is
+   paginated, with the page size fitted to the visible area. A pending
+   transaction that still has an unspent wallet output gets the actions line
+   with the **accelerate** button, which builds an unsigned CPFP child PSBT.
+   If it has unspent change, it also gets the **replace** button, which builds
+   the replacement transaction.
 4. **Send BTC**: amount, destination and the fee calculated live from the
    primary source (2-block target), refreshed every 60 seconds. The screen does not show the source host.
    There is no fee picker. The amount uses a BTC mask: digits only, with the
