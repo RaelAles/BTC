@@ -28,9 +28,10 @@ and the xpub is not sent to the Worker.
 - A **browser PSBT builder**: amount, destination and the live fee estimate
   are enough to produce an unsigned PSBT v0 with change, without the server
   choosing coins.
-- A **history viewer**: transactions grouped by `txid`, from the mempool to
-  the most recent block, with direction, values, fee and the wallet addresses
-  involved. A pending transaction can be accelerated with CPFP or replaced with RBF.
+- A **history viewer**: a table with the wallet addresses taking part in
+  each transaction, from the mempool to the most recent block, with the
+  block, the signed value, the type (input, output or fee) and the address.
+  A pending transaction can be accelerated with CPFP or replaced with RBF.
 - A **broadcast gate**: the signed PSBT is checked against the wallet before
   anything reaches the network. Publishing only happens after the explicit
   confirmation.
@@ -49,13 +50,16 @@ background watch with the page closed.
    the first unused index of each branch (`last used + 1`), so the payer can
    choose the address format. The label is only the BIP (`bip86`, `bip84`,
    `bip49`, `bip44`), and the address has a copy button.
-3. **History grouped by transaction**, newest first, with `[ pending ]` or
-   `[ confirmed ]`, direction (sent, received or self), input/output counts,
-   values, fee and the wallet addresses involved; the list is paginated, with
-   the page size fitted to the visible area. A pending transaction that still
-   has an unspent wallet output gets the **accelerate** button, which builds
-   an unsigned CPFP child PSBT. If it has unspent change, it also gets the
-   **replace** button, which builds the replacement transaction.
+3. **History as a table**, newest first, with one line per wallet address:
+   the block (or `pending`), the value with sign and colour, the type
+   (input, output or fee) and the address. The type is the address's role in
+   the transaction, and the sign follows the type: `+` on the input and `−`
+   on the output and the fee; the fee is a line with no address. The list is
+   paginated, with the page size fitted to the visible area. A pending
+   transaction that still has an unspent wallet output gets the actions line
+   with the **accelerate** button, which builds an unsigned CPFP child PSBT.
+   If it has unspent change, it also gets the **replace** button, which
+   builds the replacement transaction.
 4. **Send BTC**: amount, destination and the fee calculated live from the
    primary source (2-block target), refreshed every 60 seconds. The screen does not show the source host.
    There is no fee picker. The amount uses a BTC mask: digits only, with the

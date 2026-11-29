@@ -1340,6 +1340,9 @@
   .item-skeleton-line.is-long { --w: 90%; }
   .item-skeleton-line.is-mid { --w: 76%; }
   .item-skeleton-line.is-tags { height: .3em; --w: 36%; margin-bottom: var(--space-3); }
+  /* O esqueleto da tabela não tem o divisor de pontos da lista antiga: cada
+     grupo se separa pelo próprio vão. */
+  #history-skeleton .item-skeleton + .item-skeleton { margin-top: var(--space-7); }
   /* Erro de dados (VG-ABS-10): quando o carregamento de uma lista ou do
      formulário falha, a área não fica em branco nem reusa a lista vazia, que
      é um estado válido. A linha usa o --error do recado de erro do
@@ -1851,9 +1854,10 @@
   }
   #broadcast-warn:empty { display: none; }
 
-  /* Histórico: o resumo e a explicação são notas de apoio, e a régua fica
-     entre o resumo e a tabela dos endereços. O vão até a régua usa --space-7,
-     para a leitura dos totais não encostar no separador. */
+  /* Histórico: o resumo e a explicação são notas de apoio, e o divisor de
+     pontos separa o resumo da tabela dos endereços, como na tela inicial. O
+     vão até o divisor usa --space-7, para a leitura dos totais não encostar
+     no separador. */
   #history-summary { margin: 0 0 var(--space-7); }
   /* Com dados, o resumo vira a leitura curta do extrato (VG-ABS-04): quatro
      pares legenda/valor — a legenda em cima e o valor embaixo, na mesma
@@ -1896,19 +1900,26 @@
     }
   }
 
-  /* O extrato é uma tabela (VG-LST-01): data, valor, tipo e endereço, sem
+  /* O extrato é uma tabela (VG-LST-01): bloco, valor, tipo e endereço, sem
      separador entre as linhas além do fio pontilhado da própria tabela. As
-     três primeiras colunas têm largura fixa e o endereço fica com a sobra,
-     quebrando dentro da célula. */
-  #history-list col.is-date { width: 22%; }
-  #history-list col.is-btc { width: 30%; }
-  #history-list col.is-type { width: 18%; }
+     três primeiras colunas ficam com a largura do conteúdo e o endereço fica
+     com a sobra, quebrando dentro da célula. */
+  #history-list col.is-date { width: 12ch; }
+  #history-list col.is-btc { width: 13ch; }
+  #history-list col.is-type { width: 9ch; }
+  /* No piso do card o conteúdo do rótulo não cabe em "ch": as colunas
+     dividem a largura em partes e o endereço mantém a sua. */
+  @media (max-width: 26.9em) {
+    #history-list col.is-date { width: 24%; }
+    #history-list col.is-btc { width: 32%; }
+    #history-list col.is-type { width: 20%; }
+  }
   /* O respiro lateral menor que o das outras tabelas dá espaço ao endereço e
      ao valor no piso do card. */
   #history-list th,
   #history-list td { padding-left: var(--space-2); padding-right: var(--space-2); }
-  /* A transação no mempool troca a altura pela etiqueta, no --warning do
-     aviso. */
+  /* A transação no mempool troca a altura pela palavra "pendente", no
+     --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
   /* Ações de CPFP/RBF: a linha da transação inteira, alinhada à direita, com
      os botões no desenho do copiar dos endereços. */
