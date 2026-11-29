@@ -28,10 +28,9 @@ Cloudflare, e a xpub não é enviada ao Worker.
   vivo bastam para produzir um PSBT v0 sem assinatura, com troco, sem o
   servidor escolher moedas.
 - Um **visualizador de histórico**: uma tabela com os endereços da carteira
-  que participam de cada transação, do mempool para o bloco mais recente, com
-  o bloco, o valor com sinal, o tipo (entrada, saída, troco ou taxa) e o
-  endereço. Uma transação pendente pode ser acelerada por CPFP ou substituída
-  por RBF.
+  que participam de cada transação, agrupados por bloco, do mempool para o
+  bloco mais recente, com o endereço e o valor com sinal. Uma transação
+  pendente pode ser acelerada por CPFP ou substituída por RBF.
 - Um **portão de transmissão**: o PSBT assinado é conferido contra a carteira
   antes de qualquer coisa ir para a rede. A publicação só acontece depois do
   clique explícito em **confirmar**.
@@ -50,17 +49,17 @@ em segundo plano com a tela fechada.
    sempre o primeiro índice sem uso daquele ramo (`último usado + 1`), para o
    pagador escolher o formato. O rótulo é só o BIP (`bip86`, `bip84`,
    `bip49`, `bip44`), e cada endereço tem um botão de copiar.
-3. **Histórico em tabela**, do mais recente para o mais antigo, com uma linha
-   por endereço da carteira: o bloco (ou `pendente`), o valor com sinal e
-   cor, o tipo (entrada, saída, troco ou taxa) e o endereço. A entrada é o
-   endereço que recebeu, a saída é o que gastou e o troco tem legenda própria;
-   a taxa é uma linha sem endereço. O sinal segue o fluxo da carteira: `+` no
-   que entrou (entrada e troco) e `−` no que saiu (saída e taxa). A lista é
-   paginada, com o tamanho da página ajustado à área visível. A transação
-   pendente que ainda tem uma saída própria não gasta ganha a linha de ações
-   com o botão **acelerar**, que monta um PSBT filho de CPFP sem assinatura.
-   Se tem troco não gasto, ganha também o botão **substituir**, que monta a
-   transação de substituição.
+3. **Histórico agrupado por bloco**, do mais recente para o mais antigo, com
+   uma linha por endereço da carteira no mesmo desenho dos endereços de
+   receber: o bloco (ou `pendente`) como rótulo da linha, o endereço e o valor
+   com sinal no lugar do botão de copiar. Não há legenda de entrada, saída ou
+   troco: o sinal e a cor do valor já mostram o que entrou e o que saiu, e a
+   taxa é a única linha com legenda. O sinal segue o fluxo da carteira: `+` no
+   que entrou e `−` no que saiu. A lista é paginada, com o tamanho da página
+   ajustado à área visível. A transação pendente que ainda tem uma saída
+   própria não gasta ganha a linha de ações com o botão **acelerar**, que monta
+   um PSBT filho de CPFP sem assinatura. Se tem troco não gasto, ganha também
+   o botão **substituir**, que monta a transação de substituição.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
