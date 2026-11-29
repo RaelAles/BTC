@@ -175,6 +175,7 @@
     ["saída","sent","salida","sortie","uscita","Ausgabe","uitgaand","sortida","saída"],
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
+    ["endereços","addresses","direcciones","adresses","indirizzi","Adressen","adressen","adreces","enderezos"],
     ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
     ["taxa","fee","comisión","frais","commissione","Gebühr","kosten","comissió","comisión"],
     ["pó","dust","polvo","poussière","polvere","Staub","stof","pols","po"],
@@ -306,8 +307,6 @@
     ["acelerar","speed up","acelerar","accélérer","accelera","beschleunigen","versnellen","accelerar","acelerar"],
     ["substituir","replace","sustituir","remplacer","sostituisci","ersetzen","vervangen","substituir","substituír"],
     ["recebimento","receiving","recepción","réception","ricezione","Empfang","ontvangst","recepció","recepción"],
-    ["transação","transaction","transacción","transaction","transazione","Transaktion","transactie","transacció","transacción"],
-    ["transações","transactions","transacciones","transactions","transazioni","Transaktionen","transacties","transaccions","transaccións"],
     ["atualizado {value}","updated {value}","actualizado {value}","mis à jour {value}","aggiornato {value}","aktualisiert {value}","bijgewerkt {value}","actualitzat {value}","actualizado {value}"],
     ["totais do histórico","history totals","totales del historial","totaux de l'historique","totali della cronologia","Summen des Verlaufs","totalen van de geschiedenis","totals de l'historial","totais do historial"],
     ["verificando {n} endereço","checking {n} address","comprobando {n} dirección","vérification de {n} adresse","verifica di {n} indirizzo","prüfe {n} Adresse","{n} adres controleren","comprovant {n} adreça","comprobando {n} enderezo"],
@@ -3226,14 +3225,19 @@
       if (tx.direction === 'out') sum.sent += Number(tx.sent_sats) || 0;
       sum.fee += Number(tx.fee_sats) || 0;
     });
-    var countLabel = t(txs.length === 1 ? 'transação' : 'transações');
     /* O resumo é a leitura curta do extrato (VG-ABS-04): quatro pares
        legenda/valor — a legenda em cima e o valor embaixo, na mesma coluna —,
-       com o plural do rótulo pela contagem. Os valores repetem a marcação das
+       com o plural do rótulo pela contagem. O primeiro par conta os endereços
+       únicos usados, e não as transações. Os valores repetem a marcação das
        linhas do item — legenda em --dim, valor com o sinal e a cor da direção
        (VG-COR-16), e o zero em --dim. */
+    var used = new Set();
+    txs.forEach(function (tx) {
+      (tx.addresses || []).forEach(function (a) { used.add(a.address); });
+    });
+    var countLabel = t(used.size === 1 ? 'endereço' : 'endereços');
     var totals = [
-      [countLabel, fmtInt(txs.length)],
+      [countLabel, fmtInt(used.size)],
       [t('entrada'), signedBtc(sum.received, 'in')],
       [t('saídas'), signedBtc(sum.sent, 'out')],
       [t('taxas'), signedBtc(sum.fee, 'out')]
