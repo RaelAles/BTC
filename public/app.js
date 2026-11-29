@@ -176,8 +176,6 @@
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
     ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
-    ["bloco","block","bloque","bloc","blocco","Block","blok","bloc","bloco"],
-    ["tipo","type","tipo","type","tipo","Typ","type","tipus","tipo"],
     ["taxa","fee","comisión","frais","commissione","Gebühr","kosten","comissió","comisión"],
     ["pó","dust","polvo","poussière","polvere","Staub","stof","pols","po"],
     ["txid","txid","txid","txid","txid","txid","txid","txid","txid"],
@@ -2862,40 +2860,38 @@
     return signedBtc(sats, dir) + sharePct(sats);
   }
 
-  /* Extrato em tabela (VG-LST-01): uma linha por endereço da carteira que
-     participa da transação, na ordem que o servidor manda — mempool primeiro
-     e depois o bloco mais recente. O endereço que recebeu entra como entrada,
-     o que gastou como saída, o troco tem legenda própria e a taxa vira uma
-     linha sem endereço. A transação pendente que tem saída própria não gasta
-     ganha a ação "acelerar" (CPFP), na linha de ações da própria transação. */
+  /* Extrato agrupado por bloco (VG-LST-01): cada endereço da carteira que
+     participa de uma transação vira uma linha, na ordem que o servidor manda
+     — mempool primeiro e depois o bloco mais recente. O sinal diz o que
+     entrou (+) e o que saiu (−); a taxa é uma linha sem endereço. A
+     transação pendente que tem saída própria não gasta ganha a ação
+     "acelerar" (CPFP), na linha de ações da própria transação. */
   function historyRows() {
     return (state.data && state.data.transactions) || [];
   }
 
-  /* Linhas da tabela: os endereços de cada transação e, quando conhecida, a
-     taxa. O tipo segue o endereço: o que recebeu é entrada, o que gastou é
-     saída e o troco tem legenda própria; a taxa é uma linha sem endereço. O
-     sinal acompanha o fluxo da carteira: + no que entrou (entrada e troco) e
-     − no que saiu (saída e taxa). As ações de CPFP/RBF ficam numa linha
-     própria, para os botões não se repetirem em cada endereço. */
+  /* Linhas da tabela: os endereços de cada transação, a taxa e as ações, todas
+     com o bloco a que pertencem. Sem legenda de direção: o sinal e a cor do
+     valor já dizem o que entrou e o que saiu. As ações de CPFP/RBF ficam numa
+     linha própria, para os botões não se repetirem em cada endereço. */
   function historyTableRows() {
     var rows = [];
     historyRows().forEach(function (tx) {
+      var block = tx.pending ? 'pendente' : String(tx.height);
       (tx.addresses || []).forEach(function (a) {
-        var sent = a.role === 'entrada';
         rows.push({
           tx: tx,
-          type: sent ? 'saída' : a.role === 'troco' ? 'troco' : 'entrada',
-          dir: sent ? 'out' : 'in',
+          block: block,
+          dir: a.role === 'entrada' ? 'out' : 'in',
           value: a.value,
           address: a.address
         });
       });
       if (Number(tx.fee_sats) > 0) {
-        rows.push({ tx: tx, type: 'taxa', dir: 'out', value: tx.fee_sats, address: '' });
+        rows.push({ tx: tx, block: block, dir: 'out', value: tx.fee_sats, fee: true });
       }
       var actions = historyActionsHtml(tx);
-      if (actions) rows.push({ tx: tx, actions: actions });
+      if (actions) rows.push({ tx: tx, block: block, actions: actions });
     });
     return rows;
   }
@@ -2924,14 +2920,33 @@
     return historyPerPage > 0 ? historyPerPage : PER_PAGE_FALLBACK;
   }
 
+  /* As páginas começam e terminam na fronteira de um bloco: o corte por
+     quantidade de linhas é esticado até o fim do grupo, para nenhum bloco
+     ficar repartido entre duas páginas. */
+  function historyPageBounds(rows) {
+    rows = rows || historyTableRows();
+    var perPage = historyPerPageCount();
+    var bounds = [];
+    var start = 0;
+    while (start < rows.length) {
+      var end = Math.min(start + perPage, rows.length);
+      while (end < rows.length && rows[end - 1].block === rows[end].block) end++;
+      bounds.push({ start: start, end: end });
+      start = end;
+    }
+    return bounds;
+  }
+
   function historyPages() {
-    return Math.max(1, Math.ceil(historyTableRows().length / historyPerPageCount()));
+    return Math.max(1, historyPageBounds().length);
   }
 
   /* Mede quantas linhas cabem entre o topo da tabela e o fim da área que rola.
-     As posições são relativas à própria tabela, então a rolagem e a entrada
-     em foco não mudam o resultado. Abaixo do piso do card a página inteira
-     rola (VG-LAY-12) e a referência passa a ser a altura da janela. */
+     As linhas de um bloco entram juntas — o grupo que não couber inteiro fica
+     para a página seguinte, e o primeiro grupo entra mesmo que sozinho passe
+     da área. As posições são relativas à própria tabela, então a rolagem e a
+     entrada em foco não mudam o resultado. Abaixo do piso do card a página
+     inteira rola (VG-LAY-12) e a referência passa a ser a altura da janela. */
   function fitHistoryRows(rows) {
     var list = $('#history-list');
     var body = list && list.tBodies ? list.tBodies[0] : null;
@@ -2950,13 +2965,23 @@
     if (!(limit > 1)) return 1;
     body.innerHTML = '';
     var count = 0;
-    for (var i = 0; i < rows.length; i++) {
-      body.appendChild(historyRowNode(rows[i]));
-      if (body.lastElementChild.getBoundingClientRect().bottom - listRect.top > limit) {
-        body.removeChild(body.lastElementChild);
+    var i = 0;
+    while (i < rows.length) {
+      var end = i + 1;
+      while (end < rows.length && rows[end].block === rows[i].block) end++;
+      var group = [];
+      for (var j = i; j < end; j++) {
+        var tr = historyRowNode(rows[j], { start: j === i, span: end - i });
+        body.appendChild(tr);
+        group.push(tr);
+      }
+      var bottom = group[group.length - 1].getBoundingClientRect().bottom - listRect.top;
+      if (bottom > limit && count > 0) {
+        group.forEach(function (node) { body.removeChild(node); });
         break;
       }
-      count = i + 1;
+      count = end;
+      i = end;
     }
     return count || 1;
   }
@@ -2977,43 +3002,56 @@
     // sem dados, a página pedida pelo endereço espera a resposta; com dados,
     // um número fora do intervalo cai na última sem reescrever o endereço
     // (VG-MET-10).
-    if (state.data) {
-      var pages = historyPages();
-      if (state.page > pages) state.page = pages;
-      if (state.page < 1) state.page = 1;
+    var bounds = historyPageBounds(rows);
+    if (!bounds.length) {
+      body.innerHTML = '';
+      return;
     }
-    var perPage = historyPerPageCount();
-    var start = (state.page - 1) * perPage;
+    if (state.page > bounds.length) state.page = bounds.length;
+    if (state.page < 1) state.page = 1;
     body.innerHTML = '';
-    rows.slice(start, start + perPage).forEach(function (row) {
-      body.appendChild(historyRowNode(row));
-    });
+    var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
+    var i = 0;
+    while (i < page.length) {
+      var end = i + 1;
+      while (end < page.length && page[end].block === page[i].block) end++;
+      for (var j = i; j < end; j++) {
+        body.appendChild(historyRowNode(page[j], { start: j === i, span: end - i }));
+      }
+      i = end;
+    }
   }
 
-  /* Linha da tabela: bloco, valor em BTC, tipo e endereço. O bloco é a altura
-     que o payload já traz; no mempool, a palavra "pendente" no lugar do
-     número. A taxa não tem endereço e a célula fica com o travessão. */
-  function historyRowNode(row) {
+  /* Linha da lista: o bloco é o rótulo da linha, no desenho dos endereços da
+     carteira, e o endereço leva o valor no lugar do botão de copiar. As linhas
+     do mesmo bloco ficam sob o mesmo rótulo (rowspan). A taxa é a única linha
+     com legenda, porque não tem endereço. */
+  function historyRowNode(row, group) {
     var tr = document.createElement('tr');
-    if (row.actions) {
-      tr.className = 'history-actions-row';
-      tr.innerHTML = '<td colspan="4">' +
-        '<span class="history-actions">' + row.actions + '</span></td>';
-      return tr;
+    if (group.start) {
+      tr.className = 'history-group-start';
+      var label = document.createElement('th');
+      label.setAttribute('scope', group.span > 1 ? 'rowgroup' : 'row');
+      if (group.span > 1) label.setAttribute('rowspan', String(group.span));
+      if (row.tx.pending) label.className = 'is-pending';
+      label.textContent = row.tx.pending ? t('pendente') : row.block;
+      tr.appendChild(label);
     }
-    var date = row.tx.pending
-      ? '<span class="is-pending">' + esc(t('pendente')) + '</span>'
-      : Number(row.tx.height) > 0
-        ? esc(String(row.tx.height))
-        : '<span class="is-empty">—</span>';
-    var address = row.address
-      ? esc(row.address)
-      : '<span class="is-empty">—</span>';
-    tr.innerHTML =
-      '<td>' + date + '</td>' +
-      '<td>' + signedBtc(row.value, row.dir) + '</td>' +
-      '<td>' + esc(t(row.type)) + '</td>' +
-      '<td>' + address + '</td>';
+    var td = document.createElement('td');
+    if (row.actions) {
+      td.innerHTML = '<span class="history-actions">' + row.actions + '</span>';
+    } else if (row.fee) {
+      td.innerHTML = '<span class="receive-line">' +
+        '<span class="history-fee">' + esc(t('taxa')) + '</span>' +
+        '<span class="history-value">' + signedBtc(row.value, row.dir) + '</span>' +
+        '</span>';
+    } else {
+      td.innerHTML = '<span class="receive-line">' +
+        '<code>' + esc(row.address) + '</code>' +
+        '<span class="history-value">' + signedBtc(row.value, row.dir) + '</span>' +
+        '</span>';
+    }
+    tr.appendChild(td);
     return tr;
   }
 
