@@ -1635,6 +1635,7 @@
     var err = $('#history-error');
     var list = $('#history-list');
     var empty = $('#addresses-empty');
+    var sep = $('#history-sep');
     var ready = state.historyState === 'ready';
     var rows = historyRows();
     if (region) {
@@ -1662,6 +1663,9 @@
     }
     if (list) list.hidden = !(ready && rows.length > 0);
     if (empty) empty.hidden = !(ready && rows.length === 0);
+    /* O divisor de pontos só existe junto da lista; nos estados de apoio
+       (ocioso, carregando, erro e vazio) ele sai de cena. */
+    if (sep) sep.hidden = !list || list.hidden;
     updateScroll();
   }
 
