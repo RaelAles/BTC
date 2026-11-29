@@ -1915,10 +1915,6 @@
     margin-left: auto;
     white-space: nowrap;
   }
-  #history-list .history-fee {
-    flex: 1 1 auto;
-    color: var(--dim);
-  }
   /* O bloco novo abre um vão maior que o da linha seguinte, para a leitura
      separar os grupos sem o divisor da lista antiga. */
   #history-list tbody tr + tr.history-group-start td,
