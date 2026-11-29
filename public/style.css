@@ -1900,24 +1900,31 @@
     }
   }
 
-  /* O extrato é uma tabela (VG-LST-01): bloco, valor, tipo e endereço, sem
-     separador entre as linhas além do fio pontilhado da própria tabela. As
-     três primeiras colunas ficam com a largura do conteúdo e o endereço fica
-     com a sobra, quebrando dentro da célula. */
-  #history-list col.is-date { width: 12ch; }
-  #history-list col.is-btc { width: 13ch; }
-  #history-list col.is-type { width: 9ch; }
-  /* No piso do card o conteúdo do rótulo não cabe em "ch": as colunas
-     dividem a largura em partes e o endereço mantém a sua. */
-  @media (max-width: 26.9em) {
-    #history-list col.is-date { width: 24%; }
-    #history-list col.is-btc { width: 32%; }
-    #history-list col.is-type { width: 20%; }
+  /* O extrato segue a lista de endereços da carteira (VG-LST-01): o bloco é o
+     rótulo da linha, o endereço fica em <code> e o valor ocupa o lugar do
+     "copiar". O bloco agrupa as linhas com rowspan; não há legenda de direção,
+     porque o sinal e a cor do valor já dizem o que entrou e o que saiu. */
+  #history-list { table-layout: auto; }
+  #history-list tbody th { width: 1%; }
+  /* O valor ocupa o lugar do botão de copiar: a base do endereço encolhe para
+     o valor caber na mesma linha, e o texto do endereço quebra dentro da
+     célula, como no receber. */
+  #history-list .receive-line code { flex-basis: 10ch; }
+  #history-list .history-value {
+    flex: 0 0 auto;
+    margin-left: auto;
+    white-space: nowrap;
   }
-  /* O respiro lateral menor que o das outras tabelas dá espaço ao endereço e
-     ao valor no piso do card. */
-  #history-list th,
-  #history-list td { padding-left: var(--space-2); padding-right: var(--space-2); }
+  #history-list .history-fee {
+    flex: 1 1 auto;
+    color: var(--dim);
+  }
+  /* O bloco novo abre um vão maior que o da linha seguinte, para a leitura
+     separar os grupos sem o divisor da lista antiga. */
+  #history-list tbody tr + tr.history-group-start td,
+  #history-list tbody tr + tr.history-group-start th {
+    padding-top: var(--space-5);
+  }
   /* A transação no mempool troca a altura pela palavra "pendente", no
      --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
