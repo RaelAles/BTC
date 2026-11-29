@@ -55,12 +55,13 @@ em segundo plano com a tela fechada.
    com sinal no lugar do botão de copiar. Não há legenda de entrada, saída ou
    troco: o sinal e a cor do valor já mostram o que entrou e o que saiu, e a
    taxa fica só no resumo, porque não tem endereço. O sinal segue o fluxo da
-   carteira: `+` no que entrou e `−` no que saiu. A lista é paginada, com o
-   tamanho da página ajustado à área visível. A transação pendente que ainda
-   tem uma saída própria não gasta ganha a linha de ações com o botão
-   **acelerar**, que monta um PSBT filho de CPFP sem assinatura. Se tem troco
-   não gasto, ganha também o botão **substituir**, que monta a transação de
-   substituição.
+   carteira: `+` no que entrou e `−` no que saiu. Acima da lista, o resumo
+   mostra os endereços únicos usados e os totais de entrada, saídas e taxas. A
+   lista é paginada, com o tamanho da página ajustado à área visível. A
+   transação pendente que ainda tem uma saída própria não gasta ganha a linha
+   de ações com o botão **acelerar**, que monta um PSBT filho de CPFP sem
+   assinatura. Se tem troco não gasto, ganha também o botão **substituir**, que
+   monta a transação de substituição.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
