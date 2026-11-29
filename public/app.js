@@ -176,7 +176,7 @@
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
     ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
-    ["data","date","fecha","date","data","Datum","datum","data","data"],
+    ["bloco","block","bloque","bloc","blocco","Block","blok","bloc","bloco"],
     ["tipo","type","tipo","type","tipo","Typ","type","tipus","tipo"],
     ["taxa","fee","comisión","frais","commissione","Gebühr","kosten","comissió","comisión"],
     ["pó","dust","polvo","poussière","polvere","Staub","stof","pols","po"],
@@ -1622,7 +1622,6 @@
     var html = '';
     var count = historyPerPage > 0 ? historyPerPage : PER_PAGE_FALLBACK;
     for (var i = 0; i < count; i++) {
-      if (i) html += '<div class="rule rule-dots" aria-hidden="true"></div>';
       html += '<div class="item-skeleton">' +
         '<span class="item-skeleton-line is-title"></span>' +
         '<span class="item-skeleton-line is-long"></span>' +
@@ -2874,21 +2873,24 @@
   }
 
   /* Linhas da tabela: os endereços de cada transação e, quando conhecida, a
-     taxa. As ações de CPFP/RBF ficam numa linha própria da transação, para os
-     botões não se repetirem em cada endereço. */
+     taxa. O sinal segue o tipo: a entrada soma (+) e a saída e a taxa
+     subtraem (−), como na conta da transação. As ações de CPFP/RBF ficam numa
+     linha própria, para os botões não se repetirem em cada endereço. */
   function historyTableRows() {
     var rows = [];
     historyRows().forEach(function (tx) {
       (tx.addresses || []).forEach(function (a) {
+        var input = a.role === 'entrada';
         rows.push({
           tx: tx,
-          type: a.role === 'entrada' ? 'entrada' : 'saída',
+          type: input ? 'entrada' : 'saída',
+          dir: input ? 'in' : 'out',
           value: a.value,
           address: a.address
         });
       });
       if (Number(tx.fee_sats) > 0) {
-        rows.push({ tx: tx, type: 'taxa', value: tx.fee_sats, address: '' });
+        rows.push({ tx: tx, type: 'taxa', dir: 'out', value: tx.fee_sats, address: '' });
       }
       var actions = historyActionsHtml(tx);
       if (actions) rows.push({ tx: tx, actions: actions });
@@ -2986,9 +2988,9 @@
     });
   }
 
-  /* Linha da tabela: data, valor em BTC, tipo e endereço. A data é a altura do
-     bloco que o payload já traz; no mempool, a etiqueta [ pendente ]. A taxa
-     não tem endereço e a célula fica com o travessão. */
+  /* Linha da tabela: bloco, valor em BTC, tipo e endereço. O bloco é a altura
+     que o payload já traz; no mempool, a palavra "pendente" no lugar do
+     número. A taxa não tem endereço e a célula fica com o travessão. */
   function historyRowNode(row) {
     var tr = document.createElement('tr');
     if (row.actions) {
@@ -2998,7 +3000,7 @@
       return tr;
     }
     var date = row.tx.pending
-      ? '<span class="is-pending">' + esc(t('[ pendente ]')) + '</span>'
+      ? '<span class="is-pending">' + esc(t('pendente')) + '</span>'
       : Number(row.tx.height) > 0
         ? esc(String(row.tx.height))
         : '<span class="is-empty">—</span>';
@@ -3007,7 +3009,7 @@
       : '<span class="is-empty">—</span>';
     tr.innerHTML =
       '<td>' + date + '</td>' +
-      '<td>' + esc(fmtBtc(row.value)) + '</td>' +
+      '<td>' + signedBtc(row.value, row.dir) + '</td>' +
       '<td>' + esc(t(row.type)) + '</td>' +
       '<td>' + address + '</td>';
     return tr;
