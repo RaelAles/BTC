@@ -29,8 +29,9 @@ Cloudflare, e a xpub não é enviada ao Worker.
   servidor escolher moedas.
 - Um **visualizador de histórico**: uma tabela com os endereços da carteira
   que participam de cada transação, do mempool para o bloco mais recente, com
-  o bloco, o valor com sinal, o tipo (entrada, saída ou taxa) e o endereço.
-  Uma transação pendente pode ser acelerada por CPFP ou substituída por RBF.
+  o bloco, o valor com sinal, o tipo (entrada, saída, troco ou taxa) e o
+  endereço. Uma transação pendente pode ser acelerada por CPFP ou substituída
+  por RBF.
 - Um **portão de transmissão**: o PSBT assinado é conferido contra a carteira
   antes de qualquer coisa ir para a rede. A publicação só acontece depois do
   clique explícito em **confirmar**.
@@ -51,14 +52,15 @@ em segundo plano com a tela fechada.
    `bip49`, `bip44`), e cada endereço tem um botão de copiar.
 3. **Histórico em tabela**, do mais recente para o mais antigo, com uma linha
    por endereço da carteira: o bloco (ou `pendente`), o valor com sinal e
-   cor, o tipo (entrada, saída ou taxa) e o endereço. O tipo é o papel do
-   endereço na transação, e o sinal acompanha o tipo: `+` na entrada e `−` na
-   saída e na taxa; a taxa é uma linha sem endereço. A lista é paginada, com
-   o tamanho da página ajustado à área visível. A transação pendente que ainda
-   tem uma saída própria não gasta ganha a linha de ações com o botão
-   **acelerar**, que monta um PSBT filho de CPFP sem assinatura. Se tem troco
-   não gasto, ganha também o botão **substituir**, que monta a transação de
-   substituição.
+   cor, o tipo (entrada, saída, troco ou taxa) e o endereço. A entrada é o
+   endereço que recebeu, a saída é o que gastou e o troco tem legenda própria;
+   a taxa é uma linha sem endereço. O sinal segue o fluxo da carteira: `+` no
+   que entrou (entrada e troco) e `−` no que saiu (saída e taxa). A lista é
+   paginada, com o tamanho da página ajustado à área visível. A transação
+   pendente que ainda tem uma saída própria não gasta ganha a linha de ações
+   com o botão **acelerar**, que monta um PSBT filho de CPFP sem assinatura.
+   Se tem troco não gasto, ganha também o botão **substituir**, que monta a
+   transação de substituição.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
