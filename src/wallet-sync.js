@@ -396,18 +396,27 @@ export class WalletScanner {
       ? (externalOutputs.length ? 'out' : 'self')
       : 'in';
 
+    /* Cada endereço participa da transação como entrada (gasto) ou saída
+       (recebimento ou troco); o valor é o que passa por ele nessa
+       participação, somado quando o mesmo endereço aparece mais de uma vez
+       no mesmo papel. O extrato em tabela usa esse valor por endereço. */
     const addresses = [];
-    const seen = new Set();
-    const addAddress = (row, role) => {
-      if (!row || seen.has(row.address)) return;
-      seen.add(row.address);
-      addresses.push({
-        address: row.address, role, chain: row.chain, idx: row.idx,
+    const seen = new Map();
+    const addAddress = (row, role, value) => {
+      if (!row) return;
+      const key = role + '\u0000' + row.address;
+      const found = seen.get(key);
+      if (found) { found.value += Number(value) || 0; return; }
+      const item = {
+        address: row.address, role, value: Number(value) || 0,
+        chain: row.chain, idx: row.idx,
         account_type: row.account_type, path: row.path
-      });
+      };
+      seen.set(key, item);
+      addresses.push(item);
     };
-    ownInputs.forEach(i => addAddress(i.row, 'entrada'));
-    ownOutputs.forEach(o => addAddress(o.row, o.row.chain === 1 ? 'troco' : 'recebimento'));
+    ownInputs.forEach(i => addAddress(i.row, 'entrada', i.value));
+    ownOutputs.forEach(o => addAddress(o.row, o.row.chain === 1 ? 'troco' : 'recebimento', o.value));
 
     const candidates = ownOutputs
       .filter(o => o.spendable && o.value >= DUST_SATS)
