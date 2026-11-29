@@ -175,6 +175,9 @@
     ["saída","output","salida","sortie","uscita","Ausgabe","uitgang","sortida","saída"],
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
+    ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
+    ["data","date","fecha","date","data","Datum","datum","data","data"],
+    ["tipo","type","tipo","type","tipo","Typ","type","tipus","tipo"],
     ["taxa","fee","comisión","frais","commissione","Gebühr","kosten","comissió","comisión"],
     ["pó","dust","polvo","poussière","polvere","Staub","stof","pols","po"],
     ["txid","txid","txid","txid","txid","txid","txid","txid","txid"],
@@ -2860,14 +2863,57 @@
     return signedBtc(sats, dir) + sharePct(sats);
   }
 
-  /* Extrato (VG-LST-01): um item por transação, agrupado pelo txid, na
-     ordem que o servidor manda — mempool primeiro e depois o bloco mais
-     recente. O txid é o título, as entradas/saídas viram contagem e os
-     endereços da carteira que participam da transação ficam na linha de
-     apoio. A transação pendente que tem saída própria não gasta ganha a
-     ação "acelerar" (CPFP). */
+  /* Extrato em tabela (VG-LST-01): uma linha por endereço da carteira que
+     participa da transação, na ordem que o servidor manda — mempool primeiro
+     e depois o bloco mais recente. O endereço gasto entra como entrada, o
+     recebimento e o troco como saída, e a taxa vira uma linha sem endereço.
+     A transação pendente que tem saída própria não gasta ganha a ação
+     "acelerar" (CPFP), na linha de ações da própria transação. */
   function historyRows() {
     return (state.data && state.data.transactions) || [];
+  }
+
+  /* Linhas da tabela: os endereços de cada transação e, quando conhecida, a
+     taxa. As ações de CPFP/RBF ficam numa linha própria da transação, para os
+     botões não se repetirem em cada endereço. */
+  function historyTableRows() {
+    var rows = [];
+    historyRows().forEach(function (tx) {
+      (tx.addresses || []).forEach(function (a) {
+        rows.push({
+          tx: tx,
+          type: a.role === 'entrada' ? 'entrada' : 'saída',
+          value: a.value,
+          address: a.address
+        });
+      });
+      if (Number(tx.fee_sats) > 0) {
+        rows.push({ tx: tx, type: 'taxa', value: tx.fee_sats, address: '' });
+      }
+      var actions = historyActionsHtml(tx);
+      if (actions) rows.push({ tx: tx, actions: actions });
+    });
+    return rows;
+  }
+
+  function historyActionsHtml(tx) {
+    var actions = [];
+    if (tx.cpfp && tx.cpfp.eligible) {
+      actions.push('<button type="button" data-cpfp="' + esc(tx.txid) + '">' +
+        esc(t('acelerar')) + '</button>');
+    }
+    if (tx.rbf && tx.rbf.eligible) {
+      /* A troca só é aceita de imediato por nós com full RBF. O botão continua
+         disponível, mas o aviso fica no próprio controle. */
+      var noSignal = tx.rbf.signals === false;
+      var rbfLabel = noSignal
+        ? t('substituir (sem sinal BIP125; depende de full RBF)')
+        : t('substituir');
+      actions.push('<button type="button" data-rbf="' + esc(tx.txid) + '"' +
+        (noSignal ? ' title="' + esc(rbfLabel) + '" aria-label="' + esc(rbfLabel) + '"' : '') +
+        '>' + esc(t('substituir')) + '</button>');
+    }
+    return actions.join('');
   }
 
   function historyPerPageCount() {
@@ -2875,50 +2921,35 @@
   }
 
   function historyPages() {
-    return Math.max(1, Math.ceil(historyRows().length / historyPerPageCount()));
+    return Math.max(1, Math.ceil(historyTableRows().length / historyPerPageCount()));
   }
 
-  function historySeparatorNode() {
-    var sep = document.createElement('li');
-    sep.className = 'rule-dots';
-    sep.setAttribute('aria-hidden', 'true');
-    return sep;
-  }
-
-  /* Mede quantos itens cabem entre o topo da lista e o fim da área que rola.
-     As posições são relativas à própria lista, então a rolagem e a entrada
+  /* Mede quantas linhas cabem entre o topo da tabela e o fim da área que rola.
+     As posições são relativas à própria tabela, então a rolagem e a entrada
      em foco não mudam o resultado. Abaixo do piso do card a página inteira
      rola (VG-LAY-12) e a referência passa a ser a altura da janela. */
-  function fitHistoryItems(rows) {
+  function fitHistoryRows(rows) {
     var list = $('#history-list');
+    var body = list && list.tBodies ? list.tBodies[0] : null;
     var sc = $('#content-scroll');
     var page = $('.page');
-    if (!list || !sc || list.hidden) return 0;
+    if (!list || !body || !sc || list.hidden) return 0;
     var pageScroll = !!page && page.classList.contains('is-page-scroll');
     var listRect = list.getBoundingClientRect();
-    /* na rolagem única a página inteira rola, então a página da lista vale
-       uma tela de itens; prender a sobra abaixo do cabeçalho deixaria uma ou
+    /* na rolagem única a página inteira rola, então a página da tabela vale
+       uma tela de linhas; prender a sobra abaixo do cabeçalho deixaria uma ou
        duas linhas por página em telas baixas. */
     var limit = pageScroll
       ? window.innerHeight
       : sc.clientHeight - (listRect.top - sc.getBoundingClientRect().top + sc.scrollTop);
-    // pelo menos um item por página, mesmo quando o cabeçalho ocupa tudo
+    // pelo menos uma linha por página, mesmo quando o cabeçalho ocupa tudo
     if (!(limit > 1)) return 1;
-    list.innerHTML = '';
+    body.innerHTML = '';
     var count = 0;
     for (var i = 0; i < rows.length; i++) {
-      if (i) list.appendChild(historySeparatorNode());
-      var li = historyItemNode(rows[i]);
-      list.appendChild(li);
-      /* o respiro do último parágrafo do item escapa da caixa do <li> (não há
-         borda nem padding que o segure) e entra na sobra da rolagem: contá-lo
-         evita que a página preencha até o último pixel e o paginador só
-         apareça depois de rolar alguns pixels. */
-      var tail = li.lastElementChild;
-      var tailGap = tail ? parseFloat(getComputedStyle(tail).marginBottom) || 0 : 0;
-      if (li.getBoundingClientRect().bottom - listRect.top + tailGap > limit) {
-        list.removeChild(li);
-        if (i) list.removeChild(list.lastChild);
+      body.appendChild(historyRowNode(rows[i]));
+      if (body.lastElementChild.getBoundingClientRect().bottom - listRect.top > limit) {
+        body.removeChild(body.lastElementChild);
         break;
       }
       count = i + 1;
@@ -2929,13 +2960,14 @@
   function renderHistory() {
     var list = $('#history-list');
     if (!list) return;
-    var rows = historyRows();
+    var body = list.tBodies[0];
+    var rows = historyTableRows();
     var screen = $('#screen-historico');
     /* a medida só vale com a tela e a lista à vista: dados chegando enquanto
-       a carteira está aberta não podem trocar o número de itens. */
+       a carteira está aberta não podem trocar o número de linhas. */
     if (state.data && rows.length && state.historyState === 'ready' &&
         screen && !screen.hidden && !list.hidden) {
-      var fits = fitHistoryItems(rows);
+      var fits = fitHistoryRows(rows);
       if (fits > 0) historyPerPage = fits;
     }
     // sem dados, a página pedida pelo endereço espera a resposta; com dados,
@@ -2948,83 +2980,37 @@
     }
     var perPage = historyPerPageCount();
     var start = (state.page - 1) * perPage;
-    list.innerHTML = '';
-    rows.slice(start, start + perPage).forEach(function (a, i) {
-      if (i) list.appendChild(historySeparatorNode());
-      list.appendChild(historyItemNode(a));
+    body.innerHTML = '';
+    rows.slice(start, start + perPage).forEach(function (row) {
+      body.appendChild(historyRowNode(row));
     });
   }
 
-  function historyItemNode(tx) {
-    var sep = ' <span class="tag-sep" aria-hidden="true">·</span> ';
-    var status = tx.pending
-      ? '<span class="tag tag-pending">' + esc(t('[ pendente ]')) + '</span>'
-      : '';
-    var values = [];
-    if (tx.direction === 'in' && Number(tx.received_sats) > 0) {
-      values.push('<span class="value-label">' + esc(t('recebido')) + '</span> ' + signedBtc(tx.received_sats, 'in'));
+  /* Linha da tabela: data, valor em BTC, tipo e endereço. A data é a altura do
+     bloco que o payload já traz; no mempool, a etiqueta [ pendente ]. A taxa
+     não tem endereço e a célula fica com o travessão. */
+  function historyRowNode(row) {
+    var tr = document.createElement('tr');
+    if (row.actions) {
+      tr.className = 'history-actions-row';
+      tr.innerHTML = '<td colspan="4">' +
+        '<span class="history-actions">' + row.actions + '</span></td>';
+      return tr;
     }
-    if (tx.direction === 'out' && Number(tx.sent_sats) > 0) {
-      values.push('<span class="value-label">' + esc(t('enviado')) + '</span> ' + signedBtc(tx.sent_sats, 'out'));
-    }
-    if (tx.direction === 'self' && Number(tx.received_sats) > 0) {
-      values.push('<span class="value-label">' + esc(t('auto')) + '</span> ' + fmtBtc(tx.received_sats));
-    }
-    if (Number(tx.fee_sats) > 0) {
-      values.push('<span class="value-label">' + esc(t('taxa')) + '</span> ' + signedBtc(tx.fee_sats, 'out'));
-    }
-    /* As contagens vêm do servidor; passam por esc como os demais campos,
-       mesmo sendo hoje só números. */
-    var meta = esc(fmtInt(tx.input_count)) + ' ' +
-      t(tx.input_count === 1 ? 'entrada' : 'entradas') + sep +
-      esc(fmtInt(tx.output_count)) + ' ' + t(tx.output_count === 1 ? 'saída' : 'saídas');
-    var cpfpEligible = !!(tx.cpfp && tx.cpfp.eligible);
-    var rbfEligible = !!(tx.rbf && tx.rbf.eligible);
-    var valueText = values.join(' <span class="value-sep" aria-hidden="true">|</span> ');
-    /* O estado e as ações formam uma coluna à direita das duas linhas de
-       metadados: o começo das contagens não muda de um item pendente para
-       um confirmado, e os botões caem no eixo do [ pendente ]. */
-    var actions = [];
-    if (cpfpEligible) {
-      actions.push('<button type="button" data-cpfp="' + esc(tx.txid) + '">' +
-        esc(t('acelerar')) + '</button>');
-    }
-    if (rbfEligible) {
-      /* A troca só é aceita de imediato por nós com full RBF. O botão continua
-         disponível, mas o aviso fica no próprio controle. */
-      var noSignal = tx.rbf && tx.rbf.signals === false;
-      var rbfLabel = noSignal
-        ? t('substituir (sem sinal BIP125; depende de full RBF)')
-        : t('substituir');
-      actions.push('<button type="button" data-rbf="' + esc(tx.txid) + '"' +
-        (noSignal ? ' title="' + esc(rbfLabel) + '" aria-label="' + esc(rbfLabel) + '"' : '') +
-        '>' + esc(t('substituir')) + '</button>');
-    }
-    var html =
-      '<h3><span class="item-title is-static history-txid">' + esc(tx.txid) + '</span></h3>' +
-      '<div class="history-body">' +
-      '<p class="item-meta history-counts">' + meta + '</p>' +
-      (status ? '<p class="item-meta history-status">' + status + '</p>' : '') +
-      (valueText ? '<p class="item-meta history-values">' + valueText + '</p>' : '') +
-      (actions.length
-        ? '<span class="history-actions">' + actions.join('') + '</span>'
-        : '') +
-      '</div>';
-    var addrs = tx.addresses || [];
-    if (addrs.length) {
-      var labels = { entrada: 'entrada', troco: 'troco', recebimento: 'recebimento' };
-      var shown = addrs.slice(0, 1).map(function (a) {
-        var role = labels[a.role] || a.role;
-        return '<span class="history-address">' + esc(a.address) + '</span>' + sep +
-          '<span class="tag">' + esc(PT_KEYS[role] ? t(role) : role) + '</span>';
-      });
-      if (addrs.length > 1) shown.push('<span class="tag">+' + (addrs.length - 1) + '</span>');
-      html += '<p class="item-meta history-addresses">' + shown.join(sep) + '</p>';
-    }
-    var li = document.createElement('li');
-    li.className = 'item';
-    li.innerHTML = html;
-    return li;
+    var date = row.tx.pending
+      ? '<span class="is-pending">' + esc(t('[ pendente ]')) + '</span>'
+      : Number(row.tx.height) > 0
+        ? esc(String(row.tx.height))
+        : '<span class="is-empty">—</span>';
+    var address = row.address
+      ? esc(row.address)
+      : '<span class="is-empty">—</span>';
+    tr.innerHTML =
+      '<td>' + date + '</td>' +
+      '<td>' + esc(fmtBtc(row.value)) + '</td>' +
+      '<td>' + esc(t(row.type)) + '</td>' +
+      '<td>' + address + '</td>';
+    return tr;
   }
 
   /* Paginador mínimo (VG-LST-08): uma página por vez, com a seta fora de
@@ -3077,7 +3063,7 @@
     if (state.screen !== 'historico' || state.historyState !== 'ready') return;
     var list = $('#history-list');
     var screen = $('#screen-historico');
-    if (!list || !screen || screen.hidden || !historyRows().length) return;
+    if (!list || !screen || screen.hidden || !historyTableRows().length) return;
     var sc = $('#content-scroll');
     var top = sc ? sc.scrollTop : 0;
     renderHistory();
@@ -3266,7 +3252,11 @@
     var receiveHeading = $('#receive-heading');
     if (receiveHeading) receiveHeading.hidden = true;
     var body = $('#history-list');
-    if (body) { body.innerHTML = ''; body.hidden = true; }
+    if (body) {
+      var tbody = body.tBodies[0];
+      if (tbody) tbody.innerHTML = '';
+      body.hidden = true;
+    }
     state.page = 1;
     state.historyState = 'idle';
     stopScan();
