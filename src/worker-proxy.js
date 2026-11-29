@@ -203,7 +203,9 @@ function handleHealth(env) {
   });
 }
 
-const HTML_ROUTES = new Set(['/', '/index.html', '/cofre-btc', '/cofre-btc.html']);
+const HTML_ROUTES = new Set([
+  '/', '/index.html', '/cofre-btc', '/cofre-btc.html', '/cofre-btc/'
+]);
 const REWRITE_HEADERS = ['x-original-url', 'x-rewrite-url', 'x-forwarded-prefix'];
 
 function hasRewriteHeader(request) {
@@ -211,14 +213,23 @@ function hasRewriteHeader(request) {
 }
 
 function isSpaFallback(pathname, response) {
-  if (HTML_ROUTES.has(pathname) || response.status !== 200) return false;
+  if (HTML_ROUTES.has(pathname) || !response || !response.headers ||
+      response.status !== 200) return false;
   const type = (response.headers.get('Content-Type') || '').toLowerCase();
   return type.startsWith('text/html');
 }
 
 function withSecurityHeaders(response) {
   if (!response || response.status === 101 || response.webSocket) return response;
-  const headers = new Headers(response.headers);
+  let headers;
+  try { headers = new Headers(response.headers); }
+  catch (e) {
+    /* Resposta com cabeçalhos ilegíveis não escapa sem os cabeçalhos de
+       segurança: vira um 500 de texto, não o JSON da API. */
+    headers = new Headers(SECURITY_HEADERS);
+    headers.set('Content-Type', 'text/plain; charset=utf-8');
+    return new Response('internal error', { status: 500, headers });
+  }
   for (const name of Object.keys(SECURITY_HEADERS)) headers.set(name, SECURITY_HEADERS[name]);
   return new Response(response.body, {
     status: response.status,
@@ -227,10 +238,8 @@ function withSecurityHeaders(response) {
   });
 }
 
-async function route(request, env) {
-  const url = new URL(request.url);
+async function routeApi(request, env, url) {
   try {
-    if (hasRewriteHeader(request)) return fail('cabeçalho de reescrita de caminho não é aceito', 400);
     if (url.pathname === '/api/health') return handleHealth(env);
     if (url.pathname === '/api/proxy') {
       if (request.method !== 'POST') return fail('use POST', 405);
@@ -247,25 +256,46 @@ async function route(request, env) {
     if (url.pathname === '/api/events') {
       return await withRate(request, 1, () => handleEvents(request, env));
     }
-    if (url.pathname.startsWith('/api/')) return fail('rota não encontrada', 404);
-    if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
-    }
-    if (env.ASSETS) {
-      const res = await env.ASSETS.fetch(request);
-      if (isSpaFallback(url.pathname, res)) {
-        return new Response(res.body, {
-          status: 404,
-          statusText: 'Not Found',
-          headers: res.headers
-        });
-      }
-      return res;
-    }
-    return new Response('not found', { status: 404 });
+    return fail('rota não encontrada', 404);
   } catch (e) {
     return fail(e && e.message ? e.message : '' + e, 500);
   }
+}
+
+/* Com run_worker_first em todos os caminhos, o estático também entra no
+   Worker. Este caminho fica fora do catch da API: uma falha no asset layer
+   não pode virar o mesmo 500 JSON de /api/*. O asset layer continua sendo a
+   única fonte dos arquivos e o caminho chega sem reescrita. */
+async function routeStatic(request, env, url) {
+  try {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
+    }
+    if (!env.ASSETS) return new Response('not found', { status: 404 });
+    const res = await env.ASSETS.fetch(request);
+    if (isSpaFallback(url.pathname, res)) {
+      return new Response(res.body, {
+        status: 404,
+        statusText: 'Not Found',
+        headers: res.headers
+      });
+    }
+    return res;
+  } catch (e) {
+    return new Response('static asset unavailable', {
+      status: 500,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8' }
+    });
+  }
+}
+
+async function route(request, env) {
+  const url = new URL(request.url);
+  if (hasRewriteHeader(request)) {
+    return fail('cabeçalho de reescrita de caminho não é aceito', 400);
+  }
+  if (url.pathname.startsWith('/api/')) return await routeApi(request, env, url);
+  return await routeStatic(request, env, url);
 }
 
 export { ProxyWatcher as WalletWatcher };

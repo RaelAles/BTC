@@ -10,11 +10,11 @@
   var $ = function (sel, root) { return (root || document).querySelector(sel); };
   var $$ = function (sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); };
 
-  /* Lista do histórico: a quantidade de itens por página é medida na área
+  /* Lista do histórico: a quantidade de linhas por página é medida na área
      visível a cada desenho, em vez de um número fixo (VG-LST-03). Só o ramo
      de troco ganha palavra, para o caminho não ficar só com número. */
   var PER_PAGE_FALLBACK = 5;
-  var historyPerPage = 0; // itens que cabem na área visível (medido)
+  var historyPerPage = 0; // linhas que cabem na área visível (medido)
 
   /* Movimento (VG-FND-09): as durações e curvas saem dos mesmos tokens que o
      CSS usa, então o ritmo muda num lugar só. */
@@ -302,8 +302,6 @@
     ["recebido","received","recibido","reçu","ricevuto","eingegangen","ontvangen","rebut","recibido"],
     ["enviado","sent","enviado","envoyé","inviato","gesendet","verzonden","enviat","enviado"],
     ["auto","self","auto","auto","auto","selbst","zelf","auto","auto"],
-    ["entradas","inputs","entradas","entrées","input","Eingänge","invoeren","entrades","entradas"],
-    ["saídas","outputs","salidas","sorties","uscite","Ausgaben","uitgangen","sortides","saídas"],
     ["acelerar","speed up","acelerar","accélérer","accelera","beschleunigen","versnellen","accelerar","acelerar"],
     ["substituir","replace","sustituir","remplacer","sostituisci","ersetzen","vervangen","substituir","substituír"],
     ["recebimento","receiving","recepción","réception","ricezione","Empfang","ontvangst","recepció","recepción"],
@@ -316,7 +314,6 @@
     ["tempo real: {message}","live: {message}","tiempo real: {message}","temps réel : {message}","tempo reale: {message}","Echtzeit: {message}","realtime: {message}","temps real: {message}","tempo real: {message}"],
     ["bip49 · segwit aninhado (p2sh-p2wpkh)","bip49 · nested segwit (p2sh-p2wpkh)","bip49 · segwit anidado (p2sh-p2wpkh)","bip49 · segwit imbriqué (p2sh-p2wpkh)","bip49 · segwit annidato (p2sh-p2wpkh)","bip49 · verschachteltes Segwit (p2sh-p2wpkh)","bip49 · geneste segwit (p2sh-p2wpkh)","bip49 · segwit imbricat (p2sh-p2wpkh)","bip49 · segwit aniñado (p2sh-p2wpkh)"],
     ["psbt assinado","signed psbt","psbt firmado","psbt signé","psbt firmato","signierte psbt","ondertekende psbt","psbt signat","psbt asinado"],
-    ["entrada","received","entrada","entrée","entrata","Eingang","inkomend","entrada","entrada"],
     ["taxas","fees","comisiones","frais","commissioni","Gebühren","kosten","comissions","comisións"],
     ["json inválido","invalid json","JSON no válido","JSON invalide","JSON non valido","ungültiges JSON","ongeldige JSON","JSON no vàlid","JSON non válido"],
     ["informe a xpub","enter the xpub","indica la xpub","indiquez la xpub","indica la xpub","gib die xpub an","geef de xpub op","indica la xpub","indica a xpub"],
@@ -1372,6 +1369,7 @@
     if (state.data && !state.scanning) {
       /* só o texto do retrato, sem repetir o pedido de máximo nem mexer no
          PSBT que já está na tela */
+      resetHistoryTable();
       renderBalance(state.data);
       renderHistoryTotals(state.data);
       syncHistoryState();
@@ -1612,7 +1610,8 @@
 
   /* Estados da lista (VG-LST-04/05, VG-ABS-10): vazio, carregando e erro de
      dados ocupam a mesma área, sem deixar o histórico em branco nem reusar a
-     lista vazia, que é um estado válido. */
+     lista vazia, que é um estado válido. Cada bloco de quatro linhas ocupa o
+     lugar de uma linha medida da tabela (bloco, endereço, valor e ações). */
   function historySkeleton() {
     var box = $('#history-skeleton');
     if (!box || box.childElementCount) return;
@@ -1637,7 +1636,10 @@
     var empty = $('#addresses-empty');
     var sep = $('#history-sep');
     var ready = state.historyState === 'ready';
-    var rows = historyRows();
+    /* a mesma lista que desenha a tabela decide lista, vazio e divisor: uma
+       transação sem endereço próprio e sem ação não pode deixar a tabela
+       vazia com o divisor de pontos visível. */
+    var rows = historyTableRows();
     if (region) {
       if (state.historyState === 'loading') region.setAttribute('aria-busy', 'true');
       else region.removeAttribute('aria-busy');
@@ -2877,8 +2879,13 @@
      bloco a que pertencem. A taxa fica só no resumo: ela não tem endereço,
      então não vira linha nesta lista. Sem legenda de direção: o sinal e a cor
      do valor já dizem o que entrou e o que saiu. As ações de CPFP/RBF ficam
-     numa linha própria, para os botões não se repetirem em cada endereço. */
+     numa linha própria, para os botões não se repetirem em cada endereço.
+     O resultado é memoizado: a rolagem chama o paginador a cada quadro, e
+     remontar os botões de todas as transações nesse caminho custa caro. */
+  var historyTableCache = null;
+  function resetHistoryTable() { historyTableCache = null; }
   function historyTableRows() {
+    if (historyTableCache) return historyTableCache;
     var rows = [];
     historyRows().forEach(function (tx) {
       var block = tx.pending ? 'pendente' : String(tx.height);
@@ -2894,6 +2901,7 @@
       var actions = historyActionsHtml(tx);
       if (actions) rows.push({ tx: tx, block: block, actions: actions });
     });
+    historyTableCache = rows;
     return rows;
   }
 
@@ -2938,8 +2946,8 @@
     return bounds;
   }
 
-  function historyPages() {
-    return Math.max(1, historyPageBounds().length);
+  function historyPages(rows) {
+    return Math.max(1, historyPageBounds(rows).length);
   }
 
   /* Mede quantas linhas cabem entre o topo da tabela e o fim da área que rola.
@@ -2962,9 +2970,11 @@
     var limit = pageScroll
       ? window.innerHeight
       : sc.clientHeight - (listRect.top - sc.getBoundingClientRect().top + sc.scrollTop);
+    // o corpo sai mesmo quando a área não comporta uma linha: a medida é o
+    // único ponto que limpa a tabela antes do desenho da página.
+    body.innerHTML = '';
     // pelo menos uma linha por página, mesmo quando o cabeçalho ocupa tudo
     if (!(limit > 1)) return 1;
-    body.innerHTML = '';
     var count = 0;
     var i = 0;
     while (i < rows.length) {
@@ -3004,12 +3014,14 @@
     // um número fora do intervalo cai na última sem reescrever o endereço
     // (VG-MET-10).
     var bounds = historyPageBounds(rows);
+    /* o clamp vale também sem linhas: o endereço #historico/9 não pode deixar
+       state.page fora do intervalo enquanto a resposta não chega. */
+    if (state.page > bounds.length) state.page = bounds.length;
+    if (state.page < 1) state.page = 1;
     if (!bounds.length) {
       body.innerHTML = '';
       return;
     }
-    if (state.page > bounds.length) state.page = bounds.length;
-    if (state.page < 1) state.page = 1;
     body.innerHTML = '';
     var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
     var i = 0;
@@ -3028,10 +3040,13 @@
      do mesmo bloco ficam sob o mesmo rótulo (rowspan). */
   function historyRowNode(row, group) {
     var tr = document.createElement('tr');
+    /* o bloco é o rótulo da linha mesmo com rowspan: o "row group" seria o
+       tbody inteiro e o leitor de tela anunciaria o rótulo fora do grupo. */
+    if (row.tx.txid) tr.title = row.tx.txid;
     if (group.start) {
       tr.className = 'history-group-start';
       var label = document.createElement('th');
-      label.setAttribute('scope', group.span > 1 ? 'rowgroup' : 'row');
+      label.setAttribute('scope', 'row');
       if (group.span > 1) label.setAttribute('rowspan', String(group.span));
       if (row.tx.pending) label.className = 'is-pending';
       label.textContent = row.tx.pending ? t('pendente') : row.block;
@@ -3065,7 +3080,7 @@
     var content = $('#content');
     var screen = $('#screen-historico');
     if (!pager || !content || !screen) return;
-    var pages = historyPages();
+    var pages = historyPages(historyTableRows());
     var visible = state.historyState === 'ready' && !screen.hidden && pages > 1;
     pager.hidden = !visible;
     var el = $('#content-scroll');
@@ -3082,7 +3097,7 @@
 
   function goPage(delta) {
     var next = state.page + delta;
-    if (next < 1 || next > historyPages()) return;
+    if (next < 1 || next > historyPages(historyTableRows())) return;
     state.page = next;
     renderHistory();
     syncHistoryState();
@@ -3242,8 +3257,8 @@
     var countLabel = t(used.size === 1 ? 'endereço' : 'endereços');
     var totals = [
       [countLabel, fmtInt(used.size)],
-      [t('entrada'), signedBtc(sum.received, 'in')],
-      [t('saídas'), signedBtc(sum.sent, 'out')],
+      [t('recebido'), signedBtc(sum.received, 'in')],
+      [t('enviado'), signedBtc(sum.sent, 'out')],
       [t('taxas'), signedBtc(sum.fee, 'out')]
     ];
     $('#history-summary').innerHTML =
@@ -3257,6 +3272,7 @@
   function render(d) {
     stopScan();
     state.data = d;
+    resetHistoryTable();
     renderBalance(d);
     renderHistoryTotals(d);
     state.historyState = 'ready';
@@ -3275,6 +3291,7 @@
     closeWatch();
     state.xpub = '';
     state.data = null;
+    resetHistoryTable();
     var out = $('#out');
     if (out) out.hidden = true;
     // o saldo e o horário ficam fora do #out (abaixo do campo): saem da tela

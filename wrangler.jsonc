@@ -22,6 +22,9 @@
     // reescrita de caminho (x-original-url e afins) em qualquer rota, a API
     // (sem ela o asset layer responderia index.html no GET e 405 no POST) e
     // o 404 correto em manifesto ausente de `/.well-known/*`.
+    // Custo: cada asset também consome uma invocação do Worker. Por isso o
+    // caminho de env.ASSETS fica isolado do tratamento da API; uma falha nele
+    // responde texto simples, não o 500 JSON das rotas.
     "run_worker_first": ["/*"],
     // Explicito para /cofre-btc (declarado em public/_headers) não mudar
     // de comportamento num bump do Wrangler.
