@@ -172,7 +172,7 @@
     ["enviar","send","enviar","envoyer","inviare","senden","verzenden","enviar","enviar"],
     ["destino","destination","destino","destination","destinazione","Ziel","bestemming","destinació","destino"],
     ["quantidade","amount","importe","montant","importo","Betrag","bedrag","import","importe"],
-    ["saída","output","salida","sortie","uscita","Ausgabe","uitgang","sortida","saída"],
+    ["saída","sent","salida","sortie","uscita","Ausgabe","uitgaand","sortida","saída"],
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
     ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
@@ -319,7 +319,7 @@
     ["tempo real: {message}","live: {message}","tiempo real: {message}","temps réel : {message}","tempo reale: {message}","Echtzeit: {message}","realtime: {message}","temps real: {message}","tempo real: {message}"],
     ["bip49 · segwit aninhado (p2sh-p2wpkh)","bip49 · nested segwit (p2sh-p2wpkh)","bip49 · segwit anidado (p2sh-p2wpkh)","bip49 · segwit imbriqué (p2sh-p2wpkh)","bip49 · segwit annidato (p2sh-p2wpkh)","bip49 · verschachteltes Segwit (p2sh-p2wpkh)","bip49 · geneste segwit (p2sh-p2wpkh)","bip49 · segwit imbricat (p2sh-p2wpkh)","bip49 · segwit aniñado (p2sh-p2wpkh)"],
     ["psbt assinado","signed psbt","psbt firmado","psbt signé","psbt firmato","signierte psbt","ondertekende psbt","psbt signat","psbt asinado"],
-    ["entrada","input","entrada","entrée","input","Eingang","invoer","entrada","entrada"],
+    ["entrada","received","entrada","entrée","entrata","Eingang","inkomend","entrada","entrada"],
     ["taxas","fees","comisiones","frais","commissioni","Gebühren","kosten","comissions","comisións"],
     ["json inválido","invalid json","JSON no válido","JSON invalide","JSON non valido","ungültiges JSON","ongeldige JSON","JSON no vàlid","JSON non válido"],
     ["informe a xpub","enter the xpub","indica la xpub","indiquez la xpub","indica la xpub","gib die xpub an","geef de xpub op","indica la xpub","indica a xpub"],
@@ -2864,27 +2864,29 @@
 
   /* Extrato em tabela (VG-LST-01): uma linha por endereço da carteira que
      participa da transação, na ordem que o servidor manda — mempool primeiro
-     e depois o bloco mais recente. O endereço gasto entra como entrada, o
-     recebimento e o troco como saída, e a taxa vira uma linha sem endereço.
-     A transação pendente que tem saída própria não gasta ganha a ação
-     "acelerar" (CPFP), na linha de ações da própria transação. */
+     e depois o bloco mais recente. O endereço que recebeu entra como entrada,
+     o que gastou como saída, o troco tem legenda própria e a taxa vira uma
+     linha sem endereço. A transação pendente que tem saída própria não gasta
+     ganha a ação "acelerar" (CPFP), na linha de ações da própria transação. */
   function historyRows() {
     return (state.data && state.data.transactions) || [];
   }
 
   /* Linhas da tabela: os endereços de cada transação e, quando conhecida, a
-     taxa. O sinal segue o tipo: a entrada soma (+) e a saída e a taxa
-     subtraem (−), como na conta da transação. As ações de CPFP/RBF ficam numa
-     linha própria, para os botões não se repetirem em cada endereço. */
+     taxa. O tipo segue o endereço: o que recebeu é entrada, o que gastou é
+     saída e o troco tem legenda própria; a taxa é uma linha sem endereço. O
+     sinal acompanha o fluxo da carteira: + no que entrou (entrada e troco) e
+     − no que saiu (saída e taxa). As ações de CPFP/RBF ficam numa linha
+     própria, para os botões não se repetirem em cada endereço. */
   function historyTableRows() {
     var rows = [];
     historyRows().forEach(function (tx) {
       (tx.addresses || []).forEach(function (a) {
-        var input = a.role === 'entrada';
+        var sent = a.role === 'entrada';
         rows.push({
           tx: tx,
-          type: input ? 'entrada' : 'saída',
-          dir: input ? 'in' : 'out',
+          type: sent ? 'saída' : a.role === 'troco' ? 'troco' : 'entrada',
+          dir: sent ? 'out' : 'in',
           value: a.value,
           address: a.address
         });
@@ -3202,7 +3204,7 @@
        (VG-COR-16), e o zero em --dim. */
     var totals = [
       [countLabel, fmtInt(txs.length)],
-      [t('recebido'), signedBtc(sum.received, 'in')],
+      [t('entrada'), signedBtc(sum.received, 'in')],
       [t('saídas'), signedBtc(sum.sent, 'out')],
       [t('taxas'), signedBtc(sum.fee, 'out')]
     ];
