@@ -1941,6 +1941,12 @@
     padding: var(--space-1) var(--space-2);
     font-size: inherit;
   }
+  /* O respiro à direita devolve a largura do rótulo do bloco: com a coluna do
+     bloco fora da caixa de centragem, o grupo fica no eixo da tabela, e não no
+     eixo deslocado da coluna de endereços. */
+  #history-list .history-actions {
+    padding-right: var(--history-label-w, 0px);
+  }
   /* O divisor é uma linha própria, depois de todas as pendentes: sem o
      respiro do topo da linha, o vão acima fica o do próprio divisor. */
   #history-list tbody tr.history-separator td { padding-top: 0; }
