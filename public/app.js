@@ -3071,7 +3071,11 @@
     }
     var td = document.createElement('td');
     if (row.actions) {
-      td.innerHTML = '<span class="history-actions">' + row.actions + '</span>';
+      /* O divisor de pontos fecha as linhas do endereço antes dos botões: sem
+         ele, a ação fica na mesma coluna e na mesma direção dos valores e se
+         confunde com o extrato. */
+      td.innerHTML = '<div class="rule rule-dots" aria-hidden="true"></div>' +
+        '<span class="history-actions">' + row.actions + '</span>';
     } else {
       td.innerHTML = '<span class="receive-line">' +
         '<code>' + esc(row.address) + '</code>' +
