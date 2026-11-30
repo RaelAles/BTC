@@ -2933,7 +2933,7 @@
         (noSignal ? ' title="' + esc(rbfLabel) + '" aria-label="' + esc(rbfLabel) + '"' : '') +
         '>' + esc(t('substituir')) + '</button>');
     }
-    return actions.join('');
+    return actions.join('<span class="dot-sep" aria-hidden="true">·</span>');
   }
 
   function historyPerPageCount() {
