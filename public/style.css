@@ -1921,8 +1921,8 @@
   #history-list tbody tr + tr.history-group-start th {
     padding-top: var(--space-5);
   }
-  /* A transação no mempool troca a altura pela palavra "pendente", no
-     --warning do aviso. */
+  /* A transação no mempool troca a altura por hífens na largura dos blocos
+     da página, no --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
   /* Ações de CPFP/RBF: a linha da transação inteira, alinhada à direita, com
      os botões no desenho do copiar dos endereços. */
