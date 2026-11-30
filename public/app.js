@@ -2871,8 +2871,15 @@
      entrou (+) e o que saiu (−); a taxa é uma linha sem endereço. A
      transação pendente que tem saída própria não gasta ganha a ação
      "acelerar" (CPFP), na linha de ações da própria transação. */
+  /* O extrato pendente fica sempre à frente: o scanner já ordena assim, e a
+     tela repete a regra para não depender da ordem do payload. O empate mantém
+     a ordem estável que veio do scanner. */
   function historyRows() {
-    return (state.data && state.data.transactions) || [];
+    var list = (state.data && state.data.transactions) || [];
+    return list.slice().sort(function (a, b) {
+      return (Number(b.pending) - Number(a.pending)) ||
+        ((Number(b.height) || 0) - (Number(a.height) || 0));
+    });
   }
 
   /* Linhas da tabela: os endereços de cada transação e as ações, todos com o
@@ -2912,6 +2919,19 @@
       var actions = historyActionsHtml(tx);
       if (actions) rows.push({ tx: tx, block: block, actions: actions });
     });
+    /* O divisor de pontos fecha o bloco pendente inteiro, não cada
+       transação: com várias pendentes, todas ficam antes dele e nenhuma
+       aparece no meio das confirmadas. Só entra quando há uma confirmada
+       depois, para o divisor não ficar pendurado no fim da lista. */
+    var lastPending = -1;
+    rows.forEach(function (row, i) { if (row.tx.pending) lastPending = i; });
+    if (lastPending >= 0 && lastPending < rows.length - 1) {
+      rows.splice(lastPending + 1, 0, {
+        tx: rows[lastPending].tx,
+        block: rows[lastPending].block,
+        separator: true
+      });
+    }
     historyTableCache = rows;
     return rows;
   }
@@ -3052,6 +3072,15 @@
      do mesmo bloco ficam sob o mesmo rótulo (rowspan). */
   function historyRowNode(row, group) {
     var tr = document.createElement('tr');
+    if (row.separator) {
+      /* O divisor de pontos fecha o bloco pendente inteiro: vem depois de
+         todas as pendentes e antes da primeira confirmada. */
+      tr.className = 'history-separator';
+      var sep = document.createElement('td');
+      sep.innerHTML = '<div class="rule rule-dots" aria-hidden="true"></div>';
+      tr.appendChild(sep);
+      return tr;
+    }
     /* o bloco é o rótulo da linha mesmo com rowspan: o "row group" seria o
        tbody inteiro e o leitor de tela anunciaria o rótulo fora do grupo. */
     if (row.tx.txid) tr.title = row.tx.txid;
@@ -3071,10 +3100,7 @@
     }
     var td = document.createElement('td');
     if (row.actions) {
-      /* Os botões vêm depois dos endereços da transação; o divisor de pontos
-         fecha o grupo e separa a próxima entrada da lista. */
-      td.innerHTML = '<span class="history-actions">' + row.actions + '</span>' +
-        '<div class="rule rule-dots" aria-hidden="true"></div>';
+      td.innerHTML = '<span class="history-actions">' + row.actions + '</span>';
     } else {
       td.innerHTML = '<span class="receive-line">' +
         '<code>' + esc(row.address) + '</code>' +
