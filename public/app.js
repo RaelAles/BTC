@@ -2884,6 +2884,17 @@
      remontar os botões de todas as transações nesse caminho custa caro. */
   var historyTableCache = null;
   function resetHistoryTable() { historyTableCache = null; }
+
+  /* Rótulo de uma transação sem bloco: hífens na largura dos blocos da
+     página, para a coluna não mudar de tamanho quando o mempool está no topo.
+     Sem bloco na página, o piso é 4 dígitos. */
+  function pendingBlockLabel(rows) {
+    var digits = 4;
+    rows.forEach(function (row) {
+      if (!row.tx.pending) digits = Math.max(digits, row.block.length);
+    });
+    return '-'.repeat(digits);
+  }
   function historyTableRows() {
     if (historyTableCache) return historyTableCache;
     var rows = [];
@@ -3024,12 +3035,13 @@
     }
     body.innerHTML = '';
     var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
+    var pendingLabel = pendingBlockLabel(page);
     var i = 0;
     while (i < page.length) {
       var end = i + 1;
       while (end < page.length && page[end].block === page[i].block) end++;
       for (var j = i; j < end; j++) {
-        body.appendChild(historyRowNode(page[j], { start: j === i, span: end - i }));
+        body.appendChild(historyRowNode(page[j], { start: j === i, span: end - i, pendingLabel: pendingLabel }));
       }
       i = end;
     }
@@ -3048,8 +3060,13 @@
       var label = document.createElement('th');
       label.setAttribute('scope', 'row');
       if (group.span > 1) label.setAttribute('rowspan', String(group.span));
-      if (row.tx.pending) label.className = 'is-pending';
-      label.textContent = row.tx.pending ? t('pendente') : row.block;
+      if (row.tx.pending) {
+        label.className = 'is-pending';
+        /* os hífens são só o desenho: o leitor de tela continua ouvindo a
+           palavra, que segue traduzida. */
+        label.setAttribute('aria-label', t('pendente'));
+      }
+      label.textContent = row.tx.pending ? group.pendingLabel : row.block;
       tr.appendChild(label);
     }
     var td = document.createElement('td');
