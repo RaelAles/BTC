@@ -1924,9 +1924,10 @@
   /* A transação no mempool troca a altura por hífens na largura dos blocos
      da página, no --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
-  /* Ações de CPFP/RBF: depois dos endereços da transação e antes do divisor
-     que fecha o grupo; centralizadas na coluna dos endereços. O vão e o
-     respiro dos botões repetem as ações do Cofre (psbt-actions). */
+  /* Ações de CPFP/RBF: depois dos endereços da transação, centralizadas na
+     coluna dos endereços. O divisor de pontos fecha o bloco pendente inteiro,
+     abaixo de todas elas. O vão e o respiro dos botões repetem as ações do
+     Cofre (psbt-actions). */
   .history-actions {
     display: flex;
     flex-wrap: wrap;
@@ -1940,6 +1941,9 @@
     padding: var(--space-1) var(--space-2);
     font-size: inherit;
   }
+  /* O divisor é uma linha própria, depois de todas as pendentes: sem o
+     respiro do topo da linha, o vão acima fica o do próprio divisor. */
+  #history-list tbody tr.history-separator td { padding-top: 0; }
 
   /* CPFP/RBF: o recado da aceleração só ocupa lugar quando há algo para
      mostrar; o PSBT baixa sozinho e o resumo saiu da tela. */
