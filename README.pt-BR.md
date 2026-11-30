@@ -51,8 +51,10 @@ em segundo plano com a tela fechada.
    `bip49`, `bip44`), e cada endereço tem um botão de copiar.
 3. **Histórico agrupado por bloco**, do mais recente para o mais antigo, com
    uma linha por endereço da carteira no mesmo desenho dos endereços de
-   receber: o bloco (ou `pendente`) como rótulo da linha, o endereço e o valor
-   com sinal no lugar do botão de copiar. Não há legenda de entrada, saída ou
+   receber: o bloco como rótulo da linha, o endereço e o valor com sinal no
+   lugar do botão de copiar. As linhas do mempool usam hífens da largura dos
+   blocos (a palavra `pendente` fica no rótulo acessível), e um divisor de
+   pontos as separa das confirmadas. Não há legenda de entrada, saída ou
    troco: o sinal e a cor do valor já mostram o que entrou e o que saiu, e a
    taxa fica só no resumo, porque não tem endereço. O sinal segue o fluxo da
    carteira: `+` no que entrou e `−` no que saiu. Acima da lista, o resumo
