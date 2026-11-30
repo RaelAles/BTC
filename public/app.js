@@ -3056,6 +3056,11 @@
     body.innerHTML = '';
     var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
     var pendingLabel = pendingBlockLabel(page);
+    /* A coluna do bloco fica à esquerda dos endereços. O respiro à direita da
+       linha de ações devolve a largura do rótulo, para os botões ficarem no
+       eixo da tabela (o do card) e não no eixo da coluna de endereços. */
+    list.style.setProperty('--history-label-w',
+      'calc(' + pendingLabel.length + 'ch + var(--space-3))');
     var i = 0;
     while (i < page.length) {
       var end = i + 1;
