@@ -2871,14 +2871,15 @@
      entrou (+) e o que saiu (−); a taxa é uma linha sem endereço. A
      transação pendente que tem saída própria não gasta ganha a ação
      "acelerar" (CPFP), na linha de ações da própria transação. */
-  /* O extrato pendente fica sempre à frente: o scanner já ordena assim, e a
-     tela repete a regra para não depender da ordem do payload. O empate mantém
-     a ordem estável que veio do scanner. */
+  /* O extrato pendente fica sempre à frente. O servidor já ordena por
+     pendente, altura e txid; a tela repete a regra para não depender da ordem
+     do payload, e o txid mantém o empate estável mesmo sem o sort estável. */
   function historyRows() {
     var list = (state.data && state.data.transactions) || [];
     return list.slice().sort(function (a, b) {
       return (Number(b.pending) - Number(a.pending)) ||
-        ((Number(b.height) || 0) - (Number(a.height) || 0));
+        ((Number(b.height) || 0) - (Number(a.height) || 0)) ||
+        (a.txid < b.txid ? -1 : a.txid > b.txid ? 1 : 0);
     });
   }
 
@@ -2893,12 +2894,13 @@
   function resetHistoryTable() { historyTableCache = null; }
 
   /* Rótulo de uma transação sem bloco: hífens na largura dos blocos da
-     página, para a coluna não mudar de tamanho quando o mempool está no topo.
-     Sem bloco na página, o piso é 4 dígitos. */
+     lista, para a coluna não mudar de tamanho quando o mempool está no topo.
+     Sem bloco na lista, o piso é 4 dígitos. */
   function pendingBlockLabel(rows) {
     var digits = 4;
     rows.forEach(function (row) {
-      if (!row.tx.pending) digits = Math.max(digits, row.block.length);
+      if (!row.tx || row.tx.pending) return;
+      digits = Math.max(digits, row.block.length);
     });
     return '-'.repeat(digits);
   }
@@ -2926,12 +2928,15 @@
     var lastPending = -1;
     rows.forEach(function (row, i) { if (row.tx.pending) lastPending = i; });
     if (lastPending >= 0 && lastPending < rows.length - 1) {
+      /* bloco próprio: o rowspan das pendentes não pode engolir a linha */
       rows.splice(lastPending + 1, 0, {
         tx: rows[lastPending].tx,
-        block: rows[lastPending].block,
+        block: '',
         separator: true
       });
     }
+    /* o mesmo rótulo vale para a medição e para o desenho */
+    rows.pendingLabel = pendingBlockLabel(rows);
     historyTableCache = rows;
     return rows;
   }
@@ -2962,7 +2967,8 @@
 
   /* As páginas começam e terminam na fronteira de um bloco: o corte por
      quantidade de linhas é esticado até o fim do grupo, para nenhum bloco
-     ficar repartido entre duas páginas. */
+     ficar repartido entre duas páginas. O divisor também não termina uma
+     página: a primeira confirmada entra junto com ele. */
   function historyPageBounds(rows) {
     rows = rows || historyTableRows();
     var perPage = historyPerPageCount();
@@ -2970,7 +2976,8 @@
     var start = 0;
     while (start < rows.length) {
       var end = Math.min(start + perPage, rows.length);
-      while (end < rows.length && rows[end - 1].block === rows[end].block) end++;
+      while (end < rows.length &&
+        (rows[end - 1].block === rows[end].block || rows[end - 1].separator)) end++;
       bounds.push({ start: start, end: end });
       start = end;
     }
@@ -3006,6 +3013,7 @@
     body.innerHTML = '';
     // pelo menos uma linha por página, mesmo quando o cabeçalho ocupa tudo
     if (!(limit > 1)) return 1;
+    var pendingLabel = rows.pendingLabel || pendingBlockLabel(rows);
     var count = 0;
     var i = 0;
     while (i < rows.length) {
@@ -3013,7 +3021,11 @@
       while (end < rows.length && rows[end].block === rows[i].block) end++;
       var group = [];
       for (var j = i; j < end; j++) {
-        var tr = historyRowNode(rows[j], { start: j === i, span: end - i });
+        var tr = historyRowNode(rows[j], {
+          start: j === i,
+          span: end - i,
+          pendingLabel: pendingLabel
+        });
         body.appendChild(tr);
         group.push(tr);
       }
@@ -3025,6 +3037,9 @@
       count = end;
       i = end;
     }
+    /* a página não termina no divisor: ele entra junto com a primeira
+       confirmada, então a medida que parou nele volta uma linha. */
+    if (count > 0 && rows[count - 1].separator) count--;
     return count || 1;
   }
 
@@ -3055,9 +3070,9 @@
     }
     body.innerHTML = '';
     var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
-    var pendingLabel = pendingBlockLabel(page);
-    /* A coluna do bloco fica à esquerda dos endereços. O respiro à direita da
-       linha de ações devolve a largura do rótulo, para os botões ficarem no
+    var pendingLabel = rows.pendingLabel || pendingBlockLabel(rows);
+    /* A coluna do bloco fica à esquerda dos endereços. O deslocamento da linha
+       de ações devolve metade da largura do rótulo, para os botões ficarem no
        eixo da tabela (o do card) e não no eixo da coluna de endereços. */
     list.style.setProperty('--history-label-w',
       'calc(' + pendingLabel.length + 'ch + var(--space-3))');
@@ -3081,7 +3096,10 @@
       /* O divisor de pontos fecha o bloco pendente inteiro: vem depois de
          todas as pendentes e antes da primeira confirmada. */
       tr.className = 'history-separator';
+      /* linha só de desenho: fora do rowspan e da leitura */
+      tr.setAttribute('aria-hidden', 'true');
       var sep = document.createElement('td');
+      sep.colSpan = 2;
       sep.innerHTML = '<div class="rule rule-dots" aria-hidden="true"></div>';
       tr.appendChild(sep);
       return tr;
@@ -3097,10 +3115,12 @@
       if (row.tx.pending) {
         label.className = 'is-pending';
         /* os hífens são só o desenho: o leitor de tela continua ouvindo a
-           palavra, que segue traduzida. */
+           palavra, que segue traduzida, e o title repete a pista para quem vê
+           a tela sem distinguir a cor. */
         label.setAttribute('aria-label', t('pendente'));
+        label.title = t('pendente');
       }
-      label.textContent = row.tx.pending ? group.pendingLabel : row.block;
+      label.textContent = row.tx.pending ? (group.pendingLabel || '') : row.block;
       tr.appendChild(label);
     }
     var td = document.createElement('td');
