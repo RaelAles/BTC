@@ -3071,11 +3071,10 @@
     }
     var td = document.createElement('td');
     if (row.actions) {
-      /* O divisor de pontos fecha as linhas do endereço antes dos botões: sem
-         ele, a ação fica na mesma coluna e na mesma direção dos valores e se
-         confunde com o extrato. */
-      td.innerHTML = '<div class="rule rule-dots" aria-hidden="true"></div>' +
-        '<span class="history-actions">' + row.actions + '</span>';
+      /* Os botões vêm depois dos endereços da transação; o divisor de pontos
+         fecha o grupo e separa a próxima entrada da lista. */
+      td.innerHTML = '<span class="history-actions">' + row.actions + '</span>' +
+        '<div class="rule rule-dots" aria-hidden="true"></div>';
     } else {
       td.innerHTML = '<span class="receive-line">' +
         '<code>' + esc(row.address) + '</code>' +

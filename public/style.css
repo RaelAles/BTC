@@ -1924,18 +1924,22 @@
   /* A transação no mempool troca a altura por hífens na largura dos blocos
      da página, no --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
-  /* Ações de CPFP/RBF: rodapé do próprio grupo, depois do divisor de pontos,
-     centralizado na coluna dos endereços e separado pelo mesmo ponto médio do
-     menu e das ações do Cofre. */
+  /* Ações de CPFP/RBF: depois dos endereços da transação e antes do divisor
+     que fecha o grupo; centralizadas na coluna dos endereços. O vão e o
+     respiro dos botões repetem as ações do Cofre (psbt-actions). */
   .history-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: baseline;
     justify-content: center;
-    gap: var(--space-3) var(--space-1);
+    gap: var(--space-3) var(--space-2);
     font-size: var(--text-sm);
     line-height: 1.2;
   }
-  .history-actions button { font-size: inherit; }
+  .history-actions button {
+    padding: var(--space-1) var(--space-2);
+    font-size: inherit;
+  }
 
   /* CPFP/RBF: o recado da aceleração só ocupa lugar quando há algo para
      mostrar; o PSBT baixa sozinho e o resumo saiu da tela. */
