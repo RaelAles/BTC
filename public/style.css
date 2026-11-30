@@ -1924,14 +1924,14 @@
   /* A transação no mempool troca a altura por hífens na largura dos blocos
      da página, no --warning do aviso. */
   #history-list .is-pending { color: var(--warning); }
-  /* Ações de CPFP/RBF: rodapé do próprio grupo, depois do divisor de pontos e
-     alinhado à coluna dos endereços (não à direita, onde ficam os valores),
-     para os botões não se confundirem com as linhas do extrato. */
+  /* Ações de CPFP/RBF: rodapé do próprio grupo, depois do divisor de pontos,
+     centralizado na coluna dos endereços e separado pelo mesmo ponto médio do
+     menu e das ações do Cofre. */
   .history-actions {
     display: flex;
     flex-wrap: wrap;
-    justify-content: flex-start;
-    gap: var(--space-2) var(--space-4);
+    justify-content: center;
+    gap: var(--space-3) var(--space-1);
     font-size: var(--text-sm);
     line-height: 1.2;
   }
