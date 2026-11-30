@@ -1941,15 +1941,22 @@
     padding: var(--space-1) var(--space-2);
     font-size: inherit;
   }
-  /* O respiro à direita devolve a largura do rótulo do bloco: com a coluna do
-     bloco fora da caixa de centragem, o grupo fica no eixo da tabela, e não no
-     eixo deslocado da coluna de endereços. */
+  /* O deslocamento devolve metade da largura do rótulo do bloco: com a coluna
+     do bloco fora da caixa de centragem, o grupo fica no eixo da tabela, e não
+     no eixo deslocado da coluna de endereços. O transform não encolhe a
+     célula, então os botões não quebram no piso do card. */
   #history-list .history-actions {
-    padding-right: var(--history-label-w, 0px);
+    transform: translateX(calc(var(--history-label-w, 0px) / -2));
   }
   /* O divisor é uma linha própria, depois de todas as pendentes: sem o
-     respiro do topo da linha, o vão acima fica o do próprio divisor. */
+     respiro do topo da linha, o vão acima fica o do próprio divisor. A
+     primeira confirmada depois dele também perde o respiro de grupo, para a
+     régua ficar equidistante. */
   #history-list tbody tr.history-separator td { padding-top: 0; }
+  #history-list tbody tr.history-separator + tr.history-group-start th,
+  #history-list tbody tr.history-separator + tr.history-group-start td {
+    padding-top: 0;
+  }
 
   /* CPFP/RBF: o recado da aceleração só ocupa lugar quando há algo para
      mostrar; o PSBT baixa sozinho e o resumo saiu da tela. */
