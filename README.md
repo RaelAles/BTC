@@ -70,10 +70,10 @@ background watch with the page closed.
    while the list shows each address flow, including change; that is why the
    `+` on change may not appear in the received total. The list is paginated,
    with the page size fitted to the visible area. An eligible pending
-   transaction gets a single action, chosen by eligibility: **replace** when
-   RBF is the path, or **accelerate** when CPFP is the path. RBF is preferred
-   when the original signals BIP125; without a signal, CPFP is preferred when
-   available.
+   transaction gets a single action, chosen by eligibility: the **RBF** button
+   when replacement is the path, or **CPFP** when the child transaction is the
+   path. RBF is preferred when the original signals BIP125; without a signal,
+   CPFP is preferred when available.
 4. **Send BTC**: amount, destination and the fee calculated live from the
    primary source (2-block target), refreshed every 60 seconds. The screen does not show the source host.
    There is no fee picker. The amount uses a BTC mask: digits only, with the
@@ -142,10 +142,10 @@ source and can lie.
   transaction, checks value, script, destination and fee, and refuses an
   input without it.
 - Sends signal RBF (`sequence` 0xfffffffd). For a pending transaction with
-  all inputs confirmed and unspent change, the action appears as **replace**:
-  the new transaction keeps the inputs and external destinations and takes
-  the extra fee from the change. It pays a higher absolute fee and a higher
-  fee per vbyte than the original.
+  all inputs confirmed and unspent change, the action appears as **RBF**: the
+  new transaction keeps the inputs and external destinations and takes the
+  extra fee from the change. It pays a higher absolute fee and a higher fee
+  per vbyte than the original.
 - CPFP is also built in the browser: it adds the parent and pending ancestors,
   computes the child fee and sends the remainder to the next change address.
 - The screen shows a single action. RBF is preferred when the original
@@ -573,8 +573,8 @@ package.json
   adjusts the balance can still induce an invalid PSBT, which the network
   rejects.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
-- **RBF.** New transactions signal BIP125. The **replace** action only
-  appears for a pending transaction with confirmed inputs and unspent change;
+- **RBF.** New transactions signal BIP125. The **RBF** action only appears
+  for a pending transaction with confirmed inputs and unspent change;
   when the original does not signal and CPFP fits, the screen prefers CPFP.
   The replacement keeps the inputs and external destinations, takes the extra
   fee from the change and pays a higher absolute fee and a higher fee per
