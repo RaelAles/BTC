@@ -15,6 +15,8 @@
      de troco ganha palavra, para o caminho não ficar só com número. */
   var PER_PAGE_FALLBACK = 5;
   var historyPerPage = 0; // linhas que cabem na área visível (medido)
+  /* Recusa transitória (taxa ou rede): o botão volta sozinho depois disso. */
+  var BOOST_RETRY_MS = 4000;
 
   /* Movimento (VG-FND-09): as durações e curvas saem dos mesmos tokens que o
      CSS usa, então o ritmo muda num lugar só. */
@@ -138,7 +140,7 @@
     broadcastSent: false, // a transação já foi publicada
     broadcastSeq: 0,    // descarta resposta de um arquivo que já saiu da tela
     cpfpSeq: 0,         // descarta resposta de uma aceleração que já saiu da tela
-    boostErrors: new Map(), // txid -> { action, spec } da ação recusada
+    boostErrors: new Map(), // txid -> { action, spec, transient, timer } da ação recusada
     sendValidationError: null, // erro de campo no #send-status, separado do PSBT
     screen: 'carteira', // tela em vigor (carteira | historico)
     langOpen: false,    // a tela de idiomas está aberta
@@ -2977,15 +2979,55 @@
 
   /* Uma ação por transação: o RBF é preferido quando a original sinaliza
      BIP125; sem sinal, o CPFP é o caminho que não depende de full RBF. Se o
-     CPFP não couber, a substituição continua disponível com o aviso. Uma
-     recusa desabilita a própria ação e mostra o motivo no lugar do recado. */
+     CPFP não couber, a substituição continua disponível com o aviso. Se a
+     ação escolhida for recusada, a outra ação elegível é tentada sozinha;
+     só quando as duas falham o motivo ocupa o lugar do recado. */
+  function boostPlan(tx) {
+    var rbf = !!(tx && tx.rbf && tx.rbf.eligible);
+    var cpfp = !!(tx && tx.cpfp && tx.cpfp.eligible);
+    var first = '';
+    if (rbf && (tx.rbf.signals !== false || !cpfp)) first = 'rbf';
+    else if (cpfp) first = 'cpfp';
+    if (!first) return null;
+    var other = first === 'rbf'
+      ? (cpfp ? 'cpfp' : '')
+      : (rbf ? 'rbf' : '');
+    return { first: first, other: other };
+  }
+
+  /* Ordem da tentativa: a ação clicada primeiro, a outra elegível depois.
+     Só entram ações que o payload marca como elegíveis. */
+  function boostOrder(tx, action) {
+    var plan = boostPlan(tx);
+    if (!plan) return [];
+    var first = action === 'rbf' || action === 'cpfp' ? action : plan.first;
+    var order = [];
+    [first, plan.first, plan.other].forEach(function (name) {
+      if (name && order.indexOf(name) < 0) order.push(name);
+    });
+    return order.filter(function (name) {
+      return name === 'rbf'
+        ? !!(tx.rbf && tx.rbf.eligible)
+        : !!(tx.cpfp && tx.cpfp.eligible);
+    });
+  }
+
+  function boostTransientKey(key) {
+    if (!key) return false;
+    return /taxa indisponível|tente de novo|histórico incompleto|carteira ainda não sincronizada|carteira não carregada|Electrum indisponível|nenhum servidor Electrum respondeu|timeout|muitos pedidos|conexão Electrum|transação anterior da entrada .* não encontrada|transação pai não encontrada|taxa da transação (original|pai) indisponível|entrada ainda não confirmada|já paga a taxa alvo|endereço de troco indisponível/i.test(String(key));
+  }
+
+  function boostFailureIsTransient(e) {
+    if (!e) return false;
+    var spec = errSpec(e);
+    var key = spec ? String(spec.key || spec.raw || '') : String(e.message || e || '');
+    return boostTransientKey(key);
+  }
+
   function historyActionsHtml(tx) {
-    var rbf = !!(tx.rbf && tx.rbf.eligible);
-    var cpfp = !!(tx.cpfp && tx.cpfp.eligible);
-    var action = '';
-    if (rbf && (tx.rbf.signals !== false || !cpfp)) action = 'rbf';
-    else if (cpfp) action = 'cpfp';
-    if (!action) return '';
+    var plan = boostPlan(tx);
+    if (!plan) return '';
+    var action = plan.first;
 
     var label = action === 'rbf' ? t('substituir') : t('acelerar');
     var failure = boostFailure(tx.txid, action);
@@ -3243,86 +3285,153 @@
   }
 
   /* ------------------------------ acelerar (CPFP/RBF) */
-  /* O clique em "acelerar" monta a filha; o clique em "substituir" monta a
-     transação de substituição. Os dois baixam o PSBT na hora: não há resumo
-     nem segundo clique. A recusa desabilita a própria ação e deixa o motivo
-     no lugar do botão. */
-  function markBoostFailure(txid, action, e) {
-    state.boostErrors.set(boostErrorKey(txid), { action: action, spec: errSpec(e) });
+  /* O clique monta a ação preferida e baixa o PSBT na hora. Se ela for
+     recusada, a outra ação elegível é tentada sozinha, sem aviso e sem
+     segundo clique; só quando as duas falham o botão mostra o motivo. Uma
+     recusa transitória (taxa ou rede) volta a ficar disponível depois de
+     BOOST_RETRY_MS. */
+  function transactionByTxid(txid) {
+    var list = (state.data && state.data.transactions) || [];
+    var key = boostErrorKey(txid);
+    for (var i = 0; i < list.length; i++) {
+      if (boostErrorKey(list[i].txid) === key) return list[i];
+    }
+    return null;
+  }
+
+  function stopBoostTimer(item) {
+    if (item && item.timer) clearTimeout(item.timer);
+    if (item) item.timer = 0;
+  }
+
+  function markBoostFailure(txid, action, e, transient) {
+    var key = boostErrorKey(txid);
+    stopBoostTimer(state.boostErrors.get(key));
+    var item = {
+      action: action,
+      spec: errSpec(e),
+      transient: !!transient,
+      timer: 0
+    };
+    state.boostErrors.set(key, item);
+    if (item.transient) {
+      item.timer = setTimeout(function () {
+        if (state.boostErrors.get(key) !== item) return;
+        clearBoostFailure(txid);
+      }, BOOST_RETRY_MS);
+    }
     resetHistoryTable();
     renderHistory();
     updateScroll();
   }
 
   function clearBoostFailure(txid) {
-    if (!state.boostErrors.delete(boostErrorKey(txid))) return;
+    var key = boostErrorKey(txid);
+    var item = state.boostErrors.get(key);
+    if (!item) return;
+    stopBoostTimer(item);
+    state.boostErrors.delete(key);
     resetHistoryTable();
     renderHistory();
+    updateScroll();
   }
 
   function resetCpfp() {
     state.cpfpSeq++;
+    state.boostErrors.forEach(stopBoostTimer);
     state.boostErrors.clear();
     resetHistoryTable();
   }
 
-  async function startCpfp(txid) {
-    if (!state.xpub) return;
-    var seq = ++state.cpfpSeq;
-    var xpub = state.xpub;
-    try {
-      var rate = feeRateNow();
-      if (!feeRateOk(rate)) {
-        await loadFees();
-        rate = feeRateNow();
-      }
-      if (!feeRateOk(rate)) throw fail('taxa indisponível; tente de novo.');
-      if (!state.scanner) throw fail('carteira não carregada');
-      var j = await state.scanner.prepareCpfp({ txid: txid, feeRate: rate });
-      if (seq !== state.cpfpSeq || state.xpub !== xpub) {
-        state.scanner.releasePreparedChange(j);
-        return;
-      }
-      if (!j.psbt) {
-        state.scanner.releasePreparedChange(j);
-        throw fail('não foi possível montar o psbt.');
-      }
-      try {
-        downloadPsbtText(j.psbt, 'cpfp-' + String(j.txid || txid).slice(0, 8) + '.psbt');
-      } catch (e) {
-        state.scanner.releasePreparedChange(j);
-        throw e;
-      }
-      state.scanner.commitPreparedChange(j);
-      clearBoostFailure(txid);
-    } catch (e) {
-      if (seq !== state.cpfpSeq) return;
-      markBoostFailure(txid, 'cpfp', e);
+  async function boostFeeRate() {
+    var rate = feeRateNow();
+    if (!feeRateOk(rate)) {
+      await loadFees();
+      rate = feeRateNow();
+    }
+    if (!feeRateOk(rate)) throw fail('taxa indisponível; tente de novo.');
+    return rate;
+  }
+
+  async function prepareBoost(action, txid, rate) {
+    if (!state.scanner) throw fail('carteira não carregada');
+    if (action === 'rbf') return state.scanner.prepareRbf({ txid: txid, feeRate: rate });
+    return state.scanner.prepareCpfp({ txid: txid, feeRate: rate });
+  }
+
+  function releaseBoost(action, prepared) {
+    if (action === 'cpfp' && prepared && state.scanner) {
+      state.scanner.releasePreparedChange(prepared);
     }
   }
 
-  async function startRbf(txid) {
+  function commitBoost(action, prepared) {
+    if (action === 'cpfp' && state.scanner) state.scanner.commitPreparedChange(prepared);
+  }
+
+  async function startBoost(txid, action) {
     if (!state.xpub) return;
+    var tx = transactionByTxid(txid);
+    var order = boostOrder(tx, action);
+    if (!order.length) return;
     var seq = ++state.cpfpSeq;
     var xpub = state.xpub;
+    var rate;
     try {
-      var rate = feeRateNow();
-      if (!feeRateOk(rate)) {
-        await loadFees();
-        rate = feeRateNow();
-      }
-      if (!feeRateOk(rate)) throw fail('taxa indisponível; tente de novo.');
-      if (!state.scanner) throw fail('carteira não carregada');
-      var j = await state.scanner.prepareRbf({ txid: txid, feeRate: rate });
-      if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
-      if (!j.psbt) throw fail('não foi possível montar o psbt.');
-      downloadPsbtText(j.psbt, 'rbf-' + String(j.txid || txid).slice(0, 8) + '.psbt');
-      clearBoostFailure(txid);
+      rate = await boostFeeRate();
     } catch (e) {
-      if (seq !== state.cpfpSeq) return;
-      markBoostFailure(txid, 'rbf', e);
+      if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
+      markBoostFailure(txid, action, e, true);
+      return;
     }
+    if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
+
+    var firstError = null;
+    var lastError = null;
+    for (var i = 0; i < order.length; i++) {
+      var current = order[i];
+      if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
+      var prepared;
+      try {
+        prepared = await prepareBoost(current, txid, rate);
+      } catch (e) {
+        if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
+        firstError = firstError || e;
+        lastError = e;
+        continue;
+      }
+      if (seq !== state.cpfpSeq || state.xpub !== xpub) {
+        releaseBoost(current, prepared);
+        return;
+      }
+      if (!prepared || !prepared.psbt) {
+        releaseBoost(current, prepared);
+        var missing = fail('não foi possível montar o psbt.');
+        firstError = firstError || missing;
+        lastError = missing;
+        continue;
+      }
+      try {
+        downloadPsbtText(prepared.psbt, current + '-' +
+          String(prepared.txid || txid).slice(0, 8) + '.psbt');
+      } catch (e) {
+        releaseBoost(current, prepared);
+        markBoostFailure(txid, action, e, false);
+        return;
+      }
+      commitBoost(current, prepared);
+      clearBoostFailure(txid);
+      return;
+    }
+
+    var error = firstError || lastError;
+    if (!error) return;
+    markBoostFailure(txid, action, error,
+      boostFailureIsTransient(firstError) || boostFailureIsTransient(lastError));
   }
+
+  function startCpfp(txid) { return startBoost(txid, 'cpfp'); }
+  function startRbf(txid) { return startBoost(txid, 'rbf'); }
 
   /* A parte do retrato que é só leitura do servidor: saldo, endereços,
      avisos e horário. Separada do resto para a troca de idioma redesenhar o

@@ -151,11 +151,13 @@ source and can lie.
 - The screen shows a single action. RBF is preferred when the original
   signals BIP125; without a signal, CPFP is preferred when available, because
   it does not depend on full RBF. If CPFP does not fit, replacement remains
-  available with a warning. A refusal disables the action itself and shows the
-  reason in place of the button; there is no success message — the PSBT simply
-  downloads. An older transaction without BIP125 signaling can only be
-  replaced on full-RBF nodes; without a signal, the screen already prefers
-  CPFP when it fits.
+  available with a warning. If the chosen action is refused, the other
+  eligible action is tried on its own and its PSBT downloads in the same
+  click; only when both fail does the reason replace the button. A transient
+  refusal (fee or network) brings the button back on its own. There is no
+  success message — the PSBT simply downloads. An older transaction without
+  BIP125 signaling can only be replaced on full-RBF nodes; without a signal,
+  the screen already prefers CPFP when it fits.
 - The signed file returns to the screen; input, value, finalization and fee
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.
@@ -446,8 +448,9 @@ production is covered by `proxy.test.mjs`, `proxy-watcher.test.mjs` and
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
 | `psbt.test.mjs` | Fee, coin selection, change, dust, BIP32 origins and PSBT signing. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `cpfp.test.mjs` | History grouped by txid, child PSBT and package fee. |
-| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, and refusals. |
+| `cpfp.test.mjs` | History grouped by txid, child PSBT, package fee, largest-output choice and refusals. |
+| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, and refusals. |
+| `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
 | `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
 | `broadcast.test.mjs` | Signed PSBT checks and broadcast, including the Durable Object path. |
 | `watcher.test.mjs` | Subscriptions, notifications, reconnect, eviction and total discard. |
