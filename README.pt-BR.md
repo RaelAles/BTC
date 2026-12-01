@@ -68,10 +68,10 @@ em segundo plano com a tela fechada.
    não entra nesses totais —, enquanto a lista mostra o fluxo de cada
    endereço, inclusive o troco; por isso o `+` do troco pode não aparecer no
    total de recebido. A lista é paginada, com o tamanho da página ajustado à
-   área visível. A transação pendente que ainda tem uma saída própria não
-   gasta ganha a linha de ações com o botão **acelerar**, que monta um PSBT
-   filho de CPFP sem assinatura. Se tem troco não gasto, ganha também o botão
-   **substituir**, que monta a transação de substituição.
+   área visível. A transação pendente elegível ganha uma única ação, escolhida
+   pela elegibilidade: **substituir** quando o RBF é o caminho, ou
+   **acelerar** quando o CPFP é o caminho. O RBF é preferido quando a original
+   sinaliza BIP125; sem sinal, o CPFP é preferido quando disponível.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
@@ -136,14 +136,17 @@ no navegador. O Worker ainda é uma fonte de dados e pode mentir.
   (`non_witness_utxo`); o Cofre exige a transação anterior, confere valor,
   script, destino e taxa e recusa a entrada sem ela.
 - O envio sinaliza RBF (`sequence` 0xfffffffd). Para uma transação pendente
-  com todas as entradas confirmadas e troco não gasto, o histórico oferece
+  com todas as entradas confirmadas e troco não gasto, a ação aparece como
   **substituir**: a nova transação mantém as entradas e os destinos externos e
   tira a taxa extra do troco. Ela paga mais taxa absoluta e por vbyte que a
   original.
 - O CPFP também é montado no navegador: ele soma pai e ancestrais pendentes,
   calcula a taxa do filho e manda o resto para o próximo troco.
-- CPFP e RBF são caminhos alternativos. Transação antiga sem sinal BIP125 só é
-  substituível em nós com full RBF; se o nó recusar, use o CPFP.
+- A tela mostra uma ação só. O RBF é preferido quando a original sinaliza
+  BIP125; sem sinal, o CPFP é preferido quando disponível, porque não depende
+  de full RBF. Se o CPFP não couber, a substituição continua disponível com o
+  aviso. Transação antiga sem sinal só é substituível em nós com full RBF; por
+  isso, sem sinal, a tela já prefere o CPFP quando ele cabe.
 - O arquivo assinado volta para a tela; a conferência de entradas, valores,
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
@@ -544,13 +547,14 @@ package.json
   recusa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
-- **RBF.** As transações novas sinalizam BIP125. O
-  botão **substituir** só aparece para transação pendente com entradas
-  confirmadas e troco não gasto. A substituição mantém as entradas e
-  os destinos externos, tira a taxa extra do troco e paga mais taxa absoluta
-  e por vbyte. Transações antigas sem sinal dependem de full RBF. O Cofre não
-  guarda a transação original: ele confere e assina a substituição. Sinalizar
-  não impede que terceiros substituam sob full RBF.
+- **RBF.** As transações novas sinalizam BIP125. A ação **substituir** só
+  aparece para transação pendente com entradas confirmadas e troco não gasto;
+  quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
+  substituição mantém as entradas e os destinos externos, tira a taxa extra do
+  troco e paga mais taxa absoluta e por vbyte. Transações antigas sem sinal
+  dependem de full RBF. O Cofre não guarda a transação original: ele confere e
+  assina a substituição. Sinalizar não impede que terceiros substituam sob
+  full RBF.
 
 ## Apoie
 
