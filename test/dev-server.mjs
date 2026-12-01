@@ -52,8 +52,8 @@ const funding = fundingValues.map((value, i) => makeTx(
 ));
 
 /* Pendentes:
-   - RBF sinalizado: entradas confirmadas + troco -> "substituir".
-   - CPFP sem sinal: entradas confirmadas + troco -> "acelerar".
+   - RBF sinalizado: entradas confirmadas + troco -> "acelerar" (RBF).
+   - CPFP sem sinal: entradas confirmadas + troco -> "acelerar" (CPFP).
    - Sem troco, com saída de recebimento própria -> só CPFP.
    - Só destinos externos -> nenhuma ação.
    - Parente com troco já gasto -> nenhuma ação.
@@ -111,7 +111,7 @@ const txMulti = makeTx(
     { value: 3000, script: change[4].script }
   ]
 );
-/* Taxa alta de propósito: o clique em substituir encontra a taxa-alvo atual
+/* Taxa alta de propósito: o clique em "acelerar" (RBF) encontra a taxa-alvo atual
    já coberta e desabilita a ação com o motivo. */
 const txRbfRefused = makeTx(
   [{ txid: funding[6].txid, vout: 0, sequence: 0xfffffffd }],
@@ -120,7 +120,7 @@ const txRbfRefused = makeTx(
     { value: 2000, script: change[5].script }
   ]
 );
-/* Troco mínimo: o clique em substituir não consegue cobrir a taxa extra. */
+/* Troco mínimo: o clique em "acelerar" (RBF) não consegue cobrir a taxa extra. */
 const txTinyChange = makeTx(
   [{ txid: funding[7].txid, vout: 0, sequence: 0xfffffffd }],
   [
@@ -133,7 +133,7 @@ const freeFunding = makeTx(
   [{ value: 5000, script: recv[10].script }]
 );
 /* Fallback: o troco mínimo não cobre o RBF, mas a saída de recebimento
-   grande cobre o CPFP. O clique em substituir deve baixar a filha. */
+   grande cobre o CPFP. O clique em "acelerar" (RBF) deve baixar a filha. */
 const fallbackFunding = makeTx(
   [{ txid: inputId(31), vout: 0 }],
   [{ value: 100000, script: recv[9].script }]
@@ -147,7 +147,7 @@ const txFallback = makeTx(
   ]
 );
 /* O caminho inverso: sem sinal e sem cobertura para o CPFP, mas com troco
-   suficiente para a substituição. O clique em acelerar deve baixar o RBF. */
+   suficiente para a substituição. O clique em "acelerar" (CPFP) deve baixar o RBF. */
 const fallbackRbfFunding = makeTx(
   [{ txid: inputId(32), vout: 0 }],
   [{ value: 100000, script: recv[12].script }]
@@ -334,7 +334,6 @@ async function bodyOf(req) {
 function devState() {
   return {
     xpub: USER,
-    mnemonic: hd.mnemonic,
     electrum_port: fake.port,
     pending: [...pendingTxs].map(([txid, item]) => ({ txid, label: item.label })),
     broadcasts: fake.broadcasts.map(item => ({ txid: item.txid })),
@@ -347,17 +346,24 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, 'http://localhost');
     if (u.pathname.startsWith('/api/')) {
       const body = await bodyOf(req);
-      if (u.pathname === '/api/dev/state') return json(res, 200, devState());
+      if (u.pathname === '/api/dev/state') {
+        if (req.method !== 'GET') return json(res, 405, { error: 'use GET' });
+        return json(res, 200, devState());
+      }
       if (u.pathname === '/api/dev/broadcast-error') {
-        let data = {};
-        try { data = body ? JSON.parse(body) : {}; } catch (e) {}
+        if (req.method !== 'POST') return json(res, 405, { error: 'use POST' });
+        let data;
+        try { data = body ? JSON.parse(body) : {}; }
+        catch (e) { return json(res, 400, { error: 'json inválido' }); }
         broadcastError = String(data.error || '');
         fake.setBroadcastError(broadcastError);
         return json(res, 200, devState());
       }
       if (u.pathname === '/api/dev/confirm') {
-        let data = {};
-        try { data = body ? JSON.parse(body) : {}; } catch (e) {}
+        if (req.method !== 'POST') return json(res, 405, { error: 'use POST' });
+        let data;
+        try { data = body ? JSON.parse(body) : {}; }
+        catch (e) { return json(res, 400, { error: 'json inválido' }); }
         const ok = confirmPending(String(data.txid || ''), data.height);
         return json(res, ok ? 200 : 404, Object.assign({ ok }, devState()));
       }

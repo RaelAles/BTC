@@ -140,6 +140,7 @@
     broadcastSent: false, // a transação já foi publicada
     broadcastSeq: 0,    // descarta resposta de um arquivo que já saiu da tela
     cpfpSeq: 0,         // descarta resposta de uma aceleração que já saiu da tela
+    boostBusy: false,   // trava o clique repetido enquanto o PSBT é montado
     boostErrors: new Map(), // txid -> { action, spec, transient, timer } da ação recusada
     sendValidationError: null, // erro de campo no #send-status, separado do PSBT
     screen: 'carteira', // tela em vigor (carteira | historico)
@@ -306,7 +307,6 @@
     ["enviado","sent","enviado","envoyé","inviato","gesendet","verzonden","enviat","enviado"],
     ["auto","self","auto","auto","auto","selbst","zelf","auto","auto"],
     ["acelerar","speed up","acelerar","accélérer","accelera","beschleunigen","versnellen","accelerar","acelerar"],
-    ["substituir","replace","sustituir","remplacer","sostituisci","ersetzen","vervangen","substituir","substituír"],
     ["taxa já coberta","fee already covered","comisión ya cubierta","frais déjà couverts","commissione già coperta","Gebühr bereits gedeckt","kosten al gedekt","comissió ja coberta","comisión xa cuberta"],
     ["troco insuficiente","insufficient change","cambio insuficiente","monnaie insuffisante","resto insufficiente","Wechselgeld reicht nicht","wisselgeld onvoldoende","canvi insuficient","troco insuficiente"],
     ["saída não cobre a taxa","output doesn't cover the fee","la salida no cubre la comisión","la sortie ne couvre pas les frais","l'uscita non copre la commissione","Ausgabe deckt die Gebühr nicht","uitgang dekt de kosten niet","la sortida no cobreix la comissió","a saída non cobre a comisión"],
@@ -414,9 +414,7 @@
     ["a transação já paga a taxa alvo; não há o que substituir","the transaction already pays the target fee; there is nothing to replace","la transacción ya paga la comisión objetivo; no hay nada que sustituir","la transaction paie déjà les frais cibles ; il n'y a rien à remplacer","la transazione paga già la commissione obiettivo; non c'è nulla da sostituire","die Transaktion zahlt bereits die Zielgebühr; es gibt nichts zu ersetzen","de transactie betaalt de doelkosten al; er is niets te vervangen","la transacció ja paga la comissió objectiu; no hi ha res a substituir","a transacción xa paga a comisión obxectivo; non hai nada que substituír"],
     ["a transação tem mais de um destino externo; não é possível montar a substituição","the transaction has more than one external destination; the replacement cannot be built","la transacción tiene más de un destino externo; no se puede armar la sustitución","la transaction a plus d'une destination externe ; impossible d'assembler le remplacement","la transazione ha più di una destinazione esterna; non è possibile comporre la sostituzione","die Transaktion hat mehr als ein externes Ziel; die Ersetzung kann nicht erstellt werden","de transactie heeft meer dan één externe bestemming; de vervanging kan niet worden opgebouwd","la transacció té més d'una destinació externa; no es pot muntar la substitució","a transacción ten máis dun destino externo; non é posible montar a substitución"],
     ["o troco não cobre a taxa extra da substituição: faltam {remaining} sats para {target} sats a {rate} sat/vB","the change does not cover the replacement's extra fee: {remaining} sats are missing to reach {target} sats at {rate} sat/vB","el cambio no cubre la comisión extra de la sustitución: faltan {remaining} sats para llegar a {target} sats a {rate} sat/vB","la monnaie ne couvre pas les frais supplémentaires du remplacement : il manque {remaining} sats pour atteindre {target} sats à {rate} sat/vB","il resto non copre la commissione extra della sostituzione: mancano {remaining} sats per arrivare a {target} sats a {rate} sat/vB","das Wechselgeld deckt die zusätzliche Gebühr der Ersetzung nicht: es fehlen {remaining} sats, um {target} sats bei {rate} sat/vB zu erreichen","het wisselgeld dekt de extra kosten van de vervanging niet: er ontbreken {remaining} sats om {target} sats bij {rate} sat/vB te halen","el canvi no cobreix la comissió extra de la substitució: falten {remaining} sats per arribar a {target} sats a {rate} sat/vB","o troco non cobre a comisión extra da substitución: faltan {remaining} sats para chegar a {target} sats a {rate} sat/vB"],
-    ["RBF (sem sinal BIP125; depende de full RBF)","RBF (no BIP125 signal; depends on full RBF)","RBF (sin señal BIP125; depende de full RBF)","RBF (sans signal BIP125 ; dépend de full RBF)","RBF (senza segnale BIP125; dipende da full RBF)","RBF (kein BIP125-Signal; hängt von full RBF ab)","RBF (geen BIP125-signaal; hangt af van full RBF)","RBF (sense senyal BIP125; depèn de full RBF)","RBF (sen sinal BIP125; depende de full RBF)"],
     ["acelerar (sem sinal BIP125; depende de full RBF)","speed up (no BIP125 signal; depends on full RBF)","acelerar (sin señal BIP125; depende de full RBF)","accélérer (sans signal BIP125 ; dépend de full RBF)","accelera (senza segnale BIP125; dipende da full RBF)","beschleunigen (kein BIP125-Signal; hängt von full RBF ab)","versnellen (geen BIP125-signaal; hangt af van full RBF)","accelerar (sense senyal BIP125; depèn de full RBF)","acelerar (sen sinal BIP125; depende de full RBF)"],
-    ["substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco","replacement downloaded: fee {old} → {new} sat/vB; {extra} sats came out of the change","sustitución descargada: comisión {old} → {new} sat/vB; {extra} sats salieron del cambio","remplacement téléchargé : frais {old} → {new} sat/vB ; {extra} sats pris sur la monnaie","sostituzione scaricata: commissione {old} → {new} sat/vB; {extra} sats sono usciti dal resto","Ersetzung heruntergeladen: Gebühr {old} → {new} sat/vB; {extra} sats stammen aus dem Wechselgeld","vervanging gedownload: kosten {old} → {new} sat/vB; {extra} sats kwamen uit het wisselgeld","substitució baixada: comissió {old} → {new} sat/vB; {extra} sats han sortit del canvi","substitución descargada: comisión {old} → {new} sat/vB; {extra} sats saíron do troco"],
     ["taxa inválida: use de 0,001 a 10 000 sat/vB","invalid fee: use 0.001 to 10,000 sat/vB","comisión no válida: usa de 0,001 a 10 000 sat/vB","frais invalides : utilisez de 0,001 à 10 000 sat/vB","commissione non valida: usa da 0,001 a 10 000 sat/vB","ungültige Gebühr: Verwende 0,001 bis 10 000 sat/vB","ongeldige kosten: gebruik 0,001 tot 10 000 sat/vB","comissió no vàlida: fes servir de 0,001 a 10 000 sat/vB","comisión non válida: usa de 0,001 a 10 000 sat/vB"],
     ["entrada sem acesso à transação anterior (non_witness_utxo)","input without access to the previous transaction (non_witness_utxo)","entrada sin acceso a la transacción anterior (non_witness_utxo)","entrée sans accès à la transaction précédente (non_witness_utxo)","input senza accesso alla transazione precedente (non_witness_utxo)","Eingang ohne Zugriff auf die vorherige Transaktion (non_witness_utxo)","invoer zonder toegang tot de vorige transactie (non_witness_utxo)","entrada sense accés a la transacció anterior (non_witness_utxo)","entrada sen acceso á transacción anterior (non_witness_utxo)"],
     ["transação anterior da entrada {txid} não encontrada","previous transaction for input {txid} not found","transacción anterior de la entrada {txid} no encontrada","transaction précédente de l'entrée {txid} introuvable","transazione precedente dell'input {txid} non trovata","vorherige Transaktion des Eingangs {txid} nicht gefunden","vorige transactie van invoer {txid} niet gevonden","transacció anterior de l'entrada {txid} no trobada","transacción anterior da entrada {txid} non atopada"],
@@ -992,7 +990,7 @@
     if (spec && (spec.kind === 'ok' || spec.kind === 'error')) el.classList.add(spec.kind);
   }
   function paintStatuses() {
-    ['#status', '#send-status', '#broadcast-status'].forEach(function (sel) {
+    ['#status', '#send-status', '#broadcast-status', '#tx-boost-status'].forEach(function (sel) {
       paintStatusTo($(sel));
     });
   }
@@ -2966,7 +2964,7 @@
   }
   function boostFailureText(item) {
     var key = item && item.spec ? String(item.spec.key || item.spec.raw || '') : '';
-    if (!key) return '';
+    if (!key) return t('indisponível');
     if (/já paga a taxa alvo/.test(key)) return t('taxa já coberta');
     if (/troco não cobre|não tem troco/.test(key)) return t('troco insuficiente');
     if (/a saída do pai não cobre/.test(key)) return t('saída não cobre a taxa');
@@ -3016,7 +3014,7 @@
 
   function boostTransientKey(key) {
     if (!key) return false;
-    return /taxa indisponível|tente de novo|histórico incompleto|carteira ainda não sincronizada|carteira não carregada|Electrum indisponível|nenhum servidor Electrum respondeu|timeout|muitos pedidos|conexão Electrum|transação anterior da entrada .* não encontrada|transação pai não encontrada|taxa da transação (original|pai) indisponível|entrada ainda não confirmada|já paga a taxa alvo|endereço de troco indisponível/i.test(String(key));
+    return /taxa indisponível|tente de novo|histórico incompleto|carteira ainda não sincronizada|carteira não carregada|Electrum indisponível|nenhum servidor Electrum respondeu|timeout|muitos pedidos|conexão Electrum|transação anterior da entrada .* não encontrada|transação pai não encontrada|taxa da transação (original|pai) indisponível|endereço de troco indisponível/i.test(String(key));
   }
 
   function boostFailureIsTransient(e) {
@@ -3036,7 +3034,7 @@
     if (failure) {
       var full = boostFailureFull(failure);
       var reason = boostFailureText(failure);
-      return '<button type="button" disabled aria-disabled="true" data-' + action + '="' +
+      return '<button type="button" aria-disabled="true" data-' + action + '="' +
         esc(tx.txid) + '" title="' + esc(full) + '">' + esc(reason) + '</button>';
     }
 
@@ -3306,8 +3304,36 @@
     if (item) item.timer = 0;
   }
 
+  /* O botão recusado continua focável (aria-disabled, não disabled), então o
+     foco não cai no body quando a lista é redesenhada. O nó antigo é trocado
+     pelo desenho; o foco volta para o botão novo ou, se a linha sumiu, para o
+     título do histórico. */
+  function historyFocusActive() {
+    var list = $('#history-list');
+    var active = document.activeElement;
+    return !!(list && active && active !== document.body && list.contains(active));
+  }
+
+  function focusBoostAction(txid, action, hadFocus) {
+    if (!hadFocus) return;
+    var list = $('#history-list');
+    var target = null;
+    if (list) {
+      $$('button', list).some(function (btn) {
+        if (btn.getAttribute('data-' + action) === txid) {
+          target = btn;
+          return true;
+        }
+        return false;
+      });
+    }
+    if (!target) target = $('#head-historico');
+    if (target) target.focus({ preventScroll: true });
+  }
+
   function markBoostFailure(txid, action, e, transient) {
     var key = boostErrorKey(txid);
+    var hadFocus = historyFocusActive();
     stopBoostTimer(state.boostErrors.get(key));
     var item = {
       action: action,
@@ -3316,6 +3342,7 @@
       timer: 0
     };
     state.boostErrors.set(key, item);
+    setStatusTo($('#tx-boost-status'), null, item.spec);
     if (item.transient) {
       item.timer = setTimeout(function () {
         if (state.boostErrors.get(key) !== item) return;
@@ -3324,6 +3351,7 @@
     }
     resetHistoryTable();
     renderHistory();
+    focusBoostAction(txid, action, hadFocus);
     updateScroll();
   }
 
@@ -3331,10 +3359,13 @@
     var key = boostErrorKey(txid);
     var item = state.boostErrors.get(key);
     if (!item) return;
+    var hadFocus = historyFocusActive();
     stopBoostTimer(item);
     state.boostErrors.delete(key);
+    setStatusTo($('#tx-boost-status'), null, null);
     resetHistoryTable();
     renderHistory();
+    focusBoostAction(txid, item.action, hadFocus);
     updateScroll();
   }
 
@@ -3342,6 +3373,7 @@
     state.cpfpSeq++;
     state.boostErrors.forEach(stopBoostTimer);
     state.boostErrors.clear();
+    setStatusTo($('#tx-boost-status'), null, null);
     resetHistoryTable();
   }
 
@@ -3372,10 +3404,22 @@
   }
 
   async function startBoost(txid, action) {
-    if (!state.xpub) return;
+    if (!state.xpub || state.boostBusy) return;
+    state.boostBusy = true;
+    try {
+      await runBoost(txid, action);
+    } finally {
+      state.boostBusy = false;
+    }
+  }
+
+  async function runBoost(txid, action) {
     var tx = transactionByTxid(txid);
     var order = boostOrder(tx, action);
-    if (!order.length) return;
+    if (!order.length) {
+      markBoostFailure(txid, action, fail('indisponível'), true);
+      return;
+    }
     var seq = ++state.cpfpSeq;
     var xpub = state.xpub;
     var rate;
@@ -3429,7 +3473,7 @@
     var error = firstError || lastError;
     if (!error) return;
     markBoostFailure(txid, action, error,
-      boostFailureIsTransient(firstError) || boostFailureIsTransient(lastError));
+      boostFailureIsTransient(firstError) && boostFailureIsTransient(lastError));
   }
 
   function startCpfp(txid) { return startBoost(txid, 'cpfp'); }
@@ -4053,9 +4097,16 @@
     var historyList = $('#history-list');
     if (historyList) historyList.addEventListener('click', function (ev) {
       var cpfp = ev.target.closest ? ev.target.closest('[data-cpfp]') : null;
-      if (cpfp) { startCpfp(cpfp.getAttribute('data-cpfp')); return; }
+      if (cpfp) {
+        if (cpfp.getAttribute('aria-disabled') === 'true' || cpfp.disabled) return;
+        startCpfp(cpfp.getAttribute('data-cpfp'));
+        return;
+      }
       var rbf = ev.target.closest ? ev.target.closest('[data-rbf]') : null;
-      if (rbf) startRbf(rbf.getAttribute('data-rbf'));
+      if (rbf) {
+        if (rbf.getAttribute('aria-disabled') === 'true' || rbf.disabled) return;
+        startRbf(rbf.getAttribute('data-rbf'));
+      }
     });
 
     var scanContinue = $('#scan-continue');

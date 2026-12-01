@@ -258,7 +258,7 @@ dois sentidos do fallback.
 
 Rotas só de desenvolvimento:
 
-- `GET /api/dev/state` — xpub, frase de teste, pendentes, broadcasts e erro.
+- `GET /api/dev/state` — xpub, pendentes, broadcasts e erro.
 - `POST /api/dev/broadcast-error` com `{"error":"txn-mempool-conflict"}` —
   força a próxima recusa; use `{"error":""}` para voltar a aceitar.
 - `POST /api/dev/confirm` com `{"txid":"..."}` — confirma uma pendente e

@@ -65,13 +65,13 @@ for (const key of [
   'transação anterior da entrada ' + 'a'.repeat(64) + ' não encontrada',
   'transação pai não encontrada para o non_witness_utxo',
   'taxa da transação original indisponível',
-  'entrada ainda não confirmada; use o CPFP',
-  'a transação já paga a taxa alvo; não há o que substituir',
   'endereço de troco indisponível'
 ]) {
   assert.equal(boostTransientKey(key), true, 'recusa transitória: ' + key);
 }
 for (const key of [
+  'a transação já paga a taxa alvo; não há o que substituir',
+  'entrada ainda não confirmada; use o CPFP',
   'o troco não cobre a taxa extra da substituição: faltam 10 sats para 20 sats a 10 sat/vB',
   'a saída do pai não cobre a taxa necessária (o retorno ficaria abaixo do pó de 546 sats)',
   'saída própria já gasta; substituir o pai invalidaria a transação filha',
@@ -90,8 +90,47 @@ assert.doesNotMatch(app, /var label = action === 'rbf' \? t\('substituir'\)/,
 console.log('ok   legenda visível única');
 
 /* ---------------- 5. recusa do CPFP não vira "indisponível" ---------------- */
-assert.match(app, /a saída do pai não cobre[\s\S]*?t\('saída não cobre a taxa'\)/,
+assert.match(extract('boostFailureText'), /a saída do pai não cobre[\s\S]*?t\('saída não cobre a taxa'\)/,
   'a recusa de cobertura do CPFP tem um motivo curto específico');
 console.log('ok   recusa de cobertura do CPFP tem motivo específico');
+
+/* ---------------- 6. botão recusado continua focável ---------------- */
+const boostSource = ['boostPlan', 'boostFailure', 'boostFailureFull',
+  'boostFailureText', 'historyActionsHtml'].map(extract).join('\n');
+const boostState = { boostErrors: new Map() };
+const view = new Function('t', 'esc', 'state', 'specText', 'boostErrorKey',
+  boostSource + '\nreturn { historyActionsHtml: historyActionsHtml };')(
+  key => key,
+  value => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+  boostState,
+  spec => (spec && spec.full) || '',
+  txid => String(txid || '').toLowerCase()
+);
+const refusedTxid = 'aa'.repeat(32);
+boostState.boostErrors.set(refusedTxid, {
+  action: 'cpfp',
+  spec: {
+    key: 'a saída do pai não cobre a taxa necessária (o retorno ficaria abaixo do pó de 546 sats)',
+    full: 'a saída do pai não cobre a taxa necessária (o retorno ficaria abaixo do pó de 546 sats)'
+  }
+});
+const withId = row => Object.assign(row, { txid: refusedTxid });
+const refused = view.historyActionsHtml(withId(tx(true, true, false)));
+assert.match(refused, /^<button type="button" aria-disabled="true" data-cpfp="/,
+  'o botão recusado usa aria-disabled e continua focável');
+assert.doesNotMatch(refused, /\sdisabled(\s|>)/,
+  'o botão recusado não usa disabled');
+assert.match(refused, />saída não cobre a taxa<\/button>$/,
+  'o botão recusado mostra o motivo curto');
+boostState.boostErrors.set(refusedTxid, { action: 'rbf', spec: null });
+assert.match(view.historyActionsHtml(withId(tx(true, false, true))), />indisponível<\/button>$/,
+  'sem motivo reconhecido o botão ainda tem rótulo');
+boostState.boostErrors.clear();
+assert.match(view.historyActionsHtml(withId(tx(true, true, true))), /data-rbf="/,
+  'sem recusa, o botão volta a agir');
+assert.equal(view.historyActionsHtml(withId(tx(false, false, true))), '',
+  'sem ação elegível não há botão');
+console.log('ok   botão recusado continua focável e mantém o motivo curto');
 
 console.log('\ntestes da interface de aceleração passaram');
