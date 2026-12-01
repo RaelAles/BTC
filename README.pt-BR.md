@@ -203,7 +203,7 @@ legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
 nem com uma fonte independente.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`11efb9e720c838e7a45e4517f8d3625d57c937836219d0a9b8c63bb50b0d09a5` — rode
+`234ba2ca9d585cfe9dbae242cf68a58678ce1ff6fbb1d0ab0a4d6222ba6a2081` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
@@ -360,7 +360,7 @@ O proxy não aceita xpub, endereços, scripts, pubkeys nem rotas de carteira.
 ### `GET /api/fees`
 
 Devolve `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `incremental_relay_kvb`, `incremental_relay_source`, `unit`,
+`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `unit`,
 `sources[]` e `updated_at`. O caminho do Worker guarda
 a resposta por 30 segundos; `?session=…` usa a conexão reaproveitada do Durable
 Object. A tela usa `levels.next` e não mostra o host da fonte. Nível

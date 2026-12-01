@@ -44,10 +44,11 @@ function mapFind(map, type) {
     'BTC/kvB × 1e8 dá o sat/kvB inteiro, sem perda');
   assert.deepEqual(r.j.sat_per_vb, { next: 11 });
   assert.deepEqual(r.j.floored, { next: false });
-  assert.equal(r.j.relay_min_kvb, 100);
+  assert.equal(r.j.relay_min_kvb, 100,
+    'sem resposta do servidor, o piso do aviso cai no padrão do projeto');
   assert.equal(r.j.incremental_relay_kvb, 100,
     'sem resposta do servidor, a margem do RBF cai no padrão do projeto');
-  assert.equal(r.j.incremental_relay_source, 'default');
+  assert.equal(r.j.relay_source, 'default');
   assert.deepEqual(r.j.targets, { next: 2 },
     'a cotação é o estimatefee(2)');
   assert.equal(r.j.source, 'electrum');
@@ -67,18 +68,19 @@ function mapFind(map, type) {
   const r = await reqFees(env);
   assert.equal(r.status, 200, JSON.stringify(r.j));
   assert.equal(r.j.incremental_relay_kvb, 500, 'mempool.get_info manda na margem');
-  assert.equal(r.j.incremental_relay_source, 'mempool.get_info');
+  assert.equal(r.j.relay_min_kvb, 1000, 'e também no piso do aviso');
+  assert.equal(r.j.relay_source, 'mempool.get_info');
   await fake.close();
 
   /* Sem mempool.get_info, blockchain.relayfee (1.4) é a fonte: 0,00001 BTC/kvB
-     = 1000 sat/kvB (o padrão da v29). O piso do aviso continua o do projeto. */
+     = 1000 sat/kvB (o padrão da v29), para a margem e para o aviso. */
   const soRelay = await startFakeElectrum({ fees: { 2: 0.00001 }, relayFee: 0.00001 });
   const env2 = { ELECTRUM_SERVERS: '127.0.0.1:' + soRelay.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
   const r2 = await reqFees(env2);
   assert.equal(r2.status, 200, JSON.stringify(r2.j));
   assert.equal(r2.j.incremental_relay_kvb, 1000);
-  assert.equal(r2.j.incremental_relay_source, 'blockchain.relayfee');
-  assert.equal(r2.j.relay_min_kvb, 100, 'o piso do aviso segue o padrão do projeto');
+  assert.equal(r2.j.relay_source, 'blockchain.relayfee');
+  assert.equal(r2.j.relay_min_kvb, 1000, 'o piso do aviso segue o servidor');
   await soRelay.close();
   console.log('ok   margem de substituição consultada no servidor');
 }

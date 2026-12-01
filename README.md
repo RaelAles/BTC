@@ -210,7 +210,7 @@ an
 independent source.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `11efb9e720c838e7a45e4517f8d3625d57c937836219d0a9b8c63bb50b0d09a5` —
+file is `234ba2ca9d585cfe9dbae242cf68a58678ce1ff6fbb1d0ab0a4d6222ba6a2081` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
@@ -368,7 +368,7 @@ routes.
 ### `GET /api/fees`
 
 Returns `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `incremental_relay_kvb`, `incremental_relay_source`, `unit`,
+`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `unit`,
 `sources[]` and `updated_at`. The Worker path caches
 the answer for 30 seconds; `?session=…` uses the Durable Object's reused
 connection. The screen uses `levels.next` and does not show the source host. An

@@ -1793,10 +1793,11 @@ var BTC = (function () {
     var vsize = estimateVsize(inputs.map(function (x) { return x.kind; }), tx.outputs.map(function (x) { return x.script; }));
     var feerate = vsize > 0 ? Number(fee) / vsize : 0;
     if (fee === 0n) throw new Error('PSBT com taxa zero: a rede pode recusar a transação');
-    /* Fora da faixa de 0,1 a 500 sat/vB, a taxa leva uma marca no resumo em
-       vez de recusa: a transação continua assinável. */
-    var feeNotice = feerate > 500 ? 'acima de 500 sat/vB'
-      : feerate < 0.1 ? 'abaixo de 0,1 sat/vB' : '';
+    /* Acima de 500 sat/vB a taxa leva uma marca no resumo em vez de recusa:
+       a transação continua assinável. Abaixo do piso de relay não há marca: o
+       Cofre é offline e não consulta o servidor, então não sabe o piso daquele
+       momento (o Monitor, que consulta, mostra o aviso na revisão dele). */
+    var feeNotice = feerate > 500 ? 'acima de 500 sat/vB' : '';
     /* O valor da entrada só pode ser conferido contra a transação anterior.
        Em p2pkh ele não entra no sighash; em segwit entra, mas com só o
        witness_utxo o coordenador pode mentir sobre a taxa exibida. Exigimos

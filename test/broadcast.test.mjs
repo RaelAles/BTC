@@ -187,10 +187,34 @@ async function fixture({ acct = account, hd: signer = hd, xpub = hd.accounts.bip
     xpub, psbt: signedText(tiny.signed), preview: true
   }, tiny.env);
   assert.equal(belowMin.status, 200, JSON.stringify(belowMin.j));
-  assert.ok(belowMin.j.warnings.some(w => /piso de relay padrão \(0,1 sat\/vB\)/.test(w)),
+  assert.ok(belowMin.j.warnings.some(w => /piso de relay padrão \(0\.1 sat\/vB\)/.test(w)),
     JSON.stringify(belowMin.j.warnings));
+
+  /* O piso é parâmetro (o Monitor passa o relay_min_kvb consultado no
+     servidor): 1 sat/vB avisa uma taxa de 0,12; zero desliga o aviso. */
+  const byScript = new Map([[BTC.bytesToHex(low.addr.script), {
+    address: low.addr.address, path: "m/84'/0'/0'/0/0",
+    account_type: 'bip84', chain: 0, idx: 0
+  }]]);
+  const tight = inspectSignedPsbt({
+    psbtText: signedText(low.signed),
+    byScript,
+    utxos: [],
+    relayMinKvb: 1000
+  });
+  assert.ok(tight.warnings.some(w => /piso de relay padrão \(1 sat\/vB\)/.test(w)),
+    JSON.stringify(tight.warnings));
+  const semPiso = inspectSignedPsbt({
+    psbtText: signedText(low.signed),
+    byScript,
+    utxos: [],
+    relayMinKvb: 0
+  });
+  assert.ok(!semPiso.warnings.some(w => /piso de relay/.test(w)),
+    'piso zero (servidor sem mínimo) desliga o aviso');
+
   await tiny.fake.close();
-  console.log('ok   aviso de taxa segue o piso de relay padrão (0,1 sat/vB)');
+  console.log('ok   aviso de taxa segue o piso de relay consultado');
 }
 
 /* ---------------- 2. recusas antes de qualquer transmissão ---------------- */
