@@ -18,7 +18,7 @@ let id=0; const pending=new Map();
 ws.onmessage=ev=>{const m=JSON.parse(ev.data); if(m.id&&pending.has(m.id)){const {res,rej}=pending.get(m.id);pending.delete(m.id);m.error?rej(new Error(JSON.stringify(m.error))):res(m.result);}};
 function send(method,params={}){const mid=++id;return new Promise((res,rej)=>{pending.set(mid,{res,rej});ws.send(JSON.stringify({id:mid,method,params}));});}
 await send('Runtime.enable'); await send('Page.enable');
-const xpub='xpub6CivfTixRRqAcvALesYmkkL7JHMkbjuM3dKtgUDiWzNcmpovevhPbGUisjFXVM6pWojHnYXMs4HUM8S6qTekRWatk43dGMxCt7mdY82DzDo';
+const xpub='xpub6CDwootAjK1YycduSmTrAAXjfW9A8bPhVamZeofd8wX6rvGm2vLz6qtnqx4FagbFeXJwFThkzDPGkErrjFpLpr1wsj7NXgHHkevPUxHYjUP';
 await send('Runtime.evaluate',{expression:`document.getElementById('xpub').value=${JSON.stringify(xpub)}; document.getElementById('wallet-form').dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));`});
 let out={};
 for (let i=0;i<120;i++) {

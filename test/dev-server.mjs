@@ -2,6 +2,12 @@
    Electrum falso em 127.0.0.1 com um cenário fixo, injeta o transporte no
    lugar de `cloudflare:sockets` e serve o Worker + a UI.
 
+   O cenário usa uma carteira de teste conhecida (bip44) para que o Cofre BTC
+   consiga assinar os PSBTs baixados. Ele cobre as ações do histórico: RBF,
+   CPFP e nenhuma ação. O servidor falso também simula o envio: ao receber
+   `blockchain.transaction.broadcast`, atualiza o mempool, remove a transação
+   substituída e notifica os scripthashes afetados.
+
    node test/dev-server.mjs  →  http://127.0.0.1:8787/ */
 import http from 'node:http';
 import fs from 'node:fs';
@@ -17,47 +23,236 @@ import BTC from '../src/btc-core.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const pub = path.join(__dirname, '..', 'public');
-const USER = 'xpub6CivfTixRRqAcvALesYmkkL7JHMkbjuM3dKtgUDiWzNcmpovevhPbGUisjFXVM6pWojHnYXMs4HUM8S6qTekRWatk43dGMxCt7mdY82DzDo';
 
-/* Cenário: bip86 com duas entradas e um gasto; bip84 com uma entrada. */
-const ua = parseXpub(USER);
-const t86a = await deriveAddress('bip86', ua, 0, 0);
-const t86b = await deriveAddress('bip86', ua, 0, 1);
-const t84a = await deriveAddress('bip84', ua, 0, 0);
-const t86c = await deriveAddress('bip86', ua, 1, 0);
+/* Carteira de teste: 256 bits zerados. A frase é a conhecida "abandon ... art".
+   É só para o dev-server; nunca use para fundos reais. */
+const HD_BITS = '0'.repeat(256);
+const hd = await BTC.deriveHD(HD_BITS);
+const USER = hd.accounts.bip44.xpub;
+const account = parseXpub(USER);
 
-const txA = makeTx([{ txid: '11'.repeat(32), vout: 0 }], [{ value: 11100, script: t86a.script }]);
-const txB = makeTx([{ txid: '12'.repeat(32), vout: 0 }], [{ value: 4000, script: t86b.script }]);
-const txC = makeTx([{ txid: txA.txid, vout: 0 }], [
-  { value: 3000, script: t84a.script },
-  { value: 8000, script: t86b.script }
-]);
-/* Pendente e com troco próprio: é o caso que ganha o botão "acelerar". */
-const other = BTC.derive('10' + '0'.repeat(254));
-const txD = makeTx([{ txid: txC.txid, vout: 1 }], [
-  { value: 3000, script: BTC.scriptFromAddress(other.addresses.p2wpkh) },
-  { value: 4800, script: t86c.script }
-]);
+const recv = [];
+const change = [];
+for (let i = 0; i < 12; i++) {
+  recv.push(await deriveAddress('bip44', account, 0, i));
+  change.push(await deriveAddress('bip44', account, 1, i));
+}
 
-const histories = {
-  [scripthash(t86a.script)]: [{ height: 700000, tx_hash: txA.txid }],
-  [scripthash(t86b.script)]: [
-    { height: 700100, tx_hash: txB.txid },
-    { height: 700200, tx_hash: txC.txid },
-    { height: 0, tx_hash: txD.txid }
-  ],
-  [scripthash(t84a.script)]: [{ height: 700200, tx_hash: txC.txid }],
-  [scripthash(t86c.script)]: [{ height: 0, tx_hash: txD.txid }]
-};
-const txs = {
-  [txA.txid]: txA.raw, [txB.txid]: txB.raw,
-  [txC.txid]: txC.raw, [txD.txid]: txD.raw
-};
+const externalA = BTC.scriptFromAddress(BTC.derive('10' + '0'.repeat(254)).addresses.p2wpkh);
+const externalB = BTC.scriptFromAddress(BTC.derive('01' + '0'.repeat(254)).addresses.p2wpkh);
 
-const fake = await startFakeElectrum({ histories, txs });
+const inputId = n => (n < 16 ? '0' : '') + n.toString(16) + '00'.repeat(31);
+
+/* Saídas confirmadas que financiam os casos pendentes. A última fica livre
+   para testar um envio normal depois. */
+const fundingValues = [50000, 40000, 30000, 20000, 15000, 12000, 7000];
+const funding = fundingValues.map((value, i) => makeTx(
+  [{ txid: inputId(i + 1), vout: 0 }],
+  [{ value, script: recv[i].script }]
+));
+
+/* Pendentes:
+   - RBF sinalizado: entradas confirmadas + troco -> "substituir".
+   - CPFP sem sinal: entradas confirmadas + troco -> "acelerar".
+   - Sem troco, com saída de recebimento própria -> só CPFP.
+   - Só destinos externos -> nenhuma ação.
+   - Parente com troco já gasto -> nenhuma ação.
+   - Filha com entrada ainda no mempool -> só CPFP.
+   - Mais de um destino externo + troco -> só CPFP. */
+const txRbf = makeTx(
+  [{ txid: funding[0].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 30000, script: externalA },
+    { value: 19000, script: change[0].script }
+  ]
+);
+const txCpfp = makeTx(
+  [{ txid: funding[1].txid, vout: 0, sequence: 0xffffffff }],
+  [
+    { value: 25000, script: externalA },
+    { value: 14000, script: change[1].script }
+  ]
+);
+const txNoChange = makeTx(
+  [{ txid: funding[2].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 12000, script: externalA },
+    { value: 17000, script: recv[7].script }
+  ]
+);
+const txNoOwn = makeTx(
+  [{ txid: funding[3].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 9500, script: externalA },
+    { value: 9500, script: externalB }
+  ]
+);
+const txChainParent = makeTx(
+  [{ txid: funding[4].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 8000, script: externalA },
+    { value: 6000, script: change[2].script }
+  ]
+);
+const txChainChild = makeTx(
+  [{ txid: txChainParent.txid, vout: 1, sequence: 0xfffffffd }],
+  [
+    { value: 2500, script: externalA },
+    { value: 2500, script: change[3].script }
+  ]
+);
+const txMulti = makeTx(
+  [{ txid: funding[5].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 4000, script: externalA },
+    { value: 4000, script: externalB },
+    { value: 3000, script: change[4].script }
+  ]
+);
+
+const scenario = [
+  ...funding.map((item, i) => ({
+    txid: item.txid, tx: item.tx, raw: item.raw, height: 700000 + i, label: 'funding ' + (i + 1)
+  })),
+  { txid: txRbf.txid, tx: txRbf.tx, raw: txRbf.raw, height: 0, label: 'RBF sinalizado' },
+  { txid: txCpfp.txid, tx: txCpfp.tx, raw: txCpfp.raw, height: 0, label: 'CPFP sem sinal' },
+  { txid: txNoChange.txid, tx: txNoChange.tx, raw: txNoChange.raw, height: 0, label: 'CPFP sem troco' },
+  { txid: txNoOwn.txid, tx: txNoOwn.tx, raw: txNoOwn.raw, height: 0, label: 'sem ação: só externos' },
+  { txid: txChainParent.txid, tx: txChainParent.tx, raw: txChainParent.raw, height: 0, label: 'sem ação: troco gasto pela filha' },
+  { txid: txChainChild.txid, tx: txChainChild.tx, raw: txChainChild.raw, height: 0, label: 'CPFP: entrada ainda pendente' },
+  { txid: txMulti.txid, tx: txMulti.tx, raw: txMulti.raw, height: 0, label: 'CPFP: dois destinos externos' }
+];
+
+const byTxid = new Map(scenario.map(item => [item.txid, item]));
+const txs = Object.fromEntries(scenario.map(item => [item.txid, item.raw]));
+
+function scriptsTouched(tx) {
+  const out = new Set();
+  for (const inp of tx.inputs) {
+    const prev = byTxid.get(inp.txid);
+    const prevOut = prev && prev.tx.outputs[inp.vout];
+    if (prevOut) out.add(scripthash(prevOut.script));
+  }
+  for (const output of tx.outputs) out.add(scripthash(output.script));
+  return out;
+}
+
+const histories = {};
+function addHistory(script, txid, height) {
+  const sh = scripthash(script);
+  const list = histories[sh] || (histories[sh] = []);
+  if (!list.some(e => e.tx_hash === txid)) list.push({ height, tx_hash: txid });
+}
+for (const item of scenario) {
+  for (const inp of item.tx.inputs) {
+    const prev = byTxid.get(inp.txid);
+    const prevOut = prev && prev.tx.outputs[inp.vout];
+    if (prevOut) addHistory(prevOut.script, item.txid, item.height);
+  }
+  for (const out of item.tx.outputs) addHistory(out.script, item.txid, item.height);
+}
+
+const pendingTxs = new Map();
+const txScripts = new Map();
+const labels = new Map();
+for (const item of scenario) {
+  labels.set(item.txid, item.label);
+  txScripts.set(item.txid, scriptsTouched(item.tx));
+  if (item.height === 0) pendingTxs.set(item.txid, { tx: item.tx, raw: item.raw, label: item.label });
+}
+
+let broadcastError = '';
+let fake;
+
+function removePending(txid) {
+  const shs = txScripts.get(txid) || new Set();
+  for (const sh of shs) {
+    const hist = fake.histories.get(sh) || [];
+    fake.histories.set(sh, hist.filter(e => e.tx_hash !== txid));
+    const mem = fake.mempool.get(sh) || [];
+    fake.mempool.set(sh, mem.filter(e => e.tx_hash !== txid));
+  }
+  fake.txs.delete(txid);
+  pendingTxs.delete(txid);
+  txScripts.delete(txid);
+  labels.delete(txid);
+  return shs;
+}
+
+/* Uma substituição conflita não só com a original, mas com toda filha dela. */
+function withDescendants(ids) {
+  const removed = new Set(ids);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const [txid, item] of pendingTxs) {
+      if (removed.has(txid)) continue;
+      if (item.tx.inputs.some(inp => removed.has(inp.txid))) {
+        removed.add(txid);
+        changed = true;
+      }
+    }
+  }
+  return removed;
+}
+
+function onBroadcast({ hex, txid, tx }) {
+  const affected = new Set();
+  const inputs = new Set(tx.inputs.map(inp => inp.txid + ':' + inp.vout));
+  const conflicts = [];
+  for (const [id, item] of pendingTxs) {
+    if (item.tx.inputs.some(inp => inputs.has(inp.txid + ':' + inp.vout))) conflicts.push(id);
+  }
+  for (const id of withDescendants(conflicts)) {
+    for (const sh of removePending(id)) affected.add(sh);
+  }
+
+  byTxid.set(txid, { tx, raw: hex });
+  fake.txs.set(txid, hex);
+  const shs = scriptsTouched(tx);
+  txScripts.set(txid, shs);
+  for (const sh of shs) {
+    const hist = fake.histories.get(sh) || [];
+    if (!hist.some(e => e.tx_hash === txid)) hist.push({ height: 0, tx_hash: txid });
+    fake.histories.set(sh, hist);
+    const mem = fake.mempool.get(sh) || [];
+    if (!mem.some(e => e.tx_hash === txid)) mem.push({ height: 0, tx_hash: txid });
+    fake.mempool.set(sh, mem);
+    affected.add(sh);
+  }
+  pendingTxs.set(txid, { tx, raw: hex, label: 'transmitida' });
+  labels.set(txid, 'transmitida');
+  for (const sh of affected) fake.notify(sh);
+}
+
+function confirmPending(txid, height) {
+  const item = pendingTxs.get(txid);
+  if (!item) return false;
+  const h = Number(height) || 800000;
+  const shs = txScripts.get(txid) || new Set();
+  for (const sh of shs) {
+    const hist = fake.histories.get(sh) || [];
+    for (const entry of hist) if (entry.tx_hash === txid) entry.height = h;
+    const mem = fake.mempool.get(sh) || [];
+    fake.mempool.set(sh, mem.filter(e => e.tx_hash !== txid));
+  }
+  pendingTxs.delete(txid);
+  labels.set(txid, 'confirmada');
+  for (const sh of shs) fake.notify(sh);
+  return true;
+}
+
+fake = await startFakeElectrum({
+  histories,
+  txs,
+  onBroadcast: event => onBroadcast(event)
+});
 setConnectOverride(nodeConnect);
 
-const env = { ELECTRUM_SERVERS: '127.0.0.1:' + fake.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
+const env = {
+  ELECTRUM_SERVERS: '127.0.0.1:' + fake.port + ':tcp',
+  ELECTRUM_TIMEOUT_MS: '5000'
+};
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
@@ -66,19 +261,55 @@ const types = {
   '.txt': 'text/plain; charset=utf-8'
 };
 
+function json(res, status, data) {
+  res.writeHead(status, Object.assign({}, SECURITY_HEADERS, {
+    'Content-Type': 'application/json; charset=utf-8'
+  }));
+  res.end(JSON.stringify(data));
+}
+
+async function bodyOf(req) {
+  let body = '';
+  for await (const chunk of req) body += chunk;
+  return body;
+}
+
+function devState() {
+  return {
+    xpub: USER,
+    mnemonic: hd.mnemonic,
+    electrum_port: fake.port,
+    pending: [...pendingTxs].map(([txid, item]) => ({ txid, label: item.label })),
+    broadcasts: fake.broadcasts.map(item => ({ txid: item.txid })),
+    broadcast_error: broadcastError
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, 'http://localhost');
     if (u.pathname.startsWith('/api/')) {
-      let body = '';
-      for await (const chunk of req) body += chunk;
+      const body = await bodyOf(req);
+      if (u.pathname === '/api/dev/state') return json(res, 200, devState());
+      if (u.pathname === '/api/dev/broadcast-error') {
+        let data = {};
+        try { data = body ? JSON.parse(body) : {}; } catch (e) {}
+        broadcastError = String(data.error || '');
+        fake.setBroadcastError(broadcastError);
+        return json(res, 200, devState());
+      }
+      if (u.pathname === '/api/dev/confirm') {
+        let data = {};
+        try { data = body ? JSON.parse(body) : {}; } catch (e) {}
+        const ok = confirmPending(String(data.txid || ''), data.height);
+        return json(res, ok ? 200 : 404, Object.assign({ ok }, devState()));
+      }
       const headers = {};
       if (body) headers['Content-Type'] = req.headers['content-type'] || 'application/json';
       const request = new Request('http://localhost' + u.pathname + u.search, {
         method: req.method, headers, body: body || undefined
       });
       const response = await worker.fetch(request, env);
-      // repassa também os cabeçalhos de segurança que o Worker aplicou
       const respostaHeaders = {};
       for (const [name, value] of response.headers) respostaHeaders[name] = value;
       res.writeHead(response.status, respostaHeaders);
@@ -92,8 +323,6 @@ const server = http.createServer(async (req, res) => {
       res.end('not found');
       return;
     }
-    // o asset layer do Cloudflare lê public/_headers; aqui aplicamos os
-    // mesmos valores para o dev local não esconder a CSP
     res.writeHead(200, Object.assign({}, SECURITY_HEADERS, {
       'Content-Type': types[path.extname(full)] || 'application/octet-stream'
     }));
@@ -105,4 +334,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(8787, '127.0.0.1', () => console.log('dev http://127.0.0.1:8787/ (electrum falso na porta ' + fake.port + ')'));
+server.listen(8787, '127.0.0.1', () => {
+  console.log('dev http://127.0.0.1:8787/ (electrum falso na porta ' + fake.port + ')');
+  console.log('xpub: ' + USER);
+  console.log('mnemonic: ' + hd.mnemonic);
+  console.log('pendentes: ' + [...pendingTxs.values()].map(item => item.label).join(' · '));
+});

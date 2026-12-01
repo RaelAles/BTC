@@ -251,6 +251,23 @@ node test/dev-server.mjs
 # http://127.0.0.1:8787/
 ```
 
+The scenario uses a bip44 test wallet and prints the xpub and the 24-word
+phrase in the terminal. The phrase is for signing the PSBTs in Cofre BTC; it
+is test-only, never use it for real funds. The scenario covers the history
+actions: RBF, CPFP and no action, plus a child with an unconfirmed input and a
+transaction whose change was already spent. The fake Electrum accepts
+broadcasts, removes the replaced transaction, updates the mempool and
+notifies the scripthashes.
+
+Development-only routes:
+
+- `GET /api/dev/state` — xpub, test phrase, pending transactions, broadcasts
+  and error.
+- `POST /api/dev/broadcast-error` with `{"error":"txn-mempool-conflict"}` —
+  forces the next refusal; use `{"error":""}` to accept again.
+- `POST /api/dev/confirm` with `{"txid":"..."}` — confirms a pending
+  transaction and updates the history.
+
 The optional `test/cdp-ui.mjs` drives a headless Chromium (it expects
 Chromium installed and the dev server running) and writes a screenshot to
 `/tmp/cloud-ui.png`.
