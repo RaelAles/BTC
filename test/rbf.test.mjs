@@ -101,7 +101,8 @@ async function scanWith(parent, opts = {}) {
   assert.equal(j.old_txid, parent.txid);
   assert.equal(j.rbf, true, 'a substituição sinaliza BIP125');
   assert.ok(j.fee_sats > 1000, 'a substituição paga mais taxa absoluta');
-  assert.ok(j.fee_sats >= 1000 + j.vsize, 'a taxa extra cobre ao menos 1 sat/vB');
+  assert.ok(j.fee_sats >= 1000 + Math.ceil(j.vsize / 10),
+    'a taxa extra cobre ao menos o piso de relay (0,1 sat/vB) da vsize');
   assert.ok(j.fee_rate >= target - 1e-9,
     'a substituição atinge a taxa alvo: ' + j.fee_rate);
 
@@ -133,8 +134,8 @@ async function scanWith(parent, opts = {}) {
   const actualVsize = BTC.vsizeOf(final);
   const parentVsize = BTC.vsizeOf(parent.tx);
   assert.equal(actualFee, BigInt(j.fee_sats), 'a taxa montada é a taxa assinada');
-  assert.ok(actualFee >= 1000n + BigInt(actualVsize),
-    'a taxa assinada cobre a original + 1 sat/vB da vsize real');
+  assert.ok(actualFee >= 1000n + BigInt(Math.ceil(actualVsize / 10)),
+    'a taxa assinada cobre a original + o piso de relay da vsize real');
   assert.ok(Number(actualFee) / actualVsize > 1000 / parentVsize,
     'a taxa por vbyte assinada é maior que a da original');
 
@@ -204,6 +205,28 @@ async function scanWith(parent, opts = {}) {
   await client.close();
   await fake.close();
   console.log('ok   RBF recusa substituição sem ganho de taxa');
+}
+
+/* ---------------- 5b. a margem é o piso de relay ---------------- */
+/* A original paga 1 sat (taxa por vbyte baixíssima). Pedido logo acima dela:
+   a taxa extra tem de cobrir o piso de relay (0,1 sat/vB = ceil(vsize/10)
+   sats) e não mais 1 sat/vB (ceil(vsize) sats), como antes. */
+{
+  const parent = spend(0xfffffffd, [
+    { value: 60000, script: externalScript },
+    { value: 39999, script: change.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent);
+  const j = await scanner.prepareRbf({ txid: parent.txid, feeRate: 0.01 });
+  assert.equal(j.old_fee_sats, 1);
+  assert.equal(j.fee_sats, 1 + Math.ceil(j.vsize / 10),
+    'a taxa extra é o piso de relay sobre a vsize');
+  assert.ok(j.fee_sats < 1 + j.vsize, 'a margem é menor que 1 sat/vB');
+  assert.ok(j.fee_rate > j.old_fee_rate, 'a taxa por vbyte sobe');
+  await client.close();
+  await fake.close();
+  console.log('ok   RBF cobra a margem do piso de relay, não 1 sat/vB');
 }
 
 /* ---------------- 6. mais de um destino externo ---------------- */
