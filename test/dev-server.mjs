@@ -33,7 +33,7 @@ const account = parseXpub(USER);
 
 const recv = [];
 const change = [];
-for (let i = 0; i < 12; i++) {
+for (let i = 0; i < 14; i++) {
   recv.push(await deriveAddress('bip44', account, 0, i));
   change.push(await deriveAddress('bip44', account, 1, i));
 }
@@ -103,7 +103,9 @@ const funding = fundingValues.map((value, i) => makeTx(
    - Só destinos externos -> nenhuma ação.
    - Parente com troco já gasto -> nenhuma ação.
    - Filha com entrada ainda no mempool -> só CPFP.
-   - Mais de um destino externo + troco -> só CPFP. */
+   - Mais de um destino externo + troco -> só CPFP.
+   - RBF sem cobertura + saída grande -> CPFP baixa sozinho (fallback).
+   - CPFP sem cobertura + troco suficiente -> RBF baixa sozinho (fallback). */
 const txRbf = makeTx(
   [{ txid: funding[0].txid, vout: 0, sequence: 0xfffffffd }],
   [
@@ -175,12 +177,41 @@ const freeFunding = makeTx(
   [{ txid: inputId(30), vout: 0 }],
   [{ value: 5000, script: recv[10].script }]
 );
+/* Fallback: o troco mínimo não cobre o RBF, mas a saída de recebimento
+   grande cobre o CPFP. O clique em substituir deve baixar a filha. */
+const fallbackFunding = makeTx(
+  [{ txid: inputId(31), vout: 0 }],
+  [{ value: 100000, script: recv[9].script }]
+);
+const txFallback = makeTx(
+  [{ txid: fallbackFunding.txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 50000, script: externalA },
+    { value: 547, script: change[7].script },
+    { value: 49000, script: recv[11].script }
+  ]
+);
+/* O caminho inverso: sem sinal e sem cobertura para o CPFP, mas com troco
+   suficiente para a substituição. O clique em acelerar deve baixar o RBF. */
+const fallbackRbfFunding = makeTx(
+  [{ txid: inputId(32), vout: 0 }],
+  [{ value: 100000, script: recv[12].script }]
+);
+const txFallbackRbf = makeTx(
+  [{ txid: fallbackRbfFunding.txid, vout: 0, sequence: 0xffffffff }],
+  [
+    { value: 96800, script: externalA },
+    { value: 2200, script: change[8].script }
+  ]
+);
 
 const scenario = [
   ...funding.map((item, i) => ({
     txid: item.txid, tx: item.tx, raw: item.raw, height: 700000 + i, label: 'funding ' + (i + 1)
   })),
   { txid: freeFunding.txid, tx: freeFunding.tx, raw: freeFunding.raw, height: 700100, label: 'funding livre' },
+  { txid: fallbackFunding.txid, tx: fallbackFunding.tx, raw: fallbackFunding.raw, height: 700101, label: 'funding fallback' },
+  { txid: fallbackRbfFunding.txid, tx: fallbackRbfFunding.tx, raw: fallbackRbfFunding.raw, height: 700102, label: 'funding fallback RBF' },
   { txid: txRbf.txid, tx: txRbf.tx, raw: txRbf.raw, height: 0, label: 'RBF sinalizado' },
   { txid: txCpfp.txid, tx: txCpfp.tx, raw: txCpfp.raw, height: 0, label: 'CPFP sem sinal' },
   { txid: txNoChange.txid, tx: txNoChange.tx, raw: txNoChange.raw, height: 0, label: 'CPFP sem troco' },
@@ -189,7 +220,9 @@ const scenario = [
   { txid: txChainChild.txid, tx: txChainChild.tx, raw: txChainChild.raw, height: 0, label: 'CPFP: entrada ainda pendente' },
   { txid: txMulti.txid, tx: txMulti.tx, raw: txMulti.raw, height: 0, label: 'CPFP: dois destinos externos' },
   { txid: txRbfRefused.txid, tx: txRbfRefused.tx, raw: txRbfRefused.raw, height: 0, label: 'RBF recusado: taxa já coberta' },
-  { txid: txTinyChange.txid, tx: txTinyChange.tx, raw: txTinyChange.raw, height: 0, label: 'RBF recusado: troco insuficiente' }
+  { txid: txTinyChange.txid, tx: txTinyChange.tx, raw: txTinyChange.raw, height: 0, label: 'RBF recusado: troco insuficiente' },
+  { txid: txFallback.txid, tx: txFallback.tx, raw: txFallback.raw, height: 0, label: 'RBF recusa, CPFP acelera' },
+  { txid: txFallbackRbf.txid, tx: txFallbackRbf.tx, raw: txFallbackRbf.raw, height: 0, label: 'CPFP recusa, RBF substitui' }
 ];
 
 const byTxid = new Map(scenario.map(item => [item.txid, item]));

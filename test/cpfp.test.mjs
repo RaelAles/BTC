@@ -30,6 +30,7 @@ function postJson(path, body, env) {
    1 000 sats é a taxa do pai. */
 const a0 = await deriveAddress('bip84', account, 0, 0);
 const change0 = await deriveAddress('bip84', account, 1, 0);
+const recv1 = await deriveAddress('bip84', account, 0, 1);
 const funding = makeTx([{ txid: 'a1'.repeat(32), vout: 0 }],
   [{ value: 100000, script: a0.script }]);
 const dest = other.addresses.p2wpkh;
@@ -196,6 +197,120 @@ const xpub = hd.accounts.bip84.xpub;
   assert.ok(r.j.package.fee_rate >= 20 - 1e-9, 'o pacote inteiro atinge o alvo');
   await fake2.close();
   console.log('ok   pacote CPFP soma o pai e o ancestral ainda no mempool');
+}
+
+/* ---------------- 5. sem saída própria para acelerar ---------------- */
+{
+  const fund = makeTx([{ txid: 'c1'.repeat(32), vout: 0 }],
+    [{ value: 100000, script: a0.script }]);
+  const parentNoOwn = makeTx([{ txid: fund.txid, vout: 0 }],
+    [{ value: 99000, script: BTC.scriptFromAddress(dest) }]);
+  const fakeNoOwn = await startFakeElectrum({
+    histories: {
+      [scripthash(a0.script)]: [
+        { height: 800000, tx_hash: fund.txid },
+        { height: 0, tx_hash: parentNoOwn.txid }
+      ]
+    },
+    txs: { [fund.txid]: fund.raw, [parentNoOwn.txid]: parentNoOwn.raw }
+  });
+  const envNoOwn = { ELECTRUM_SERVERS: '127.0.0.1:' + fakeNoOwn.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
+  const r = await postJson('/api/cpfp', {
+    xpub, txid: parentNoOwn.txid, fee_rate: 20
+  }, envNoOwn);
+  assert.equal(r.status, 400);
+  assert.match(r.j.error, /não há saída própria/);
+  await fakeNoOwn.close();
+  console.log('ok   CPFP recusa transação sem saída própria');
+}
+
+
+/* ---------------- 5b. saída abaixo do pó não serve ---------------- */
+{
+  const fund = makeTx([{ txid: 'c4'.repeat(32), vout: 0 }],
+    [{ value: 100000, script: a0.script }]);
+  const parentDust = makeTx([{ txid: fund.txid, vout: 0 }], [
+    { value: 99455, script: BTC.scriptFromAddress(dest) },
+    { value: 545, script: change0.script }
+  ]);
+  const fakeDust = await startFakeElectrum({
+    histories: {
+      [scripthash(a0.script)]: [
+        { height: 800000, tx_hash: fund.txid },
+        { height: 0, tx_hash: parentDust.txid }
+      ],
+      [scripthash(change0.script)]: [{ height: 0, tx_hash: parentDust.txid }]
+    },
+    txs: { [fund.txid]: fund.raw, [parentDust.txid]: parentDust.raw }
+  });
+  const envDust = { ELECTRUM_SERVERS: '127.0.0.1:' + fakeDust.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
+  const r = await postJson('/api/cpfp', {
+    xpub, txid: parentDust.txid, fee_rate: 20
+  }, envDust);
+  assert.equal(r.status, 400);
+  assert.match(r.j.error, /não há saída própria/);
+  await fakeDust.close();
+  console.log('ok   CPFP ignora saída abaixo do pó');
+}
+
+/* ---------------- 6. saída que não cobre a taxa do filho ---------------- */
+{
+  const fund = makeTx([{ txid: 'c2'.repeat(32), vout: 0 }],
+    [{ value: 100000, script: a0.script }]);
+  const parentTiny = makeTx([{ txid: fund.txid, vout: 0 }], [
+    { value: 99000, script: BTC.scriptFromAddress(dest) },
+    { value: 547, script: change0.script }
+  ]);
+  const fakeTiny = await startFakeElectrum({
+    histories: {
+      [scripthash(a0.script)]: [
+        { height: 800000, tx_hash: fund.txid },
+        { height: 0, tx_hash: parentTiny.txid }
+      ],
+      [scripthash(change0.script)]: [{ height: 0, tx_hash: parentTiny.txid }]
+    },
+    txs: { [fund.txid]: fund.raw, [parentTiny.txid]: parentTiny.raw }
+  });
+  const envTiny = { ELECTRUM_SERVERS: '127.0.0.1:' + fakeTiny.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
+  const r = await postJson('/api/cpfp', {
+    xpub, txid: parentTiny.txid, fee_rate: 20
+  }, envTiny);
+  assert.equal(r.status, 400);
+  assert.match(r.j.error, /não cobre a taxa necessária/);
+  await fakeTiny.close();
+  console.log('ok   CPFP recusa saída que não cobre a taxa');
+}
+
+/* ---------------- 7. escolhe a maior saída própria ---------------- */
+{
+  const fund = makeTx([{ txid: 'c3'.repeat(32), vout: 0 }],
+    [{ value: 100000, script: a0.script }]);
+  const parentMulti = makeTx([{ txid: fund.txid, vout: 0 }], [
+    { value: 78000, script: BTC.scriptFromAddress(dest) },
+    { value: 1000, script: change0.script },
+    { value: 20000, script: recv1.script }
+  ]);
+  const fakeMulti = await startFakeElectrum({
+    histories: {
+      [scripthash(a0.script)]: [
+        { height: 800000, tx_hash: fund.txid },
+        { height: 0, tx_hash: parentMulti.txid }
+      ],
+      [scripthash(change0.script)]: [{ height: 0, tx_hash: parentMulti.txid }],
+      [scripthash(recv1.script)]: [{ height: 0, tx_hash: parentMulti.txid }]
+    },
+    txs: { [fund.txid]: fund.raw, [parentMulti.txid]: parentMulti.raw }
+  });
+  const envMulti = { ELECTRUM_SERVERS: '127.0.0.1:' + fakeMulti.port + ':tcp', ELECTRUM_TIMEOUT_MS: '5000' };
+  const r = await postJson('/api/cpfp', {
+    xpub, txid: parentMulti.txid, fee_rate: 20
+  }, envMulti);
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.equal(r.j.input.vout, 2, 'o CPFP usa a saída de 20 000 sats, não a de 1 000');
+  assert.ok(r.j.output.value >= 546);
+  assert.ok(r.j.package.fee_rate >= 20 - 1e-9);
+  await fakeMulti.close();
+  console.log('ok   CPFP escolhe a maior saída própria');
 }
 
 await fake.close();
