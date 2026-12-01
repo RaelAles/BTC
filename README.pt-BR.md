@@ -68,10 +68,10 @@ em segundo plano com a tela fechada.
    não entra nesses totais —, enquanto a lista mostra o fluxo de cada
    endereço, inclusive o troco; por isso o `+` do troco pode não aparecer no
    total de recebido. A lista é paginada, com o tamanho da página ajustado à
-   área visível. A transação pendente elegível ganha uma única ação, escolhida
-   pela elegibilidade: **substituir** quando o RBF é o caminho, ou
-   **acelerar** quando o CPFP é o caminho. O RBF é preferido quando a original
-   sinaliza BIP125; sem sinal, o CPFP é preferido quando disponível.
+   área visível. A transação pendente elegível ganha uma única ação,
+   **acelerar**. Por baixo, o sistema escolhe entre substituir a transação
+   (RBF) e criar uma filha (CPFP); o RBF é preferido quando a original sinaliza
+   BIP125 e, sem sinal, o CPFP é preferido quando disponível.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
@@ -136,18 +136,18 @@ no navegador. O Worker ainda é uma fonte de dados e pode mentir.
   (`non_witness_utxo`); o Cofre exige a transação anterior, confere valor,
   script, destino e taxa e recusa a entrada sem ela.
 - O envio sinaliza RBF (`sequence` 0xfffffffd). Para uma transação pendente
-  com todas as entradas confirmadas e troco não gasto, a ação aparece como
-  **substituir**: a nova transação mantém as entradas e os destinos externos e
-  tira a taxa extra do troco. Ela paga mais taxa absoluta e por vbyte que a
-  original.
+  com todas as entradas confirmadas e troco não gasto, o sistema pode escolher
+  a **substituição**: a nova transação mantém as entradas e os destinos
+  externos e tira a taxa extra do troco. Ela paga mais taxa absoluta e por
+  vbyte que a original.
 - O CPFP também é montado no navegador: ele soma pai e ancestrais pendentes,
   calcula a taxa do filho e manda o resto para o próximo troco.
-- A tela mostra uma ação só. O RBF é preferido quando a original sinaliza
-  BIP125; sem sinal, o CPFP é preferido quando disponível, porque não depende
-  de full RBF. Se o CPFP não couber, a substituição continua disponível com o
-  aviso. Se a ação escolhida for recusada, a outra ação elegível é tentada
-  sozinha e o PSBT dela baixa no mesmo clique; só quando as duas falham o
-  motivo ocupa o lugar do botão. Recusa transitória (taxa ou rede) devolve o
+- A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido
+  quando a original sinaliza BIP125; sem sinal, o CPFP é preferido quando
+  disponível, porque não depende de full RBF. Se o CPFP não couber, a substituição continua disponível com o
+  aviso. Se o caminho escolhido for recusado, o outro caminho elegível é
+  tentado sozinho e o PSBT dele baixa no mesmo clique; só quando os dois
+  falham o motivo ocupa o lugar do botão. Recusa transitória (taxa ou rede) devolve o
   botão sozinha. Não há recado de sucesso — o PSBT apenas baixa. Transação
   antiga sem sinal só é substituível em nós com full RBF; por isso, sem sinal,
   a tela já prefere o CPFP quando ele cabe.
@@ -570,9 +570,9 @@ package.json
   recusa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
-- **RBF.** As transações novas sinalizam BIP125. A ação **substituir** só
-  aparece para transação pendente com entradas confirmadas e troco não gasto;
-  quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
+- **RBF.** As transações novas sinalizam BIP125. O caminho de **substituição**
+  só é usado para transação pendente com entradas confirmadas e troco não
+  gasto; quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
   substituição mantém as entradas e os destinos externos, tira a taxa extra do
   troco e paga mais taxa absoluta e por vbyte. Transações antigas sem sinal
   dependem de full RBF. O Cofre não guarda a transação original: ele confere e
