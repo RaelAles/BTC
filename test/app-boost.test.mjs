@@ -82,4 +82,11 @@ for (const key of [
 }
 console.log('ok   recusas transitórias voltam e definitivas continuam bloqueadas');
 
+/* ---------------- 4. uma legenda visível só ---------------- */
+assert.match(app, /var label = t\('acelerar'\);/,
+  'o botão usa a legenda única "acelerar"');
+assert.doesNotMatch(app, /var label = action === 'rbf' \? t\('substituir'\)/,
+  'a legenda visível não alterna entre substituir e acelerar');
+console.log('ok   legenda visível única');
+
 console.log('\ntestes da interface de aceleração passaram');
