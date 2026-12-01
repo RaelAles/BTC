@@ -45,7 +45,7 @@ const inputId = n => (n < 16 ? '0' : '') + n.toString(16) + '00'.repeat(31);
 
 /* Saídas confirmadas que financiam os casos pendentes. A última fica livre
    para testar um envio normal depois. */
-const fundingValues = [50000, 40000, 30000, 20000, 15000, 12000, 7000];
+const fundingValues = [50000, 40000, 30000, 20000, 15000, 12000, 7000, 9000];
 const funding = fundingValues.map((value, i) => makeTx(
   [{ txid: inputId(i + 1), vout: 0 }],
   [{ value, script: recv[i].script }]
@@ -77,7 +77,7 @@ const txNoChange = makeTx(
   [{ txid: funding[2].txid, vout: 0, sequence: 0xfffffffd }],
   [
     { value: 12000, script: externalA },
-    { value: 17000, script: recv[7].script }
+    { value: 17000, script: recv[8].script }
   ]
 );
 const txNoOwn = makeTx(
@@ -109,6 +109,15 @@ const txMulti = makeTx(
     { value: 3000, script: change[4].script }
   ]
 );
+/* Taxa alta de propósito: o clique em substituir encontra a taxa-alvo atual
+   já coberta e desabilita a ação com o motivo. */
+const txRbfRefused = makeTx(
+  [{ txid: funding[6].txid, vout: 0, sequence: 0xfffffffd }],
+  [
+    { value: 2000, script: externalA },
+    { value: 2000, script: change[5].script }
+  ]
+);
 
 const scenario = [
   ...funding.map((item, i) => ({
@@ -120,7 +129,8 @@ const scenario = [
   { txid: txNoOwn.txid, tx: txNoOwn.tx, raw: txNoOwn.raw, height: 0, label: 'sem ação: só externos' },
   { txid: txChainParent.txid, tx: txChainParent.tx, raw: txChainParent.raw, height: 0, label: 'sem ação: troco gasto pela filha' },
   { txid: txChainChild.txid, tx: txChainChild.tx, raw: txChainChild.raw, height: 0, label: 'CPFP: entrada ainda pendente' },
-  { txid: txMulti.txid, tx: txMulti.tx, raw: txMulti.raw, height: 0, label: 'CPFP: dois destinos externos' }
+  { txid: txMulti.txid, tx: txMulti.tx, raw: txMulti.raw, height: 0, label: 'CPFP: dois destinos externos' },
+  { txid: txRbfRefused.txid, tx: txRbfRefused.tx, raw: txRbfRefused.raw, height: 0, label: 'RBF recusado: taxa já coberta' }
 ];
 
 const byTxid = new Map(scenario.map(item => [item.txid, item]));

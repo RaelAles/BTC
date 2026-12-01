@@ -138,6 +138,7 @@
     broadcastSent: false, // a transação já foi publicada
     broadcastSeq: 0,    // descarta resposta de um arquivo que já saiu da tela
     cpfpSeq: 0,         // descarta resposta de uma aceleração que já saiu da tela
+    boostErrors: new Map(), // txid -> { action, spec } da ação recusada
     sendValidationError: null, // erro de campo no #send-status, separado do PSBT
     screen: 'carteira', // tela em vigor (carteira | historico)
     langOpen: false,    // a tela de idiomas está aberta
@@ -978,7 +979,7 @@
     if (spec && (spec.kind === 'ok' || spec.kind === 'error')) el.classList.add(spec.kind);
   }
   function paintStatuses() {
-    ['#status', '#send-status', '#broadcast-status', '#tx-boost-status'].forEach(function (sel) {
+    ['#status', '#send-status', '#broadcast-status'].forEach(function (sel) {
       paintStatusTo($(sel));
     });
   }
@@ -2942,26 +2943,49 @@
     return rows;
   }
 
+  function boostErrorKey(txid) { return String(txid || '').toLowerCase(); }
+  function boostFailure(txid, action) {
+    var item = state.boostErrors.get(boostErrorKey(txid));
+    return item && item.action === action ? item : null;
+  }
+  function boostFailureText(item) {
+    return item && item.spec ? specText(item.spec) : '';
+  }
+
   /* Uma ação por transação: o RBF é preferido quando a original sinaliza
      BIP125; sem sinal, o CPFP é o caminho que não depende de full RBF. Se o
-     CPFP não couber, a substituição continua disponível com o aviso. */
+     CPFP não couber, a substituição continua disponível com o aviso. Uma
+     recusa desabilita a própria ação e mostra o motivo no lugar do recado. */
   function historyActionsHtml(tx) {
     var rbf = !!(tx.rbf && tx.rbf.eligible);
     var cpfp = !!(tx.cpfp && tx.cpfp.eligible);
-    if (rbf && (tx.rbf.signals !== false || !cpfp)) {
+    var action = '';
+    if (rbf && (tx.rbf.signals !== false || !cpfp)) action = 'rbf';
+    else if (cpfp) action = 'cpfp';
+    if (!action) return '';
+
+    var label = action === 'rbf' ? t('substituir') : t('acelerar');
+    var failure = boostFailure(tx.txid, action);
+    if (failure) {
+      var reason = boostFailureText(failure);
+      return '<span class="history-action-blocked">' +
+        '<button type="button" disabled aria-disabled="true" data-' + action + '="' +
+        esc(tx.txid) + '" title="' + esc(reason) + '">' + esc(label) + '</button>' +
+        '<span class="history-action-note">' + esc(reason) + '</span>' +
+        '</span>';
+    }
+
+    if (action === 'rbf') {
       var noSignal = tx.rbf.signals === false;
       var rbfLabel = noSignal
         ? t('substituir (sem sinal BIP125; depende de full RBF)')
         : t('substituir');
       return '<button type="button" data-rbf="' + esc(tx.txid) + '"' +
         (noSignal ? ' title="' + esc(rbfLabel) + '" aria-label="' + esc(rbfLabel) + '"' : '') +
-        '>' + esc(t('substituir')) + '</button>';
+        '>' + esc(label) + '</button>';
     }
-    if (cpfp) {
-      return '<button type="button" data-cpfp="' + esc(tx.txid) + '">' +
-        esc(t('acelerar')) + '</button>';
-    }
-    return '';
+    return '<button type="button" data-cpfp="' + esc(tx.txid) + '">' +
+      esc(label) + '</button>';
   }
 
   function historyPerPageCount() {
@@ -3200,23 +3224,31 @@
   /* ------------------------------ acelerar (CPFP/RBF) */
   /* O clique em "acelerar" monta a filha; o clique em "substituir" monta a
      transação de substituição. Os dois baixam o PSBT na hora: não há resumo
-     nem segundo clique. A falha vira recado; a substituição também deixa um
-     recado com a taxa nova e o que saiu do troco. */
-  function setBoostStatus(kind, spec) {
-    setStatusTo($('#tx-boost-status'), kind, spec);
+     nem segundo clique. A recusa desabilita a própria ação e deixa o motivo
+     no lugar do botão. */
+  function markBoostFailure(txid, action, e) {
+    state.boostErrors.set(boostErrorKey(txid), { action: action, spec: errSpec(e) });
+    resetHistoryTable();
+    renderHistory();
     updateScroll();
+  }
+
+  function clearBoostFailure(txid) {
+    if (!state.boostErrors.delete(boostErrorKey(txid))) return;
+    resetHistoryTable();
+    renderHistory();
   }
 
   function resetCpfp() {
     state.cpfpSeq++;
-    setBoostStatus('', null);
+    state.boostErrors.clear();
+    resetHistoryTable();
   }
 
   async function startCpfp(txid) {
     if (!state.xpub) return;
     var seq = ++state.cpfpSeq;
     var xpub = state.xpub;
-    setBoostStatus('', null);
     try {
       var rate = feeRateNow();
       if (!feeRateOk(rate)) {
@@ -3241,9 +3273,10 @@
         throw e;
       }
       state.scanner.commitPreparedChange(j);
+      clearBoostFailure(txid);
     } catch (e) {
       if (seq !== state.cpfpSeq) return;
-      setBoostStatus('error', errSpec(e));
+      markBoostFailure(txid, 'cpfp', e);
     }
   }
 
@@ -3251,7 +3284,6 @@
     if (!state.xpub) return;
     var seq = ++state.cpfpSeq;
     var xpub = state.xpub;
-    setBoostStatus('', null);
     try {
       var rate = feeRateNow();
       if (!feeRateOk(rate)) {
@@ -3264,20 +3296,10 @@
       if (seq !== state.cpfpSeq || state.xpub !== xpub) return;
       if (!j.psbt) throw fail('não foi possível montar o psbt.');
       downloadPsbtText(j.psbt, 'rbf-' + String(j.txid || txid).slice(0, 8) + '.psbt');
-      /* O arquivo baixa direto; o recado diz o que mudou na taxa e quanto saiu
-         do troco, sem exigir uma segunda tela de conferência. */
-      var oldRate = Number(j.old_fee_rate) || 0;
-      var newRate = Number(j.fee_rate) || 0;
-      var extra = Number(j.fee_sats) - Number(j.old_fee_sats);
-      setBoostStatus('ok', msg(
-        'substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco', {
-          old: oldRate > 0 ? dec(oldRate.toFixed(2)) : '—',
-          new: dec(newRate.toFixed(2)),
-          extra: fmtInt(extra)
-        }));
+      clearBoostFailure(txid);
     } catch (e) {
       if (seq !== state.cpfpSeq) return;
-      setBoostStatus('error', errSpec(e));
+      markBoostFailure(txid, 'rbf', e);
     }
   }
 
