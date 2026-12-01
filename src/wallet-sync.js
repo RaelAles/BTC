@@ -9,7 +9,7 @@
    gravado, nem em D1 nem no Durable Object. Ao fechar a tela, tudo se perde
    e a próxima abertura refaz a varredura do zero. */
 import { chainNode, deriveChild, TYPE_INFO } from './derivation.js';
-import { historiesMany, transactionsMany } from './electrum.js';
+import { historiesMany, transactionsMany, RELAY_MIN_KVB } from './electrum.js';
 import { totalsForScripts, utxosForScripts } from './address-totals.js';
 import { preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS } from './psbt.js';
 import BTC from './btc-core.js';
@@ -646,10 +646,12 @@ export class WalletScanner {
     if (oldRate >= feeRate) {
       throw new Error('a transação já paga a taxa alvo; não há o que substituir');
     }
-    /* Além da taxa-alvo, exige pelo menos 1 sat/vB acima da original: é o
-       incremento que a política de substituição espera. */
+    /* Além de a taxa por vbyte ter de subir, a substituta paga a banda de
+       relay que ocupa: o incremento mínimo é o piso de relay (RELAY_MIN_KVB,
+       0,1 sat/vB no padrão do Bitcoin Core desde a v30) sobre a vsize da nova
+       transação, somado à taxa da original. */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + Math.ceil(vsize));
+      info.fee_sats + feeSats(RELAY_MIN_KVB, vsize));
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));
