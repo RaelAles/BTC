@@ -145,10 +145,12 @@ no navegador. O Worker ainda é uma fonte de dados e pode mentir.
 - A tela mostra uma ação só. O RBF é preferido quando a original sinaliza
   BIP125; sem sinal, o CPFP é preferido quando disponível, porque não depende
   de full RBF. Se o CPFP não couber, a substituição continua disponível com o
-  aviso. Uma recusa desabilita a própria ação e mostra o motivo no lugar do
-  botão; não há recado de sucesso — o PSBT apenas baixa. Transação antiga sem
-  sinal só é substituível em nós com full RBF; por isso, sem sinal, a tela já
-  prefere o CPFP quando ele cabe.
+  aviso. Se a ação escolhida for recusada, a outra ação elegível é tentada
+  sozinha e o PSBT dela baixa no mesmo clique; só quando as duas falham o
+  motivo ocupa o lugar do botão. Recusa transitória (taxa ou rede) devolve o
+  botão sozinha. Não há recado de sucesso — o PSBT apenas baixa. Transação
+  antiga sem sinal só é substituível em nós com full RBF; por isso, sem sinal,
+  a tela já prefere o CPFP quando ele cabe.
 - O arquivo assinado volta para a tela; a conferência de entradas, valores,
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
@@ -435,8 +437,9 @@ coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs` e
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
 | `psbt.test.mjs` | Taxa, escolha de entradas, troco, pó, origens BIP32 e assinatura do PSBT. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `cpfp.test.mjs` | Histórico por txid, PSBT filho e taxa do pacote. |
-| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco e recusas. |
+| `cpfp.test.mjs` | Histórico por txid, PSBT filho, taxa do pacote, escolha da maior saída e recusas. |
+| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP e recusas. |
+| `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
 | `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
 | `broadcast.test.mjs` | Conferência e transmissão do PSBT assinado, inclusive pelo Durable Object. |
 | `watcher.test.mjs` | Assinaturas, avisos, reconexão, despejo e descarte total. |
