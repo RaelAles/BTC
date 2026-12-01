@@ -69,11 +69,11 @@ background watch with the page closed.
    that only moves funds inside the wallet does not enter those totals —,
    while the list shows each address flow, including change; that is why the
    `+` on change may not appear in the received total. The list is paginated,
-   with the page size fitted to the visible area. A pending transaction that
-   still has an unspent wallet output gets the actions line with the
-   **accelerate** button, which builds an unsigned CPFP child PSBT. If it has
-   unspent change, it also gets the **replace** button, which builds the
-   replacement transaction.
+   with the page size fitted to the visible area. An eligible pending
+   transaction gets a single action, chosen by eligibility: **replace** when
+   RBF is the path, or **accelerate** when CPFP is the path. RBF is preferred
+   when the original signals BIP125; without a signal, CPFP is preferred when
+   available.
 4. **Send BTC**: amount, destination and the fee calculated live from the
    primary source (2-block target), refreshed every 60 seconds. The screen does not show the source host.
    There is no fee picker. The amount uses a BTC mask: digits only, with the
@@ -142,15 +142,18 @@ source and can lie.
   transaction, checks value, script, destination and fee, and refuses an
   input without it.
 - Sends signal RBF (`sequence` 0xfffffffd). For a pending transaction with
-  all inputs confirmed and unspent change, the history offers **replace**:
+  all inputs confirmed and unspent change, the action appears as **replace**:
   the new transaction keeps the inputs and external destinations and takes
   the extra fee from the change. It pays a higher absolute fee and a higher
   fee per vbyte than the original.
 - CPFP is also built in the browser: it adds the parent and pending ancestors,
   computes the child fee and sends the remainder to the next change address.
-- CPFP and RBF are alternative paths. An older transaction without BIP125
-  signaling can only be replaced on full-RBF nodes; if the node refuses, use
-  CPFP.
+- The screen shows a single action. RBF is preferred when the original
+  signals BIP125; without a signal, CPFP is preferred when available, because
+  it does not depend on full RBF. If CPFP does not fit, replacement remains
+  available with a warning. An older transaction without BIP125 signaling can
+  only be replaced on full-RBF nodes; without a signal, the screen already
+  prefers CPFP when it fits.
 - The signed file returns to the screen; input, value, finalization and fee
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.
@@ -551,14 +554,14 @@ package.json
   adjusts the balance can still induce an invalid PSBT, which the network
   rejects.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
-- **RBF.** New transactions signal BIP125. The
-  **replace** button only appears for a pending transaction with confirmed
-  inputs and unspent change. The replacement keeps the inputs
-  and external destinations, takes the extra fee from the change and pays a
-  higher absolute fee and a higher fee per vbyte. Older transactions without
-  signaling depend on full RBF. The Cofre does not keep the original
-  transaction: it checks and signs the replacement. Signaling does not stop
-  third parties from replacing under full RBF.
+- **RBF.** New transactions signal BIP125. The **replace** action only
+  appears for a pending transaction with confirmed inputs and unspent change;
+  when the original does not signal and CPFP fits, the screen prefers CPFP.
+  The replacement keeps the inputs and external destinations, takes the extra
+  fee from the change and pays a higher absolute fee and a higher fee per
+  vbyte. Older transactions without signaling depend on full RBF. The Cofre
+  does not keep the original transaction: it checks and signs the replacement.
+  Signaling does not stop third parties from replacing under full RBF.
 
 ## Support
 
