@@ -243,6 +243,21 @@ node test/dev-server.mjs
 # http://127.0.0.1:8787/
 ```
 
+O cenário usa uma carteira de teste bip44 e imprime no terminal a xpub e a
+frase de 24 palavras. A frase serve para assinar os PSBTs no Cofre BTC; é só
+teste, nunca use para fundos reais. O cenário cobre as ações do histórico:
+RBF, CPFP e nenhuma ação, além de uma filha com entrada ainda pendente e uma
+transação com troco já gasto. O Electrum falso aceita broadcast, remove a
+transação substituída, atualiza o mempool e notifica os scripthashes.
+
+Rotas só de desenvolvimento:
+
+- `GET /api/dev/state` — xpub, frase de teste, pendentes, broadcasts e erro.
+- `POST /api/dev/broadcast-error` com `{"error":"txn-mempool-conflict"}` —
+  força a próxima recusa; use `{"error":""}` para voltar a aceitar.
+- `POST /api/dev/confirm` com `{"txid":"..."}` — confirma uma pendente e
+  atualiza o histórico.
+
 O opcional `test/cdp-ui.mjs` aciona um Chromium headless (espera o Chromium
 instalado e o servidor de desenvolvimento rodando) e grava um screenshot em
 `/tmp/cloud-ui.png`.

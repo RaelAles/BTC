@@ -10,7 +10,7 @@ export function makeTx(inputs, outputs) {
       txid: i.txid || '00'.repeat(32),
       vout: i.vout || 0,
       scriptSig: new Uint8Array(0),
-      sequence: 0xffffffff
+      sequence: i.sequence == null ? 0xffffffff : (i.sequence >>> 0)
     })),
     outputs: (outputs || []).map(o => ({ value: BigInt(o.value), script: o.script })),
     witnesses: [],
