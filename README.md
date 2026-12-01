@@ -266,8 +266,7 @@ notifies the scripthashes. There are specific pending transactions for testing
 
 Development-only routes:
 
-- `GET /api/dev/state` — xpub, test phrase, pending transactions, broadcasts
-  and error.
+- `GET /api/dev/state` — xpub, pending transactions, broadcasts and error.
 - `POST /api/dev/broadcast-error` with `{"error":"txn-mempool-conflict"}` —
   forces the next refusal; use `{"error":""}` to accept again.
 - `POST /api/dev/confirm` with `{"txid":"..."}` — confirms a pending
