@@ -281,8 +281,6 @@
     ["resposta sem limite de envio","response without a send limit","respuesta sin límite de envío","réponse sans limite d'envoi","risposta senza limite di invio","Antwort ohne Sendelimit","antwoord zonder verzendlimiet","resposta sense límit d'enviament","resposta sen límite de envío"],
     ["resposta sem níveis de taxa","response without fee levels","respuesta sin niveles de comisión","réponse sans niveaux de frais","risposta senza livelli di commissione","Antwort ohne Gebührenstufen","antwoord zonder kostenniveaus","resposta sense nivells de comissió","resposta sen niveis de comisión"],
     ["destino inválido: {text}.","invalid destination: {text}.","destino no válido: {text}.","destination invalide : {text}.","destinazione non valida: {text}.","ungültiges Ziel: {text}.","ongeldige bestemming: {text}.","destinació no vàlida: {text}.","destino non válido: {text}."],
-    ["taxa de {rate} sat/vB, abaixo do piso de relay padrão ({relay}): a transação pode ser recusada pelos nós.","fee of {rate} sat/vB, below the default relay floor ({relay}): the transaction may be rejected by nodes.","comisión de {rate} sat/vB, por debajo del piso de relay predeterminado ({relay}): la transacción puede ser rechazada por los nodos.","frais de {rate} sat/vB, en dessous du plancher de relay par défaut ({relay}) : la transaction peut être refusée par les nœuds.","commissione di {rate} sat/vB, sotto il minimo di relay predefinito ({relay}): la transazione può essere rifiutata dai nodi.","Gebühr von {rate} sat/vB, unter dem Standard-Relay-Minimum ({relay}): Die Transaktion kann von Knoten abgelehnt werden.","kosten van {rate} sat/vB, onder de standaard relay-drempel ({relay}): de transactie kan door nodes worden geweigerd.","comissió de {rate} sat/vB, per sota del pis de relay predeterminat ({relay}): la transacció pot ser rebutjada pels nodes.","comisión de {rate} sat/vB, por baixo do piso de relay predeterminado ({relay}): a transacción pode ser rexeitada polos nodos."],
-    ["o piso padrão","the default floor","el piso predeterminado","le plancher par défaut","il minimo predefinito","das Standardminimum","de standaarddrempel","el pis predeterminat","o piso predeterminado"],
     ["taxa {rate} sat/vB","fee {rate} sat/vB","comisión {rate} sat/vB","frais {rate} sat/vB","commissione {rate} sat/vB","Gebühr {rate} sat/vB","kosten {rate} sat/vB","comissió {rate} sat/vB","comisión {rate} sat/vB"],
     ["o destino no psbt difere do campo de destino","the destination in the psbt differs from the destination field","el destino del psbt difiere del campo de destino","la destination du psbt diffère du champ de destination","la destinazione nel psbt differisce dal campo destinazione","das Ziel in der psbt weicht vom Zielfeld ab","de bestemming in de psbt verschilt van het bestemmingsveld","la destinació del psbt difereix del camp de destinació","o destino no psbt difire do campo de destino"],
     ["o valor no psbt difere do campo de quantidade","the amount in the psbt differs from the amount field","el importe del psbt difiere del campo de importe","le montant du psbt diffère du champ de montant","l'importo nel psbt differisce dal campo importo","der Betrag in der psbt weicht vom Betragsfeld ab","het bedrag in de psbt verschilt van het bedragveld","l'import del psbt difereix del camp d'import","o importe no psbt difire do campo de importe"],
@@ -2177,34 +2175,10 @@
   }
 
   /* Não há opção para desenhar: a seção só precisa refletir a taxa única do
-     momento — a linha de custo e o aviso de piso de relay. */
+     momento — a linha de custo. O aviso de piso de relay fica só no resumo
+     (a revisão do PSBT e a da transmissão), não no formulário. */
   function renderFees() {
     renderFeeLine();
-    renderFeeNote();
-  }
-
-  /* Aviso do piso de relay: `/api/fees` marca em `floored.next` a taxa que
-     está abaixo do piso padrão do Bitcoin Core (`relay_min_kvb`, 0,1 sat/vB
-     desde a v30). A taxa continua sendo a estimada — quem decide é o
-     servidor —, mas o recado é o que faltava: abaixo do piso a transação
-     pode não ser aceita pelos nós, e o pior caso é propagar para alguns e
-     ficar parada indefinidamente. */
-  function renderFeeNote() {
-    var note = $('#fee-note');
-    if (!note) return;
-    var fees = state.fees || {};
-    var rate = feeRateNow();
-    if (!(fees.floored || {}).next || !(rate > 0)) {
-      note.textContent = '';
-      return;
-    }
-    var relay = Number(fees.relay_min_kvb);
-    var relayText = relay > 0 ? dec(relay / 1000) + ' sat/vB' : t('o piso padrão');
-    note.textContent = t('[ atenção ]') + ' ' +
-      t('taxa de {rate} sat/vB, abaixo do piso de relay padrão ({relay}): a transação pode ser recusada pelos nós.', {
-        rate: dec((rate).toFixed(2)),
-        relay: relayText
-      });
   }
 
   /* Custo da taxa única para o valor que está no formulário. Só vale quando

@@ -1785,10 +1785,6 @@
   /* Taxa única (ver renderFeeLine em app.js): uma linha alinhada à direita,
      sem escolha para desenhar. */
   #fee-line { margin: 0; white-space: nowrap; }
-  /* Recado do piso de relay (ver renderFeeNote em app.js): só existe quando
-     a taxa calculada está abaixo do piso; vazio não ocupa linha. */
-  #fee-note { margin: var(--space-3) 0 0; }
-  #fee-note:empty { display: none; }
   /* Detalhes do PSBT: mesmo desenho de leitura do "receber" — rótulo em
      --dim à esquerda, valor no --fg e uma informação por linha —, ocupando a
      coluna inteira. */
