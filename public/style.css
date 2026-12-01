@@ -1941,6 +1941,19 @@
     padding: var(--space-1) var(--space-2);
     font-size: inherit;
   }
+  .history-action-blocked {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: var(--space-1) var(--space-2);
+  }
+  .history-action-note {
+    color: var(--dim);
+    font-size: var(--text-sm);
+    line-height: 1.2;
+    text-align: center;
+  }
   /* O deslocamento devolve metade da largura do rótulo do bloco: com a coluna
      do bloco fora da caixa de centragem, o grupo fica no eixo da tabela, e não
      no eixo deslocado da coluna de endereços. O transform não encolhe a
@@ -1957,10 +1970,6 @@
   #history-list tbody tr.history-separator + tr.history-group-start td {
     padding-top: 0;
   }
-
-  /* CPFP/RBF: o recado da aceleração só ocupa lugar quando há algo para
-     mostrar; o PSBT baixa sozinho e o resumo saiu da tela. */
-  #tx-boost-status:empty { display: none; }
 
   /* O paginador só existe quando há mais de uma página: o hidden tira a
      navegação inteira do fluxo e da leitura, e o show-pager continua
