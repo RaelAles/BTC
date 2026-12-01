@@ -2721,22 +2721,23 @@ var __psbt = (function (BTC) {
    p2tr, que é menor. */
 const DUST_SATS = 546;
 
-/* Faixa aceita para a taxa, em sat/vB. O estimador responde em sat/kvB, então
-   a taxa pode ter casas decimais; a conta é feita em sat/kvB inteiro e só o
-   valor final da taxa vira satoshi inteiro (ver `feeSats`). Não há piso de
-   relay: a taxa estimada é usada como veio, inclusive abaixo de 1 sat/vB. O
-   mínimo é o menor valor que o sat/kvB representa (1 sat/kvB). */
+/* A taxa mínima, em sat/vB: o menor valor que o sat/kvB representa (1 sat/kvB).
+   O estimador responde em sat/kvB, então a taxa pode ter casas decimais; a
+   conta é feita em sat/kvB inteiro e só o valor final da taxa vira satoshi
+   inteiro (ver `feeSats`). Não há piso de relay e não há teto: a taxa
+   estimada é usada como veio, inclusive abaixo de 1 sat/vB, e taxa alta é
+   aceita (o aviso de taxa alta é da revisão, não uma recusa). */
 const FEE_RATE_MIN = 0.001;
-const FEE_RATE_MAX = 10000;
 
 /* sat/vB (com casas, se vier do estimador) → sat/kvB inteiro, que é a unidade
-   exata do dado. Recusa o que está fora da faixa ou não é número. */
+   exata do dado. Taxa 0 (ou abaixo da menor unidade representável) é trocada
+   por 1 sat/kvB em vez de recusada: 0 não existe nessa unidade e uma
+   transação de taxa zero não propaga. Negativo e não número continuam
+   inválidos. */
 function feeRateKvb(rate) {
   const n = Number(rate);
-  if (!Number.isFinite(n) || n < FEE_RATE_MIN || n > FEE_RATE_MAX) {
-    throw new Error('taxa inválida: use de 0,001 a 10 000 sat/vB');
-  }
-  return Math.round(n * 1000);
+  if (!Number.isFinite(n) || n < 0) throw new Error('taxa inválida');
+  return Math.max(1, Math.round(n * 1000));
 }
 
 /* Taxa em satoshis: sat/kvB × vsize ÷ 1000, arredondada para cima só aqui.

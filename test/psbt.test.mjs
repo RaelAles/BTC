@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import worker from './legacy/worker.js';
 import { deriveAddress, parseXpub } from '../src/derivation.js';
 import { scripthash, setConnectOverride } from '../src/electrum.js';
-import { preparePsbt, sendLimits } from '../src/psbt.js';
+import { preparePsbt, sendLimits, feeRateKvb } from '../src/psbt.js';
 import BTC from '../src/btc-core.js';
 import { startFakeElectrum, nodeConnect } from './fake-electrum.mjs';
 import { makeTx } from './tx-fixture.mjs';
@@ -280,8 +280,8 @@ function mapFind(map, type) {
     xpub: hd.accounts.bip84.xpub, address: destination,
     amount_sats: 50000, fee_rate: 0
   }, env);
-  assert.equal(lowFee.status, 400);
-  assert.match(lowFee.j.error, /taxa inválida/);
+  assert.equal(lowFee.status, 200, JSON.stringify(lowFee.j));
+  assert.equal(lowFee.j.fee_rate_kvb, 1, 'taxa 0 vira a menor unidade representável (1 sat/kvB)');
 
   /* a taxa com casas atravessa a rota inteira: o worker aceita, o PSBT usa
      sat/kvB exato, e abaixo de 1 sat/vB o valor pedido é o usado */
@@ -299,11 +299,22 @@ function mapFind(map, type) {
   assert.equal(belowOne.status, 200, JSON.stringify(belowOne.j));
   assert.equal(belowOne.j.fee_rate_requested, 0.97);
   assert.equal(belowOne.j.fee_rate_kvb, 970, 'abaixo de 1 sat/vB não é içado');
+  /* O teto que existia (10 000 sat/vB) saiu: a taxa passa pela validação e a
+     recusa que sobra é a do saldo, não a da faixa */
   const bigRate = await reqPsbt({
     xpub: hd.accounts.bip84.xpub, address: destination,
-    amount_sats: 50000, fee_rate: 10000.5
+    amount_sats: 546, fee_rate: 10000.5
   }, env);
-  assert.equal(bigRate.status, 400, 'taxa acima de 10 000 sat/vB é recusada');
+  assert.equal(bigRate.status, 400);
+  assert.match(bigRate.j.error, /saldo disponível insuficiente/,
+    'acima do antigo teto a taxa não é recusada por faixa');
+
+  const negativeRate = await reqPsbt({
+    xpub: hd.accounts.bip84.xpub, address: destination,
+    amount_sats: 50000, fee_rate: -1
+  }, env);
+  assert.equal(negativeRate.status, 400, 'taxa negativa continua inválida');
+  assert.match(negativeRate.j.error, /taxa inválida/);
 
   console.log('ok   psbt bip84 com troco, origem da conta e assinatura no btc-core');
   await fake.close();
@@ -520,6 +531,13 @@ function mapFind(map, type) {
   });
   assert.equal(low.fee_rate_kvb, 970);
   assert.equal(low.fee_sats, Math.ceil(970 * low.vsize / 1000));
+
+  /* Taxa 0 (e abaixo da menor unidade representável) vira 1 sat/kvB; não há
+     teto: taxa alta é aceita e vira aviso na revisão, não recusa. */
+  assert.equal(feeRateKvb(0), 1, 'taxa 0 vira 1 sat/kvB');
+  assert.equal(feeRateKvb(0.0004), 1, 'abaixo da unidade vira 1 sat/kvB');
+  assert.equal(feeRateKvb(20000), 20000000, 'taxa alta não é limitada');
+  assert.throws(() => feeRateKvb(-1), /taxa inválida/);
 
   const prepared = await preparePsbt({
     account,
