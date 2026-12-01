@@ -3548,7 +3548,8 @@ return {
 })(BTC, __psbt.DUST_SATS, __electrum.RELAY_MIN_KVB);
 var __wallet = (function (BTC, chainNode, deriveChild, TYPE_INFO,
   historiesMany, transactionsMany, totalsForScripts, utxosForScripts,
-  preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS) {
+  preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS,
+  RELAY_MIN_KVB) {
 /* Varredura e estado de uma carteira — usado pelo Worker (consulta avulsa)
    e pelo Durable Object (tempo real com assinaturas). No modo watch, o
    conjunto de endereços vem pronto do navegador; no modo legado, ainda
@@ -4196,10 +4197,12 @@ class WalletScanner {
     if (oldRate >= feeRate) {
       throw new Error('a transação já paga a taxa alvo; não há o que substituir');
     }
-    /* Além da taxa-alvo, exige pelo menos 1 sat/vB acima da original: é o
-       incremento que a política de substituição espera. */
+    /* Além de a taxa por vbyte ter de subir, a substituta paga a banda de
+       relay que ocupa: o incremento mínimo é o piso de relay (RELAY_MIN_KVB,
+       0,1 sat/vB no padrão do Bitcoin Core desde a v30) sobre a vsize da nova
+       transação, somado à taxa da original. */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + Math.ceil(vsize));
+      info.fee_sats + feeSats(RELAY_MIN_KVB, vsize));
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));
@@ -4710,7 +4713,8 @@ return { WalletScanner: WalletScanner };
   __electrum.historiesMany, __electrum.transactionsMany,
   __totals.totalsForScripts, __totals.utxosForScripts,
   __psbt.preparePsbt, __psbt.sendLimits, __psbt.prepareCpfpPsbt,
-  __psbt.feeRateKvb, __psbt.feeSats, __psbt.DUST_SATS);
+  __psbt.feeRateKvb, __psbt.feeSats, __psbt.DUST_SATS,
+  __electrum.RELAY_MIN_KVB);
 function hex(value) { return BTC.bytesToHex(value); }
 function fingerprintOf(account) {
   return hex(BTC.hash160(account.pub)).slice(0, 8);
