@@ -61,13 +61,15 @@ export function buildBrowserCore() {
     `};\n})(BTC, __psbt.DUST_SATS, __electrum.RELAY_MIN_KVB);\n` +
     `var __wallet = (function (BTC, chainNode, deriveChild, TYPE_INFO,\n` +
     `  historiesMany, transactionsMany, totalsForScripts, utxosForScripts,\n` +
-    `  preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS) {\n${wallet}\n` +
+    `  preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS,\n` +
+    `  RELAY_MIN_KVB) {\n${wallet}\n` +
     `return { WalletScanner: WalletScanner };\n` +
     `})(BTC, __deriv.chainNode, __deriv.deriveChild, __deriv.TYPE_INFO,\n` +
     `  __electrum.historiesMany, __electrum.transactionsMany,\n` +
     `  __totals.totalsForScripts, __totals.utxosForScripts,\n` +
     `  __psbt.preparePsbt, __psbt.sendLimits, __psbt.prepareCpfpPsbt,\n` +
-    `  __psbt.feeRateKvb, __psbt.feeSats, __psbt.DUST_SATS);\n` +
+    `  __psbt.feeRateKvb, __psbt.feeSats, __psbt.DUST_SATS,\n` +
+    `  __electrum.RELAY_MIN_KVB);\n` +
     `function hex(value) { return BTC.bytesToHex(value); }\n` +
     `function fingerprintOf(account) {\n` +
     `  return hex(BTC.hash160(account.pub)).slice(0, 8);\n` +
