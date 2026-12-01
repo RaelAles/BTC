@@ -259,7 +259,9 @@ is test-only, never use it for real funds. The scenario covers the history
 actions: RBF, CPFP and no action, plus a child with an unconfirmed input and a
 transaction whose change was already spent. The fake Electrum accepts
 broadcasts, removes the replaced transaction, updates the mempool and
-notifies the scripthashes.
+notifies the scripthashes. The history screen also shows a development-only
+gallery with every short refusal label, and there are specific pending
+transactions for testing “fee already covered” and “insufficient change”.
 
 Development-only routes:
 
