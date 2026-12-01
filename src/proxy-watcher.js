@@ -56,6 +56,8 @@ export class ProxyWatcher {
           sat_per_kvb: fees.sat_per_kvb,
           floored: fees.floored,
           relay_min_kvb: fees.relay_min_kvb,
+          incremental_relay_kvb: fees.incremental_relay_kvb,
+          incremental_relay_source: fees.incremental_relay_source,
           unit: fees.unit,
           sources: [{ source: 'electrum', levels: fees.levels }],
           updated_at: new Date().toISOString()
