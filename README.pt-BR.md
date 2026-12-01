@@ -250,7 +250,10 @@ frase de 24 palavras. A frase serve para assinar os PSBTs no Cofre BTC; é só
 teste, nunca use para fundos reais. O cenário cobre as ações do histórico:
 RBF, CPFP e nenhuma ação, além de uma filha com entrada ainda pendente e uma
 transação com troco já gasto. O Electrum falso aceita broadcast, remove a
-transação substituída, atualiza o mempool e notifica os scripthashes.
+transação substituída, atualiza o mempool e notifica os scripthashes. A tela
+de histórico também mostra uma galeria só de desenvolvimento com todos os
+rótulos curtos de recusa, e há pendentes específicas para testar “taxa já
+coberta” e “troco insuficiente”.
 
 Rotas só de desenvolvimento:
 
