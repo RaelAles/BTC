@@ -41,51 +41,6 @@ for (let i = 0; i < 14; i++) {
 const externalA = BTC.scriptFromAddress(BTC.derive('10' + '0'.repeat(254)).addresses.p2wpkh);
 const externalB = BTC.scriptFromAddress(BTC.derive('01' + '0'.repeat(254)).addresses.p2wpkh);
 
-/* Galeria de rótulos curtos de recusa. Fica só no dev-server e mostra as
-   legendas que substituem a ação quando o botão é desabilitado. */
-const DEV_ERRORS = [
-  { label: 'taxa já coberta', full: 'a transação já paga a taxa alvo; não há o que substituir' },
-  { label: 'troco insuficiente', full: 'o troco não cobre a taxa extra da substituição' },
-  { label: 'entrada pendente', full: 'a transação tem entrada ainda não confirmada; use o CPFP' },
-  { label: 'saída já gasta', full: 'há uma saída própria já gasta; substituir o pai invalidaria a transação filha' },
-  { label: 'histórico incompleto', full: 'histórico incompleto (faltou transação do servidor); atualize a carteira e tente de novo' },
-  { label: 'sem saída sua', full: 'não há saída própria ainda não gasta para acelerar' },
-  { label: 'já confirmada', full: 'a transação já foi confirmada; RBF só vale para pendente' },
-  { label: 'entradas externas', full: 'nem todas as entradas da transação são desta carteira; não é possível assinar a substituição' },
-  { label: 'indisponível', full: 'não foi possível montar o psbt' }
-];
-const devErrorsScript = [
-  '(function () {',
-  '  var errors = ' + JSON.stringify(DEV_ERRORS) + ';',
-  '  function mount() {',
-  '    var host = document.getElementById("screen-historico");',
-  '    if (!host || document.getElementById("dev-error-gallery")) return;',
-  '    var section = document.createElement("section");',
-  '    section.className = "app-block";',
-  '    var title = document.createElement("p");',
-  '    title.className = "note";',
-  '    title.textContent = "exemplos de recusa (dev)";',
-  '    var wrap = document.createElement("div");',
-  '    wrap.className = "history-actions";',
-  '    wrap.id = "dev-error-gallery";',
-  '    errors.forEach(function (item) {',
-  '      var b = document.createElement("button");',
-  '      b.type = "button";',
-  '      b.disabled = true;',
-  '      b.setAttribute("aria-disabled", "true");',
-  '      b.textContent = item.label;',
-  '      b.title = item.full;',
-  '      wrap.appendChild(b);',
-  '    });',
-  '    section.appendChild(title);',
-  '    section.appendChild(wrap);',
-  '    host.appendChild(section);',
-  '  }',
-  '  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", mount);',
-  '  else mount();',
-  '})();'
-].join('\n');
-
 const inputId = n => (n < 16 ? '0' : '') + n.toString(16) + '00'.repeat(31);
 
 /* Saídas confirmadas que financiam os casos pendentes. A última fica livre
@@ -418,29 +373,11 @@ const server = http.createServer(async (req, res) => {
       res.end(await response.text());
       return;
     }
-    if (u.pathname === '/dev-errors.js') {
-      res.writeHead(200, Object.assign({}, SECURITY_HEADERS, {
-        'Content-Type': 'text/javascript; charset=utf-8',
-        'Cache-Control': 'no-store'
-      }));
-      res.end(devErrorsScript);
-      return;
-    }
     const file = u.pathname === '/' ? '/index.html' : u.pathname;
     const full = path.join(pub, file);
     if (!full.startsWith(pub + path.sep) || !fs.existsSync(full)) {
       res.writeHead(404, Object.assign({ 'Content-Type': 'text/plain; charset=utf-8' }, SECURITY_HEADERS));
       res.end('not found');
-      return;
-    }
-    if (file === '/index.html') {
-      const html = fs.readFileSync(full, 'utf8')
-        .replace('</body>', '<script src="/dev-errors.js" defer></script>\n</body>');
-      res.writeHead(200, Object.assign({}, SECURITY_HEADERS, {
-        'Content-Type': 'text/html; charset=utf-8',
-        'Cache-Control': 'no-store'
-      }));
-      res.end(html);
       return;
     }
     res.writeHead(200, Object.assign({}, SECURITY_HEADERS, {

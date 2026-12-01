@@ -89,4 +89,9 @@ assert.doesNotMatch(app, /var label = action === 'rbf' \? t\('substituir'\)/,
   'a legenda visível não alterna entre substituir e acelerar');
 console.log('ok   legenda visível única');
 
+/* ---------------- 5. recusa do CPFP não vira "indisponível" ---------------- */
+assert.match(app, /a saída do pai não cobre[\s\S]*?t\('saída não cobre a taxa'\)/,
+  'a recusa de cobertura do CPFP tem um motivo curto específico');
+console.log('ok   recusa de cobertura do CPFP tem motivo específico');
+
 console.log('\ntestes da interface de aceleração passaram');

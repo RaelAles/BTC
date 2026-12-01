@@ -36,6 +36,7 @@ for (const key of [
   'substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco',
   'taxa já coberta',
   'troco insuficiente',
+  'saída não cobre a taxa',
   'entrada pendente',
   'saída já gasta',
   'histórico incompleto',
