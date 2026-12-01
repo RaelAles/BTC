@@ -17,7 +17,9 @@ const bits = '1' + '0'.repeat(255);
 const hd = await BTC.deriveHD(bits);
 const account = parseXpub(hd.accounts.bip84.xpub);
 const receive = await deriveAddress('bip84', account, 0, 0);
+const receive2 = await deriveAddress('bip84', account, 0, 1);
 const change = await deriveAddress('bip84', account, 1, 0);
+const change1 = await deriveAddress('bip84', account, 1, 1);
 const destination = BTC.derive('10' + '0'.repeat(254)).addresses.p2wpkh;
 const externalScript = BTC.scriptFromAddress(destination);
 const externalScript2 = BTC.scriptFromAddress(BTC.derive('01' + '0'.repeat(254)).addresses.p2wpkh);
@@ -317,6 +319,93 @@ async function scanWith(parent, opts = {}) {
   await client.close();
   await fake.close();
   console.log('ok   RBF recusa histórico incompleto');
+}
+
+/* ---------------- 12. RBF recusado, CPFP cobre ---------------- */
+{
+  const parent = spend(0xfffffffd, [
+    { value: 50000, script: externalScript },
+    { value: 600, script: change.script },
+    { value: 49000, script: receive2.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [[receive2.script, [{ height: 0, tx_hash: parent.txid }]]]
+  });
+  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.equal(row.rbf.eligible, true, 'o troco pequeno ainda torna o RBF elegível');
+  assert.equal(row.rbf.signals, true);
+  assert.equal(row.cpfp.eligible, true, 'a saída grande também torna o CPFP elegível');
+
+  await assert.rejects(scanner.prepareRbf({ txid: parent.txid, feeRate: 100 }),
+    /faltam \d+ sats/);
+  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 100 });
+  assert.equal(j.input.txid, parent.txid);
+  assert.equal(j.input.vout, 2, 'o CPFP usa a maior saída própria');
+  assert.ok(j.fee_sats > 0, 'a filha paga a taxa que faltava');
+  assert.ok(j.package.fee_rate >= 100 - 1e-9,
+    'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
+  assert.ok(j.output.value >= 546, 'o retorno fica acima do pó');
+  await client.close();
+  await fake.close();
+  console.log('ok   RBF sem cobertura cede lugar ao CPFP');
+}
+
+/* ---------------- 13. CPFP recusado, RBF cobre ---------------- */
+{
+  const parent = spend(0xffffffff, [
+    { value: 84000, script: externalScript },
+    { value: 15000, script: change.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent);
+  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.equal(row.rbf.eligible, true);
+  assert.equal(row.rbf.signals, false);
+  assert.equal(row.cpfp.eligible, true);
+
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 100 }),
+    /não cobre a taxa necessária/);
+  const j = await scanner.prepareRbf({ txid: parent.txid, feeRate: 100 });
+  assert.equal(j.old_fee_sats, 1000);
+  assert.ok(j.fee_sats > 1000, 'a substituição paga mais taxa absoluta');
+  assert.ok(j.fee_rate >= 100 - 1e-9,
+    'a substituição atinge a taxa alvo: ' + j.fee_rate);
+  const psbt = BTC.parsePsbt(BTC.psbtParseInput(j.psbt));
+  assert.equal(psbt.tx.outputs[0].value, 84000n, 'o destino externo não muda');
+  await client.close();
+  await fake.close();
+  console.log('ok   CPFP sem cobertura cede lugar ao RBF');
+}
+
+/* ---------------- 14. RBF reparte a taxa entre dois trocos ---------------- */
+{
+  const parent = spend(0xfffffffd, [
+    { value: 60000, script: externalScript },
+    { value: 20000, script: change.script },
+    { value: 19000, script: change1.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [[change1.script, [{ height: 0, tx_hash: parent.txid }]]]
+  });
+  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.equal(row.rbf.eligible, true, 'dois trocos ainda deixam o RBF elegível');
+
+  const j = await scanner.prepareRbf({ txid: parent.txid, feeRate: 200 });
+  const psbt = BTC.parsePsbt(BTC.psbtParseInput(j.psbt));
+  assert.equal(psbt.tx.outputs.length, 3);
+  assert.equal(psbt.tx.outputs[0].value, 60000n, 'o destino externo fica intacto');
+  const changeA = Number(psbt.tx.outputs[1].value);
+  const changeB = Number(psbt.tx.outputs[2].value);
+  assert.ok(changeA >= 546 && changeB >= 546, 'nenhum troco fica abaixo do pó');
+  assert.ok(changeA <= 20000 && changeB <= 19000, 'a taxa extra sai dos trocos');
+  assert.ok(changeA < 20000 || changeB < 19000, 'pelo menos um troco diminui');
+  assert.equal(changeA + changeB, 39000 - (j.fee_sats - 1000),
+    'a soma dos trocos paga exatamente a taxa extra');
+  await client.close();
+  await fake.close();
+  console.log('ok   RBF reparte a taxa extra entre dois trocos');
 }
 
 console.log('\ntestes de RBF passaram');
