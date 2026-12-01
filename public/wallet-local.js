@@ -1797,10 +1797,11 @@ var BTC = (function () {
     var vsize = estimateVsize(inputs.map(function (x) { return x.kind; }), tx.outputs.map(function (x) { return x.script; }));
     var feerate = vsize > 0 ? Number(fee) / vsize : 0;
     if (fee === 0n) throw new Error('PSBT com taxa zero: a rede pode recusar a transação');
-    /* Fora da faixa de 0,1 a 500 sat/vB, a taxa leva uma marca no resumo em
-       vez de recusa: a transação continua assinável. */
-    var feeNotice = feerate > 500 ? 'acima de 500 sat/vB'
-      : feerate < 0.1 ? 'abaixo de 0,1 sat/vB' : '';
+    /* Acima de 500 sat/vB a taxa leva uma marca no resumo em vez de recusa:
+       a transação continua assinável. Abaixo do piso de relay não há marca: o
+       Cofre é offline e não consulta o servidor, então não sabe o piso daquele
+       momento (o Monitor, que consulta, mostra o aviso na revisão dele). */
+    var feeNotice = feerate > 500 ? 'acima de 500 sat/vB' : '';
     /* O valor da entrada só pode ser conferido contra a transação anterior.
        Em p2pkh ele não entra no sighash; em segwit entra, mas com só o
        witness_utxo o coordenador pode mentir sobre a taxa exibida. Exigimos
@@ -2365,7 +2366,7 @@ async function estimateFees(client) {
     const kvb = Number.isFinite(v) && v > 0 ? Math.round(v * 1e8) : null;
     satPerKvb[k] = kvb;
     satPerVb[k] = kvb === null ? null : kvb / 1000;
-    floored[k] = kvb !== null && kvb < RELAY_MIN_KVB;
+    floored[k] = kvb !== null && kvb < relay.minRelayKvb;
     levels[k] = kvb === null ? null : kvb / 1000;
   });
   return {
@@ -2374,9 +2375,9 @@ async function estimateFees(client) {
     sat_per_kvb: satPerKvb,
     sat_per_vb: satPerVb,
     floored,
-    relay_min_kvb: RELAY_MIN_KVB,
+    relay_min_kvb: relay.minRelayKvb,
     incremental_relay_kvb: relay.kvb,
-    incremental_relay_source: relay.source,
+    relay_source: relay.source,
     unit: 'sat/vB',
     source: 'electrum',
     updated_at: new Date().toISOString()
@@ -2392,20 +2393,28 @@ function satKvbOf(btcPerKvb) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e8) : null;
 }
 
-/* Margem de substituição do servidor, consultada e não decidida no projeto.
-   `mempool.get_info` (protocolo 1.6, implementado pelo Fulcrum) devolve o
-   `incrementalrelayfee` do bitcoind — o incremento que o RBF precisa pagar.
-   Sem esse método, `blockchain.relayfee` (1.4) devolve o piso de relay do
-   servidor, que na v30 tem o mesmo padrão. Sem nenhum dos dois, fica o valor
-   de reserva; a tela não impede o RBF por falta de resposta do servidor. */
+/* Piso de relay e margem de substituição do servidor, consultados e não
+   decididos no projeto. `mempool.get_info` (protocolo 1.6, implementado pelo
+   Fulcrum) devolve `minrelaytxfee` e `incrementalrelayfee` do bitcoind — o
+   piso do aviso e o incremento que o RBF precisa pagar. Sem esse método,
+   `blockchain.relayfee` (1.4) devolve o piso de relay do servidor, usado
+   também como margem (na v30 os dois padrões coincidem). Sem nenhum dos dois,
+   fica o valor de reserva; a tela não impede o RBF por falta de resposta. */
 async function estimateRelayFees(client) {
   const info = await client.request('mempool.get_info', []).catch(() => null);
+  const minRelay = satKvbOf(info && info.minrelaytxfee);
   const incremental = satKvbOf(info && info.incrementalrelayfee);
-  if (incremental !== null) return { kvb: incremental, source: 'mempool.get_info' };
-  const relay = await client.request('blockchain.relayfee', []).catch(() => null);
-  const minRelay = satKvbOf(relay);
-  if (minRelay !== null) return { kvb: minRelay, source: 'blockchain.relayfee' };
-  return { kvb: RELAY_MIN_KVB, source: 'default' };
+  if (minRelay !== null || incremental !== null) {
+    const min = minRelay !== null ? minRelay : incremental;
+    return {
+      kvb: incremental !== null ? incremental : min,
+      minRelayKvb: min,
+      source: 'mempool.get_info'
+    };
+  }
+  const relay = satKvbOf(await client.request('blockchain.relayfee', []).catch(() => null));
+  if (relay !== null) return { kvb: relay, minRelayKvb: relay, source: 'blockchain.relayfee' };
+  return { kvb: RELAY_MIN_KVB, minRelayKvb: RELAY_MIN_KVB, source: 'default' };
 }
 
 return {
@@ -3338,10 +3347,6 @@ var __broadcast = (function (BTC, DUST_SATS, RELAY_MIN_KVB) {
 
 
 
-/* Piso de relay padrão do Bitcoin Core (`-minrelaytxfee`):
-   RELAY_MIN_KVB sat/kvB = 0,1 sat/vB desde a v30. */
-const RELAY_MIN_RATE = RELAY_MIN_KVB / 1000;
-
 /* Um PSBT de várias entradas fica na casa de dezenas de KB em base64; o teto
    existe para uma colagem gigante não virar trabalho à toa no Worker. */
 const MAX_PSBT_TEXT = 400000;
@@ -3387,7 +3392,7 @@ function checkFinalization(input, map) {
    transmite nada: quem chama decide (o Worker e o DO usam o `hex` daqui).
    `byScript` é o Map do scanner (script → linha derivada) e `utxos` a lista
    de saídas não gastas conhecidas na sessão. */
-function inspectSignedPsbt({ psbtText, byScript, utxos }) {
+function inspectSignedPsbt({ psbtText, byScript, utxos, relayMinKvb }) {
   const text = String(psbtText == null ? '' : psbtText).trim();
   if (!text) throw new Error('informe o psbt assinado');
   if (text.length > MAX_PSBT_TEXT) {
@@ -3489,13 +3494,18 @@ function inspectSignedPsbt({ psbtText, byScript, utxos }) {
 
   const fee = totalIn - totalOut;
   const feeRate = fin.vsize > 0 ? fee / fin.vsize : 0;
+  /* Piso de relay do momento: o valor consultado no servidor (relay_min_kvb);
+     sem ele, o padrão do projeto. Zero é válido e desliga o aviso. */
+  const relayKvb = relayMinKvb == null || relayMinKvb === '' ? NaN : Number(relayMinKvb);
+  const floorKvb = Number.isFinite(relayKvb) && relayKvb >= 0 ? relayKvb : RELAY_MIN_KVB;
   const locktime = fin.tx.locktime >>> 0;
   const rbf = fin.tx.inputs.some(inp => (inp.sequence >>> 0) < 0xfffffffe);
   const warnings = [];
   if (!fee) warnings.push('taxa zero: a rede pode recusar a transação');
-  if (fee > 0 && feeRate < RELAY_MIN_RATE) {
+  if (fee > 0 && floorKvb > 0 && feeRate < floorKvb / 1000) {
     warnings.push('taxa de ' + feeRate.toFixed(2) +
-      ' sat/vB, abaixo do piso de relay padrão (0,1 sat/vB): a transação pode ser recusada');
+      ' sat/vB, abaixo do piso de relay padrão (' + (floorKvb / 1000) +
+      ' sat/vB): a transação pode ser recusada');
   }
   if (feeRate > 500) {
     warnings.push('taxa de ' + Math.round(feeRate) + ' sat/vB, acima de 500: confira o valor');
@@ -3534,11 +3544,12 @@ function inspectSignedPsbt({ psbtText, byScript, utxos }) {
 
 /* Só a conferência (a tela mostra o resumo e espera o clique em transmitir).
    O `hex` fica no servidor: o navegador não precisa dele. */
-function previewSignedPsbt({ scanner, psbtText }) {
+function previewSignedPsbt({ scanner, psbtText, relayMinKvb }) {
   const inspected = inspectSignedPsbt({
     psbtText,
     byScript: scanner && scanner.byScript,
-    utxos: scanner && scanner.utxos
+    utxos: scanner && scanner.utxos,
+    relayMinKvb
   });
   const out = Object.assign({}, inspected, { preview: true });
   delete out.hex;
@@ -3547,11 +3558,12 @@ function previewSignedPsbt({ scanner, psbtText }) {
 
 /* Confere e transmite. O resumo devolvido é o que a tela mostra; o `hex` não
    sai daqui (o navegador não precisa dele e ele não é prova de nada). */
-async function broadcastSignedPsbt({ client, scanner, psbtText }) {
+async function broadcastSignedPsbt({ client, scanner, psbtText, relayMinKvb }) {
   const inspected = inspectSignedPsbt({
     psbtText,
     byScript: scanner && scanner.byScript,
-    utxos: scanner && scanner.utxos
+    utxos: scanner && scanner.utxos,
+    relayMinKvb
   });
   let serverTxid = '';
   try {
