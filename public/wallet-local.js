@@ -2339,16 +2339,21 @@ async function transactionsMany(client, txids, opts) {
 const ESTIMATE_TARGETS = { next: 2 };
 
 /* Piso de relay padrão do Bitcoin Core (`-minrelaytxfee`): 100 sat/kvB =
-   0,1 sat/vB desde a v30 (nas versões anteriores era 1000 sat/kvB). */
+   0,1 sat/vB desde a v30 (nas versões anteriores era 1000 sat/kvB). É também
+   o `-incrementalrelayfee` padrão da v30 (o incremento do RBF) e o valor de
+   reserva quando o servidor não responde à consulta da margem. */
 const RELAY_MIN_KVB = 100;
 
 async function estimateFees(client) {
   const keys = Object.keys(ESTIMATE_TARGETS);
   // um nível que o servidor não estima vira null (a tela desabilita aquele
   // nível); não há outra fonte de taxa.
-  const values = await Promise.all(keys.map(k =>
-    client.request('blockchain.estimatefee', [ESTIMATE_TARGETS[k]]).catch(() => null)
-  ));
+  const [values, relay] = await Promise.all([
+    Promise.all(keys.map(k =>
+      client.request('blockchain.estimatefee', [ESTIMATE_TARGETS[k]]).catch(() => null)
+    )),
+    estimateRelayFees(client)
+  ]);
   const levels = {};
   const satPerKvb = {};
   const satPerVb = {};
@@ -2370,10 +2375,37 @@ async function estimateFees(client) {
     sat_per_vb: satPerVb,
     floored,
     relay_min_kvb: RELAY_MIN_KVB,
+    incremental_relay_kvb: relay.kvb,
+    incremental_relay_source: relay.source,
     unit: 'sat/vB',
     source: 'electrum',
     updated_at: new Date().toISOString()
   };
+}
+
+/* BTC/kvB (o formato do Electrum/Core para taxa) → sat/kvB inteiro, a unidade
+   do projeto. null/ausente não vira 0: um campo que o servidor não mandou não
+   é uma margem zero. */
+function satKvbOf(btcPerKvb) {
+  if (btcPerKvb == null || btcPerKvb === '') return null;
+  const n = Number(btcPerKvb);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e8) : null;
+}
+
+/* Margem de substituição do servidor, consultada e não decidida no projeto.
+   `mempool.get_info` (protocolo 1.6, implementado pelo Fulcrum) devolve o
+   `incrementalrelayfee` do bitcoind — o incremento que o RBF precisa pagar.
+   Sem esse método, `blockchain.relayfee` (1.4) devolve o piso de relay do
+   servidor, que na v30 tem o mesmo padrão. Sem nenhum dos dois, fica o valor
+   de reserva; a tela não impede o RBF por falta de resposta do servidor. */
+async function estimateRelayFees(client) {
+  const info = await client.request('mempool.get_info', []).catch(() => null);
+  const incremental = satKvbOf(info && info.incrementalrelayfee);
+  if (incremental !== null) return { kvb: incremental, source: 'mempool.get_info' };
+  const relay = await client.request('blockchain.relayfee', []).catch(() => null);
+  const minRelay = satKvbOf(relay);
+  if (minRelay !== null) return { kvb: minRelay, source: 'blockchain.relayfee' };
+  return { kvb: RELAY_MIN_KVB, source: 'default' };
 }
 
 return {
@@ -3566,6 +3598,15 @@ var __wallet = (function (BTC, chainNode, deriveChild, TYPE_INFO,
 
 
 const DEFAULT_GAP = 50;
+
+/* Margem de substituição em sat/kvB. Vem da consulta ao servidor; valor
+   ausente, nulo ou inválido cai no padrão. 0 é válido: o servidor pode dizer
+   que não cobra incremento. */
+function relayIncrementKvb(value) {
+  if (value == null || value === '') return RELAY_MIN_KVB;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : RELAY_MIN_KVB;
+}
 const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 
 /* A varredura não tem teto de endereços: o fim de cada ramo é a margem de
@@ -4165,7 +4206,7 @@ class WalletScanner {
      vbyte que a original. A elegibilidade do payload é conservadora, mas as
      guardas se repetem aqui: chamada direta ou cache de UI velho não pode
      montar um PSBT que o Cofre recusaria. */
-  async prepareRbf({ txid, feeRate }) {
+  async prepareRbf({ txid, feeRate, minIncrementKvb }) {
     const { entry, info } = this.requireOwnPending(txid, 'rbf');
     for (const input of entry.inputs) {
       const prev = this.outpointIndex.get(input.txid + ':' + input.vout);
@@ -4198,11 +4239,12 @@ class WalletScanner {
       throw new Error('a transação já paga a taxa alvo; não há o que substituir');
     }
     /* Além de a taxa por vbyte ter de subir, a substituta paga a banda de
-       relay que ocupa: o incremento mínimo é o piso de relay (RELAY_MIN_KVB,
-       0,1 sat/vB no padrão do Bitcoin Core desde a v30) sobre a vsize da nova
-       transação, somado à taxa da original. */
+       relay que ocupa: o incremento é o valor consultado no servidor
+       (`incremental_relay_kvb`, de mempool.get_info/blockchain.relayfee) sobre
+       a vsize da nova transação, somado à taxa da original. Sem resposta do
+       servidor, fica o padrão do projeto (RELAY_MIN_KVB). */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + feeSats(RELAY_MIN_KVB, vsize));
+      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize));
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));

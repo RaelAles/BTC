@@ -102,7 +102,8 @@ em segundo plano com a tela fechada.
 `POST /api/proxy` aceita um lote de até 2 500 chamadas JSON-RPC do Electrum,
 com uma lista fechada de métodos: `blockchain.scripthash.get_history`,
 `blockchain.scripthash.get_mempool`, `blockchain.transaction.get`,
-`blockchain.estimatefee` e `blockchain.transaction.broadcast`. Os parâmetros
+`blockchain.estimatefee`, `mempool.get_info`, `blockchain.relayfee` e
+`blockchain.transaction.broadcast`. Os parâmetros
 são validados (scripthash/txid de 64 hex, hex de transação com teto). Sem
 sessão, o Worker abre a conexão, repassa as chamadas e fecha; com sessão, o
 Durable Object reaproveita a conexão. Não grava nada.
@@ -124,9 +125,13 @@ xpub, endereços ou scanner no objeto.
 ### Taxa
 
 `GET /api/fees` usa a conexão Electrum principal, devolve os níveis, o piso de
-relay e `sources` no JSON (sem exibir host na tela), com cache curto para não
-reabrir conexão a cada minuto. A taxa final e o PSBT continuam sendo calculados
-no navegador. O Worker ainda é uma fonte de dados e pode mentir.
+relay, a margem de substituição e `sources` no JSON (sem exibir host na tela),
+com cache curto para não reabrir conexão a cada minuto. A margem do RBF é
+consultada, não fixada: `mempool.get_info` (protocolo 1.6) traz o
+`incrementalrelayfee` do bitcoind; sem ele, `blockchain.relayfee` (1.4) traz o
+piso de relay do servidor; sem os dois, o projeto usa o padrão de 100 sat/kvB.
+A taxa final e o PSBT continuam sendo calculados no navegador. O Worker ainda é
+uma fonte de dados e pode mentir.
 
 ### PSBT, CPFP e RBF
 
@@ -346,7 +351,8 @@ pelo Durable Object que segura a conexão reaproveitada. O lote aceita no máxim
 ordem pedida. Métodos
 permitidos: `blockchain.scripthash.get_history`,
 `blockchain.scripthash.get_mempool`, `blockchain.transaction.get`,
-`blockchain.estimatefee` e `blockchain.transaction.broadcast`. Broadcast vai
+`blockchain.estimatefee`, `mempool.get_info`, `blockchain.relayfee` e
+`blockchain.transaction.broadcast`. Broadcast vai
 sozinho no lote e exige hex válido com teto de tamanho.
 
 O proxy não aceita xpub, endereços, scripts, pubkeys nem rotas de carteira.
@@ -354,7 +360,8 @@ O proxy não aceita xpub, endereços, scripts, pubkeys nem rotas de carteira.
 ### `GET /api/fees`
 
 Devolve `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `unit`, `sources[]` e `updated_at`. O caminho do Worker guarda
+`relay_min_kvb`, `incremental_relay_kvb`, `incremental_relay_source`, `unit`,
+`sources[]` e `updated_at`. O caminho do Worker guarda
 a resposta por 30 segundos; `?session=…` usa a conexão reaproveitada do Durable
 Object. A tela usa `levels.next` e não mostra o host da fonte. Nível
 indisponível volta como `null`; falha na consulta ao Electrum responde 502.

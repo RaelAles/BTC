@@ -10,7 +10,9 @@ const READ_METHODS = new Set([
   'blockchain.scripthash.get_history',
   'blockchain.scripthash.get_mempool',
   'blockchain.transaction.get',
-  'blockchain.estimatefee'
+  'blockchain.estimatefee',
+  'mempool.get_info',
+  'blockchain.relayfee'
 ]);
 export const BROADCAST_METHOD = 'blockchain.transaction.broadcast';
 
@@ -39,6 +41,10 @@ function proxyItem(raw) {
       throw new Error('alvo de taxa inválido');
     }
     return { method, params: [target] };
+  }
+  if (method === 'mempool.get_info' || method === 'blockchain.relayfee') {
+    if (params.length) throw new Error('método sem parâmetros');
+    return { method, params: [] };
   }
   const tx = String(params[0] || '').toLowerCase();
   if (tx.length < 2 || tx.length > MAX_TX_HEX || tx.length % 2 || !/^[0-9a-f]+$/.test(tx)) {

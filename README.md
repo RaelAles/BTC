@@ -106,7 +106,8 @@ background watch with the page closed.
 `POST /api/proxy` accepts a batch of up to 2,500 Electrum JSON-RPC calls from
 a closed allowlist: `blockchain.scripthash.get_history`,
 `blockchain.scripthash.get_mempool`, `blockchain.transaction.get`,
-`blockchain.estimatefee` and `blockchain.transaction.broadcast`. Parameters are
+`blockchain.estimatefee`, `mempool.get_info`, `blockchain.relayfee` and
+`blockchain.transaction.broadcast`. Parameters are
 validated (64-hex scripthash/txid, transaction hex under a cap). Without a
 session, the Worker opens the connection, relays the calls and closes it; with
 a session, the Durable Object reuses the connection. It stores nothing.
@@ -128,10 +129,13 @@ no xpub, addresses or scanner.
 ### Fee
 
 `GET /api/fees` uses the primary Electrum connection and returns the levels,
-the relay floor and `sources` in JSON (without showing the host on screen),
-with a short cache so it does not reopen a connection every minute. The final
-fee and PSBT are still computed in the browser. The Worker remains a data
-source and can lie.
+the relay floor, the replacement margin and `sources` in JSON (without showing
+the host on screen), with a short cache so it does not reopen a connection
+every minute. The RBF margin is queried, not fixed: `mempool.get_info`
+(protocol 1.6) carries bitcoind's `incrementalrelayfee`; without it,
+`blockchain.relayfee` (1.4) returns the server's relay floor; without either,
+the project uses the 100 sat/kvB default. The final fee and PSBT are still
+computed in the browser. The Worker remains a data source and can lie.
 
 ### PSBT, CPFP and RBF
 
@@ -354,7 +358,8 @@ A batch accepts at most 2,500 items. The response is
 `{ "results": [...], "errors": [null|"..."] }`, in request order. Allowed
 methods: `blockchain.scripthash.get_history`,
 `blockchain.scripthash.get_mempool`, `blockchain.transaction.get`,
-`blockchain.estimatefee` and `blockchain.transaction.broadcast`. Broadcast must
+`blockchain.estimatefee`, `mempool.get_info`, `blockchain.relayfee` and
+`blockchain.transaction.broadcast`. Broadcast must
 be alone in the batch and requires valid hex under the size cap.
 
 The proxy does not accept an xpub, addresses, scripts, pubkeys or wallet
@@ -363,7 +368,8 @@ routes.
 ### `GET /api/fees`
 
 Returns `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `unit`, `sources[]` and `updated_at`. The Worker path caches
+`relay_min_kvb`, `incremental_relay_kvb`, `incremental_relay_source`, `unit`,
+`sources[]` and `updated_at`. The Worker path caches
 the answer for 30 seconds; `?session=…` uses the Durable Object's reused
 connection. The screen uses `levels.next` and does not show the source host. An
 unavailable level comes back as `null`; a failed Electrum request returns 502.

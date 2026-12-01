@@ -224,6 +224,14 @@ async function scanWith(parent, opts = {}) {
     'a taxa extra é o piso de relay sobre a vsize');
   assert.ok(j.fee_sats < 1 + j.vsize, 'a margem é menor que 1 sat/vB');
   assert.ok(j.fee_rate > j.old_fee_rate, 'a taxa por vbyte sobe');
+  /* A margem é parâmetro: o servidor respondeu 500 sat/kvB (0,5 sat/vB) e o
+     alvo passa a ser a original + ceil(vsize/2). */
+  const j2 = await scanner.prepareRbf({
+    txid: parent.txid, feeRate: 0.01, minIncrementKvb: 500
+  });
+  assert.equal(j2.fee_sats, 1 + Math.ceil(j2.vsize / 2),
+    'a margem segue o valor consultado no servidor');
+  assert.ok(j2.fee_sats > j.fee_sats, 'margem maior cobra mais');
   await client.close();
   await fake.close();
   console.log('ok   RBF cobra a margem do piso de relay, não 1 sat/vB');
