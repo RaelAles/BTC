@@ -11,11 +11,6 @@ function require_hash(text) {
   return createHash('sha256').update(text).digest().toString('hex').slice(0, 16);
 }
 
-/* txid de uma transação crua: sha256 duplo da serialização SEM witness
-   (o wtxid não serve para o histórico nem para o `broadcast`). */
-function txidOfHex(hex) {
-  return BTC.txidOf(BTC.readTx(BTC.hexToBytes(hex)));
-}
 
 export async function startFakeElectrum(opts) {
   const o = opts || {};
@@ -97,13 +92,19 @@ export async function startFakeElectrum(opts) {
             socket.write(JSON.stringify({ id: req.id, jsonrpc: '2.0', error: { code: -26, message: o.broadcastError } }) + '\n');
             continue;
           }
+          let tx;
           try {
-            result = txidOfHex(hex);
+            tx = BTC.readTx(BTC.hexToBytes(hex));
+            result = BTC.txidOf(tx);
           } catch (e) {
             socket.write(JSON.stringify({ id: req.id, jsonrpc: '2.0', error: { code: -22, message: 'TX decode failed' } }) + '\n');
             continue;
           }
           broadcasts.push({ hex, txid: result });
+          if (typeof o.onBroadcast === 'function') {
+            try { o.onBroadcast({ hex, txid: result, tx }); }
+            catch (e) { console.error('[fake-electrum] onBroadcast:', e); }
+          }
         } else if (req.method === 'blockchain.transaction.get') {
           const hex = txs.get(arg);
           if (typeof hex !== 'string') {
