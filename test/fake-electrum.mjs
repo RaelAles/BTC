@@ -1,7 +1,8 @@
 /* Servidor Electrum de mentira para os testes (TCP puro, sem TLS) e um
    adaptador connect() em Node no mesmo formato de cloudflare:sockets.
    Fala o subconjunto que o Worker usa: server.version, scripthash
-   get_history/get_mempool e transaction.get. */
+   get_history/get_mempool, transaction.get, estimatefee e, quando o teste
+   pede, mempool.get_info/blockchain.relayfee (a margem do RBF). */
 import net from 'node:net';
 import { createHash } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
@@ -82,6 +83,10 @@ export async function startFakeElectrum(opts) {
           result = value === undefined ? -1 : value;
         } else if (req.method === 'mempool.get_fee_histogram' && o.histogram) {
           result = o.histogram;
+        } else if (req.method === 'mempool.get_info' && o.mempoolInfo) {
+          result = o.mempoolInfo;
+        } else if (req.method === 'blockchain.relayfee' && o.relayFee !== undefined) {
+          result = o.relayFee;
         } else if (req.method === 'blockchain.transaction.broadcast') {
           const hex = String(arg || '').toLowerCase();
           if (!/^[0-9a-f]+$/.test(hex) || hex.length % 2) {

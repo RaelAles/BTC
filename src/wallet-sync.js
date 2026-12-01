@@ -15,6 +15,15 @@ import { preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SAT
 import BTC from './btc-core.js';
 
 const DEFAULT_GAP = 50;
+
+/* Margem de substituição em sat/kvB. Vem da consulta ao servidor; valor
+   ausente, nulo ou inválido cai no padrão. 0 é válido: o servidor pode dizer
+   que não cobra incremento. */
+function relayIncrementKvb(value) {
+  if (value == null || value === '') return RELAY_MIN_KVB;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? Math.round(n) : RELAY_MIN_KVB;
+}
 const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 
 /* A varredura não tem teto de endereços: o fim de cada ramo é a margem de
@@ -614,7 +623,7 @@ export class WalletScanner {
      vbyte que a original. A elegibilidade do payload é conservadora, mas as
      guardas se repetem aqui: chamada direta ou cache de UI velho não pode
      montar um PSBT que o Cofre recusaria. */
-  async prepareRbf({ txid, feeRate }) {
+  async prepareRbf({ txid, feeRate, minIncrementKvb }) {
     const { entry, info } = this.requireOwnPending(txid, 'rbf');
     for (const input of entry.inputs) {
       const prev = this.outpointIndex.get(input.txid + ':' + input.vout);
@@ -647,11 +656,12 @@ export class WalletScanner {
       throw new Error('a transação já paga a taxa alvo; não há o que substituir');
     }
     /* Além de a taxa por vbyte ter de subir, a substituta paga a banda de
-       relay que ocupa: o incremento mínimo é o piso de relay (RELAY_MIN_KVB,
-       0,1 sat/vB no padrão do Bitcoin Core desde a v30) sobre a vsize da nova
-       transação, somado à taxa da original. */
+       relay que ocupa: o incremento é o valor consultado no servidor
+       (`incremental_relay_kvb`, de mempool.get_info/blockchain.relayfee) sobre
+       a vsize da nova transação, somado à taxa da original. Sem resposta do
+       servidor, fica o padrão do projeto (RELAY_MIN_KVB). */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + feeSats(RELAY_MIN_KVB, vsize));
+      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize));
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));
