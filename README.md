@@ -151,9 +151,11 @@ source and can lie.
 - The screen shows a single action. RBF is preferred when the original
   signals BIP125; without a signal, CPFP is preferred when available, because
   it does not depend on full RBF. If CPFP does not fit, replacement remains
-  available with a warning. An older transaction without BIP125 signaling can
-  only be replaced on full-RBF nodes; without a signal, the screen already
-  prefers CPFP when it fits.
+  available with a warning. A refusal disables the action itself and shows the
+  reason in place of the button; there is no success message — the PSBT simply
+  downloads. An older transaction without BIP125 signaling can only be
+  replaced on full-RBF nodes; without a signal, the screen already prefers
+  CPFP when it fits.
 - The signed file returns to the screen; input, value, finalization and fee
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.

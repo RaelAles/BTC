@@ -145,8 +145,10 @@ no navegador. O Worker ainda é uma fonte de dados e pode mentir.
 - A tela mostra uma ação só. O RBF é preferido quando a original sinaliza
   BIP125; sem sinal, o CPFP é preferido quando disponível, porque não depende
   de full RBF. Se o CPFP não couber, a substituição continua disponível com o
-  aviso. Transação antiga sem sinal só é substituível em nós com full RBF; por
-  isso, sem sinal, a tela já prefere o CPFP quando ele cabe.
+  aviso. Uma recusa desabilita a própria ação e mostra o motivo no lugar do
+  botão; não há recado de sucesso — o PSBT apenas baixa. Transação antiga sem
+  sinal só é substituível em nós com full RBF; por isso, sem sinal, a tela já
+  prefere o CPFP quando ele cabe.
 - O arquivo assinado volta para a tela; a conferência de entradas, valores,
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
