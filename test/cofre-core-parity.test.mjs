@@ -315,8 +315,10 @@ function psbtWithGlobal(global, inputs, outputs) {
     assert.equal(alta.feeNotice, 'acima de 500 sat/vB', 'taxa alta é marcada no resumo');
     assert.ok((await core.signPsbt(highFee.bytes, h, new Uint8Array(32))).txid,
       'taxa alta continua assinável');
+    /* O Cofre é offline: não consulta o piso de relay, então não marca taxa
+       baixa. Só a taxa alta (limite local) leva marca. */
     const baixa = await core.analyzePsbt(lowFee.bytes, h);
-    assert.equal(baixa.feeNotice, 'abaixo de 0,1 sat/vB', 'taxa baixa é marcada no resumo');
+    assert.equal(baixa.feeNotice, '', 'taxa baixa não é marcada no Cofre');
     assert.ok((await core.signPsbt(lowFee.bytes, h, new Uint8Array(32))).txid,
       'taxa baixa continua assinável');
   }

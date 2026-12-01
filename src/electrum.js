@@ -396,7 +396,7 @@ export async function estimateFees(client) {
     const kvb = Number.isFinite(v) && v > 0 ? Math.round(v * 1e8) : null;
     satPerKvb[k] = kvb;
     satPerVb[k] = kvb === null ? null : kvb / 1000;
-    floored[k] = kvb !== null && kvb < RELAY_MIN_KVB;
+    floored[k] = kvb !== null && kvb < relay.minRelayKvb;
     levels[k] = kvb === null ? null : kvb / 1000;
   });
   return {
@@ -405,9 +405,9 @@ export async function estimateFees(client) {
     sat_per_kvb: satPerKvb,
     sat_per_vb: satPerVb,
     floored,
-    relay_min_kvb: RELAY_MIN_KVB,
+    relay_min_kvb: relay.minRelayKvb,
     incremental_relay_kvb: relay.kvb,
-    incremental_relay_source: relay.source,
+    relay_source: relay.source,
     unit: 'sat/vB',
     source: 'electrum',
     updated_at: new Date().toISOString()
@@ -423,18 +423,26 @@ function satKvbOf(btcPerKvb) {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e8) : null;
 }
 
-/* Margem de substituição do servidor, consultada e não decidida no projeto.
-   `mempool.get_info` (protocolo 1.6, implementado pelo Fulcrum) devolve o
-   `incrementalrelayfee` do bitcoind — o incremento que o RBF precisa pagar.
-   Sem esse método, `blockchain.relayfee` (1.4) devolve o piso de relay do
-   servidor, que na v30 tem o mesmo padrão. Sem nenhum dos dois, fica o valor
-   de reserva; a tela não impede o RBF por falta de resposta do servidor. */
+/* Piso de relay e margem de substituição do servidor, consultados e não
+   decididos no projeto. `mempool.get_info` (protocolo 1.6, implementado pelo
+   Fulcrum) devolve `minrelaytxfee` e `incrementalrelayfee` do bitcoind — o
+   piso do aviso e o incremento que o RBF precisa pagar. Sem esse método,
+   `blockchain.relayfee` (1.4) devolve o piso de relay do servidor, usado
+   também como margem (na v30 os dois padrões coincidem). Sem nenhum dos dois,
+   fica o valor de reserva; a tela não impede o RBF por falta de resposta. */
 export async function estimateRelayFees(client) {
   const info = await client.request('mempool.get_info', []).catch(() => null);
+  const minRelay = satKvbOf(info && info.minrelaytxfee);
   const incremental = satKvbOf(info && info.incrementalrelayfee);
-  if (incremental !== null) return { kvb: incremental, source: 'mempool.get_info' };
-  const relay = await client.request('blockchain.relayfee', []).catch(() => null);
-  const minRelay = satKvbOf(relay);
-  if (minRelay !== null) return { kvb: minRelay, source: 'blockchain.relayfee' };
-  return { kvb: RELAY_MIN_KVB, source: 'default' };
+  if (minRelay !== null || incremental !== null) {
+    const min = minRelay !== null ? minRelay : incremental;
+    return {
+      kvb: incremental !== null ? incremental : min,
+      minRelayKvb: min,
+      source: 'mempool.get_info'
+    };
+  }
+  const relay = satKvbOf(await client.request('blockchain.relayfee', []).catch(() => null));
+  if (relay !== null) return { kvb: relay, minRelayKvb: relay, source: 'blockchain.relayfee' };
+  return { kvb: RELAY_MIN_KVB, minRelayKvb: RELAY_MIN_KVB, source: 'default' };
 }

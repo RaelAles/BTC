@@ -442,7 +442,7 @@
     ["entrada {i}: {message}","input {i}: {message}","entrada {i}: {message}","entrée {i} : {message}","input {i}: {message}","Eingang {i}: {message}","invoer {i}: {message}","entrada {i}: {message}","entrada {i}: {message}"],
     ["entrada não finalizada: {message}","input not finalized: {message}","entrada no finalizada: {message}","entrée non finalisée : {message}","input non finalizzato: {message}","Eingang nicht finalisiert: {message}","invoer niet gefinaliseerd: {message}","entrada no finalitzada: {message}","entrada non finalizada: {message}"],
     ["taxa zero: a rede pode recusar a transação","zero fee: the network may reject the transaction","comisión cero: la red puede rechazar la transacción","frais nuls : le réseau peut refuser la transaction","commissione zero: la rete può rifiutare la transazione","Gebühr null: Das Netzwerk kann die Transaktion ablehnen","kosten nul: het netwerk kan de transactie weigeren","comissió zero: la xarxa pot rebutjar la transacció","comisión cero: a rede pode rexeitar a transacción"],
-    ["taxa de {rate} sat/vB, abaixo do piso de relay padrão (0,1 sat/vB): a transação pode ser recusada","fee of {rate} sat/vB, below the default relay floor (0.1 sat/vB): the transaction may be rejected","comisión de {rate} sat/vB, por debajo del piso de relay predeterminado (0,1 sat/vB): la transacción puede ser rechazada","frais de {rate} sat/vB, en dessous du plancher de relay par défaut (0,1 sat/vB) : la transaction peut être refusée","commissione di {rate} sat/vB, sotto il minimo di relay predefinito (0,1 sat/vB): la transazione può essere rifiutata","Gebühr von {rate} sat/vB, unter dem Standard-Relay-Minimum (0,1 sat/vB): Die Transaktion kann abgelehnt werden","kosten van {rate} sat/vB, onder de standaard relay-drempel (0,1 sat/vB): de transactie kan worden geweigerd","comissió de {rate} sat/vB, per sota del pis de relay predeterminat (0,1 sat/vB): la transacció pot ser rebutjada","comisión de {rate} sat/vB, por baixo do piso de relay predeterminado (0,1 sat/vB): a transacción pode ser rexeitada"],
+    ["taxa de {rate} sat/vB, abaixo do piso de relay padrão ({relay} sat/vB): a transação pode ser recusada","fee of {rate} sat/vB, below the default relay floor ({relay} sat/vB): the transaction may be rejected","comisión de {rate} sat/vB, por debajo del piso de relay predeterminado ({relay} sat/vB): la transacción puede ser rechazada","frais de {rate} sat/vB, en dessous du plancher de relay par défaut ({relay} sat/vB) : la transaction peut être refusée","commissione di {rate} sat/vB, sotto il minimo di relay predefinito ({relay} sat/vB): la transazione può essere rifiutata","Gebühr von {rate} sat/vB, unter dem Standard-Relay-Minimum ({relay} sat/vB): Die Transaktion kann von Knoten abgelehnt werden","kosten van {rate} sat/vB, onder de standaard relay-drempel ({relay} sat/vB): de transactie kan door nodes worden geweigerd","comissió de {rate} sat/vB, per sota del pis de relay predeterminat ({relay} sat/vB): la transacció pot ser rebutjada","comisión de {rate} sat/vB, por baixo do piso de relay predeterminado ({relay} sat/vB): a transacción pode ser rexeitada"],
     ["taxa de {n} sat/vB, acima de 500: confira o valor","fee of {n} sat/vB, above 500: check the amount","comisión de {n} sat/vB, por encima de 500: revisa el importe","frais de {n} sat/vB, au-dessus de 500 : vérifiez le montant","commissione di {n} sat/vB, sopra 500: controlla l'importo","Gebühr von {n} sat/vB, über 500: prüfe den Betrag","kosten van {n} sat/vB, boven 500: controleer het bedrag","comissió de {n} sat/vB, per sobre de 500: revisa l'import","comisión de {n} sat/vB, por riba de 500: revisa o importe"],
     ["a saída {i} ({address}) está abaixo do pó de {dust} sats e pode ser recusada","output {i} ({address}) is below the {dust} sat dust threshold and may be rejected","la salida {i} ({address}) está por debajo del polvo de {dust} sats y puede ser rechazada","la sortie {i} ({address}) est sous le seuil de poussière de {dust} sats et peut être refusée","l'uscita {i} ({address}) è sotto la polvere di {dust} sats e può essere rifiutata","Ausgabe {i} ({address}) liegt unter dem Staub von {dust} sats und kann abgelehnt werden","uitgang {i} ({address}) ligt onder de stofdrempel van {dust} sats en kan worden geweigerd","la sortida {i} ({address}) està per sota de la pols de {dust} sats i pot ser rebutjada","a saída {i} ({address}) está por baixo do po de {dust} sats e pode ser rexeitada"],
     ["{n} saídas pagam endereços externos: confira a lista","{n} outputs pay external addresses: check the list","{n} salidas pagan direcciones externas: revisa la lista","{n} sorties paient des adresses externes : vérifiez la liste","{n} uscite pagano indirizzi esterni: controlla l'elenco","{n} Ausgaben zahlen an externe Adressen: prüfe die Liste","{n} uitgangen betalen externe adressen: controleer de lijst","{n} sortides paguen adreces externes: revisa la llista","{n} saídas pagan enderezos externos: revisa a lista"],
@@ -647,8 +647,8 @@
     if (m) return msg('transação com {vsize} vB; acima de {max} vB a rede recusa', { vsize: m[1], max: m[2] });
     m = /^saída (\d+) com valor inválido$/.exec(value);
     if (m) return msg('saída {i} com valor inválido', { i: m[1] });
-    m = /^taxa de ([\d.]+) sat\/vB, abaixo do piso de relay padrão \(0,1 sat\/vB\): a transação pode ser recusada$/.exec(value);
-    if (m) return msg('taxa de {rate} sat/vB, abaixo do piso de relay padrão (0,1 sat/vB): a transação pode ser recusada', { rate: dec(m[1]) });
+    m = /^taxa de ([\d.]+) sat\/vB, abaixo do piso de relay padrão ([\d.]+) sat\/vB: a transação pode ser recusada$/.exec(value);
+    if (m) return msg('taxa de {rate} sat/vB, abaixo do piso de relay padrão ({relay} sat/vB): a transação pode ser recusada', { rate: dec(m[1]), relay: dec(m[2]) });
     m = /^taxa de (\d+) sat\/vB, acima de 500: confira o valor$/.exec(value);
     if (m) return msg('taxa de {n} sat/vB, acima de 500: confira o valor', { n: m[1] });
     m = /^a saída (\d+) \(([^)]+)\) está abaixo do pó de (\d+) sats e pode ser recusada$/.exec(value);
@@ -2432,8 +2432,16 @@
     var psbtFee = Number(j.fee_sats) || 0;
     var psbtVsize = Number(j.vsize) || 0;
     var psbtRate = psbtVsize > 0 ? psbtFee / psbtVsize : 0;
-    if (psbtRate > 0 && psbtRate < 0.1) {
-      warn.push(t('taxa de {rate} sat/vB, abaixo do piso de relay padrão (0,1 sat/vB): a transação pode ser recusada', { rate: dec(psbtRate.toFixed(2)) }));
+    /* O piso vem do /api/fees (consultado no servidor); sem ele, o padrão do
+       projeto. Zero desliga o aviso. */
+    var relayKvb = state.fees && state.fees.relay_min_kvb;
+    var relayRate = relayKvb == null || relayKvb === '' ? 0.1 : Number(relayKvb) / 1000;
+    if (!isFinite(relayRate)) relayRate = 0.1;
+    if (relayRate > 0 && psbtRate > 0 && psbtRate < relayRate) {
+      warn.push(t('taxa de {rate} sat/vB, abaixo do piso de relay padrão ({relay} sat/vB): a transação pode ser recusada', {
+        rate: dec(psbtRate.toFixed(2)),
+        relay: dec(String(relayRate))
+      }));
     } else if (psbtRate > 500) {
       warn.push(t('taxa de {n} sat/vB, acima de 500: confira o valor', { n: String(Math.round(psbtRate)) }));
     }
@@ -2741,7 +2749,8 @@
          broadcast. */
       var j = localWallet().previewSignedPsbt({
         scanner: state.scanner,
-        psbtText: text
+        psbtText: text,
+        relayMinKvb: state.fees ? state.fees.relay_min_kvb : null
       });
       if (seq !== state.broadcastSeq) return;
       state.broadcast = j;
@@ -2788,7 +2797,8 @@
       var j = await localWallet().broadcastSignedPsbt({
         client: state.proxy,
         scanner: state.scanner,
-        psbtText: state.broadcastText
+        psbtText: state.broadcastText,
+        relayMinKvb: state.fees ? state.fees.relay_min_kvb : null
       });
       if (seq !== state.broadcastSeq) return;
       state.broadcast = j;
