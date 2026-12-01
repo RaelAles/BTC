@@ -31,6 +31,7 @@ for (const key of [
   'a transação já paga a taxa alvo; não há o que substituir',
   'a transação tem mais de um destino externo; não é possível montar a substituição',
   'o troco não cobre a taxa extra da substituição: faltam {remaining} sats para {target} sats a {rate} sat/vB',
+  'RBF (sem sinal BIP125; depende de full RBF)',
   'substituir (sem sinal BIP125; depende de full RBF)',
   'substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco'
 ]) {
