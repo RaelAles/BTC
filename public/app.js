@@ -2992,11 +2992,8 @@
     if (failure) {
       var full = boostFailureFull(failure);
       var reason = boostFailureText(failure);
-      return '<span class="history-action-blocked">' +
-        '<button type="button" disabled aria-disabled="true" data-' + action + '="' +
-        esc(tx.txid) + '" title="' + esc(full) + '">' + esc(label) + '</button> ' +
-        '<span class="history-action-note">' + esc(reason) + '</span>' +
-        '</span>';
+      return '<button type="button" disabled aria-disabled="true" data-' + action + '="' +
+        esc(tx.txid) + '" title="' + esc(full) + '">' + esc(reason) + '</button>';
     }
 
     if (action === 'rbf') {

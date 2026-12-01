@@ -33,7 +33,16 @@ for (const key of [
   'o troco não cobre a taxa extra da substituição: faltam {remaining} sats para {target} sats a {rate} sat/vB',
   'RBF (sem sinal BIP125; depende de full RBF)',
   'substituir (sem sinal BIP125; depende de full RBF)',
-  'substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco'
+  'substituição baixada: taxa {old} → {new} sat/vB; {extra} sats saíram do troco',
+  'taxa já coberta',
+  'troco insuficiente',
+  'entrada pendente',
+  'saída já gasta',
+  'histórico incompleto',
+  'sem saída sua',
+  'já confirmada',
+  'entradas externas',
+  'indisponível'
 ]) {
   assert.ok(keys.includes(key), 'recado de RBF sem linha em I18N_ROWS: ' + key);
 }
