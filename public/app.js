@@ -3376,7 +3376,14 @@
 
   async function prepareBoost(action, txid, rate) {
     if (!state.scanner) throw fail('carteira não carregada');
-    if (action === 'rbf') return state.scanner.prepareRbf({ txid: txid, feeRate: rate });
+    if (action === 'rbf') {
+      /* A margem de substituição vem do /api/fees (incremental_relayfee do
+         servidor); sem ela o scanner usa o padrão do projeto. */
+      return state.scanner.prepareRbf({
+        txid: txid, feeRate: rate,
+        minIncrementKvb: state.fees ? state.fees.incremental_relay_kvb : null
+      });
+    }
     return state.scanner.prepareCpfp({ txid: txid, feeRate: rate });
   }
 

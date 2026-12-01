@@ -16,7 +16,9 @@ const tx = makeTx([{ txid: 'aa'.repeat(32), vout: 0 }], [{ value: 10000, script:
 setConnectOverride(nodeConnect);
 const fake = await startFakeElectrum({
   histories: { [sh]: [{ height: 700000, tx_hash: tx.txid }] },
-  txs: { [tx.txid]: tx.raw }
+  txs: { [tx.txid]: tx.raw },
+  mempoolInfo: { incrementalrelayfee: 0.000005 },
+  relayFee: 0.00001
 });
 const env = {
   ELECTRUM_SERVERS: '127.0.0.1:' + fake.port + ':tcp',
@@ -56,6 +58,22 @@ async function post(path, body) {
   assert.equal(forbidden.status, 400);
   assert.match(forbidden.j.error, /método não permitido/);
   console.log('ok   proxy aceita só leitura por scripthash/txid e recusa o resto');
+}
+
+/* ---------------- 1b. consulta da margem de substituição ---------------- */
+{
+  const r = await post('/api/proxy', { items: [
+    { method: 'mempool.get_info', params: [] },
+    { method: 'blockchain.relayfee', params: [] }
+  ] });
+  assert.equal(r.status, 200, JSON.stringify(r.j));
+  assert.deepEqual(r.j.results[0], { incrementalrelayfee: 0.000005 });
+  assert.equal(r.j.results[1], 0.00001);
+  const bad = await post('/api/proxy', { items: [
+    { method: 'mempool.get_info', params: [1] }
+  ] });
+  assert.equal(bad.status, 400, 'os métodos de taxa não levam parâmetro');
+  console.log('ok   proxy consulta mempool.get_info e blockchain.relayfee');
 }
 
 /* ---------------- 2. broadcast assinado ---------------- */
