@@ -278,7 +278,7 @@
             <p><b>Acompanhar.</b> Na tela “carteira”, cole a chave pública no campo indicado. O saldo e os endereços aparecem sozinhos. Em “receber”, copie o endereço do tipo que o pagador aceita. Em “histórico”, veja as transações agrupadas pelo txid, com o que entrou, o que saiu e a taxa.</p>
             <p><b>Enviar.</b> Ainda em “carteira”, desça até “enviar”. Digite o valor e o destino; a taxa aparece sozinha e o arquivo é montado na hora. Clique em “baixar”. Assine esse arquivo no Cofre BTC, offline. Depois volte, abra “transmitir”, escolha o arquivo assinado, confira o resumo e clique em “confirmar”.</p>
             <p><b>Cofre BTC.</b> O assinador é o <a class="prose-link" href="https://github.com/RaelAles/BTC/releases/latest/download/cofre-btc.html" download="cofre-btc.html" title="baixar o Cofre BTC (arquivo standalone)" aria-label="baixar o Cofre BTC (arquivo standalone)">Cofre BTC</a>, um arquivo único que funciona offline, sem servidor e sem internet. Clique no nome para baixar o standalone e abra-o no computador que guarda a chave.</p>
-            <p><b>Acelerar.</b> Se uma transação sua ficar presa no mempool, o histórico oferece uma única ação, escolhida pela elegibilidade: o botão <b>RBF</b> quando a substituição é o caminho, ou <b>CPFP</b> quando a transação filha é o caminho. O RBF mantém as entradas e os destinos e tira a taxa extra do troco; o CPFP monta um PSBT filho que gasta uma saída sua e devolve o resto para a carteira; o pai não muda. Assine o arquivo no Cofre BTC e importe em “carteira”, no bloco “transmitir”. Se o Cofre mostrar a saída como externa, não assine. Se a ação for recusada, o próprio botão fica indisponível com o motivo.</p>
+            <p><b>Acelerar.</b> Se uma transação sua ficar presa no mempool, o histórico oferece uma única ação, escolhida pela elegibilidade: “substituir” quando o RBF é o caminho, ou “acelerar” quando o CPFP é o caminho. O RBF mantém as entradas e os destinos e tira a taxa extra do troco; o CPFP monta um PSBT filho que gasta uma saída sua e devolve o resto para a carteira; o pai não muda. Assine o arquivo no Cofre BTC e importe em “carteira”, no bloco “transmitir”. Se o Cofre mostrar a saída como externa, não assine. Se a ação for recusada, o próprio botão fica indisponível com um motivo curto.</p>
             <p><b>Telas.</b> O menu no alto alterna entre “carteira”, “histórico” e “sobre”.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> apoiar</h3>
@@ -367,6 +367,6 @@
 </div>
 
 <script src="/dist/wallet-local.min.js" defer integrity="sha384-zbnWZP1PtcGKWa92uvGPE5IkbMzsVx/tLaqpjQchK30AlTnqMGXe0yCAvNV/hDgi"></script>
-<script src="/dist/app.min.js" defer integrity="sha384-cBGmVCT3qf3xN0rt3oj4svlg/ws6S3za3vuGYNz91ha2pI1NPoTF085YgnhexVbL"></script>
+<script src="/dist/app.min.js" defer integrity="sha384-+/7bZi60aYlJsxsf6bi3WJZPmTVMuo3EYX86vb+wIFsyJ6E/MTCip7nAUIyTsHqg"></script>
 </body>
 </html>

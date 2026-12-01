@@ -69,9 +69,9 @@ em segundo plano com a tela fechada.
    endereço, inclusive o troco; por isso o `+` do troco pode não aparecer no
    total de recebido. A lista é paginada, com o tamanho da página ajustado à
    área visível. A transação pendente elegível ganha uma única ação, escolhida
-   pela elegibilidade: o botão **RBF** quando a substituição é o caminho, ou
-   **CPFP** quando a transação filha é o caminho. O RBF é preferido quando a
-   original sinaliza BIP125; sem sinal, o CPFP é preferido quando disponível.
+   pela elegibilidade: **substituir** quando o RBF é o caminho, ou
+   **acelerar** quando o CPFP é o caminho. O RBF é preferido quando a original
+   sinaliza BIP125; sem sinal, o CPFP é preferido quando disponível.
 4. **Enviar BTC**: quantidade, destino e a taxa calculada ao vivo pela fonte
    principal (alvo de 2 blocos), reconsultada a cada 60 segundos. A tela não exibe o host da fonte. Não há escolha de taxa. A quantidade usa máscara de BTC: só
    dígitos, com o ponto entrando da direita para a esquerda. A nota abaixo do
@@ -137,8 +137,9 @@ no navegador. O Worker ainda é uma fonte de dados e pode mentir.
   script, destino e taxa e recusa a entrada sem ela.
 - O envio sinaliza RBF (`sequence` 0xfffffffd). Para uma transação pendente
   com todas as entradas confirmadas e troco não gasto, a ação aparece como
-  **RBF**: a nova transação mantém as entradas e os destinos externos e tira a
-  taxa extra do troco. Ela paga mais taxa absoluta e por vbyte que a original.
+  **substituir**: a nova transação mantém as entradas e os destinos externos e
+  tira a taxa extra do troco. Ela paga mais taxa absoluta e por vbyte que a
+  original.
 - O CPFP também é montado no navegador: ele soma pai e ancestrais pendentes,
   calcula a taxa do filho e manda o resto para o próximo troco.
 - A tela mostra uma ação só. O RBF é preferido quando a original sinaliza
@@ -563,8 +564,8 @@ package.json
   recusa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
-- **RBF.** As transações novas sinalizam BIP125. A ação **RBF** só aparece
-  para transação pendente com entradas confirmadas e troco não gasto;
+- **RBF.** As transações novas sinalizam BIP125. A ação **substituir** só
+  aparece para transação pendente com entradas confirmadas e troco não gasto;
   quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
   substituição mantém as entradas e os destinos externos, tira a taxa extra do
   troco e paga mais taxa absoluta e por vbyte. Transações antigas sem sinal
