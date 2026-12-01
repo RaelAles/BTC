@@ -415,7 +415,7 @@
     ["a transação tem mais de um destino externo; não é possível montar a substituição","the transaction has more than one external destination; the replacement cannot be built","la transacción tiene más de un destino externo; no se puede armar la sustitución","la transaction a plus d'une destination externe ; impossible d'assembler le remplacement","la transazione ha più di una destinazione esterna; non è possibile comporre la sostituzione","die Transaktion hat mehr als ein externes Ziel; die Ersetzung kann nicht erstellt werden","de transactie heeft meer dan één externe bestemming; de vervanging kan niet worden opgebouwd","la transacció té més d'una destinació externa; no es pot muntar la substitució","a transacción ten máis dun destino externo; non é posible montar a substitución"],
     ["o troco não cobre a taxa extra da substituição: faltam {remaining} sats para {target} sats a {rate} sat/vB","the change does not cover the replacement's extra fee: {remaining} sats are missing to reach {target} sats at {rate} sat/vB","el cambio no cubre la comisión extra de la sustitución: faltan {remaining} sats para llegar a {target} sats a {rate} sat/vB","la monnaie ne couvre pas les frais supplémentaires du remplacement : il manque {remaining} sats pour atteindre {target} sats à {rate} sat/vB","il resto non copre la commissione extra della sostituzione: mancano {remaining} sats per arrivare a {target} sats a {rate} sat/vB","das Wechselgeld deckt die zusätzliche Gebühr der Ersetzung nicht: es fehlen {remaining} sats, um {target} sats bei {rate} sat/vB zu erreichen","het wisselgeld dekt de extra kosten van de vervanging niet: er ontbreken {remaining} sats om {target} sats bij {rate} sat/vB te halen","el canvi no cobreix la comissió extra de la substitució: falten {remaining} sats per arribar a {target} sats a {rate} sat/vB","o troco non cobre a comisión extra da substitución: faltan {remaining} sats para chegar a {target} sats a {rate} sat/vB"],
     ["acelerar (sem sinal BIP125; depende de full RBF)","speed up (no BIP125 signal; depends on full RBF)","acelerar (sin señal BIP125; depende de full RBF)","accélérer (sans signal BIP125 ; dépend de full RBF)","accelera (senza segnale BIP125; dipende da full RBF)","beschleunigen (kein BIP125-Signal; hängt von full RBF ab)","versnellen (geen BIP125-signaal; hangt af van full RBF)","accelerar (sense senyal BIP125; depèn de full RBF)","acelerar (sen sinal BIP125; depende de full RBF)"],
-    ["taxa inválida: use de 0,001 a 10 000 sat/vB","invalid fee: use 0.001 to 10,000 sat/vB","comisión no válida: usa de 0,001 a 10 000 sat/vB","frais invalides : utilisez de 0,001 à 10 000 sat/vB","commissione non valida: usa da 0,001 a 10 000 sat/vB","ungültige Gebühr: Verwende 0,001 bis 10 000 sat/vB","ongeldige kosten: gebruik 0,001 tot 10 000 sat/vB","comissió no vàlida: fes servir de 0,001 a 10 000 sat/vB","comisión non válida: usa de 0,001 a 10 000 sat/vB"],
+    ["taxa inválida","invalid fee","comisión no válida","frais invalides","commissione non valida","ungültige Gebühr","ongeldige kosten","comissió no vàlida","comisión non válida"],
     ["entrada sem acesso à transação anterior (non_witness_utxo)","input without access to the previous transaction (non_witness_utxo)","entrada sin acceso a la transacción anterior (non_witness_utxo)","entrée sans accès à la transaction précédente (non_witness_utxo)","input senza accesso alla transazione precedente (non_witness_utxo)","Eingang ohne Zugriff auf die vorherige Transaktion (non_witness_utxo)","invoer zonder toegang tot de vorige transactie (non_witness_utxo)","entrada sense accés a la transacció anterior (non_witness_utxo)","entrada sen acceso á transacción anterior (non_witness_utxo)"],
     ["transação anterior da entrada {txid} não encontrada","previous transaction for input {txid} not found","transacción anterior de la entrada {txid} no encontrada","transaction précédente de l'entrée {txid} introuvable","transazione precedente dell'input {txid} non trovata","vorherige Transaktion des Eingangs {txid} nicht gefunden","vorige transactie van invoer {txid} niet gevonden","transacció anterior de l'entrada {txid} no trobada","transacción anterior da entrada {txid} non atopada"],
     ["saída do pai indisponível","parent output unavailable","salida del padre no disponible","sortie de la parente indisponible","uscita della madre non disponibile","Ausgabe der Eltern-Transaktion nicht verfügbar","uitgang van de ouder niet beschikbaar","sortida del pare no disponible","saída do pai non dispoñible"],
@@ -1937,7 +1937,6 @@
      Core (ver ESTIMATE_TARGETS em src/electrum.js). O valor vem do
      /api/fees e o percentual sobre o valor enviado, do preview do valor e do
      destino digitados. */
-  var FEE_MAX = 10000;
 
   /* A taxa vem do servidor em sat/vB e PODE ter casas (0,12; 1,075; 1,926):
      o valor exato é sat/kvB. */
@@ -1946,13 +1945,15 @@
     return Number(levels.next) || 0;
   }
 
-  /* O que não pode é faltar, ser zero ou passar do teto — a faixa fina
-     (mínimo representável, teto de 10 000) é conferida no servidor, em
-     psbt.js. Comparar com inteiro aqui deixaria a tela sem preview e o botão
-     bloqueado sempre que a estimativa não fosse redonda. */
+  /* O que não pode é faltar nem ser zero: sem estimativa do servidor a taxa é
+     0 e a tela pede para tentar de novo. Não há teto — taxa alta é aceita e
+     vira aviso na revisão. A faixa fina (mínimo representável, 1 sat/kvB) é
+     conferida no servidor, em psbt.js; comparar com inteiro aqui deixaria a
+     tela sem preview e o botão bloqueado sempre que a estimativa não fosse
+     redonda. */
   function feeRateOk(rate) {
     var n = Number(rate);
-    return isFinite(n) && n >= 0.001 && n <= FEE_MAX;
+    return isFinite(n) && n >= 0.001;
   }
 
   /* Valor em BTC com máscara de 8 casas: o usuário digita só dígitos e o
@@ -2449,6 +2450,18 @@
       warn.push(pendentes.length === 1
         ? t('o psbt gasta troco pendente de uma transação sua; ela confirma depois da anterior')
         : t('o psbt gasta {n} saídas pendentes de transações suas; elas confirmam depois das anteriores', { n: pendentes.length }));
+    }
+    /* Taxa fora da faixa confortável: o mesmo aviso da revisão de transmissão,
+       aqui dentro do resumo do PSBT, que é a revisão do que vai ser assinado.
+       A taxa é a efetiva da transação montada (taxa paga ÷ vsize), como no
+       resumo do arquivo assinado. */
+    var psbtFee = Number(j.fee_sats) || 0;
+    var psbtVsize = Number(j.vsize) || 0;
+    var psbtRate = psbtVsize > 0 ? psbtFee / psbtVsize : 0;
+    if (psbtRate > 0 && psbtRate < 0.1) {
+      warn.push(t('taxa de {rate} sat/vB, abaixo do piso de relay padrão (0,1 sat/vB): a transação pode ser recusada', { rate: dec(psbtRate.toFixed(2)) }));
+    } else if (psbtRate > 500) {
+      warn.push(t('taxa de {n} sat/vB, acima de 500: confira o valor', { n: String(Math.round(psbtRate)) }));
     }
     var warnEl = $('#send-meta-warn');
     if (warnEl) {
