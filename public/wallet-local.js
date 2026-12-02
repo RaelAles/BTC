@@ -1987,12 +1987,17 @@ var __electrum = (function (BTC) {
    Uma conexão responde a muitas consultas (pipelining), então não há o
    limite de subrequests do fetch. */
 
-/* Verificados em 2026-11: TLS 50002 e texto puro 50001 respondem
-   `server.version` e `get_balance`. O TLS é o padrão; o texto puro só
-   entra quando pedido explicitamente com `:tcp` (o caminho da rede vê os
-   endereços consultados). */
+/* Verificados em 2026-12: respondem `server.version` por TLS, têm
+   certificado válido e os três primeiros entregam o piso/incremento pelo
+   `mempool.get_info`. O TLS é o padrão; o texto puro só entra quando pedido
+   explicitamente com `:tcp` (o caminho da rede vê os endereços consultados).
+   A ordem não decide nada: `openElectrum` abre todas em paralelo e fica com a
+   que responder primeiro (o menor tempo de ida e volta). */
 const DEFAULT_SERVERS = [
-  { host: 'electrum.blockstream.info', port: 50002, secure: true }
+  { host: 'electrum.jhoenicke.de', port: 50002, secure: true },
+  { host: 'electrum.hodlister.co', port: 50002, secure: true },
+  { host: 'electrum.qtornado.com', port: 50002, secure: true },
+  { host: 'electrum.diynodes.com', port: 50022, secure: true }
 ];
 
 const DEFAULT_TIMEOUT = 8000;
@@ -2217,7 +2222,10 @@ class ElectrumClient {
   }
 }
 
-/* Abre a primeira conexão que responder, na ordem da lista. */
+/* Abre uma conexão com todos os servidores ao mesmo tempo e fica com a que
+   terminar primeiro o `server.version` — o "ping" medido do Worker (handshake
+   TLS + versão), não do navegador. As perdedoras são fechadas assim que
+   respondem; sem lista, sem conexão. */
 async function openElectrum(opts) {
   const o = opts || {};
   const servers = o.servers && o.servers.length ? o.servers : DEFAULT_SERVERS;
@@ -2233,26 +2241,48 @@ async function openElectrum(opts) {
       (e && e.message ? e.message : e));
   }
   if (typeof connectFn !== 'function') throw new Error('connect() TCP indisponível neste runtime');
+  if (!servers.length) throw new Error('nenhum servidor Electrum configurado');
 
   const failures = [];
-  for (const server of servers) {
+  let pending = servers.length;
+  let settled = false;
+
+  const attempt = async (server) => {
+    const started = Date.now();
     let socket = null;
     let client = null;
     try {
-      const address = { hostname: server.host, port: server.port };
-      const options = server.secure ? { secureTransport: 'on' } : {};
-      socket = connectFn(address, options);
+      socket = connectFn({ hostname: server.host, port: server.port },
+        server.secure ? { secureTransport: 'on' } : {});
       await withDeadline(Promise.resolve(socket.opened), connectTimeoutMs,
         'timeout de conexão com ' + server.host + ':' + server.port);
       client = new ElectrumClient(socket, server, { timeoutMs });
       await client.serverVersion(label);
+      client.connectMs = Date.now() - started;
       return client;
     } catch (e) {
       failures.push(server.host + ':' + server.port + ' → ' + (e && e.message ? e.message : e));
       if (client) { try { await client.close(); } catch (_) {} }
       else if (socket) { try { await socket.close(); } catch (_) {} }
+      return null;
     }
-  }
+  };
+
+  const winner = await new Promise((resolve) => {
+    for (const server of servers) {
+      attempt(server).then((client) => {
+        pending--;
+        if (settled) {
+          /* Chegou depois do vencedor: fecha para não deixar conexão solta. */
+          if (client) client.close().catch(() => {});
+          return;
+        }
+        if (client) { settled = true; resolve(client); return; }
+        if (pending === 0) resolve(null);
+      });
+    }
+  });
+  if (winner) return winner;
   const err = new Error('nenhum servidor Electrum respondeu: ' + failures.join('; '));
   err.failures = failures;
   throw err;
