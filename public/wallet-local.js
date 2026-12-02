@@ -2004,6 +2004,9 @@ const DEFAULT_TIMEOUT = 8000;
 const DEFAULT_CONNECT_TIMEOUT = 6000;
 const DEFAULT_CONCURRENCY = 20;
 const MAX_BUFFER = 8 * 1024 * 1024;
+/* O runtime do Workers limita conexões de saída simultâneas (6); abrir uma
+   lista longa de uma vez faria o `connect()` falhar por limite, não por rede. */
+const MAX_PARALLEL_CONNECTS = 4;
 
 function scripthash(script) {
   if (!script || typeof script.length !== 'number' || !script.length) {
@@ -2093,6 +2096,7 @@ class ElectrumClient {
     this.reader = socket.readable.getReader();
     this.writeQueue = Promise.resolve();
     this.onNotification = null;
+    this.connectMs = null;
     this.pump = this._read();
   }
 
@@ -2222,13 +2226,13 @@ class ElectrumClient {
   }
 }
 
-/* Abre uma conexão com todos os servidores ao mesmo tempo e fica com a que
-   terminar primeiro o `server.version` — o "ping" medido do Worker (handshake
-   TLS + versão), não do navegador. As perdedoras são fechadas assim que
-   respondem; sem lista, sem conexão. */
+/* Abre conexões com os servidores em rodadas de até MAX_PARALLEL_CONNECTS e
+   fica com a que terminar primeiro o `server.version` — o "ping" medido do
+   Worker (handshake TLS + versão), não do navegador. As perdedoras são
+   fechadas assim que respondem; sem lista, sem conexão. */
 async function openElectrum(opts) {
   const o = opts || {};
-  const servers = o.servers && o.servers.length ? o.servers : DEFAULT_SERVERS;
+  const servers = o.servers || DEFAULT_SERVERS;
   const connectTimeoutMs = Number(o.connectTimeoutMs) || DEFAULT_CONNECT_TIMEOUT;
   const timeoutMs = Number(o.timeoutMs) || DEFAULT_TIMEOUT;
   const label = o.label || 'btc/1.0';
@@ -2244,8 +2248,6 @@ async function openElectrum(opts) {
   if (!servers.length) throw new Error('nenhum servidor Electrum configurado');
 
   const failures = [];
-  let pending = servers.length;
-  let settled = false;
 
   const attempt = async (server) => {
     const started = Date.now();
@@ -2268,20 +2270,27 @@ async function openElectrum(opts) {
     }
   };
 
-  const winner = await new Promise((resolve) => {
-    for (const server of servers) {
-      attempt(server).then((client) => {
-        pending--;
+  /* Corre em rodadas: a próxima só começa se todas as desta falharem. */
+  let winner = null;
+  for (let start = 0; start < servers.length && !winner; start += MAX_PARALLEL_CONNECTS) {
+    const round = servers.slice(start, start + MAX_PARALLEL_CONNECTS);
+    winner = await new Promise((resolve) => {
+      let pending = round.length;
+      let settled = false;
+      const finish = (client) => {
         if (settled) {
           /* Chegou depois do vencedor: fecha para não deixar conexão solta. */
           if (client) client.close().catch(() => {});
           return;
         }
         if (client) { settled = true; resolve(client); return; }
-        if (pending === 0) resolve(null);
-      });
-    }
-  });
+        if (--pending === 0) { settled = true; resolve(null); }
+      };
+      for (const server of round) {
+        attempt(server).then(finish, () => finish(null));
+      }
+    });
+  }
   if (winner) return winner;
   const err = new Error('nenhum servidor Electrum respondeu: ' + failures.join('; '));
   err.failures = failures;
@@ -2375,6 +2384,13 @@ const ESTIMATE_TARGETS = { next: 2 };
    reserva quando o servidor não responde à consulta da margem. */
 const RELAY_MIN_KVB = 100;
 
+/* Teto para o piso/margem vindos do servidor. O RBF usa o incremento como
+   taxa extra tirada do troco; sem teto, uma resposta não autenticada de
+   `incrementalrelayfee` (ex. 0,001 BTC/kvB = 100 sat/vB) faria o usuário
+   pagar muito mais do que a taxa alvo escolhida. Acima do teto o valor é
+   descartado e vale o padrão do projeto. */
+const MAX_RELAY_KVB = 10000;
+
 async function estimateFees(client) {
   const keys = Object.keys(ESTIMATE_TARGETS);
   // um nível que o servidor não estima vira null (a tela desabilita aquele
@@ -2416,20 +2432,16 @@ async function estimateFees(client) {
 
 /* BTC/kvB (o formato do Electrum/Core para taxa) → sat/kvB inteiro, a unidade
    do projeto. null/ausente não vira 0: um campo que o servidor não mandou não
-   é uma margem zero. */
+   é uma margem zero. Valor acima de MAX_RELAY_KVB também vira null: é
+   resposta absurda de servidor não autenticado, não taxa de mercado. */
 function satKvbOf(btcPerKvb) {
   if (btcPerKvb == null || btcPerKvb === '') return null;
   const n = Number(btcPerKvb);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n * 1e8) : null;
+  if (!Number.isFinite(n) || n < 0) return null;
+  const kvb = Math.round(n * 1e8);
+  return kvb <= MAX_RELAY_KVB ? kvb : null;
 }
 
-/* Piso de relay e margem de substituição do servidor, consultados e não
-   decididos no projeto. `mempool.get_info` (protocolo 1.6, implementado pelo
-   Fulcrum) devolve `minrelaytxfee` e `incrementalrelayfee` do bitcoind — o
-   piso do aviso e o incremento que o RBF precisa pagar. Sem esse método,
-   `blockchain.relayfee` (1.4) devolve o piso de relay do servidor, usado
-   também como margem (na v30 os dois padrões coincidem). Sem nenhum dos dois,
-   fica o valor de reserva; a tela não impede o RBF por falta de resposta. */
 /* Consulta as taxas em todos os servidores ao mesmo tempo e devolve o
    primeiro conjunto completo (estimativa + piso + incremento), sem esperar os
    demais. Cada servidor usa a própria conexão; quem responde primeiro vence e
@@ -2447,6 +2459,13 @@ async function estimateFeesFirst(servers, opts) {
   let pending = list.length;
   let settled = false;
   let partial = null;
+
+  /* O erro de `openElectrum` já lista cada servidor; repassar as falhas
+     evita repetir o host duas vezes na mensagem final. */
+  const noteFailure = (server, e) => {
+    if (e && Array.isArray(e.failures) && e.failures.length) failures.push(...e.failures);
+    else failures.push(server.host + ':' + server.port + ' → ' + (e && e.message ? e.message : e));
+  };
 
   const closeQuietly = (client) => {
     try { Promise.resolve(client.close()).catch(() => {}); } catch (e) {}
@@ -2468,7 +2487,7 @@ async function estimateFeesFirst(servers, opts) {
       const fees = await estimateFees(client);
       return { fees, client, borrowed };
     } catch (e) {
-      failures.push(server.host + ':' + server.port + ' → ' + (e && e.message ? e.message : e));
+      noteFailure(server, e);
       if (client && !borrowed) closeQuietly(client);
       return null;
     }
@@ -2477,7 +2496,7 @@ async function estimateFeesFirst(servers, opts) {
   /* Resposta sem estimativa (servidor que não estima) não encerra a corrida:
      fica guardada como reserva e vale o primeiro com estimativa. Se nenhum
      estimar, vale a primeira resposta — a tela mostra "taxa indisponível". */
-  const winner = await new Promise((resolve) => {
+  const race = new Promise((resolve) => {
     for (const server of list) {
       attempt(server).then((result) => {
         pending--;
@@ -2493,9 +2512,30 @@ async function estimateFeesFirst(servers, opts) {
           else closeIfOwned(result);
         }
         if (pending === 0) { settled = true; resolve(partial); }
+      }, (e) => {
+        /* Defesa: exceção dentro do callback não pode virar unhandled
+           rejection nem deixar a corrida pendurada. */
+        noteFailure(server, e);
+        pending--;
+        if (settled) return;
+        if (pending === 0) { settled = true; resolve(partial); }
       });
     }
   });
+
+  /* Prazo global: cada tentativa já tem timeout de conexão e de consulta,
+     mas sem teto a corrida inteira pode passar do prazo do navegador. O piso
+     de relay pode exigir duas consultas (mempool.get_info e depois
+     blockchain.relayfee), daí 2 × timeoutMs. */
+  const deadlineMs = connectTimeoutMs + 2 * timeoutMs;
+  let winner = null;
+  try {
+    winner = await withDeadline(race, deadlineMs, 'timeout ao consultar as taxas');
+  } catch (e) {
+    settled = true;
+    if (!partial && !failures.length) failures.push(e && e.message ? e.message : '' + e);
+    winner = partial;
+  }
 
   if (winner) {
     closeIfOwned(winner);
@@ -2506,6 +2546,13 @@ async function estimateFeesFirst(servers, opts) {
   throw err;
 }
 
+/* Piso de relay e margem de substituição do servidor, consultados e não
+   decididos no projeto. `mempool.get_info` (protocolo 1.6, implementado pelo
+   Fulcrum) devolve `minrelaytxfee` e `incrementalrelayfee` do bitcoind — o
+   piso do aviso e o incremento que o RBF precisa pagar. Sem esse método,
+   `blockchain.relayfee` (1.4) devolve o piso de relay do servidor, usado
+   também como margem (na v30 os dois padrões coincidem). Sem nenhum dos dois,
+   fica o valor de reserva; a tela não impede o RBF por falta de resposta. */
 async function estimateRelayFees(client) {
   const info = await client.request('mempool.get_info', []).catch(() => null);
   const minRelay = satKvbOf(info && info.minrelaytxfee);
@@ -2526,7 +2573,7 @@ async function estimateRelayFees(client) {
 return {
   historiesMany: historiesMany, transactionsMany: transactionsMany,
   estimateFees: estimateFees, scripthash: scripthash,
-  RELAY_MIN_KVB: RELAY_MIN_KVB
+  RELAY_MIN_KVB: RELAY_MIN_KVB, MAX_RELAY_KVB: MAX_RELAY_KVB
 };
 })(BTC);
 var __deriv = (function (BTC) {
@@ -3699,7 +3746,7 @@ return {
 var __wallet = (function (BTC, chainNode, deriveChild, TYPE_INFO,
   historiesMany, transactionsMany, totalsForScripts, utxosForScripts,
   preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS,
-  RELAY_MIN_KVB) {
+  RELAY_MIN_KVB, MAX_RELAY_KVB) {
 /* Varredura e estado de uma carteira — usado pelo Worker (consulta avulsa)
    e pelo Durable Object (tempo real com assinaturas). No modo watch, o
    conjunto de endereços vem pronto do navegador; no modo legado, ainda
@@ -3719,11 +3766,12 @@ const DEFAULT_GAP = 50;
 
 /* Margem de substituição em sat/kvB. Vem da consulta ao servidor; valor
    ausente, nulo ou inválido cai no padrão. 0 é válido: o servidor pode dizer
-   que não cobra incremento. */
+   que não cobra incremento. Acima do teto do projeto também cai no padrão:
+   o valor vira taxa extra tirada do troco no RBF. */
 function relayIncrementKvb(value) {
   if (value == null || value === '') return RELAY_MIN_KVB;
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : RELAY_MIN_KVB;
+  return Number.isFinite(n) && n >= 0 && n <= MAX_RELAY_KVB ? Math.round(n) : RELAY_MIN_KVB;
 }
 const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 
@@ -3896,10 +3944,13 @@ class WalletScanner {
   }
 
   /* Guarda a promessa, não o resultado: dois pedidos simultâneos do mesmo
-     ramo não repetem a conta. */
+     ramo não repetem a conta. Uma promessa rejeitada sai do cache para não
+     envenenar todas as linhas daquele ramo pelo resto da sessão. */
   async chainNodeFor(chain) {
     if (!this.chainNodes.has(chain)) {
-      this.chainNodes.set(chain, chainNode(this.account, chain));
+      const p = chainNode(this.account, chain);
+      this.chainNodes.set(chain, p);
+      p.catch(() => { if (this.chainNodes.get(chain) === p) this.chainNodes.delete(chain); });
     }
     return this.chainNodes.get(chain);
   }
@@ -3917,10 +3968,10 @@ class WalletScanner {
     };
   }
 
-  async queryRows(rows) {
+  async queryRows(rows, concurrency) {
     if (!rows.length) return;
     const hist = await historiesMany(this.client, rows.map(r => BTC.hexToBytes(r.script)),
-      { concurrency: HIST_CONCURRENCY });
+      { concurrency: concurrency || HIST_CONCURRENCY });
     rows.forEach((r, i) => {
       const h = hist[i];
       r.heights = h.heights;
@@ -4364,9 +4415,12 @@ class WalletScanner {
        relay que ocupa: o incremento é o valor consultado no servidor
        (`incremental_relay_kvb`, de mempool.get_info/blockchain.relayfee) sobre
        a vsize da nova transação, somado à taxa da original. Sem resposta do
-       servidor, fica o padrão do projeto (RELAY_MIN_KVB). */
+       servidor, fica o padrão do projeto (RELAY_MIN_KVB). O +1 sat garante
+       taxa absoluta maior mesmo quando o incremento é 0 e a vsize nova é
+       menor que a antiga (BIP125 regra 3). */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize));
+      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize),
+      info.fee_sats + 1);
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));
@@ -4492,8 +4546,20 @@ class WalletScanner {
         batches.push(fresh);
       }
       /* Todas as filiais de uma vez: o cliente do proxy junta os pedidos num
-         lote só (um round trip), em vez de esperar uma filial por vez. */
-      await Promise.all(batches.map(fresh => this.queryRows(fresh)));
+         lote só (um round trip), em vez de esperar uma filial por vez. A
+         janela é compartilhada entre as filiais: 100 pedidos em voo por
+         filial derrubavam a sessão do ElectrumX por custo excessivo. */
+      const limit = Math.max(1, Math.floor(HIST_CONCURRENCY / batches.length));
+      const results = await Promise.allSettled(
+        batches.map(fresh => this.queryRows(fresh, limit)));
+      const failed = results.filter(r => r.status === 'rejected');
+      if (failed.length) {
+        const first = failed[0].reason;
+        const err = new Error('falha ao consultar ' + failed.length + ' de ' +
+          batches.length + ' ramos: ' + (first && first.message ? first.message : first));
+        err.errors = failed.map(r => r.reason);
+        throw err;
+      }
       /* endereço novo pode tornar interna uma saída antes externa */
       if (batches.some(fresh => fresh.length)) this.infoCache.clear();
       for (const fresh of batches) added.push(...fresh);
@@ -4891,7 +4957,7 @@ return { WalletScanner: WalletScanner };
   __totals.totalsForScripts, __totals.utxosForScripts,
   __psbt.preparePsbt, __psbt.sendLimits, __psbt.prepareCpfpPsbt,
   __psbt.feeRateKvb, __psbt.feeSats, __psbt.DUST_SATS,
-  __electrum.RELAY_MIN_KVB);
+  __electrum.RELAY_MIN_KVB, __electrum.MAX_RELAY_KVB);
 function hex(value) { return BTC.bytesToHex(value); }
 function fingerprintOf(account) {
   return hex(BTC.hash160(account.pub)).slice(0, 8);

@@ -232,6 +232,12 @@ async function scanWith(parent, opts = {}) {
   assert.equal(j2.fee_sats, 1 + Math.ceil(j2.vsize / 2),
     'a margem segue o valor consultado no servidor');
   assert.ok(j2.fee_sats > j.fee_sats, 'margem maior cobra mais');
+  /* Acima do teto do projeto (10 sat/vB) a margem cai no padrão em vez de
+     virar taxa extra tirada do troco. */
+  const j3 = await scanner.prepareRbf({
+    txid: parent.txid, feeRate: 0.01, minIncrementKvb: 200000
+  });
+  assert.equal(j3.fee_sats, j.fee_sats, 'margem acima do teto cai no padrão');
   await client.close();
   await fake.close();
   console.log('ok   RBF cobra a margem do piso de relay, não 1 sat/vB');

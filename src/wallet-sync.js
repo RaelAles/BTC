@@ -9,7 +9,7 @@
    gravado, nem em D1 nem no Durable Object. Ao fechar a tela, tudo se perde
    e a próxima abertura refaz a varredura do zero. */
 import { chainNode, deriveChild, TYPE_INFO } from './derivation.js';
-import { historiesMany, transactionsMany, RELAY_MIN_KVB } from './electrum.js';
+import { historiesMany, transactionsMany, RELAY_MIN_KVB, MAX_RELAY_KVB } from './electrum.js';
 import { totalsForScripts, utxosForScripts } from './address-totals.js';
 import { preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS } from './psbt.js';
 import BTC from './btc-core.js';
@@ -18,11 +18,12 @@ const DEFAULT_GAP = 50;
 
 /* Margem de substituição em sat/kvB. Vem da consulta ao servidor; valor
    ausente, nulo ou inválido cai no padrão. 0 é válido: o servidor pode dizer
-   que não cobra incremento. */
+   que não cobra incremento. Acima do teto do projeto também cai no padrão:
+   o valor vira taxa extra tirada do troco no RBF. */
 function relayIncrementKvb(value) {
   if (value == null || value === '') return RELAY_MIN_KVB;
   const n = Number(value);
-  return Number.isFinite(n) && n >= 0 ? Math.round(n) : RELAY_MIN_KVB;
+  return Number.isFinite(n) && n >= 0 && n <= MAX_RELAY_KVB ? Math.round(n) : RELAY_MIN_KVB;
 }
 const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 
@@ -195,10 +196,13 @@ export class WalletScanner {
   }
 
   /* Guarda a promessa, não o resultado: dois pedidos simultâneos do mesmo
-     ramo não repetem a conta. */
+     ramo não repetem a conta. Uma promessa rejeitada sai do cache para não
+     envenenar todas as linhas daquele ramo pelo resto da sessão. */
   async chainNodeFor(chain) {
     if (!this.chainNodes.has(chain)) {
-      this.chainNodes.set(chain, chainNode(this.account, chain));
+      const p = chainNode(this.account, chain);
+      this.chainNodes.set(chain, p);
+      p.catch(() => { if (this.chainNodes.get(chain) === p) this.chainNodes.delete(chain); });
     }
     return this.chainNodes.get(chain);
   }
@@ -216,10 +220,10 @@ export class WalletScanner {
     };
   }
 
-  async queryRows(rows) {
+  async queryRows(rows, concurrency) {
     if (!rows.length) return;
     const hist = await historiesMany(this.client, rows.map(r => BTC.hexToBytes(r.script)),
-      { concurrency: HIST_CONCURRENCY });
+      { concurrency: concurrency || HIST_CONCURRENCY });
     rows.forEach((r, i) => {
       const h = hist[i];
       r.heights = h.heights;
@@ -663,9 +667,12 @@ export class WalletScanner {
        relay que ocupa: o incremento é o valor consultado no servidor
        (`incremental_relay_kvb`, de mempool.get_info/blockchain.relayfee) sobre
        a vsize da nova transação, somado à taxa da original. Sem resposta do
-       servidor, fica o padrão do projeto (RELAY_MIN_KVB). */
+       servidor, fica o padrão do projeto (RELAY_MIN_KVB). O +1 sat garante
+       taxa absoluta maior mesmo quando o incremento é 0 e a vsize nova é
+       menor que a antiga (BIP125 regra 3). */
     const targetFee = Math.max(feeSats(rateKvb, vsize),
-      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize));
+      info.fee_sats + feeSats(relayIncrementKvb(minIncrementKvb), vsize),
+      info.fee_sats + 1);
     let remaining = targetFee - info.fee_sats;
 
     const values = info.outputs.map(o => BigInt(o.value));
@@ -791,8 +798,20 @@ export class WalletScanner {
         batches.push(fresh);
       }
       /* Todas as filiais de uma vez: o cliente do proxy junta os pedidos num
-         lote só (um round trip), em vez de esperar uma filial por vez. */
-      await Promise.all(batches.map(fresh => this.queryRows(fresh)));
+         lote só (um round trip), em vez de esperar uma filial por vez. A
+         janela é compartilhada entre as filiais: 100 pedidos em voo por
+         filial derrubavam a sessão do ElectrumX por custo excessivo. */
+      const limit = Math.max(1, Math.floor(HIST_CONCURRENCY / batches.length));
+      const results = await Promise.allSettled(
+        batches.map(fresh => this.queryRows(fresh, limit)));
+      const failed = results.filter(r => r.status === 'rejected');
+      if (failed.length) {
+        const first = failed[0].reason;
+        const err = new Error('falha ao consultar ' + failed.length + ' de ' +
+          batches.length + ' ramos: ' + (first && first.message ? first.message : first));
+        err.errors = failed.map(r => r.reason);
+        throw err;
+      }
       /* endereço novo pode tornar interna uma saída antes externa */
       if (batches.some(fresh => fresh.length)) this.infoCache.clear();
       for (const fresh of batches) added.push(...fresh);

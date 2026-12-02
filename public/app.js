@@ -2226,7 +2226,7 @@
       var before = feeRateNow();
       state.fees = j;
       state.feesError = feeRateOk(feeRateNow()) ? null : msg('taxa indisponível; tente de novo.');
-      renderFees(); // atualiza a linha de custo e o aviso de piso
+      renderFees(); // reapresenta os níveis de taxa e a cota
       /* taxa escolhida mudou: o máximo é recalculado sem manter o antigo.
          Só a taxa mudou: mantém o máximo e refaz a cota. */
       if (!state.limits || feeRateNow() !== before) scheduleLimits();
@@ -3719,16 +3719,25 @@
          vez de pular de 200 em 200. Enquanto o servidor responde o número fica
          parado (não há o que contar), mas o relógio ao lado continua andando. */
       var shown = '';
+      var snapshot = null;
+      var sampledAt = 0;
       var paintProgress = function () {
         if (!progressOn) return;
-        var p = null;
-        try { p = scanner.progress ? scanner.progress() : null; } catch (e) { p = null; }
-        var n = (p && p.scanned) || 0;
-        var secs = Math.floor((Date.now() - scanStart) / 1000);
+        var now = Date.now();
+        /* progress() percorre todos os endereços: recontar a cada quadro
+           seria O(n) a ~60 Hz. A contagem basta a cada 250 ms; o relógio
+           continua acompanhando cada quadro. */
+        if (!snapshot || now - sampledAt >= 250) {
+          snapshot = null;
+          try { snapshot = scanner.progress ? scanner.progress() : null; } catch (e) { snapshot = null; }
+          sampledAt = now;
+        }
+        var n = (snapshot && snapshot.scanned) || 0;
+        var secs = Math.floor((now - scanStart) / 1000);
         var key = n + ':' + secs;
         if (key !== shown) {
           shown = key;
-          setStatus('', scanText(p, secs));
+          setStatus('', scanText(snapshot, secs));
         }
         progressTimer = requestAnimationFrame(paintProgress);
       };
