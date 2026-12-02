@@ -6,7 +6,7 @@
    assinado. O Worker vê scripthashes, txids, transações cruas e a transação
    assinada; não recebe xpub, a lista derivada de endereços/pubkeys nem chave
    privada. As transações cruas contêm os scripts públicos delas. */
-import { openElectrum, estimateFees, estimateFeesFirst } from './electrum.js';
+import { openElectrum, estimateFeesFirst } from './electrum.js';
 import { electrumConfig, fail, json, SECURITY_HEADERS } from './config.js';
 import { ProxyWatcher } from './proxy-watcher.js';
 import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
