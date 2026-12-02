@@ -66,6 +66,12 @@ export function normalizeProxyItems(body) {
   return items;
 }
 
+/* Janela de pedidos em voo no Electrum. O lote pode ter centenas de itens
+   (uma varredura manda 2 por endereço); 100 em voo encurta as ondas sem
+   inundar a sessão do servidor — o volume continua limitado pelo bucket de
+   itens por minuto do Worker. */
+const PROXY_CONCURRENCY = 100;
+
 export async function runProxyItems(client, items) {
   const results = new Array(items.length);
   const errors = new Array(items.length);
@@ -79,7 +85,7 @@ export async function runProxyItems(client, items) {
     }
   };
   const workers = [];
-  for (let k = 0; k < Math.min(20, items.length); k++) workers.push(worker());
+  for (let k = 0; k < Math.min(PROXY_CONCURRENCY, items.length); k++) workers.push(worker());
   await Promise.all(workers);
   return { results, errors };
 }
