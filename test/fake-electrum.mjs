@@ -81,6 +81,12 @@ export async function startFakeElectrum(opts) {
           const table = o.fees || { 1: 0.00012, 2: 0.00011, 3: 0.00009, 6: 0.00006, 144: 0.00002 };
           const value = table[Number(arg)];
           result = value === undefined ? -1 : value;
+          /* Atraso artificial para testar a corrida entre servidores. */
+          if (o.estimateDelayMs) {
+            setTimeout(() => socket.write(JSON.stringify({ id: req.id, jsonrpc: '2.0', result }) + '\n'),
+              o.estimateDelayMs);
+            continue;
+          }
         } else if (req.method === 'mempool.get_fee_histogram' && o.histogram) {
           result = o.histogram;
         } else if (req.method === 'mempool.get_info' && o.mempoolInfo) {

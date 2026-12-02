@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {
   scripthash, parseServerList, openElectrum, setConnectOverride,
-  historiesMany, transactionsMany
+  historiesMany, transactionsMany, estimateFeesFirst
 } from '../src/electrum.js';
 import { startFakeElectrum, nodeConnect, deadPort } from './fake-electrum.mjs';
 import { makeTx } from './tx-fixture.mjs';
@@ -123,6 +123,46 @@ function ok(label) { passed++; console.log('ok   ' + label); }
   await slow.close();
   await fast.close();
   ok('a corrida escolhe o servidor com o menor tempo de resposta');
+}
+
+/* 4c. Taxas: todos consultados ao mesmo tempo, vale o primeiro completo. */
+{
+  const slow = await startFakeElectrum({ fees: { 2: 0.000050 }, estimateDelayMs: 900 });
+  const fast = await startFakeElectrum({ fees: { 2: 0.000020 } });
+  setConnectOverride(nodeConnect);
+  const t0 = Date.now();
+  const fees = await estimateFeesFirst([
+    { host: slow.host, port: slow.port, secure: false },
+    { host: fast.host, port: fast.port, secure: false }
+  ], { timeoutMs: 5000, connectTimeoutMs: 5000 });
+  const ms = Date.now() - t0;
+  assert.equal(fees.levels.next, 2, 'usa a estimativa de quem respondeu primeiro');
+  assert.equal(fees.sat_per_kvb.next, 2000);
+  assert.ok(ms < 900, 'não espera o servidor lento: ' + ms + ' ms');
+  assert.equal(fast.count('blockchain.estimatefee'), 1);
+  await new Promise(resolve => setTimeout(resolve, 250));
+  assert.equal(slow.count('blockchain.estimatefee'), 1,
+    'o lento também é consultado, em paralelo');
+  await slow.close();
+  await fast.close();
+  ok('estimateFeesFirst fica com a primeira resposta completa');
+}
+
+/* 4d. Resposta sem estimativa não vence uma resposta com estimativa. */
+{
+  const empty = await startFakeElectrum({ fees: {} });
+  const good = await startFakeElectrum({ fees: { 2: 0.000030 }, estimateDelayMs: 300 });
+  setConnectOverride(nodeConnect);
+  const t0 = Date.now();
+  const fees = await estimateFeesFirst([
+    { host: empty.host, port: empty.port, secure: false },
+    { host: good.host, port: good.port, secure: false }
+  ], { timeoutMs: 5000, connectTimeoutMs: 5000 });
+  assert.equal(fees.levels.next, 3, 'vale a resposta com estimativa');
+  assert.ok(Date.now() - t0 >= 300, 'não usa o null rápido');
+  await empty.close();
+  await good.close();
+  ok('resposta sem estimativa fica de reserva e não vence a com estimativa');
 }
 
 /* 5. Timeout, erro de método e uso depois de close. */
