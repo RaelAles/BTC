@@ -18,15 +18,15 @@
 import BTC from './btc-core.js';
 
 /* Verificados em 2026-12: respondem `server.version` por TLS, têm
-   certificado válido e os três primeiros entregam o piso/incremento pelo
-   `mempool.get_info`. O TLS é o padrão; o texto puro só entra quando pedido
+   certificado válido e todos entregam estimativa, piso e incremento
+   (`mempool.get_info`). O TLS é o padrão; o texto puro só entra quando pedido
    explicitamente com `:tcp` (o caminho da rede vê os endereços consultados).
    A ordem não decide nada: `openElectrum` abre todas em paralelo e fica com a
    que responder primeiro (o menor tempo de ida e volta). */
 export const DEFAULT_SERVERS = [
   { host: 'electrum.jhoenicke.de', port: 50002, secure: true },
-  { host: 'electrum.hodlister.co', port: 50002, secure: true },
-  { host: 'electrum.qtornado.com', port: 50002, secure: true },
+  { host: 'e.keff.org', port: 50002, secure: true },
+  { host: 'fulcrum.grey.pw', port: 51002, secure: true },
   { host: 'electrum.diynodes.com', port: 50022, secure: true }
 ];
 
