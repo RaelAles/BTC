@@ -130,9 +130,9 @@ no xpub, addresses or scanner.
 
 ### Fee
 
-`GET /api/fees` uses the primary Electrum connection and returns the levels,
-the relay floor, the replacement margin and `sources` in JSON (without showing
-the host on screen), with a short cache so it does not reopen a connection
+`GET /api/fees` queries all configured servers in parallel and uses the first
+complete set (estimate, relay floor and replacement margin); the JSON does not
+show the host (only `sources`), with a short cache so the race is not repeated
 every minute. The RBF margin is queried, not fixed: `mempool.get_info`
 (protocol 1.6) carries bitcoind's `incrementalrelayfee`; without it,
 `blockchain.relayfee` (1.4) returns the server's relay floor; without either,

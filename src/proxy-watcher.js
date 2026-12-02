@@ -5,7 +5,7 @@
    tela estiver aberta. Um aviso vira `{type:"scripthash",scripthash}`; o
    navegador reconsulta o histórico/transações no proxy e recalcula tudo
    localmente. Sem socket, fecha a conexão e esquece as assinaturas. */
-import { openElectrum, estimateFees } from './electrum.js';
+import { openElectrum, estimateFees, estimateFeesFirst } from './electrum.js';
 import { electrumConfig, json } from './config.js';
 import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
 
@@ -47,8 +47,16 @@ export class ProxyWatcher {
     }
     if (url.pathname === '/fees') {
       try {
-        const client = await this.ensureClient();
-        const fees = await estimateFees(client);
+        /* A conexão viva da sessão entra na disputa sem handshake novo; as
+           demais são abertas em paralelo e vence quem completar primeiro. */
+        const cfg = electrumConfig(this.env);
+        if (!cfg) throw new Error('Electrum desligado (ELECTRUM_SERVERS=off)');
+        if (cfg.error) throw new Error(cfg.error);
+        const live = this.client && !this.client.dead ? this.client : null;
+        const fees = await estimateFeesFirst(cfg.servers, {
+          timeoutMs: cfg.timeoutMs,
+          reuse: live ? new Map([[live.name, live]]) : null
+        });
         return json({
           levels: fees.levels,
           targets: fees.targets,
@@ -57,7 +65,7 @@ export class ProxyWatcher {
           floored: fees.floored,
           relay_min_kvb: fees.relay_min_kvb,
           incremental_relay_kvb: fees.incremental_relay_kvb,
-          incremental_relay_source: fees.incremental_relay_source,
+          relay_source: fees.relay_source,
           unit: fees.unit,
           sources: [{ source: 'electrum', levels: fees.levels }],
           updated_at: new Date().toISOString()

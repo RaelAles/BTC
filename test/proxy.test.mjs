@@ -17,7 +17,7 @@ setConnectOverride(nodeConnect);
 const fake = await startFakeElectrum({
   histories: { [sh]: [{ height: 700000, tx_hash: tx.txid }] },
   txs: { [tx.txid]: tx.raw },
-  mempoolInfo: { incrementalrelayfee: 0.000005 },
+  mempoolInfo: { incrementalrelayfee: 0.000005, minrelaytxfee: 0.00001 },
   relayFee: 0.00001
 });
 const env = {
@@ -67,7 +67,7 @@ async function post(path, body) {
     { method: 'blockchain.relayfee', params: [] }
   ] });
   assert.equal(r.status, 200, JSON.stringify(r.j));
-  assert.deepEqual(r.j.results[0], { incrementalrelayfee: 0.000005 });
+  assert.deepEqual(r.j.results[0], { incrementalrelayfee: 0.000005, minrelaytxfee: 0.00001 });
   assert.equal(r.j.results[1], 0.00001);
   const bad = await post('/api/proxy', { items: [
     { method: 'mempool.get_info', params: [1] }
@@ -98,6 +98,9 @@ async function post(path, body) {
   assert.equal(r.status, 200, JSON.stringify(j));
   assert.ok(j.levels.next > 0);
   assert.ok(Array.isArray(j.sources) && j.sources.length === 1);
+  assert.equal(j.relay_source, 'mempool.get_info', 'a fonte do piso/incremento acompanha a resposta');
+  assert.equal(j.relay_min_kvb, 1000);
+  assert.equal(j.incremental_relay_kvb, 500);
   assert.equal(j.source, undefined, 'a taxa não publica host como legenda');
   assert.equal(j.sources[0].source, 'electrum');
   console.log('ok   taxa volta com nível e limites, sem host como legenda');

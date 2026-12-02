@@ -460,6 +460,82 @@ function satKvbOf(btcPerKvb) {
    `blockchain.relayfee` (1.4) devolve o piso de relay do servidor, usado
    também como margem (na v30 os dois padrões coincidem). Sem nenhum dos dois,
    fica o valor de reserva; a tela não impede o RBF por falta de resposta. */
+/* Consulta as taxas em todos os servidores ao mesmo tempo e devolve o
+   primeiro conjunto completo (estimativa + piso + incremento), sem esperar os
+   demais. Cada servidor usa a própria conexão; quem responde primeiro vence e
+   as outras são fechadas. `reuse` aceita clientes já abertos (o do Durable
+   Object), que não são fechados aqui. Sem resposta de nenhum, o erro lista as
+   falhas. */
+export async function estimateFeesFirst(servers, opts) {
+  const o = opts || {};
+  const list = Array.isArray(servers) ? servers : [];
+  if (!list.length) throw new Error('nenhum servidor Electrum configurado');
+  const timeoutMs = Number(o.timeoutMs) || DEFAULT_TIMEOUT;
+  const connectTimeoutMs = Number(o.connectTimeoutMs) || DEFAULT_CONNECT_TIMEOUT;
+  const reuse = o.reuse instanceof Map ? o.reuse : new Map();
+  const failures = [];
+  let pending = list.length;
+  let settled = false;
+  let partial = null;
+
+  const closeQuietly = (client) => {
+    try { Promise.resolve(client.close()).catch(() => {}); } catch (e) {}
+  };
+  const closeIfOwned = (result) => {
+    if (result && !result.borrowed) closeQuietly(result.client);
+  };
+  const hasEstimate = (fees) => {
+    const levels = (fees && fees.levels) || {};
+    return Object.keys(levels).some(k => levels[k] != null);
+  };
+
+  const attempt = async (server) => {
+    const key = server.host + ':' + server.port;
+    let client = reuse.get(key) || null;
+    const borrowed = !!client;
+    try {
+      if (!client) client = await openElectrum({ servers: [server], timeoutMs, connectTimeoutMs });
+      const fees = await estimateFees(client);
+      return { fees, client, borrowed };
+    } catch (e) {
+      failures.push(server.host + ':' + server.port + ' → ' + (e && e.message ? e.message : e));
+      if (client && !borrowed) closeQuietly(client);
+      return null;
+    }
+  };
+
+  /* Resposta sem estimativa (servidor que não estima) não encerra a corrida:
+     fica guardada como reserva e vale o primeiro com estimativa. Se nenhum
+     estimar, vale a primeira resposta — a tela mostra "taxa indisponível". */
+  const winner = await new Promise((resolve) => {
+    for (const server of list) {
+      attempt(server).then((result) => {
+        pending--;
+        if (settled) { closeIfOwned(result); return; }
+        if (result && hasEstimate(result.fees)) {
+          settled = true;
+          if (result !== partial) closeIfOwned(partial);
+          resolve(result);
+          return;
+        }
+        if (result) {
+          if (!partial) partial = result;
+          else closeIfOwned(result);
+        }
+        if (pending === 0) { settled = true; resolve(partial); }
+      });
+    }
+  });
+
+  if (winner) {
+    closeIfOwned(winner);
+    return winner.fees;
+  }
+  const err = new Error('nenhum servidor Electrum respondeu: ' + failures.join('; '));
+  err.failures = failures;
+  throw err;
+}
+
 export async function estimateRelayFees(client) {
   const info = await client.request('mempool.get_info', []).catch(() => null);
   const minRelay = satKvbOf(info && info.minrelaytxfee);

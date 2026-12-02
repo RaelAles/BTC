@@ -6,7 +6,7 @@
    assinado. O Worker vê scripthashes, txids, transações cruas e a transação
    assinada; não recebe xpub, a lista derivada de endereços/pubkeys nem chave
    privada. As transações cruas contêm os scripts públicos delas. */
-import { openElectrum, estimateFees } from './electrum.js';
+import { openElectrum, estimateFees, estimateFeesFirst } from './electrum.js';
 import { electrumConfig, fail, json, SECURITY_HEADERS } from './config.js';
 import { ProxyWatcher } from './proxy-watcher.js';
 import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
@@ -153,22 +153,22 @@ async function handleFees(request, env, url) {
   const cached = feeCache.get(key);
   if (cached && Date.now() - cached.at < FEE_CACHE_MS) return json(cached.data);
   try {
-    const data = await openOne(cfg, async client => {
-      const fees = await estimateFees(client);
-      return {
-        levels: fees.levels,
-        targets: fees.targets,
-        sat_per_vb: fees.sat_per_vb,
-        sat_per_kvb: fees.sat_per_kvb,
-        floored: fees.floored,
-        relay_min_kvb: fees.relay_min_kvb,
-        incremental_relay_kvb: fees.incremental_relay_kvb,
-        incremental_relay_source: fees.incremental_relay_source,
-        unit: fees.unit,
-        sources: [{ source: 'electrum', levels: fees.levels }],
-        updated_at: new Date().toISOString()
-      };
-    });
+    /* Todos os servidores são consultados ao mesmo tempo; o payload é o do
+       primeiro que completa (estimativa + piso + incremento). */
+    const fees = await estimateFeesFirst(cfg.servers, { timeoutMs: cfg.timeoutMs });
+    const data = {
+      levels: fees.levels,
+      targets: fees.targets,
+      sat_per_vb: fees.sat_per_vb,
+      sat_per_kvb: fees.sat_per_kvb,
+      floored: fees.floored,
+      relay_min_kvb: fees.relay_min_kvb,
+      incremental_relay_kvb: fees.incremental_relay_kvb,
+      relay_source: fees.relay_source,
+      unit: fees.unit,
+      sources: [{ source: 'electrum', levels: fees.levels }],
+      updated_at: new Date().toISOString()
+    };
     feeCache.set(key, { at: Date.now(), data });
     return json(data);
   } catch (e) {
