@@ -110,7 +110,9 @@ a closed allowlist: `blockchain.scripthash.get_history`,
 `blockchain.transaction.broadcast`. Parameters are
 validated (64-hex scripthash/txid, transaction hex under a cap). Without a
 session, the Worker opens the connection, relays the calls and closes it; with
-a session, the Durable Object reuses the connection. It stores nothing.
+a session, the Durable Object reuses the connection. With more than one
+configured server, the connections are opened in parallel and the first to
+answer wins. It stores nothing.
 
 Electrum sees the scripthashes, txids, IP and timing. The Worker sees the same
 plus raw transactions and the signed transaction at broadcast; raw
@@ -227,8 +229,10 @@ phrase loses the wallet it defines.
 - Node.js **22 or newer** and npm.
 - A Cloudflare account for the Worker, the assets and the Durable Object.
 - Access to Electrum servers over TLS. The default list is
-  `electrum.blockstream.info:50002`, `blockstream.info:700` and
-  `electrum.diynodes.com:50022`.
+  `electrum.jhoenicke.de:50002`, `electrum.hodlister.co:50002`,
+  `electrum.qtornado.com:50002` and `electrum.diynodes.com:50022`. The
+  connection is opened in parallel with all of them and the first to answer
+  wins.
 - A modern browser for the interface and the Cofre. The Cofre works offline.
 
 ## Development
@@ -320,7 +324,7 @@ Cloudflare.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `ELECTRUM_SERVERS` | `electrum.blockstream.info:50002:tls, blockstream.info:700:tls, electrum.diynodes.com:50022:tls` | `host:port[:tls\|:tcp]` list. `off` disables Electrum and the API answers 503. |
+| `ELECTRUM_SERVERS` | `electrum.jhoenicke.de:50002:tls, electrum.hodlister.co:50002:tls, electrum.qtornado.com:50002:tls, electrum.diynodes.com:50022:tls` | `host:port[:tls\|:tcp]` list. All are tried in parallel and the first to complete the version check wins (lowest round-trip time). `off` disables Electrum and the API answers 503. |
 | `ELECTRUM_TIMEOUT_MS` | `8000` | Per-request timeout in milliseconds. A non-positive or invalid value answers 503. |
 
 The `WATCH` binding points to `WalletWatcher` (the exported `ProxyWatcher`);
