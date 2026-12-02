@@ -11,6 +11,7 @@ import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
 
 const KEEPALIVE_MS = 30000;
 const IDLE_CLOSE_MS = 60000;
+const FEE_CACHE_MS = 30000;
 const MAX_SH = 2500;
 const HEX64 = /^[0-9a-f]{64}$/;
 
@@ -27,6 +28,7 @@ export class ProxyWatcher {
     this.sockets = new Set();
     this.keepaliveTimer = null;
     this.idleTimer = null;
+    this.feesCache = null;
     this.lock = Promise.resolve();
   }
 
@@ -47,17 +49,29 @@ export class ProxyWatcher {
     }
     if (url.pathname === '/fees') {
       try {
-        /* A conexão viva da sessão entra na disputa sem handshake novo; as
-           demais são abertas em paralelo e vence quem completar primeiro. */
+        if (this.feesCache && Date.now() - this.feesCache.at < FEE_CACHE_MS) {
+          return json(this.feesCache.data);
+        }
         const cfg = electrumConfig(this.env);
         if (!cfg) throw new Error('Electrum desligado (ELECTRUM_SERVERS=off)');
         if (cfg.error) throw new Error(cfg.error);
         const live = this.client && !this.client.dead ? this.client : null;
-        const fees = await estimateFeesFirst(cfg.servers, {
-          timeoutMs: cfg.timeoutMs,
-          reuse: live ? new Map([[live.name, live]]) : null
-        });
-        return json({
+        /* Primeiro a conexão viva da sessão, sem handshake novo; só abre
+           conexões extras se ela não entregar uma estimativa. */
+        let fees = null;
+        if (live) {
+          try {
+            const direct = await estimateFees(live);
+            if (Object.keys(direct.levels).some(k => direct.levels[k] != null)) fees = direct;
+          } catch (e) { fees = null; }
+        }
+        if (!fees) {
+          fees = await estimateFeesFirst(cfg.servers, {
+            timeoutMs: cfg.timeoutMs,
+            reuse: live ? new Map([[live.name, live]]) : null
+          });
+        }
+        const data = {
           levels: fees.levels,
           targets: fees.targets,
           sat_per_vb: fees.sat_per_vb,
@@ -69,7 +83,9 @@ export class ProxyWatcher {
           unit: fees.unit,
           sources: [{ source: 'electrum', levels: fees.levels }],
           updated_at: new Date().toISOString()
-        });
+        };
+        this.feesCache = { at: Date.now(), data };
+        return json(data);
       } catch (e) {
         console.error('[proxy-watcher] falha ao estimar taxas:', e);
         return json({ error: 'Electrum indisponível' }, 502);

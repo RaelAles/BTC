@@ -165,6 +165,46 @@ function ok(label) { passed++; console.log('ok   ' + label); }
   ok('resposta sem estimativa fica de reserva e não vence a com estimativa');
 }
 
+/* 4e. Piso/margem absurdo do servidor cai no padrão do projeto. */
+{
+  const fake = await startFakeElectrum({
+    fees: { 2: 0.000020 },
+    /* 0,001 BTC/kvB = 100 sat/vB: acima do teto de 10 sat/vB. */
+    mempoolInfo: { incrementalrelayfee: 0.001, minrelaytxfee: 0.001 }
+  });
+  setConnectOverride(nodeConnect);
+  const fees = await estimateFeesFirst([
+    { host: fake.host, port: fake.port, secure: false }
+  ], { timeoutMs: 5000, connectTimeoutMs: 5000 });
+  assert.equal(fees.relay_source, 'default', 'valor absurdo não é aceito como margem');
+  assert.equal(fees.incremental_relay_kvb, 100);
+  assert.equal(fees.relay_min_kvb, 100);
+  await fake.close();
+  ok('piso e incremento acima do teto caem no padrão');
+}
+
+/* 4f. `reuse` usa o cliente já aberto e não fecha o cliente emprestado. */
+{
+  const fake = await startFakeElectrum({
+    fees: { 2: 0.000030 },
+    mempoolInfo: { incrementalrelayfee: 0.000005, minrelaytxfee: 0.00001 }
+  });
+  setConnectOverride(nodeConnect);
+  const client = await openElectrum({
+    servers: [{ host: fake.host, port: fake.port, secure: false }], timeoutMs: 5000
+  });
+  const fees = await estimateFeesFirst([
+    { host: fake.host, port: fake.port, secure: false }
+  ], { reuse: new Map([[client.name, client]]), timeoutMs: 5000, connectTimeoutMs: 5000 });
+  assert.equal(fees.levels.next, 3);
+  assert.equal(fees.incremental_relay_kvb, 500);
+  assert.equal(client.dead, null, 'o cliente emprestado continua aberto');
+  assert.equal(await client.ping(), null, 'e continua respondendo');
+  await client.close();
+  await fake.close();
+  ok('estimateFeesFirst reaproveita o cliente de `reuse` sem fechá-lo');
+}
+
 /* 5. Timeout, erro de método e uso depois de close. */
 {
   const silent = await startFakeElectrum({ silent: true });
