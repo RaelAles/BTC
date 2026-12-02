@@ -318,8 +318,8 @@
     ["recebimento","receiving","recepción","réception","ricezione","Empfang","ontvangst","recepció","recepción"],
     ["atualizado {value}","updated {value}","actualizado {value}","mis à jour {value}","aggiornato {value}","aktualisiert {value}","bijgewerkt {value}","actualitzat {value}","actualizado {value}"],
     ["totais do histórico","history totals","totales del historial","totaux de l'historique","totali della cronologia","Summen des Verlaufs","totalen van de geschiedenis","totals de l'historial","totais do historial"],
-    ["verificando {n} endereço","checking {n} address","comprobando {n} dirección","vérification de {n} adresse","verifica di {n} indirizzo","prüfe {n} Adresse","{n} adres controleren","comprovant {n} adreça","comprobando {n} enderezo"],
-    ["verificando {n} endereços","checking {n} addresses","comprobando {n} direcciones","vérification de {n} adresses","verifica di {n} indirizzi","prüfe {n} Adressen","{n} adressen controleren","comprovant {n} adreces","comprobando {n} enderezos"],
+    ["verificando {n} endereço · {time}","checking {n} address · {time}","comprobando {n} dirección · {time}","vérification de {n} adresse · {time}","verifica di {n} indirizzo · {time}","prüfe {n} Adresse · {time}","{n} adres controleren · {time}","comprovant {n} adreça · {time}","comprobando {n} enderezo · {time}"],
+    ["verificando {n} endereços · {time}","checking {n} addresses · {time}","comprobando {n} direcciones · {time}","vérification de {n} adresses · {time}","verifica di {n} indirizzi · {time}","prüfe {n} Adressen · {time}","{n} adressen controleren · {time}","comprovant {n} adreces · {time}","comprobando {n} enderezos · {time}"],
     ["busca incompleta: ainda podem existir valores não contabilizados.","incomplete search: there may still be uncounted funds.","búsqueda incompleta: aún puede haber fondos sin contabilizar.","recherche incomplète : des fonds non comptabilisés peuvent encore exister.","ricerca incompleta: potrebbero esserci ancora fondi non conteggiati.","Suche unvollständig: Es können noch nicht erfasste Beträge vorhanden sein.","zoektocht onvolledig: er kunnen nog niet-meegerekende bedragen zijn.","cerca incompleta: encara hi pot haver fons no comptabilitzats.","busca incompleta: aínda poden existir fondos non contabilizados."],
     ["busca interrompida: o saldo pode estar incompleto. {message}","search interrupted: the balance may be incomplete. {message}","búsqueda interrumpida: el saldo puede estar incompleto. {message}","recherche interrompue : le solde peut être incomplet. {message}","ricerca interrotta: il saldo può essere incompleto. {message}","Suche unterbrochen: Das Guthaben kann unvollständig sein. {message}","zoektocht onderbroken: het saldo kan onvolledig zijn. {message}","cerca interrompuda: el saldo pot estar incomplet. {message}","busca interrompida: o saldo pode estar incompleto. {message}"],
     ["tempo real: {message}","live: {message}","tiempo real: {message}","temps réel : {message}","tempo reale: {message}","Echtzeit: {message}","realtime: {message}","temps real: {message}","tempo real: {message}"],
@@ -817,6 +817,12 @@
   }
   function fmtInt(v) {
     return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  }
+  /* Relógio da varredura: m:ss, para a legenda andar enquanto a consulta
+     espera resposta e o usuário ver que o sistema não parou. */
+  function fmtClock(totalSeconds) {
+    var s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
   /* Percentual da taxa sobre o valor enviado, com casas suficientes para
      taxas pequenas não virarem 0. */
@@ -3613,11 +3619,12 @@
 
   /* A varredura longa é feita em passos: a tela mostra o progresso e pede
      o próximo passo, em vez de esperar tudo numa resposta só. */
-  function scanText(progress) {
+  function scanText(progress, seconds) {
     var p = progress || {};
     var scanned = p.scanned || 0;
-    return msg(scanned === 1 ? 'verificando {n} endereço' : 'verificando {n} endereços', {
-      n: fmtInt(scanned)
+    return msg(scanned === 1 ? 'verificando {n} endereço · {time}' : 'verificando {n} endereços · {time}', {
+      n: fmtInt(scanned),
+      time: fmtClock(seconds)
     });
   }
 
@@ -3630,7 +3637,7 @@
     state.scanning = true;
     // o progresso ocupa a mesma linha que anunciava a consulta; numa
     // atualização silenciosa a linha atual fica como está
-    if (!keepView || !quiet) setStatus('', scanText(progress));
+    if (!keepView || !quiet) setStatus('', scanText(progress, 0));
     var btn = $('#scan-continue');
     if (btn) btn.hidden = true;
     if (keepView) return;
@@ -3705,15 +3712,21 @@
     /* A contagem de endereços vive no scanner local: sem consultá-lo, a
        legenda ficaria parada em zero até o fim da varredura. */
     var progressTimer = 0;
+    var scanStart = Date.now();
     if (!quiet) {
-      var shown = -1;
+      /* O número muda em degraus (cada ramo derivado) e fica parado enquanto
+         o servidor responde; o relógio ao lado anda a cada segundo e mostra
+         que a consulta continua. */
+      var shown = '';
       var paintProgress = function () {
         var p = null;
         try { p = scanner.progress ? scanner.progress() : null; } catch (e) { return; }
         var n = (p && p.scanned) || 0;
-        if (n === shown) return;
-        shown = n;
-        setStatus('', scanText(p));
+        var secs = Math.floor((Date.now() - scanStart) / 1000);
+        var key = n + ':' + secs;
+        if (key === shown) return;
+        shown = key;
+        setStatus('', scanText(p, secs));
       };
       paintProgress();
       progressTimer = setInterval(paintProgress, 250);
