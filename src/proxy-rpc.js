@@ -67,10 +67,10 @@ export function normalizeProxyItems(body) {
 }
 
 /* Janela de pedidos em voo no Electrum. O lote pode ter centenas de itens
-   (uma varredura manda 2 por endereço); 100 em voo encurta as ondas sem
-   inundar a sessão do servidor — o volume continua limitado pelo bucket de
-   itens por minuto do Worker. */
-const PROXY_CONCURRENCY = 100;
+   (uma varredura manda 2 por endereço). Medido no Fulcrum: 200 itens em 100
+   em voo custam ~1,1 s; em 200, ~0,44 s; acima disso não melhora. O volume
+   continua limitado pelo bucket de itens por minuto do Worker. */
+const PROXY_CONCURRENCY = 200;
 
 export async function runProxyItems(client, items) {
   const results = new Array(items.length);
