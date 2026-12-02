@@ -222,9 +222,9 @@ define.
 - Node.js **22 ou mais novo** e npm.
 - Uma conta Cloudflare para o Worker, os assets e o Durable Object.
 - Acesso a servidores Electrum por TLS. A lista padrão é
-  `electrum.jhoenicke.de:50002`, `electrum.hodlister.co:50002`,
-  `electrum.qtornado.com:50002` e `electrum.diynodes.com:50022`. A conexão é
-  aberta em paralelo com todos e fica a que responder primeiro.
+  `electrum.jhoenicke.de:50002`, `e.keff.org:50002`, `fulcrum.grey.pw:51002`
+  e `electrum.diynodes.com:50022`. A conexão é aberta em paralelo com todos e
+  fica a que responder primeiro.
 - Um navegador moderno para a interface e o Cofre. O Cofre funciona offline.
 
 ## Desenvolvimento
@@ -316,7 +316,7 @@ invocação na Cloudflare.
 
 | Variável | Padrão | Efeito |
 | --- | --- | --- |
-| `ELECTRUM_SERVERS` | `electrum.jhoenicke.de:50002:tls, electrum.hodlister.co:50002:tls, electrum.qtornado.com:50002:tls, electrum.diynodes.com:50022:tls` | Lista `host:porta[:tls\|:tcp]`. Todos são tentados em paralelo e o primeiro a completar a versão vence (menor tempo de ida e volta). `off` desliga o Electrum e a API responde 503. |
+| `ELECTRUM_SERVERS` | `electrum.jhoenicke.de:50002:tls, e.keff.org:50002:tls, fulcrum.grey.pw:51002:tls, electrum.diynodes.com:50022:tls` | Lista `host:porta[:tls\|:tcp]`. Todos são tentados em paralelo e o primeiro a completar a versão vence (menor tempo de ida e volta). `off` desliga o Electrum e a API responde 503. |
 | `ELECTRUM_TIMEOUT_MS` | `8000` | Timeout por pedido, em milissegundos. Valor inválido ou não positivo responde 503. |
 
 O binding `WATCH` aponta para `WalletWatcher` (o `ProxyWatcher` exportado com
