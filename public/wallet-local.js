@@ -3732,7 +3732,7 @@ const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
    faz por vez, para a tela mostrar progresso e continuar depois. */
 const SCAN_BATCH = 200;
 const HIST_CONCURRENCY = 100;
-const TX_CONCURRENCY = 20;
+const TX_CONCURRENCY = 50;
 
 function now() { return new Date().toISOString(); }
 function hex(bytes) { return BTC.bytesToHex(bytes); }
@@ -4454,6 +4454,9 @@ class WalletScanner {
     let extended = true;
     while (budget > 0 && extended) {
       extended = false;
+      /* O plano do passo é montado antes de consultar: o estado de cada ramo
+         só muda com a resposta, então as filiais são independentes. */
+      const plan = [];
       for (const type of TYPES) {
         for (const chain of [0, 1]) {
           if (budget <= 0) break;
@@ -4464,22 +4467,30 @@ class WalletScanner {
           const target = lastUsed + this.gap;
           const to = Math.min(target, from + budget - 1);
           if (from > to) continue;
-          const fresh = [];
-          for (let i = from; i <= to; i++) {
-            const row = await this.makeRow(type, chain, i);
-            rows.set(i, row);
-            this.byScript.set(row.script, row);
-            this.bySh.set(this.sh(row.script), row);
-            fresh.push(row);
-          }
-          budget -= fresh.length;
-          await this.queryRows(fresh);
-          /* endereço novo pode tornar interna uma saída antes externa */
-          if (fresh.length) this.infoCache.clear();
-          added.push(...fresh);
+          budget -= to - from + 1;
+          plan.push({ type, chain, rows, from, to });
           extended = true;
         }
       }
+      if (!plan.length) break;
+      const batches = [];
+      for (const item of plan) {
+        const fresh = [];
+        for (let i = item.from; i <= item.to; i++) {
+          const row = await this.makeRow(item.type, item.chain, i);
+          item.rows.set(i, row);
+          this.byScript.set(row.script, row);
+          this.bySh.set(this.sh(row.script), row);
+          fresh.push(row);
+        }
+        batches.push(fresh);
+      }
+      /* Todas as filiais de uma vez: o cliente do proxy junta os pedidos num
+         lote só (um round trip), em vez de esperar uma filial por vez. */
+      await Promise.all(batches.map(fresh => this.queryRows(fresh)));
+      /* endereço novo pode tornar interna uma saída antes externa */
+      if (batches.some(fresh => fresh.length)) this.infoCache.clear();
+      for (const fresh of batches) added.push(...fresh);
     }
     return { added, more: this.scanPending() };
   }
