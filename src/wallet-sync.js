@@ -194,8 +194,12 @@ export class WalletScanner {
     return out;
   }
 
+  /* Guarda a promessa, não o resultado: dois pedidos simultâneos do mesmo
+     ramo não repetem a conta. */
   async chainNodeFor(chain) {
-    if (!this.chainNodes.has(chain)) this.chainNodes.set(chain, await chainNode(this.account, chain));
+    if (!this.chainNodes.has(chain)) {
+      this.chainNodes.set(chain, chainNode(this.account, chain));
+    }
     return this.chainNodes.get(chain);
   }
 
@@ -772,6 +776,8 @@ export class WalletScanner {
         }
       }
       if (!plan.length) break;
+      /* A derivação é CPU (curva elíptica): em série ou em paralelo custa o
+         mesmo e rodar tudo de uma vez só emperra o progresso na tela. */
       const batches = [];
       for (const item of plan) {
         const fresh = [];
