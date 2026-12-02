@@ -84,7 +84,7 @@ function ok(label) { passed++; console.log('ok   ' + label); }
   ok('historiesMany junta histórico e mempool; transactionsMany tolera txid ausente');
 }
 
-/* 4. Fallback: primeiro servidor morto, segundo responde. */
+/* 4. Um servidor morto não impede o outro de responder. */
 {
   const port = await deadPort();
   const fake = await startFakeElectrum({});
@@ -99,7 +99,30 @@ function ok(label) { passed++; console.log('ok   ' + label); }
   assert.equal(client.server.port, fake.port);
   await client.close();
   await fake.close();
-  ok('openElectrum cai para o próximo servidor quando o primeiro não conecta');
+  ok('servidor morto na lista não impede a conexão com o que responde');
+}
+
+/* 4b. A corrida fica com o servidor que responde primeiro. */
+{
+  const slow = await startFakeElectrum({ silent: true });
+  const fast = await startFakeElectrum({});
+  setConnectOverride(nodeConnect);
+  const t0 = Date.now();
+  const client = await openElectrum({
+    servers: [
+      { host: slow.host, port: slow.port, secure: false },
+      { host: fast.host, port: fast.port, secure: false }
+    ],
+    timeoutMs: 5000, connectTimeoutMs: 5000
+  });
+  const ms = Date.now() - t0;
+  assert.equal(client.server.port, fast.port, 'quem responde primeiro vence');
+  assert.ok(ms < 2000, 'não espera o silencioso: ' + ms + ' ms');
+  assert.ok(client.connectMs >= 0 && client.connectMs <= ms, 'tempo medido do vencedor');
+  await client.close();
+  await slow.close();
+  await fast.close();
+  ok('a corrida escolhe o servidor com o menor tempo de resposta');
 }
 
 /* 5. Timeout, erro de método e uso depois de close. */
