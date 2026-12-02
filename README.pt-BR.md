@@ -126,9 +126,10 @@ xpub, endereços ou scanner no objeto.
 
 ### Taxa
 
-`GET /api/fees` usa a conexão Electrum principal, devolve os níveis, o piso de
-relay, a margem de substituição e `sources` no JSON (sem exibir host na tela),
-com cache curto para não reabrir conexão a cada minuto. A margem do RBF é
+`GET /api/fees` consulta todos os servidores configurados em paralelo e usa o
+primeiro conjunto completo (estimativa, piso de relay e margem de substituição);
+o JSON não mostra o host (só `sources`), com cache curto para não repetir a
+corrida a cada minuto. A margem do RBF é
 consultada, não fixada: `mempool.get_info` (protocolo 1.6) traz o
 `incrementalrelayfee` do bitcoind; sem ele, `blockchain.relayfee` (1.4) traz o
 piso de relay do servidor; sem os dois, o projeto usa o padrão de 100 sat/kvB.
