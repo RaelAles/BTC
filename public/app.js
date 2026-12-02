@@ -3712,24 +3712,27 @@
     /* A contagem de endereços vive no scanner local: sem consultá-lo, a
        legenda ficaria parada em zero até o fim da varredura. */
     var progressTimer = 0;
+    var progressOn = !quiet;
     var scanStart = Date.now();
     if (!quiet) {
-      /* O número muda em degraus (cada ramo derivado) e fica parado enquanto
-         o servidor responde; o relógio ao lado anda a cada segundo e mostra
-         que a consulta continua. */
+      /* Um quadro por vez: a contagem acompanha cada endereço levantado, em
+         vez de pular de 200 em 200. Enquanto o servidor responde o número fica
+         parado (não há o que contar), mas o relógio ao lado continua andando. */
       var shown = '';
       var paintProgress = function () {
+        if (!progressOn) return;
         var p = null;
-        try { p = scanner.progress ? scanner.progress() : null; } catch (e) { return; }
+        try { p = scanner.progress ? scanner.progress() : null; } catch (e) { p = null; }
         var n = (p && p.scanned) || 0;
         var secs = Math.floor((Date.now() - scanStart) / 1000);
         var key = n + ':' + secs;
-        if (key === shown) return;
-        shown = key;
-        setStatus('', scanText(p, secs));
+        if (key !== shown) {
+          shown = key;
+          setStatus('', scanText(p, secs));
+        }
+        progressTimer = requestAnimationFrame(paintProgress);
       };
-      paintProgress();
-      progressTimer = setInterval(paintProgress, 250);
+      progressTimer = requestAnimationFrame(paintProgress);
     }
     try {
       /* A derivação, a margem de 50, o histórico e a conta de UTXOs rodam
@@ -3763,7 +3766,8 @@
         }
       }
     } finally {
-      if (progressTimer) clearInterval(progressTimer);
+      progressOn = false;
+      if (progressTimer) { cancelAnimationFrame(progressTimer); progressTimer = 0; }
       state.busy = false;
     }
   }
