@@ -45,8 +45,8 @@ export function feeSats(kvb, vsize) {
 
 function hex(bytes) { return BTC.bytesToHex(bytes); }
 
-/* No modo watch o cliente manda a impressão digital já calculada; no modo
-   legado ela sai da chave pública da conta. */
+/* A impressão digital pode vir calculada do scanner; sem ela, sai da chave
+   pública da conta. */
 function accountFingerprint(account, fingerprint) {
   const fp = String(fingerprint || '').toLowerCase();
   if (/^[0-9a-f]{8}$/.test(fp)) return fp;
