@@ -435,30 +435,22 @@ npm test
 ```
 
 A suíte roda sem rede, com servidor Electrum falso e o núcleo BTC do próprio
-projeto. Os testes de `worker`, `watcher`, `watch-mode`, `broadcast`, `cpfp`,
-`psbt` e `hardening` usam os fixtures antigos de `test/legacy/`; a produção é
-coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs` e
-`browser-core.test.mjs`.
+projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
+`browser-core.test.mjs` e `hardening.test.mjs`.
 
 | Arquivo | Cobre |
 | --- | --- |
 | `electrum.test.mjs` | Protocolo, pipelining, timeouts e erros. |
-| `worker.test.mjs` | Carteira ponta a ponta: saldo, margem, varredura em passos, validação e freio de abuso. |
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
-| `psbt.test.mjs` | Taxa, escolha de entradas, troco, pó, origens BIP32 e assinatura do PSBT. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `cpfp.test.mjs` | Histórico por txid, PSBT filho, taxa do pacote, escolha da maior saída e recusas. |
 | `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP e recusas. |
 | `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
 | `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
-| `broadcast.test.mjs` | Conferência e transmissão do PSBT assinado, inclusive pelo Durable Object. |
-| `watcher.test.mjs` | Assinaturas, avisos, reconexão, despejo e descarte total. |
-| `watch-mode.test.mjs` | Scanner local, margem de 50, transações cruas e PSBT; rotas legadas em teste. |
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |
 | `proxy-watcher.test.mjs` | Durable Object novo: só scripthashes, sem carteira. |
-| `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com o servidor. |
+| `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com os módulos Node. |
 | `assets-build.test.mjs` | `public/dist` e o SRI de `index.html` em dia com as fontes. |
-| `hardening.test.mjs` | Tetos de entrada, freio de abuso e Origin do WebSocket. |
+| `hardening.test.mjs` | Tetos do lote, freio de abuso, Origin do WebSocket e configuração do Electrum. |
 | `security-headers.test.mjs` | Cabeçalhos iguais, CSP, SRI dos bundles e o hash do Cofre nos dois READMEs. |
 | `http-surface.test.mjs` | Status 404 em caminho desconhecido e a superfície somente leitura dos estáticos. |
 | `well-known-manifest.test.mjs` | Manifestos ARD/ai-catalog, `rel="ard"` e a rota `.well-known`. |
@@ -513,7 +505,6 @@ src/
   config.js              ambiente, cabeçalhos de segurança e helpers
 test/
   *.test.mjs             testes automatizados
-  legacy/                fixtures do worker/watcher antigos, só para testes
   fake-electrum.mjs      servidor Electrum falso com notificações
   tx-fixture.mjs         transações cruas montadas com o núcleo BTC
   dev-server.mjs         servidor offline da UI com cenário fixo

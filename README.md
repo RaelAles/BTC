@@ -443,30 +443,22 @@ npm test
 ```
 
 The suite runs without network, using a fake Electrum server and the project's
-own BTC core. The `worker`, `watcher`, `watch-mode`, `broadcast`, `cpfp`,
-`psbt` and `hardening` tests use the old fixtures in `test/legacy/`;
-production is covered by `proxy.test.mjs`, `proxy-watcher.test.mjs` and
-`browser-core.test.mjs`.
+own BTC core. Production is covered by `proxy.test.mjs`,
+`proxy-watcher.test.mjs`, `browser-core.test.mjs` and `hardening.test.mjs`.
 
 | File | Covers |
 | --- | --- |
 | `electrum.test.mjs` | Protocol, pipelining, timeouts and errors. |
-| `worker.test.mjs` | End-to-end wallet: balance, gap, step scan, validation and rate limits. |
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
-| `psbt.test.mjs` | Fee, coin selection, change, dust, BIP32 origins and PSBT signing. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `cpfp.test.mjs` | History grouped by txid, child PSBT, package fee, largest-output choice and refusals. |
 | `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, and refusals. |
 | `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
 | `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
-| `broadcast.test.mjs` | Signed PSBT checks and broadcast, including the Durable Object path. |
-| `watcher.test.mjs` | Subscriptions, notifications, reconnect, eviction and total discard. |
-| `watch-mode.test.mjs` | Local scanner, 50-address gap, raw transactions and PSBT; legacy routes under test. |
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |
 | `proxy-watcher.test.mjs` | New Durable Object: scripthashes only, no wallet. |
-| `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the server. |
+| `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the Node modules. |
 | `assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. |
-| `hardening.test.mjs` | Input caps, abuse brake and WebSocket Origin. |
+| `hardening.test.mjs` | Batch caps, abuse brake, WebSocket Origin and Electrum config. |
 | `security-headers.test.mjs` | Header parity, CSP, bundle SRI and the Cofre hash in both READMEs. |
 | `http-surface.test.mjs` | 404 status for unknown paths and the read-only asset surface. |
 | `well-known-manifest.test.mjs` | ARD/ai-catalog manifests, `rel="ard"` and the `.well-known` route. |
@@ -521,7 +513,6 @@ src/
   config.js              environment, security headers and helpers
 test/
   *.test.mjs             automated tests
-  legacy/                old worker/watcher fixtures, tests only
   fake-electrum.mjs      fake Electrum server with notifications
   tx-fixture.mjs         raw transactions built with the BTC core
   dev-server.mjs         offline UI server with a fixed scenario
