@@ -1,9 +1,9 @@
 /* Monitor BTC — Worker + Durable Object, fonte única Electrum.
    O navegador deriva os endereços da chave estendida pública (xpub, zpub ou
-   ypub) e manda ao Worker só o conjunto observado; a xpub não é enviada
-   ao Worker.
-   O servidor consulta saldo/histórico e monta o PSBT; não há senha e nada
-   é gravado: nem no navegador (sem localStorage), nem no servidor. */
+   ypub), calcula saldo, histórico, UTXOs, PSBT e CPFP localmente e manda ao
+   Worker só scripthashes/txids pelo proxy; a xpub não é enviada ao Worker.
+   Não há senha e nada é gravado: nem no navegador (sem localStorage), nem no
+   servidor. */
 (function () {
   'use strict';
 
@@ -3572,6 +3572,11 @@
     if (state.timer) { clearInterval(state.timer); state.timer = 0; }
     closeWatch();
     state.xpub = '';
+    // a chave decodificada, o scanner (que guarda a xpub e os endereços
+    // derivados) e o cliente do proxy não ficam vivos atrás de uma tela limpa
+    state.account = null;
+    state.scanner = null;
+    state.proxy = null;
     state.data = null;
     resetHistoryTable();
     var out = $('#out');
