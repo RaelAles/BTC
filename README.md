@@ -31,8 +31,8 @@ and the xpub is not sent to the Worker.
 - A **history viewer**: a table with the wallet addresses taking part in
   each transaction, grouped by transaction, from the mempool to the most
   recent block, with the start of the txid (link to mempool.space), the
-  address and the signed value. A pending transaction can be accelerated
-  with CPFP or replaced with RBF.
+  address and the signed value. A pending transaction can be replaced with
+  RBF (own send) or accelerated with CPFP (own send or incoming payment).
 - A **broadcast gate**: the signed PSBT is checked against the wallet before
   anything reaches the network. Publishing only happens after the explicit
   confirmation.
@@ -156,6 +156,16 @@ computed in the browser. The Worker remains a data source and can lie.
   vbyte than the original.
 - CPFP is also built in the browser: it adds the parent and pending ancestors,
   computes the child fee and sends the remainder to the next change address.
+  It works for an own send and for a **pending incoming payment**: the child
+  spends one of your outputs of the parent, so the payer signs nothing.
+- The package fee needs the parent's fee. On an incoming payment the inputs
+  belong to the payer, the summary keeps the fee as `null` and it is resolved
+  on the click from the values of the spent outputs. For that the browser asks
+  the proxy, once and only on that click, for the missing previous
+  transactions — the txids already visible in the payer's inputs, the same
+  kind of request a send already makes for its own inputs. If the server does
+  not return one of them, CPFP is refused instead of estimating over the
+  payer's value. The hex stays only in session memory, like everything else.
 - The screen shows a single action, labelled **speed up**. RBF is preferred
   when the original signals BIP125; without a signal, CPFP is preferred when
   available, because it does not depend on full RBF. If CPFP does not fit, replacement remains
@@ -453,7 +463,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `electrum.test.mjs` | Protocol, pipelining, timeouts and errors. |
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, and refusals. |
+| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment, and refusals. |
 | `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
 | `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |
@@ -577,6 +587,14 @@ package.json
   Merkle proof, PoW or second-source check. A Worker that omits a spend and
   adjusts the balance can still induce an invalid PSBT, which the network
   rejects.
+- **Incoming CPFP checks the parent, not its own parent chain.** The child
+  makes the parent+child package reach the target fee. If the payer spent an
+  unconfirmed output, the real package is larger and the effective fee can
+  land below target: confirmation takes longer, nothing is lost, and the child
+  (which signals RBF) can be bumped again. There is no extra query to learn
+  the height of the payer's transactions. And when the parent is large and
+  your output is small, the child's own fee becomes high; some servers refuse
+  the broadcast because of a fee cap.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
 - **RBF.** New transactions signal BIP125. The **replacement** path is only
   used for a pending transaction with confirmed inputs and unspent change;
