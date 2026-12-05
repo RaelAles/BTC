@@ -70,7 +70,10 @@ em segundo plano com a tela fechada.
    direção da transação — uma transação que só move fundos dentro da carteira
    não entra nesses totais —, enquanto a lista mostra o fluxo de cada
    endereço, inclusive o troco; por isso o `+` do troco pode não aparecer no
-   total de recebido. A lista é paginada, com o tamanho da página ajustado à
+   total de recebido. O total de taxas segue a mesma regra: soma só as
+   transações que gastam algo desta carteira, então a taxa de um recebimento
+   — a do pagador, apurada só depois de um CPFP — não infla o resumo. A lista
+   é paginada, com o tamanho da página ajustado à
    área visível. A transação pendente elegível ganha uma única ação,
    **acelerar**. Por baixo, o sistema escolhe entre substituir a transação
    (RBF) e criar uma filha (CPFP); o RBF é preferido quando a original sinaliza
@@ -113,7 +116,10 @@ Durable Object reaproveita a conexão. Com mais de um servidor configurado, as
 conexões são abertas em paralelo e fica a que responde primeiro. Não grava
 nada.
 
-O Electrum vê os scripthashes, txids, IP e horário. O Worker vê a mesma coisa
+O Electrum vê os scripthashes, txids, IP e horário. Acelerar um recebimento
+pendente pede também o histórico do endereço que financiou o pagamento (um
+por script gasto) e as transações anteriores dele: o mesmo conjunto que já
+vinha, no hex da transação, e nada além. O Worker vê a mesma coisa
 mais as transações cruas e a transação assinada no broadcast; as transações
 cruas incluem os scripts públicos delas. Não há Esplora, banco, D1/KV/R2 nem
 chave privada.
@@ -163,6 +169,24 @@ uma fonte de dados e pode mentir.
   para as próprias entradas. Se o servidor não entregar alguma, o CPFP é
   recusado em vez de estimar por cima. O hex fica só na memória da sessão,
   como todo o resto.
+- Um pai pendente fora da carteira muda a conta: o minerador enxerga o pacote
+  inteiro, não só pai+filha. A altura desse ancestral sai de um
+  `scripthash.get_history` no script que a entrada dele gasta (o endereço de
+  origem do pagador, que já vinha no hex da transação); se ele ainda estiver
+  no mempool, entra no pacote com a taxa que já paga e o alvo é recalculado.
+  Sem resposta sobre a altura, o CPFP recusa. A cadeia para em 24 transações
+  pendentes contando o pai: o limite de ancestrais do mempool inclui a própria
+  filha, então essas 24 já são os 24 ancestrais que ela pode ter, mais ela
+  mesma no teto de 25. Esse teto de contagem e o de **tamanho** dos ancestrais
+  (101 kvB) são padrões de nó (`limitancestorcount`, `limitancestorsize`), não
+  constantes de protocolo: o pacote também para quando a soma das vsize
+  pendentes passa do limite de tamanho, em vez de deixar o relay recusar com
+  uma mensagem técnica. Um pendente desta carteira que desça
+  para entrada de terceiro também mantém o aviso de pedido extra: o aviso
+  acompanha os pedidos que o clique ainda vai fazer (`external_inputs`), e não
+  a taxa do pai já conhecida (`parent_fee_known`). `parent_fee_known` fica no
+  payload como campo de API, documentado aqui e coberto pelos testes; a tela
+  lê `external_inputs`.
 - A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido
   quando a original sinaliza BIP125; sem sinal, o CPFP é preferido quando
   disponível, porque não depende de full RBF. Se o CPFP não couber, a substituição continua disponível com o
@@ -456,7 +480,7 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `electrum.test.mjs` | Protocolo, pipelining, timeouts e erros. |
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente e recusas. |
+| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente (com a cadeia pendente do pagador) e recusas. |
 | `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
 | `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |
@@ -567,7 +591,9 @@ package.json
   2 500 itens, e um lote de varredura grande pode ser recusado com 429; a tela
   tenta de novo depois do `Retry-After`.
 - **O Electrum vê os scripthashes consultados** (o TLS esconde do caminho da
-  rede, não do servidor). O Cofre continua sendo o assinador que vale.
+  rede, não do servidor) — incluindo, num clique em **acelerar** de um
+  recebimento pendente, o endereço de origem do pagador. O Cofre continua
+  sendo o assinador que vale.
 - **O Worker vê scripthashes, txids, transações cruas e a transação assinada
   no broadcast**; as transações cruas contêm scripts públicos. Não recebe xpub
   nem a lista derivada de endereços/pubkeys. Um Worker
@@ -582,14 +608,13 @@ package.json
   cabeçalhos, prova Merkle, PoW nem segunda fonte. Um Worker que omita um
   gasto e ajuste o saldo ainda pode induzir um PSBT inválido, que a rede
   recusa.
-- **CPFP de recebimento confere o pai, não a cadeia dele.** A filha acerta a
-  taxa do pacote pai+filha. Se o pagador gastou uma saída ainda não
-  confirmada, o pacote real é maior e a taxa efetiva pode ficar abaixo da
-  alvo: a confirmação demora mais, nada se perde, e a filha (que sinaliza
-  RBF) pode ser acelerada de novo. Não há consulta extra para descobrir a
-  altura das transações do pagador. E, quando o pai é grande e a saída sua é
-  pequena, a taxa do próprio filho fica alta; alguns servidores recusam o
-  broadcast por teto de taxa.
+- **CPFP de recebimento confere o pai e a cadeia pendente dele.** A filha
+  acerta a taxa do pacote que o minerador enxerga: pai, mais os ancestrais
+  ainda no mempool (cuja altura é consultada no script que eles gastam, um
+  pedido só por nível), mais a filha. Quando o servidor não diz se uma
+  transação já está em bloco, o CPFP é recusado em vez de estimar. E, quando o
+  pai é grande e a saída sua é pequena, a taxa do próprio filho fica alta;
+  alguns servidores recusam o broadcast por teto de taxa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
 - **RBF.** As transações novas sinalizam BIP125. O caminho de **substituição**

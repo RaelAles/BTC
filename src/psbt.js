@@ -557,7 +557,9 @@ export async function prepareCpfpPsbt({
       fee_rate: packageVsize ? packageFee / packageVsize : 0,
       target_fee_sats: feeSats(rateKvb, packageVsize),
       target_fee_rate: Number(feeRate),
-      ancestors: Math.max(0, Number(packageBefore.count || 1) - 1)
+      /* Os ancestrais da filha são o pacote inteiro: o pai e todos os
+         pendentes que o precedem, sem descontar um. */
+      ancestors: Number(packageBefore.count || 1)
     },
     input: {
       txid: spend.txid, vout: spend.vout, value: spend.value,

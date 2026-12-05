@@ -400,6 +400,8 @@ async function scanWith(parent, opts = {}) {
   assert.equal(row.rbf.eligible, true);
   assert.equal(row.rbf.signals, false);
   assert.equal(row.cpfp.eligible, true);
+  assert.equal(row.cpfp.external_inputs, false,
+    'envio próprio com entradas confirmadas não pede histórico ao servidor');
 
   await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 100 }),
     /não cobre a taxa necessária/);
@@ -448,7 +450,8 @@ async function scanWith(parent, opts = {}) {
 /* ---------------- 15. recebimento pendente: CPFP sem tocar no envio ---------------- */
 /* A transação que paga a carteira não tem entrada nossa: a taxa dela não está
    no resumo. O CPFP vale assim mesmo, porque a filha gasta uma saída NOSSA do
-   pai. A transação anterior do pagador só é pedida no clique, e só ela. */
+   pai. A transação anterior do pagador só é pedida no clique, e só ela; a
+   altura dela vem do histórico do script gasto. */
 {
   const payerFunding = makeTx(
     [{ txid: 'c3'.repeat(32), vout: 0 }],
@@ -464,6 +467,9 @@ async function scanWith(parent, opts = {}) {
   const asked = () => fake.requests
     .filter(r => r.method === 'blockchain.transaction.get')
     .map(r => r.params[0]);
+  const historiesAsked = () => fake.requests
+    .filter(r => r.method === 'blockchain.scripthash.get_history')
+    .length;
 
   const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
   assert.ok(row, 'o recebimento pendente está no extrato');
@@ -472,19 +478,30 @@ async function scanWith(parent, opts = {}) {
   assert.equal(row.rbf.eligible, false, 'recebimento não ganha RBF: as entradas não são nossas');
   assert.equal(row.cpfp.eligible, true, 'a saída nossa no pai libera o CPFP');
   assert.equal(row.cpfp.parent_fee_known, false, 'a taxa do pagador ainda não é conhecida');
-  assert.equal(row.cpfp.external_inputs, true, 'a tela sabe que vai haver pedido extra');
+  assert.equal(row.cpfp.external_inputs, true,
+    'o clique pede o histórico do script que a entrada do pagador gasta');
   assert.equal(asked().includes(payerFunding.txid), false,
     'a varredura não pede transação do pagador: só o clique pede');
 
   const syncAsked = asked();
+  const syncHist = historiesAsked();
   await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
     /transação anterior da entrada .* não encontrada/);
   assert.deepEqual(asked().slice(syncAsked.length), [payerFunding.txid],
     'a tentativa recusada pediu só a transação do pagador, uma vez');
 
-  /* O servidor passa a ter a transação do pagador: agora a conta fecha. */
+  /* O servidor passa a ter a transação do pagador, mas ainda não diz se ela já
+     está em bloco: sem isso, o pacote não fecha e o CPFP recusa. */
   fake.txs.set(payerFunding.txid, payerFunding.raw);
-  const before = asked().length;
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
+    /transação anterior da entrada .* não encontrada/);
+  assert.equal(historiesAsked() - syncHist, 1,
+    'a altura do pagador é conferida no histórico do script gasto');
+
+  /* Agora o histórico diz que a transação do pagador está no bloco 800000. */
+  fake.histories.set(scripthash(externalScript), [{ height: 800000, tx_hash: payerFunding.txid }]);
+  const beforeRaw = asked().length;
+  const beforeHist = historiesAsked();
   const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
   assert.equal(j.input.txid, parent.txid);
   assert.equal(j.input.vout, 0, 'a filha gasta a saída que paga a carteira');
@@ -496,8 +513,17 @@ async function scanWith(parent, opts = {}) {
   assert.ok(j.package.fee_rate >= 20 - 1e-9,
     'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
   assert.ok(j.output.value >= 546, 'o retorno fica acima do pó');
-  assert.deepEqual(asked().slice(before), [payerFunding.txid],
-    'a transação do pagador é pedida uma vez só, e só no clique');
+  const after = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.equal(after.fee_sats, 100,
+    'depois do clique a taxa do pagador sai do cache da sessão');
+  assert.equal(after.cpfp.parent_fee_known, true,
+    'a taxa do pagador já está apurada');
+  assert.equal(after.cpfp.external_inputs, true,
+    'o aviso continua: o clique ainda pede histórico do script que a entrada gasta');
+  assert.deepEqual(asked().slice(beforeRaw), [],
+    'a transação do pagador já está na sessão: o clique que dá certo não pede hex de novo');
+  assert.equal(historiesAsked() - beforeHist, 1,
+    'um histórico por clique: o do script que a entrada gasta');
   assert.deepEqual([...new Set(asked())].sort(),
     [funding.txid, parent.txid, payerFunding.txid].sort(),
     'nenhum txid além do necessário é pedido ao servidor');
@@ -548,6 +574,281 @@ async function scanWith(parent, opts = {}) {
   await client.close();
   await fake.close();
   console.log('ok   recebimento com a saída já gasta não ganha CPFP');
+}
+
+/* ---------------- 18. o pai do pagador também está pendente ---------------- */
+/* Se o pagador gastou uma saída ainda no mempool, o pacote real é maior do que
+   pai+filha. A altura desse ancestral sai do histórico do script que ele gasta;
+   pendente, ele entra no pacote com a taxa que já paga — senão a filha pagaria
+   de menos e a confirmação demoraria mais que o alvo. */
+{
+  const externalScript3 = BTC.scriptFromAddress(
+    BTC.derive('11' + '0'.repeat(254)).addresses.p2wpkh);
+  const grand = makeTx(
+    [{ txid: 'd1'.repeat(32), vout: 0 }],
+    [{ value: 200000, script: externalScript3 }]
+  );
+  const payerFunding = makeTx(
+    [{ txid: grand.txid, vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 149000, script: externalScript2 }
+    ]
+  );
+  const parent = txFrom(
+    [{ txid: payerFunding.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49000, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: parent.txid }]],
+      [externalScript, [{ height: 0, tx_hash: payerFunding.txid }]],
+      [externalScript3, [{ height: 800000, tx_hash: grand.txid }]]
+    ],
+    txs: {
+      [payerFunding.txid]: payerFunding.raw,
+      [grand.txid]: grand.raw
+    }
+  });
+  const histAsked = () => fake.requests
+    .filter(r => r.method === 'blockchain.scripthash.get_history').length;
+  const before = histAsked();
+
+  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
+  const parentVsize = BTC.vsizeOf(parent.tx);
+  const ancestorVsize = BTC.vsizeOf(payerFunding.tx);
+  assert.equal(j.package.ancestors, 2,
+    'os dois pendentes (pai e o anterior do pagador) são ancestrais da filha');
+  assert.equal(j.package.vsize, parentVsize + ancestorVsize + j.vsize,
+    'a vsize do pacote soma o pai, o ancestral pendente e a filha');
+  assert.equal(j.fee_sats,
+    Math.ceil(20 * (parentVsize + ancestorVsize + j.vsize)) - 2000,
+    'a filha paga o que falta descontando a taxa dos dois pendentes');
+  assert.ok(j.package.fee_rate >= 20 - 1e-9,
+    'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
+  assert.equal(histAsked() - before, 2,
+    'uma consulta de histórico por nível pendente: o do pagador e o do avô');
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  assert.equal(signed.txid, j.txid);
+  await client.close();
+  await fake.close();
+  console.log('ok   ancestral pendente do pagador entra no pacote do CPFP');
+}
+
+/* ---------------- 19. hex de ancestral que não corresponde ao txid ---------------- */
+/* O hex de um ancestral não entra no PSBT, então um servidor que devolva
+   outra transação poderia deflacionar as entradas e inflar a taxa da filha.
+   A validação do txid derruba o pacote antes de qualquer conta. */
+{
+  const payerFunding = makeTx(
+    [{ txid: 'c6'.repeat(32), vout: 0 }],
+    [{ value: 50000, script: externalScript }]
+  );
+  const parent = txFrom(
+    [{ txid: payerFunding.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [[receive2.script, [{ height: 0, tx_hash: parent.txid }]]],
+    txs: { [payerFunding.txid]: parent.raw }
+  });
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
+    /transação anterior da entrada .* não encontrada/);
+  await client.close();
+  await fake.close();
+  console.log('ok   hex de ancestral com txid errado é recusado');
+}
+
+/* ---------------- 20. teto de ancestrais: o limite exato ---------------- */
+/* O pacote conta o pai e para no limite de ancestrais do mempool. A filha
+   conta a si mesma, então 24 pendentes no pacote já são 25 com ela — o teto.
+   Com 25 pendentes a cadeia não propaga: o pacote recusa em vez de descer
+   mais um nível e devolver o erro técnico do servidor. */
+function chainOf(n) {
+  let prev = { txid: funding.txid, vout: 0 };
+  const chain = [];
+  for (let i = 0; i < n; i++) {
+    const tx = txFrom(
+      [{ txid: prev.txid, vout: prev.vout, sequence: 0xffffffff }],
+      [{ value: 90000 - i * 1000, script: receive.script }]
+    );
+    chain.push(tx);
+    prev = { txid: tx.txid, vout: 0 };
+  }
+  return chain;
+}
+
+async function cpfpOverChain(chain) {
+  const last = chain[chain.length - 1];
+  const ctx = await scanWith(last, {
+    histories: [[receive.script, chain.map(tx => ({ height: 0, tx_hash: tx.txid }))]],
+    txs: Object.fromEntries(chain.map(tx => [tx.txid, tx.raw]))
+  });
+  try {
+    const job = await ctx.scanner.prepareCpfp({ txid: last.txid, feeRate: 20 });
+    return { ctx, job };
+  } catch (error) {
+    return { ctx, error };
+  }
+}
+
+{
+  const { ctx, job, error } = await cpfpOverChain(chainOf(24));
+  assert.equal(error, undefined, 'pacote de 24 pendentes é aceito: ' + (error && error.message));
+  assert.equal(job.package.ancestors, 24,
+    'os 24 pendentes do pacote são os ancestrais da filha');
+  await ctx.client.close();
+  await ctx.fake.close();
+  console.log('ok   pacote no teto de ancestrais (24 pendentes, 25 com a filha)');
+}
+{
+  const { ctx, error } = await cpfpOverChain(chainOf(25));
+  assert.match(error && error.message, /pendentes demais na cadeia/,
+    'um pendente acima do teto é recusado');
+  await ctx.client.close();
+  await ctx.fake.close();
+  console.log('ok   cadeia acima do teto de ancestrais é recusada');
+}
+
+/* ---------------- 21. irmão aproveita o hex baixado pelo clique ---------------- */
+/* Dois pendentes nossos gastam saídas do mesmo pai de terceiro. O clique de
+   CPFP num deles baixa o hex do pai; o irmão, que estava com a taxa em branco
+   por falta desse hex, passa a apuá-la sem pedido novo. */
+{
+  const funding2 = makeTx(
+    [{ txid: 'c7'.repeat(32), vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 40000, script: externalScript2 }
+    ]
+  );
+  const first = txFrom(
+    [{ txid: funding2.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const sibling = txFrom(
+    [{ txid: funding2.txid, vout: 1, sequence: 0xffffffff }],
+    [{ value: 39500, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(first, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: sibling.txid }]],
+      [externalScript, [{ height: 800000, tx_hash: funding2.txid }]]
+    ],
+    txs: { [sibling.txid]: sibling.raw, [funding2.txid]: funding2.raw }
+  });
+  const payloadRow = async id =>
+    (await scanner.payload()).transactions.find(t => t.txid === id);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, null,
+    'sem o hex do pai o irmão não mostra taxa');
+  await scanner.prepareCpfp({ txid: first.txid, feeRate: 20 });
+  const after = await payloadRow(sibling.txid);
+  assert.equal(after.fee_sats, 500, 'o irmão aproveita o hex baixado pelo clique');
+  assert.equal(after.cpfp.parent_fee_known, true, 'a taxa do irmão já está apurada');
+  assert.equal(after.cpfp.external_inputs, true,
+    'o irmão continua avisando o pedido de histórico da entrada de terceiro');
+  await client.close();
+  await fake.close();
+  console.log('ok   irmão aproveita o hex baixado no clique do CPFP');
+}
+
+/* ---------------- 22. hex da varredura com txid errado ---------------- */
+/* A conferência do hex fica na inserção do cache, não só no consumidor do
+   CPFP: a varredura também recusa o hex de outra transação, em vez de indexar
+   valores dela e deixar o RBF assinar sobre eles. */
+{
+  const parent = spend(0xfffffffd, [
+    { value: 60000, script: externalScript },
+    { value: 39000, script: change.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent, {
+    txs: { [funding.txid]: parent.raw }
+  });
+  assert.equal(scanner.txCache.has(funding.txid), false,
+    'hex de outra transação não é gravado no cache');
+  await assert.rejects(scanner.prepareRbf({ txid: parent.txid, feeRate: 20 }),
+    /histórico incompleto/);
+  await client.close();
+  await fake.close();
+  console.log('ok   hex de outra transação na varredura não vira valor nem PSBT');
+}
+
+/* ---------------- 23. teto de tamanho dos ancestrais ---------------- */
+/* A contagem de ancestrais cabe (uma pendente), mas a vsize dela passa do
+   `limitancestorsize` do relay: o pacote recusa antes de o relay devolver a
+   mensagem técnica. */
+{
+  const bigFunding = makeTx(
+    [{ txid: 'd1'.repeat(32), vout: 0 }],
+    [{ value: 10000000, script: receive.script }]
+  );
+  const outputs = [
+    { value: 4000000, script: externalScript },
+    { value: 100000, script: receive2.script }
+  ];
+  for (let i = 0; i < 3600; i++) outputs.push({ value: 546, script: externalScript2 });
+  const huge = txFrom(
+    [{ txid: bigFunding.txid, vout: 0, sequence: 0xfffffffd }],
+    outputs
+  );
+  assert.ok(BTC.vsizeOf(huge.tx) > 101000,
+    'a transação do teste passa de 101 kvB de vsize: ' + BTC.vsizeOf(huge.tx));
+  const { fake, client, scanner } = await scanWith(huge, {
+    histories: [
+      [receive.script, [{ height: 800000, tx_hash: bigFunding.txid }]],
+      [receive2.script, [{ height: 0, tx_hash: huge.txid }]]
+    ],
+    txs: { [bigFunding.txid]: bigFunding.raw }
+  });
+  await assert.rejects(scanner.prepareCpfp({ txid: huge.txid, feeRate: 20 }),
+    /tamanho máximo de ancestrais/);
+  await client.close();
+  await fake.close();
+  console.log('ok   pacote acima do limite de tamanho de ancestrais é recusado');
+}
+
+/* ---------------- 24. clique recusado ainda invalida o irmão ---------------- */
+/* O clique baixa o hex do pai de terceiro e só então falha, ao não achar a
+   entrada anterior dele. O irmão que gasta outra saída do mesmo pai tem de
+   recalcular a taxa com o hex já baixado — a invalidação não pode ficar só no
+   caminho de sucesso. */
+{
+  const funding2 = makeTx(
+    [{ txid: 'd2'.repeat(32), vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 40000, script: externalScript2 }
+    ]
+  );
+  const first = txFrom(
+    [{ txid: funding2.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const sibling = txFrom(
+    [{ txid: funding2.txid, vout: 1, sequence: 0xffffffff }],
+    [{ value: 39500, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(first, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: sibling.txid }]],
+      /* o pai de terceiro está no mempool: a caminhada desce até a entrada
+         anterior dele, que o servidor não tem */
+      [externalScript, [{ height: 0, tx_hash: funding2.txid }]]
+    ],
+    txs: { [sibling.txid]: sibling.raw, [funding2.txid]: funding2.raw }
+  });
+  const payloadRow = async id =>
+    (await scanner.payload()).transactions.find(t => t.txid === id);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, null,
+    'sem o hex do pai o irmão não mostra taxa');
+  await assert.rejects(scanner.prepareCpfp({ txid: first.txid, feeRate: 20 }),
+    /transação anterior da entrada/);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, 500,
+    'o irmão recalcula a taxa mesmo com o clique recusado');
+  await client.close();
+  await fake.close();
+  console.log('ok   clique recusado invalida o resumo do irmão');
 }
 
 console.log('\ntestes de RBF passaram');
