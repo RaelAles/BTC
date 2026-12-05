@@ -56,11 +56,13 @@ for (const key of [
    núcleos evita que a tabela e o `throw` derivem em silêncio. */
 for (const relat of ['../src/wallet-sync.js', '../public/wallet-local.js']) {
   const nucleo = fs.readFileSync(new URL(relat, import.meta.url), 'utf8');
-  const lancada = [...nucleo.matchAll(/throw new Error\('((?:[^'\\]|\\.)*)'\)/g)]
-    .map(match => match[1]).find(mensagem => mensagem.includes('ancestrais'));
-  assert.ok(lancada, `a recusa de limitancestorsize está presente em ${relat}`);
-  assert.ok(keys.includes(lancada),
-    `a mensagem lançada em ${relat} tem linha em I18N_ROWS: ${lancada}`);
+  const prefixo = 'o pacote de pendentes passa do tamanho máximo de ancestrais';
+  const lancadas = [...nucleo.matchAll(/throw new Error\((['"])((?:(?!\1)[^\\]|\\.)*)\1\)/g)]
+    .map(match => match[2]).filter(mensagem => mensagem.startsWith(prefixo));
+  assert.equal(lancadas.length, 1,
+    `a recusa de limitancestorsize aparece uma vez em ${relat}`);
+  assert.ok(keys.includes(lancadas[0]),
+    `a mensagem lançada em ${relat} tem linha em I18N_ROWS: ${lancadas[0]}`);
 }
 
 /* A data do "sobre" aparece em dois lugares: o <time> estático de
