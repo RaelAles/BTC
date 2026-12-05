@@ -1918,6 +1918,10 @@
   #history-list tbody tr + tr.history-group-start th {
     padding-top: var(--space-5);
   }
+  /* O rótulo do extrato é dado: o txid mantém a caixa e "mempool" fica em
+     minúsculas, fora da caixa alta dos links. As cores seguem os estados do
+     sistema. */
+  #history-list .history-tx-link { text-transform: none; }
   /* A transação no mempool troca a altura por "mempool", no --warning do
      aviso. O link segue os estados do sistema (--fg no hover e --support na
      pressão); como a cor de repouso é a do aviso, o hover e o :active
