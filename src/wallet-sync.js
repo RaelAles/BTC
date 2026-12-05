@@ -561,7 +561,7 @@ export class WalletScanner {
      do filho é a diferença entre a taxa-alvo do pacote e o que o pai (e os
      ancestrais pendentes) já paga. Vale para envio próprio e para recebimento
      pendente: o que a filha precisa é de uma saída sua, não das entradas. */
-  async prepareCpfp({ txid, feeRate, maxChildKvb }) {
+  async prepareCpfp({ txid, feeRate }) {
     const { entry, info } = this.requirePending(txid, 'cpfp');
     const spend = info.own_outputs
       .filter(o => o.spendable && o.value >= DUST_SATS)
@@ -598,7 +598,7 @@ export class WalletScanner {
       };
       const prepared = await prepareCpfpPsbt({
         fingerprint: this.fingerprint, spend, changeRow, childFee, feeRate, rawTxFor,
-        parent, packageBefore: pkg, maxChildKvb
+        parent, packageBefore: pkg
       });
       if (prepared.output) {
         prepared.output.reservation = {
