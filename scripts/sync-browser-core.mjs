@@ -44,6 +44,7 @@ export function buildBrowserCore() {
     `return {\n` +
     `  parseXpub: parseXpub, chainNode: chainNode, deriveChild: deriveChild,\n` +
     `  deriveAddress: deriveAddress, addressForType: addressForType,\n` +
+    `  accountPathOf: accountPathOf,\n` +
     `  scriptForType: scriptForType, pathFor: pathFor, TYPE_INFO: TYPE_INFO\n` +
     `};\n})(BTC);\n` +
     `var __totals = (function (BTC) {\n${totals}\n` +
@@ -59,12 +60,12 @@ export function buildBrowserCore() {
     `  inspectSignedPsbt: inspectSignedPsbt, previewSignedPsbt: previewSignedPsbt,\n` +
     `  broadcastSignedPsbt: broadcastSignedPsbt\n` +
     `};\n})(BTC, __psbt.DUST_SATS, __electrum.RELAY_MIN_KVB);\n` +
-    `var __wallet = (function (BTC, chainNode, deriveChild, TYPE_INFO,\n` +
+    `var __wallet = (function (BTC, chainNode, deriveChild, accountPathOf, TYPE_INFO,\n` +
     `  historiesMany, transactionsMany, totalsForScripts, utxosForScripts,\n` +
     `  preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS,\n` +
     `  RELAY_MIN_KVB, MAX_RELAY_KVB) {\n${wallet}\n` +
     `return { WalletScanner: WalletScanner };\n` +
-    `})(BTC, __deriv.chainNode, __deriv.deriveChild, __deriv.TYPE_INFO,\n` +
+    `})(BTC, __deriv.chainNode, __deriv.deriveChild, __deriv.accountPathOf, __deriv.TYPE_INFO,\n` +
     `  __electrum.historiesMany, __electrum.transactionsMany,\n` +
     `  __totals.totalsForScripts, __totals.utxosForScripts,\n` +
     `  __psbt.preparePsbt, __psbt.sendLimits, __psbt.prepareCpfpPsbt,\n` +
@@ -94,7 +95,8 @@ export function buildBrowserCore() {
     `  for (var i = 0; i < count; i++) {\n` +
     `    var index = from + i;\n` +
     `    out.push(rowOf(type, chain, index,\n` +
-    `      await __deriv.deriveChild(type, node, chain, index)));\n` +
+    `      await __deriv.deriveChild(type, node, chain, index,\n` +
+    `        __deriv.accountPathOf(account))));\n` +
     `  }\n` +
     `  return out;\n` +
     `}\n` +

@@ -7,7 +7,7 @@
    UTXO. Endereços e transações vivem só na memória desta varredura: nada é
    gravado no navegador nem no servidor. Ao fechar a tela, tudo se perde e a
    próxima abertura refaz a varredura do zero. */
-import { chainNode, deriveChild, TYPE_INFO } from './derivation.js';
+import { chainNode, deriveChild, accountPathOf, TYPE_INFO } from './derivation.js';
 import { historiesMany, transactionsMany, RELAY_MIN_KVB, MAX_RELAY_KVB } from './electrum.js';
 import { totalsForScripts, utxosForScripts } from './address-totals.js';
 import { preparePsbt, sendLimits, prepareCpfpPsbt, feeRateKvb, feeSats, DUST_SATS } from './psbt.js';
@@ -147,7 +147,7 @@ export class WalletScanner {
 
   async makeRow(type, chain, idx) {
     const cn = await this.chainNodeFor(chain);
-    const a = await deriveChild(type, cn, chain, idx);
+    const a = await deriveChild(type, cn, chain, idx, accountPathOf(this.account));
     return {
       account_type: type, chain, idx, address: a.address, path: a.path,
       script: BTC.bytesToHex(a.script), pub: BTC.bytesToHex(a.pub),
