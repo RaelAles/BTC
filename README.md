@@ -211,7 +211,7 @@ computed in the browser. The Worker remains a data source and can lie.
   type. The types share the key of each index, so spending a p2pkh/p2wpkh
   output of an index reveals the same public key used as the Taproot internal
   key of that index, which links the addresses. There is no theft risk, only
-  a privacy loss; BIP86 discourages reusing the internal key.
+  a privacy loss; BIP341 recommends never reusing Taproot output keys.
 
 ## The Cofre BTC
 

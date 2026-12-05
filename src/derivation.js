@@ -149,8 +149,8 @@ export function scriptForType(type, node) {
 
    Os quatro formatos derivam da mesma conta e compartilham a chave de cada
    índice. Gastar tipos diferentes do mesmo índice liga os endereços pela
-   chave pública; não há risco de roubo, mas é perda de privacidade (o BIP86
-   desaconselha reutilizar a chave interna do Taproot). */
+   chave pública; não há risco de roubo, mas é perda de privacidade (o BIP341
+   recomenda não reutilizar chaves em saídas Taproot). */
 export function accountPathOf(account) {
   const v = account && account.versionType;
   const purpose = v === 'bip84' ? 84 : v === 'bip49' ? 49 : null;
