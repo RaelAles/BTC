@@ -8,7 +8,10 @@
    A origem leva a impressão digital da CONTA, e não a da raiz: é o máximo
    que a xpub permite conhecer. O caminho continua completo (m/84'/0'/0'/0/i)
    e o assinante confere a chave e o script antes de usar, então a origem é
-   uma dica de derivação, não uma prova de identidade. */
+   uma dica de derivação, não uma prova de identidade. Para xpub simples o
+   prefixo é apenas o rótulo do tipo da linha (BIP44 e BIP86 usam a mesma
+   versão) e pode não ser a conta real: o Monitor BTC resolve a conta pela
+   impressão digital, outros coordenadores não. */
 import BTC from './btc-core.js';
 
 /* Abaixo disso a saída de troco vira pó e é mais barato somar à taxa. O

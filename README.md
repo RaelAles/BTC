@@ -204,6 +204,14 @@ computed in the browser. The Worker remains a data source and can lie.
 - The signed file returns to the screen; input, value, finalization and fee
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.
+- An imported xpub is one account, and each row type derives its own
+  addresses from that same account. The Cofre signs an input whose key and
+  script match the derivation even when the address format differs from the
+  xpub version: it signs an address of the account, not only of its native
+  type. The types share the key of each index, so spending a p2pkh/p2wpkh
+  output of an index reveals the same public key used as the Taproot internal
+  key of that index, which links the addresses. There is no theft risk, only
+  a privacy loss; BIP86 discourages reusing the internal key.
 
 ## The Cofre BTC
 
@@ -249,7 +257,7 @@ an
 independent source.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `704803074006e41614c6a0c1c5fe94b414ea13962a7e4e8bbb9052f106416563` —
+file is `4620faf73e8b141cc9204d976302663106f7a17e4001bfdf5df4f0d9021375aa` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
