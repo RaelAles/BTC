@@ -206,8 +206,8 @@ uma fonte de dados e pode mentir.
   tipos compartilham a chave de cada índice, então gastar uma saída
   p2pkh/p2wpkh de um índice revela a mesma chave pública usada como chave
   interna Taproot daquele índice, o que liga os endereços. Não há risco de
-  roubo, só perda de privacidade; o BIP86 desaconselha reutilizar a chave
-  interna.
+  roubo, só perda de privacidade; o BIP341 recomenda não reutilizar chaves
+  em saídas Taproot.
 
 ## O Cofre BTC
 
