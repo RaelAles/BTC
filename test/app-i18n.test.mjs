@@ -34,6 +34,7 @@ for (const key of [
   'acelerar (sem sinal BIP125; depende de full RBF)',
   'acelerar recebimento (pede ao servidor o histórico e as transações anteriores do pagador)',
   'a transação tem pendentes demais na cadeia; não é possível conferir o pacote',
+  'o pacote de pendentes passa do tamanho máximo de ancestrais; não é possível conferir o pacote',
   'a transação não está mais pendente nesta carteira; atualize e tente de novo',
   'carteira em atualização; tente de novo',
   'taxa já coberta',
