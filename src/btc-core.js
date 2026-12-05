@@ -1400,6 +1400,23 @@ var BTC = (function () {
     return { at: at, account: account, hd: hd };
   }
 
+  /* Contas da raiz cuja impressão digital é a do PSBT. A xpub simples
+     (BIP44 e BIP86 usam a mesma versão) não diz de que propósito veio; a
+     impressão digital da conta, que o PSBT carrega, identifica a conta. */
+  async function accountsByFingerprint(session, fp) {
+    session.accFps = session.accFps || {};
+    var out = [];
+    for (var id in session.hd.accounts) {
+      var acc = session.hd.accounts[id];
+      if (!acc || !acc.node) continue;
+      if (!session.accFps[id]) {
+        session.accFps[id] = bytesToHex(fingerprintOf(acc.node));
+      }
+      if (session.accFps[id] === fp) out.push(id);
+    }
+    return out;
+  }
+
   async function findKeyForScript(session, script, map, isOutput) {
     var kind = normalizeKind(scriptKind(script));
     if (kind === 'p2wsh' || kind === 'outro' || kind === 'witness') {
@@ -1428,31 +1445,66 @@ var BTC = (function () {
       var idxs = [];
       for (j = 0; j < num; j++) idxs.push(readLE32(d.value, 4 + offset + j * 4));
       /* O PSBT do Monitor BTC carrega a impressão digital da CONTA (a única
-         chave que o lado watch-only tem), não a da raiz. O caminho continua
-         sendo o completo; se a raiz não casar, confere a conta dos três
-         primeiros níveis. A chave e o script são verificados abaixo, então
-         aceitar a conta não afrouxa a checagem. */
-      if (fp !== session.hd.fingerprint) {
-        if (idxs.length < 3) continue;
-        var accPath = pathText(idxs.slice(0, 3));
-        session.fpCache = session.fpCache || {};
-        if (!session.fpCache[accPath]) {
-          session.fpCache[accPath] = bytesToHex(fingerprintOf(
-            await derivePath(session.hd.master, accPath)));
+         chave que o lado watch-only tem), não a da raiz. Com raiz, o caminho
+         é o completo. Com conta, o prefixo de três níveis identifica a
+         conta; se ele não bater (xpub simples, que não diz o propósito),
+         a própria impressão digital resolve a conta. */
+      var candidates = [];
+      if (fp === session.hd.fingerprint) {
+        var nodeR = await derivePath(session.hd.master, pathText(idxs));
+        candidates.push({
+          d: nodeR.d, Q: pointFromD(nodeR.d), accountId: null,
+          chain: idxs[idxs.length - 2], index: idxs[idxs.length - 1], indices: idxs
+        });
+      } else {
+        var declared = false;
+        if (idxs.length >= 3) {
+          var accPath = pathText(idxs.slice(0, 3));
+          session.fpCache = session.fpCache || {};
+          if (!session.fpCache[accPath]) {
+            session.fpCache[accPath] = bytesToHex(fingerprintOf(
+              await derivePath(session.hd.master, accPath)));
+          }
+          declared = session.fpCache[accPath] === fp;
         }
-        if (session.fpCache[accPath] !== fp) continue;
+        if (declared) {
+          var nodeA = await derivePath(session.hd.master, pathText(idxs));
+          candidates.push({
+            d: nodeA.d, Q: pointFromD(nodeA.d), accountId: null,
+            chain: idxs[idxs.length - 2], index: idxs[idxs.length - 1], indices: idxs
+          });
+        } else if (idxs.length >= 2) {
+          /* A xpub simples não identifica o propósito (BIP44 e BIP86 usam a
+             mesma versão), então o prefixo do caminho pode estar errado. A
+             impressão digital identifica a conta; o último par continua
+             sendo cadeia/índice. A chave e o script são verificados abaixo,
+             então resolver a conta aqui não afrouxa a checagem — só deixa
+             de acreditar no prefixo declarado. */
+          var ids = await accountsByFingerprint(session, fp);
+          for (j = 0; j < ids.length; j++) {
+            var k = await session.at(ids[j],
+              idxs[idxs.length - 2], idxs[idxs.length - 1]);
+            candidates.push({
+              d: k.d, Q: k.Q, accountId: ids[j],
+              chain: k.chain, index: k.index, indices: k.indices
+            });
+          }
+        }
       }
-      var node = await derivePath(session.hd.master, pathText(idxs));
-      var Q = pointFromD(node.d);
-      var pub = pubCompressed(Q);
-      if (kind === 'p2tr' && bytesToHex(pad32(Q.x)) !== bytesToHex(d.key)) continue;
-      if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(d.key)) continue;
-      if (bytesToHex(scriptForKind(kind, Q)) !== wanted) continue;
-      return {
-        d: node.d, Q: Q, pub: pub, kind: kind,
-        accountId: kind === 'p2pkh' ? 'bip44' : kind === 'p2sh-p2wpkh' ? 'bip49' : kind === 'p2wpkh' ? 'bip84' : 'bip86',
-        chain: idxs[idxs.length - 2], index: idxs[idxs.length - 1], indices: idxs
-      };
+      for (j = 0; j < candidates.length; j++) {
+        var c = candidates[j];
+        var Q = c.Q;
+        var pub = pubCompressed(Q);
+        if (kind === 'p2tr' && bytesToHex(pad32(Q.x)) !== bytesToHex(d.key)) continue;
+        if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(d.key)) continue;
+        if (bytesToHex(scriptForKind(kind, Q)) !== wanted) continue;
+        return {
+          d: c.d, Q: Q, pub: pub, kind: kind,
+          accountId: c.accountId ||
+            (kind === 'p2pkh' ? 'bip44' : kind === 'p2sh-p2wpkh' ? 'bip49' : kind === 'p2wpkh' ? 'bip84' : 'bip86'),
+          chain: c.chain, index: c.index, indices: c.indices
+        };
+      }
     }
 
     /* Sem origem declarada não há varredura: a entrada é recusada na análise
