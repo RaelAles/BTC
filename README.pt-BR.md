@@ -243,7 +243,7 @@ legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
 nem com uma fonte independente.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`6ccc3567dbfc9ce5d83802cc8ed3a95bae47195dc3a1078ef9c40d860e0fc790` — rode
+`3556a1049fc85a9b3227dac328aa1ca328da18986a239da27fe3fb6eabb2bbd4` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
@@ -562,6 +562,9 @@ package.json
 - **Limite da margem.** Endereços depois de 50 vazios seguidos ficam
   invisíveis; uma varredura interrompida mostra “busca incompleta” em vez de
   apresentar o saldo como final.
+- **Mnemônica exibida em NFC.** O Cofre mostra a frase composta (NFC) e dobra a
+  frase e a frase secreta para NFKD na derivação da seed, como o BIP39 pede.
+  Uma frase copiada para uma carteira que não normalize não gera a mesma seed.
 - **As assinaturas cobrem os scripthashes usados e a cauda da margem**, não a
   carteira inteira. Um pagamento além da cauda só aparece numa nova varredura.
 - **Sem vigilância 24/7.** Fechar a página encerra a sessão; não há
