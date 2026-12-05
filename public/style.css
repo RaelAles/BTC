@@ -2258,6 +2258,13 @@
     display: block;
     margin: var(--space-3) 0 0 auto;
   }
+  /* Os dois rótulos do botão ocupam a mesma célula da grade: a largura é
+     sempre a do mais longo, então a troca de "copiar" para "copiado" não
+     reflui o endereço na linha. O aria-disabled escolhe o rótulo visível. */
+  .key-labels { display: grid; }
+  .key-label { grid-area: 1 / 1; }
+  .key-action:not([aria-disabled="true"]) .key-label-copied,
+  .key-action[aria-disabled="true"] .key-label-copy { visibility: hidden; }
   /* Retomada da varredura: fica abaixo do campo, no mesmo eixo do recado,
      e não usa o alinhamento à direita dos botões de copiar. O progresso da
      varredura usa a própria linha de recado (#status). */
