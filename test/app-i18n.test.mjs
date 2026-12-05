@@ -32,7 +32,7 @@ for (const key of [
   'a transação tem mais de um destino externo; não é possível montar a substituição',
   'o troco não cobre a taxa extra da substituição: faltam {remaining} sats para {target} sats a {rate} sat/vB',
   'acelerar (sem sinal BIP125; depende de full RBF)',
-  'acelerar recebimento (busca as transações anteriores do pagador)',
+  'acelerar recebimento (pede ao servidor o histórico e as transações anteriores do pagador)',
   'taxa já coberta',
   'troco insuficiente',
   'saída não cobre a taxa',
