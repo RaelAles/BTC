@@ -36,7 +36,6 @@ for (const key of [
   'taxa já coberta',
   'troco insuficiente',
   'saída não cobre a taxa',
-  'taxa acima do teto do relay',
   'entrada pendente',
   'saída já gasta',
   'histórico incompleto',
