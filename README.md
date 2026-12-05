@@ -29,9 +29,10 @@ and the xpub is not sent to the Worker.
   are enough to produce an unsigned PSBT v0 with change, without the server
   choosing coins.
 - A **history viewer**: a table with the wallet addresses taking part in
-  each transaction, grouped by block, from the mempool to the most recent
-  block, with the address and the signed value. A pending transaction can be
-  accelerated with CPFP or replaced with RBF.
+  each transaction, grouped by transaction, from the mempool to the most
+  recent block, with the start of the txid (link to mempool.space), the
+  address and the signed value. A pending transaction can be accelerated
+  with CPFP or replaced with RBF.
 - A **broadcast gate**: the signed PSBT is checked against the wallet before
   anything reaches the network. Publishing only happens after the explicit
   confirmation.
@@ -50,14 +51,15 @@ background watch with the page closed.
    the first unused index of each branch (`last used + 1`), so the payer can
    choose the address format. The label is only the BIP (`bip86`, `bip84`,
    `bip49`, `bip44`), and the address has a copy button.
-3. **History grouped by block**, newest first, with one line per wallet
-   address in the same layout as the receiving addresses: the block as the
-   row label, the address and the signed value where the copy button sits.
-   The mempool rows use hyphens as wide as the block labels (the word
-   `pending` stays in the accessible label), and a dotted rule separates them
-   from the confirmed ones. There is no received, sent or change label: the
-   sign and colour of the value already show what came in and what went out,
-   and the fee stays only in the summary because it has no address. The sign
+3. **History grouped by transaction**, newest first, with one line per wallet
+   address in the same layout as the receiving addresses: the start of the
+   txid as the row label (link to mempool.space), the address and the signed
+   value where the copy button sits. The mempool rows show `mempool` instead
+   of the txid (the word `pending` stays in the accessible label), and a
+   dotted rule separates them from the confirmed ones. There is no received,
+   sent or change label: the sign and colour of the value already show what
+   came in and what went out, and the fee stays only in the summary because
+   it has no address. The sign
    follows the wallet flow: `+` for money in and `−` for money out. Above the
    list, the summary shows the unique addresses used and the totals of
    received, sent and fees. The value on each line is what passed through that
