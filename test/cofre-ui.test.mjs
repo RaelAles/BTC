@@ -128,8 +128,18 @@ assert.match(blocoHangul[0], /unicode-range: U\+AC00-D7A3,U\+3131-318E;/,
 const woff2Hangul = Buffer.from(blocoHangul[0].match(/base64,([^\n"]+)\)/)[1], 'base64');
 assert.equal(woff2Hangul.subarray(0, 4).toString('latin1'), 'wOF2',
   'o recorte de Hangul é um woff2');
-assert.match(html, /\.mnemonic-word-input,\s*\n\s*\.mnemonic-option \{ font-family: "Cofre Hangul", var\(--mono\); \}/,
-  'a face coreana entra só nos campos da frase e na lista de sugestões');
+/* A face vale só para o Hangul do Cofre: campos e sugestões da frase e o
+   rótulo coreano do seletor de idioma. Qualquer outro seletor é vazamento. */
+const usosDaFace = [...html.matchAll(/font-family: "Cofre Hangul", var\(--mono\);/g)];
+assert.equal(usosDaFace.length, 1, 'a face coreana é declarada em um único seletor');
+const antesDoUso = html.slice(0, usosDaFace[0].index);
+const abreChaves = antesDoUso.lastIndexOf('{');
+const seletores = antesDoUso.slice(antesDoUso.lastIndexOf('}', abreChaves) + 1, abreChaves)
+  .replace(/\/\*[\s\S]*?\*\//g, '')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+assert.deepEqual(seletores,
+  ['.mnemonic-word-input', '.mnemonic-option', '.coin-lang-item[lang="ko"]'],
+  'a face coreana entra só no Hangul do Cofre: ' + seletores.join(' '));
 console.log('ok   as três faces do Cofre batem com fontes.css e a quarta é o Hangul');
 
 /* ---------------- 6. o idioma da frase: controles, listas e detecção batem ---------------- */
