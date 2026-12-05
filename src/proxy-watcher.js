@@ -6,7 +6,7 @@
    navegador reconsulta o histórico/transações no proxy e recalcula tudo
    localmente. Sem socket, fecha a conexão e esquece as assinaturas. */
 import { openElectrum, estimateFees, estimateFeesFirst } from './electrum.js';
-import { electrumConfig, feeCapKvb, json } from './config.js';
+import { electrumConfig, json } from './config.js';
 import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
 
 const KEEPALIVE_MS = 30000;
@@ -79,7 +79,6 @@ export class ProxyWatcher {
           floored: fees.floored,
           relay_min_kvb: fees.relay_min_kvb,
           incremental_relay_kvb: fees.incremental_relay_kvb,
-          max_fee_kvb: feeCapKvb(this.env),
           relay_source: fees.relay_source,
           unit: fees.unit,
           sources: [{ source: 'electrum', levels: fees.levels }],

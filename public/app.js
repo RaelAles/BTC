@@ -3441,12 +3441,7 @@
         minIncrementKvb: state.fees ? state.fees.incremental_relay_kvb : null
       });
     }
-    /* O teto de taxa da própria filha vem do /api/fees (`max_fee_kvb`),
-       como os outros limites; sem ele, o padrão do projeto. */
-    return state.scanner.prepareCpfp({
-      txid: txid, feeRate: rate,
-      maxChildKvb: state.fees ? state.fees.max_fee_kvb : null
-    });
+    return state.scanner.prepareCpfp({ txid: txid, feeRate: rate });
   }
 
   function releaseBoost(action, prepared) {

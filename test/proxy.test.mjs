@@ -101,27 +101,9 @@ async function post(path, body) {
   assert.equal(j.relay_source, 'mempool.get_info', 'a fonte do piso/incremento acompanha a resposta');
   assert.equal(j.relay_min_kvb, 1000);
   assert.equal(j.incremental_relay_kvb, 500);
-  assert.equal(j.max_fee_kvb, 100000, 'o teto de taxa também vem do servidor');
   assert.equal(j.source, undefined, 'a taxa não publica host como legenda');
   assert.equal(j.sources[0].source, 'electrum');
   console.log('ok   taxa volta com nível e limites, sem host como legenda');
-}
-
-/* ---------------- 3c. teto de taxa declarado no deploy ---------------- */
-/* O protocolo Electrum não publica o `maxfeerate` do nó; o teto sai do
-   servidor do projeto (`FEE_CAP_KVB`), como os outros limites saem do
-   Electrum. Valor inválido cai no padrão, que é o conservador. */
-{
-  const withCap = (value) => Object.assign({}, env, value === undefined ? {} : { FEE_CAP_KVB: value });
-  const feesOf = async (e) => (await worker.fetch(new Request('https://x/api/fees'), e)).json();
-
-  const j = await feesOf(withCap('50000'));
-  assert.equal(j.max_fee_kvb, 50000, 'o teto declarado sai no payload');
-  for (const value of ['abc', '0', '-5', '1e12']) {
-    const bad = await feesOf(withCap(value));
-    assert.equal(bad.max_fee_kvb, 100000, 'teto inválido cai no padrão: ' + value);
-  }
-  console.log('ok   teto de taxa do /api/fees segue o deploy e cai no padrão quando inválido');
 }
 
 /* ---------------- 3b. sessão roteia o lote ao Durable Object ---------------- */

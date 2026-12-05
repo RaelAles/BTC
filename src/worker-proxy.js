@@ -7,7 +7,7 @@
    assinada; não recebe xpub, a lista derivada de endereços/pubkeys nem chave
    privada. As transações cruas contêm os scripts públicos delas. */
 import { openElectrum, estimateFeesFirst } from './electrum.js';
-import { electrumConfig, feeCapKvb, fail, json, SECURITY_HEADERS } from './config.js';
+import { electrumConfig, fail, json, SECURITY_HEADERS } from './config.js';
 import { ProxyWatcher } from './proxy-watcher.js';
 import { normalizeProxyItems, runProxyItems } from './proxy-rpc.js';
 
@@ -149,8 +149,7 @@ async function handleFees(request, env, url) {
   const cfg = electrumConfig(env);
   if (!cfg) return fail('Electrum desligado (ELECTRUM_SERVERS=off); ele é a única fonte', 503);
   if (cfg.error) return fail(cfg.error, 503);
-  const key = (cfg.servers || []).map(s => s.host + ':' + s.port).join(',') + '|' + cfg.timeoutMs +
-    '|' + feeCapKvb(env);
+  const key = (cfg.servers || []).map(s => s.host + ':' + s.port).join(',') + '|' + cfg.timeoutMs;
   const cached = feeCache.get(key);
   if (cached && Date.now() - cached.at < FEE_CACHE_MS) return json(cached.data);
   try {
@@ -165,7 +164,6 @@ async function handleFees(request, env, url) {
       floored: fees.floored,
       relay_min_kvb: fees.relay_min_kvb,
       incremental_relay_kvb: fees.incremental_relay_kvb,
-      max_fee_kvb: feeCapKvb(env),
       relay_source: fees.relay_source,
       unit: fees.unit,
       sources: [{ source: 'electrum', levels: fees.levels }],
