@@ -1932,7 +1932,10 @@
         '<td><span class="receive-line"><code>' + esc(addr || '—') + '</code>' +
         (addr ? '<button type="button" class="key-action" data-copy="' + esc(addr) +
           '" aria-label="' + esc(t('copiar endereço {label}', { label: label })) + '">' +
-          esc(t('copiar')) + '</button>' : '') +
+          '<span class="key-labels" aria-hidden="true">' +
+          '<span class="key-label key-label-copy">' + esc(t('copiar')) + '</span>' +
+          '<span class="key-label key-label-copied">' + esc(t('copiado')) + '</span>' +
+          '</span></button>' : '') +
         '</span></td>';
       body.appendChild(tr);
     });
@@ -4179,13 +4182,11 @@
       try {
         await navigator.clipboard.writeText(value);
         if (action) {
-          action.textContent = t('copiado');
           action.setAttribute('aria-disabled', 'true');
           if (!action._copyLabel) action._copyLabel = action.getAttribute('aria-label');
           action.setAttribute('aria-label', t('endereço copiado'));
           if (action._copyTimer) clearTimeout(action._copyTimer);
           action._copyTimer = setTimeout(function () {
-            action.textContent = t('copiar');
             action.removeAttribute('aria-disabled');
             if (action._copyLabel) action.setAttribute('aria-label', action._copyLabel);
             action._copyTimer = 0;
