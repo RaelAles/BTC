@@ -401,6 +401,8 @@
     ["taxa da transação pai indisponível","parent transaction fee unavailable","comisión de la transacción padre no disponible","frais de la transaction parente indisponibles","commissione della transazione madre non disponibile","Gebühr der Eltern-Transaktion nicht verfügbar","kosten van de oudertransactie niet beschikbaar","comissió de la transacció pare no disponible","comisión da transacción pai non dispoñible"],
     ["não há saída própria ainda não gasta para acelerar","there is no unspent own output to speed up","no hay salida propia sin gastar para acelerar","aucune sortie propre non dépensée à accélérer","non c'è un'uscita propria non spesa da accelerare","es gibt keine unverbrauchte eigene Ausgabe zum Beschleunigen","er is geen ongebruikte eigen uitgang om te versnellen","no hi ha cap sortida pròpia sense gastar per accelerar","non hai ningunha saída propia sen gastar para acelerar"],
     ["a transação tem pendentes demais na cadeia; não é possível conferir o pacote","the transaction has too many pending ancestors; the package cannot be checked","la transacción tiene demasiados pendientes en la cadena; no se puede verificar el paquete","la transaction a trop de transactions en attente dans la chaîne ; impossible de vérifier le paquet","la transazione ha troppi pendenti nella catena; non è possibile verificare il pacchetto","die Transaktion hat zu viele ausstehende Vorfahren in der Kette; das Paket kann nicht geprüft werden","de transactie heeft te veel openstaande voorouders in de keten; het pakket kan niet worden gecontroleerd","la transacció té massa pendents a la cadena; no es pot verificar el paquet","a transacción ten demasiados pendentes na cadea; non é posible verificar o paquete"],
+    ["a transação não está mais pendente nesta carteira; atualize e tente de novo","the transaction is no longer pending in this wallet; refresh and try again","la transacción ya no está pendiente en esta cartera; actualiza e inténtalo de nuevo","la transaction n'est plus en attente dans ce portefeuille ; actualisez et réessayez","la transazione non è più in attesa in questo portafoglio; aggiorna e riprova","die Transaktion ist in dieser Wallet nicht mehr offen; aktualisiere und versuche es erneut","de transactie staat niet meer open in deze portemonnee; ververs en probeer opnieuw","la transacció ja no està pendent en aquesta cartera; actualitza i torna-ho a provar","a transacción xa non está pendente nesta carteira; actualiza e téntao de novo"],
+    ["carteira em atualização; tente de novo","wallet refreshing; try again","cartera actualizándose; inténtalo de nuevo","portefeuille en cours d'actualisation ; réessayez","portafoglio in aggiornamento; riprova","Wallet wird aktualisiert; versuche es erneut","portemonnee wordt vernieuwd; probeer opnieuw","cartera actualitzant-se; torna-ho a provar","carteira actualizándose; téntao de novo"],
     ["endereço de troco indisponível","change address unavailable","dirección de cambio no disponible","adresse de monnaie indisponible","indirizzo di resto non disponibile","Wechselgeldadresse nicht verfügbar","wisselgeldadres niet beschikbaar","adreça de canvi no disponible","enderezo de troco non dispoñible"],
     ["a transação já foi confirmada; RBF só vale para pendente","the transaction is already confirmed; RBF only applies to pending","la transacción ya fue confirmada; RBF solo vale para pendientes","la transaction est déjà confirmée ; RBF ne vaut que pour une transaction en attente","la transazione è già confermata; RBF vale solo per transazioni in attesa","die Transaktion ist bereits bestätigt; RBF gilt nur für ausstehende","de transactie is al bevestigd; RBF geldt alleen voor openstaande","la transacció ja s'ha confirmat; RBF només val per a pendents","a transacción xa foi confirmada; RBF só vale para pendente"],
     ["nem todas as entradas da transação são desta carteira; não é possível assinar a substituição","not all transaction inputs belong to this wallet; the replacement cannot be signed","no todas las entradas de la transacción son de esta cartera; no se puede firmar la sustitución","toutes les entrées de la transaction ne sont pas de ce portefeuille ; impossible de signer le remplacement","non tutte le entrate della transazione sono di questo portafoglio; non è possibile firmare la sostituzione","nicht alle Eingänge der Transaktion gehören zu dieser Wallet; die Ersetzung kann nicht signiert werden","niet alle invoeren van de transactie zijn van deze portemonnee; de vervanging kan niet worden ondertekend","no totes les entrades de la transacció són d'aquesta cartera; no es pot signar la substitució","non todas as entradas da transacción son desta carteira; non é posible asinar a substitución"],
@@ -3067,9 +3069,10 @@
         '>' + esc(label) + '</button>';
     }
     /* Recebimento pendente: a taxa do pai não vem no resumo, então o clique
-       pede ao servidor as transações anteriores do pagador. O rótulo avisa
-       antes do pedido, que só acontece se a ação for adiante. */
-    var external = !!(tx.cpfp && tx.cpfp.parent_fee_known === false);
+       pede ao servidor as transações anteriores do pagador. O mesmo pedido
+       acontece em qualquer pacote que desça para entrada de terceiro, por
+       isso o aviso segue `external_inputs` e não a taxa já conhecida. */
+    var external = !!(tx.cpfp && tx.cpfp.external_inputs);
     var cpfpLabel = external
       ? t('acelerar recebimento (pede ao servidor o histórico e as transações anteriores do pagador)')
       : '';
@@ -3454,7 +3457,13 @@
   }
 
   async function startBoost(txid, action) {
-    if (!state.xpub || state.boostBusy || state.busy) return;
+    if (!state.xpub || state.boostBusy) return;
+    /* Um refresh em andamento segura o clique: o aviso é transitório e devolve
+       o botão sozinho, em vez de o clique morrer em silêncio. */
+    if (state.busy) {
+      markBoostFailure(txid, action, new Error('carteira em atualização; tente de novo'), true);
+      return;
+    }
     state.boostBusy = true;
     try {
       await runBoost(txid, action);

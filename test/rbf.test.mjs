@@ -400,6 +400,8 @@ async function scanWith(parent, opts = {}) {
   assert.equal(row.rbf.eligible, true);
   assert.equal(row.rbf.signals, false);
   assert.equal(row.cpfp.eligible, true);
+  assert.equal(row.cpfp.external_inputs, false,
+    'envio próprio com entradas confirmadas não pede histórico ao servidor');
 
   await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 100 }),
     /não cobre a taxa necessária/);
@@ -476,6 +478,8 @@ async function scanWith(parent, opts = {}) {
   assert.equal(row.rbf.eligible, false, 'recebimento não ganha RBF: as entradas não são nossas');
   assert.equal(row.cpfp.eligible, true, 'a saída nossa no pai libera o CPFP');
   assert.equal(row.cpfp.parent_fee_known, false, 'a taxa do pagador ainda não é conhecida');
+  assert.equal(row.cpfp.external_inputs, true,
+    'o clique pede o histórico do script que a entrada do pagador gasta');
   assert.equal(asked().includes(payerFunding.txid), false,
     'a varredura não pede transação do pagador: só o clique pede');
 
@@ -513,7 +517,9 @@ async function scanWith(parent, opts = {}) {
   assert.equal(after.fee_sats, 100,
     'depois do clique a taxa do pagador sai do cache da sessão');
   assert.equal(after.cpfp.parent_fee_known, true,
-    'a tela deixa de avisar um pedido que já foi feito');
+    'a taxa do pagador já está apurada');
+  assert.equal(after.cpfp.external_inputs, true,
+    'o aviso continua: o clique ainda pede histórico do script que a entrada gasta');
   assert.deepEqual(asked().slice(beforeRaw), [],
     'a transação do pagador já está na sessão: o clique que dá certo não pede hex de novo');
   assert.equal(historiesAsked() - beforeHist, 1,
@@ -700,6 +706,48 @@ async function cpfpOverChain(chain) {
   await ctx.client.close();
   await ctx.fake.close();
   console.log('ok   cadeia acima do teto de ancestrais é recusada');
+}
+
+/* ---------------- 21. irmão aproveita o hex baixado pelo clique ---------------- */
+/* Dois pendentes nossos gastam saídas do mesmo pai de terceiro. O clique de
+   CPFP num deles baixa o hex do pai; o irmão, que estava com a taxa em branco
+   por falta desse hex, passa a apuá-la sem pedido novo. */
+{
+  const funding2 = makeTx(
+    [{ txid: 'c7'.repeat(32), vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 40000, script: externalScript2 }
+    ]
+  );
+  const first = txFrom(
+    [{ txid: funding2.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const sibling = txFrom(
+    [{ txid: funding2.txid, vout: 1, sequence: 0xffffffff }],
+    [{ value: 39500, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(first, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: sibling.txid }]],
+      [externalScript, [{ height: 800000, tx_hash: funding2.txid }]]
+    ],
+    txs: { [sibling.txid]: sibling.raw, [funding2.txid]: funding2.raw }
+  });
+  const payloadRow = async id =>
+    (await scanner.payload()).transactions.find(t => t.txid === id);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, null,
+    'sem o hex do pai o irmão não mostra taxa');
+  await scanner.prepareCpfp({ txid: first.txid, feeRate: 20 });
+  const after = await payloadRow(sibling.txid);
+  assert.equal(after.fee_sats, 500, 'o irmão aproveita o hex baixado pelo clique');
+  assert.equal(after.cpfp.parent_fee_known, true, 'a taxa do irmão já está apurada');
+  assert.equal(after.cpfp.external_inputs, true,
+    'o irmão continua avisando o pedido de histórico da entrada de terceiro');
+  await client.close();
+  await fake.close();
+  console.log('ok   irmão aproveita o hex baixado no clique do CPFP');
 }
 
 console.log('\ntestes de RBF passaram');
