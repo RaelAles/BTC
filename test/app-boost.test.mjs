@@ -74,6 +74,7 @@ for (const key of [
   'entrada ainda não confirmada; use o CPFP',
   'o troco não cobre a taxa extra da substituição: faltam 10 sats para 20 sats a 10 sat/vB',
   'a saída do pai não cobre a taxa necessária (o retorno ficaria abaixo do pó de 546 sats)',
+  'a filha teria 637 sat/vB na própria transação, acima do teto de 100 sat/vB que os servidores de relay aceitam',
   'saída própria já gasta; substituir o pai invalidaria a transação filha',
   'nem todas as entradas da transação são desta carteira; não é possível assinar a filha',
   'não há saída própria ainda não gasta para acelerar'
@@ -92,6 +93,8 @@ console.log('ok   legenda visível única');
 /* ---------------- 5. recusa do CPFP não vira "indisponível" ---------------- */
 assert.match(extract('boostFailureText'), /a saída do pai não cobre[\s\S]*?t\('saída não cobre a taxa'\)/,
   'a recusa de cobertura do CPFP tem um motivo curto específico');
+assert.match(extract('boostFailureText'), /acima do teto de [\s\S]*?t\('taxa acima do teto do relay'\)/,
+  'a recusa pelo teto de taxa do relay tem motivo curto específico');
 console.log('ok   recusa de cobertura do CPFP tem motivo específico');
 
 /* ---------------- 6. botão recusado continua focável ---------------- */
