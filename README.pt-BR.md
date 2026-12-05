@@ -199,6 +199,15 @@ uma fonte de dados e pode mentir.
 - O arquivo assinado volta para a tela; a conferência de entradas, valores,
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
+- Uma xpub importada é uma conta, e cada tipo de linha deriva os próprios
+  endereços dessa mesma conta. O Cofre assina a entrada cuja chave e script
+  coincidem com a derivação mesmo quando o formato do endereço difere da
+  versão da xpub: é um endereço da conta, não só do tipo nativo dela. Os
+  tipos compartilham a chave de cada índice, então gastar uma saída
+  p2pkh/p2wpkh de um índice revela a mesma chave pública usada como chave
+  interna Taproot daquele índice, o que liga os endereços. Não há risco de
+  roubo, só perda de privacidade; o BIP86 desaconselha reutilizar a chave
+  interna.
 
 ## O Cofre BTC
 
@@ -243,7 +252,7 @@ legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
 nem com uma fonte independente.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`704803074006e41614c6a0c1c5fe94b414ea13962a7e4e8bbb9052f106416563` — rode
+`4620faf73e8b141cc9204d976302663106f7a17e4001bfdf5df4f0d9021375aa` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
