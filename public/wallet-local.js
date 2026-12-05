@@ -5012,7 +5012,7 @@ class WalletScanner {
   chooseType() {
     const hint = this.account.versionType;
     if (hint === 'bip84' || hint === 'bip49') return hint;
-    for (const type of ['bip44', 'bip86', 'bip84', 'bip49']) if (this.typeUsed(type)) return type;
+    for (const type of TYPES) if (this.typeUsed(type)) return type;
     return 'bip86';
   }
 
