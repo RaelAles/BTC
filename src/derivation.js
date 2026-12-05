@@ -138,9 +138,21 @@ export function scriptForType(type, node) {
   return p2trScript(node);
 }
 
-export function pathFor(type, chain, index) {
-  const p = TYPE_INFO[type] ? TYPE_INFO[type].purpose : 86;
-  return "m/" + p + "'/0'/0'/" + chain + "/" + index;
+/* Caminho da conta da xpub importada. zpub/ypub identificam o propósito
+   pela versão; a xpub simples não identifica (BIP44 e BIP86 usam a mesma
+   versão), então o caminho continua vindo do tipo da linha e o Cofre
+   resolve a conta pela impressão digital. */
+export function accountPathOf(account) {
+  const v = account && account.versionType;
+  if (v === 'bip84') return "m/84'/0'/0'";
+  if (v === 'bip49') return "m/49'/0'/0'";
+  return null;
+}
+
+export function pathFor(type, chain, index, accountPath) {
+  const base = accountPath ||
+    ("m/" + (TYPE_INFO[type] ? TYPE_INFO[type].purpose : 86) + "'/0'/0'");
+  return base + '/' + chain + '/' + index;
 }
 
 export async function chainNode(account, chain) {
@@ -148,17 +160,17 @@ export async function chainNode(account, chain) {
   return ckdPub(account, chain);
 }
 
-export async function deriveChild(type, chainNodeValue, chain, index) {
+export async function deriveChild(type, chainNodeValue, chain, index, accountPath) {
   const child = await ckdPub(chainNodeValue, index);
   return {
     address: addressForType(type, child),
     pub: child.pub,
     script: scriptForType(type, child),
-    path: pathFor(type, chain, index)
+    path: pathFor(type, chain, index, accountPath)
   };
 }
 
 export async function deriveAddress(type, account, chain, index) {
   const cn = await chainNode(account, chain);
-  return deriveChild(type, cn, chain, index);
+  return deriveChild(type, cn, chain, index, accountPathOf(account));
 }
