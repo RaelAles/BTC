@@ -171,9 +171,10 @@ uma fonte de dados e pode mentir.
   `scripthash.get_history` no script que a entrada dele gasta (o endereço de
   origem do pagador, que já vinha no hex da transação); se ele ainda estiver
   no mempool, entra no pacote com a taxa que já paga e o alvo é recalculado.
-  Sem resposta sobre a altura, o CPFP recusa. A cadeia para em 25 transações
+  Sem resposta sobre a altura, o CPFP recusa. A cadeia para em 24 transações
   pendentes contando o pai: o limite de ancestrais do mempool inclui a própria
-  transação, então cabem 24 ancestrais. Um pendente desta carteira que desça
+  filha, então essas 24 já são os 24 ancestrais que ela pode ter, mais ela
+  mesma no teto de 25. Um pendente desta carteira que desça
   para entrada de terceiro também mantém o aviso de pedido extra, mesmo com a
   taxa do pai já conhecida.
 - A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido

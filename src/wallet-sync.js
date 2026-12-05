@@ -32,10 +32,11 @@ const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 const SCAN_BATCH = 200;
 const HIST_CONCURRENCY = 100;
 const TX_CONCURRENCY = 50;
-/* Teto de transações pendentes no pacote, contando o pai: o limite de
-   ancestrais do Core é 25 incluindo a própria transação, então cabem 24
-   ancestrais além do pai. Acima disso a cadeia não propaga, e o pacote do
-   CPFP para de descer e recusa em vez de conferir uma cadeia impossível. */
+/* Teto de ancestrais do relay (`limitancestorcount`, 25 por padrão), contando
+   a própria transação: o Core exige `ancestrais + 1 <= 25`, então a filha do
+   CPFP aceita no máximo 24 pendentes no pacote — o pai e mais 23. Acima disso
+   a cadeia não propaga, e o pacote para de descer e recusa em vez de conferir
+   uma cadeia impossível. */
 const CPFP_ANCESTOR_MAX = 25;
 
 function now() { return new Date().toISOString(); }
@@ -552,7 +553,9 @@ export class WalletScanner {
     while (queue.length) {
       const tx = queue.pop();
       if (seen.has(tx.txid)) continue;
-      if (count >= CPFP_ANCESTOR_MAX) {
+      /* A filha também conta a si mesma (`count + 1` ancestrais com `count`
+         pendentes no pacote): o teto vale para ela, não para o pacote. */
+      if (count + 1 >= CPFP_ANCESTOR_MAX) {
         throw new Error('a transação tem pendentes demais na cadeia; não é possível conferir o pacote');
       }
       seen.add(tx.txid);

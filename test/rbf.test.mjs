@@ -652,13 +652,15 @@ async function scanWith(parent, opts = {}) {
   console.log('ok   hex de ancestral com txid errado é recusado');
 }
 
-/* ---------------- 20. cadeia acima do teto de ancestrais ---------------- */
-/* O pacote conta o pai e para no limite de ancestrais do mempool. Uma cadeia
-   maior do que o teto é recusada em vez de continuar descendo. */
-{
+/* ---------------- 20. teto de ancestrais: o limite exato ---------------- */
+/* O pacote conta o pai e para no limite de ancestrais do mempool. A filha
+   conta a si mesma, então 24 pendentes no pacote já são 25 com ela — o teto.
+   Com 25 pendentes a cadeia não propaga: o pacote recusa em vez de descer
+   mais um nível e devolver o erro técnico do servidor. */
+function chainOf(n) {
   let prev = { txid: funding.txid, vout: 0 };
   const chain = [];
-  for (let i = 0; i < 27; i++) {
+  for (let i = 0; i < n; i++) {
     const tx = txFrom(
       [{ txid: prev.txid, vout: prev.vout, sequence: 0xffffffff }],
       [{ value: 90000 - i * 1000, script: receive.script }]
@@ -666,15 +668,37 @@ async function scanWith(parent, opts = {}) {
     chain.push(tx);
     prev = { txid: tx.txid, vout: 0 };
   }
+  return chain;
+}
+
+async function cpfpOverChain(chain) {
   const last = chain[chain.length - 1];
-  const { fake, client, scanner } = await scanWith(last, {
+  const ctx = await scanWith(last, {
     histories: [[receive.script, chain.map(tx => ({ height: 0, tx_hash: tx.txid }))]],
     txs: Object.fromEntries(chain.map(tx => [tx.txid, tx.raw]))
   });
-  await assert.rejects(scanner.prepareCpfp({ txid: last.txid, feeRate: 20 }),
-    /pendentes demais na cadeia/);
-  await client.close();
-  await fake.close();
+  try {
+    const job = await ctx.scanner.prepareCpfp({ txid: last.txid, feeRate: 20 });
+    return { ctx, job };
+  } catch (error) {
+    return { ctx, error };
+  }
+}
+
+{
+  const { ctx, job, error } = await cpfpOverChain(chainOf(24));
+  assert.equal(error, undefined, 'pacote de 24 pendentes é aceito: ' + (error && error.message));
+  assert.equal(job.package.ancestors, 23, 'o pacote leva o pai e 23 ancestrais');
+  await ctx.client.close();
+  await ctx.fake.close();
+  console.log('ok   pacote no teto de ancestrais (24 pendentes, 25 com a filha)');
+}
+{
+  const { ctx, error } = await cpfpOverChain(chainOf(25));
+  assert.match(error && error.message, /pendentes demais na cadeia/,
+    'um pendente acima do teto é recusado');
+  await ctx.client.close();
+  await ctx.fake.close();
   console.log('ok   cadeia acima do teto de ancestrais é recusada');
 }
 
