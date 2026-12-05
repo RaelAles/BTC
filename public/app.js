@@ -2910,7 +2910,7 @@
   /* O rótulo da linha é o começo do txid, com link para o mempool.space. A
      transação ainda no mempool troca o rótulo pela palavra "mempool", que
      também abre o explorador. */
-  var HISTORY_TXID_CHARS = 6;
+  var HISTORY_TXID_CHARS = 7;
   function historyTxidShort(txid) {
     return String(txid || '').slice(0, HISTORY_TXID_CHARS);
   }
