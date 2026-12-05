@@ -66,7 +66,9 @@ for (const key of [
   'transação pai não encontrada para o non_witness_utxo',
   'taxa da transação original indisponível',
   'endereço de troco indisponível',
-  'a transação tem pendentes demais na cadeia; não é possível conferir o pacote'
+  'a transação tem pendentes demais na cadeia; não é possível conferir o pacote',
+  'a transação não está mais pendente nesta carteira; atualize e tente de novo',
+  'carteira em atualização; tente de novo'
 ]) {
   assert.equal(boostTransientKey(key), true, 'recusa transitória: ' + key);
 }
@@ -135,25 +137,34 @@ assert.equal(view.historyActionsHtml(withId(tx(false, false, true))), '',
 console.log('ok   botão recusado continua focável e mantém o motivo curto');
 
 /* ---------------- 7. recebimento avisa do pedido extra ---------------- */
-/* A taxa de um recebimento pendente não vem no resumo: o clique pede as
-   transações anteriores do pagador. O aviso fica no título do botão, sem
-   mudar a legenda visível, e só aparece quando a taxa ainda não é conhecida. */
+/* A taxa de um recebimento pendente não vem no resumo e o pacote desce para
+   entrada de terceiro: o clique pede ao servidor o histórico e as transações
+   anteriores do pagador. O aviso fica no título do botão, sem mudar a legenda
+   visível, e acompanha os pedidos que o clique ainda vai fazer
+   (`external_inputs`), não a taxa já apurada (`parent_fee_known`). */
 const incoming = view.historyActionsHtml({
   txid: 'bb'.repeat(32),
   rbf: { eligible: false, signals: true },
-  cpfp: { eligible: true, parent_fee_known: false }
+  cpfp: { eligible: true, parent_fee_known: false, external_inputs: true }
 });
 assert.match(incoming,
   /title="acelerar recebimento \(pede ao servidor o histórico e as transações anteriores do pagador\)"/,
   'recebimento avisa do pedido antes do clique');
 assert.match(incoming, /aria-label="acelerar recebimento/, 'o aviso também é lido em voz alta');
 assert.match(incoming, />acelerar<\/button>$/, 'a legenda visível continua a mesma');
+const knownButExternal = view.historyActionsHtml({
+  txid: 'dd'.repeat(32),
+  rbf: { eligible: false, signals: true },
+  cpfp: { eligible: true, parent_fee_known: true, external_inputs: true }
+});
+assert.match(knownButExternal, /title="acelerar recebimento/,
+  'com a taxa já apurada o aviso continua: o clique ainda pede histórico de terceiro');
 const ownSend = view.historyActionsHtml({
   txid: 'cc'.repeat(32),
   rbf: { eligible: false, signals: true },
-  cpfp: { eligible: true, parent_fee_known: true }
+  cpfp: { eligible: true, parent_fee_known: true, external_inputs: false }
 });
-assert.doesNotMatch(ownSend, /title=/, 'envio próprio, com taxa já conhecida, não ganha aviso');
+assert.doesNotMatch(ownSend, /title=/, 'envio próprio, sem entrada de terceiro, não ganha aviso');
 assert.match(ownSend, />acelerar<\/button>$/, 'envio próprio mantém o botão simples');
 console.log('ok   recebimento pendente avisa do pedido extra no título do botão');
 
