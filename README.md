@@ -175,7 +175,11 @@ computed in the browser. The Worker remains a data source and can lie.
   address, already visible in the transaction's hex); if it is still in the
   mempool, it joins the package with the fee it already pays and the target is
   recomputed. Without an answer about the height, CPFP is refused. The chain
-  stops at 25 ancestors, the mempool's own limit.
+  stops at 25 pending transactions including the parent: the mempool's ancestor
+  limit counts the transaction itself, so there is room for 24 ancestors.
+  A pending transaction of this wallet that descends into a third-party input
+  also keeps the extra-request warning on, even when the parent's fee is
+  already known.
 - The screen shows a single action, labelled **speed up**. RBF is preferred
   when the original signals BIP125; without a signal, CPFP is preferred when
   available, because it does not depend on full RBF. If CPFP does not fit, replacement remains
