@@ -448,7 +448,8 @@ async function scanWith(parent, opts = {}) {
 /* ---------------- 15. recebimento pendente: CPFP sem tocar no envio ---------------- */
 /* A transação que paga a carteira não tem entrada nossa: a taxa dela não está
    no resumo. O CPFP vale assim mesmo, porque a filha gasta uma saída NOSSA do
-   pai. A transação anterior do pagador só é pedida no clique, e só ela. */
+   pai. A transação anterior do pagador só é pedida no clique, e só ela; a
+   altura dela vem do histórico do script gasto. */
 {
   const payerFunding = makeTx(
     [{ txid: 'c3'.repeat(32), vout: 0 }],
@@ -464,6 +465,9 @@ async function scanWith(parent, opts = {}) {
   const asked = () => fake.requests
     .filter(r => r.method === 'blockchain.transaction.get')
     .map(r => r.params[0]);
+  const historiesAsked = () => fake.requests
+    .filter(r => r.method === 'blockchain.scripthash.get_history')
+    .length;
 
   const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
   assert.ok(row, 'o recebimento pendente está no extrato');
@@ -477,14 +481,24 @@ async function scanWith(parent, opts = {}) {
     'a varredura não pede transação do pagador: só o clique pede');
 
   const syncAsked = asked();
+  const syncHist = historiesAsked();
   await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
     /transação anterior da entrada .* não encontrada/);
   assert.deepEqual(asked().slice(syncAsked.length), [payerFunding.txid],
     'a tentativa recusada pediu só a transação do pagador, uma vez');
 
-  /* O servidor passa a ter a transação do pagador: agora a conta fecha. */
+  /* O servidor passa a ter a transação do pagador, mas ainda não diz se ela já
+     está em bloco: sem isso, o pacote não fecha e o CPFP recusa. */
   fake.txs.set(payerFunding.txid, payerFunding.raw);
-  const before = asked().length;
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
+    /transação anterior da entrada .* não encontrada/);
+  assert.equal(historiesAsked() - syncHist, 1,
+    'a altura do pagador é conferida no histórico do script gasto');
+
+  /* Agora o histórico diz que a transação do pagador está no bloco 800000. */
+  fake.histories.set(scripthash(externalScript), [{ height: 800000, tx_hash: payerFunding.txid }]);
+  const beforeRaw = asked().length;
+  const beforeHist = historiesAsked();
   const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
   assert.equal(j.input.txid, parent.txid);
   assert.equal(j.input.vout, 0, 'a filha gasta a saída que paga a carteira');
@@ -496,8 +510,10 @@ async function scanWith(parent, opts = {}) {
   assert.ok(j.package.fee_rate >= 20 - 1e-9,
     'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
   assert.ok(j.output.value >= 546, 'o retorno fica acima do pó');
-  assert.deepEqual(asked().slice(before), [payerFunding.txid],
-    'a transação do pagador é pedida uma vez só, e só no clique');
+  assert.deepEqual(asked().slice(beforeRaw), [],
+    'a transação do pagador já está na sessão: o clique que dá certo não pede hex de novo');
+  assert.equal(historiesAsked() - beforeHist, 1,
+    'um histórico por clique: o do script que a entrada gasta');
   assert.deepEqual([...new Set(asked())].sort(),
     [funding.txid, parent.txid, payerFunding.txid].sort(),
     'nenhum txid além do necessário é pedido ao servidor');
@@ -548,6 +564,64 @@ async function scanWith(parent, opts = {}) {
   await client.close();
   await fake.close();
   console.log('ok   recebimento com a saída já gasta não ganha CPFP');
+}
+
+/* ---------------- 18. o pai do pagador também está pendente ---------------- */
+/* Se o pagador gastou uma saída ainda no mempool, o pacote real é maior do que
+   pai+filha. A altura desse ancestral sai do histórico do script que ele gasta;
+   pendente, ele entra no pacote com a taxa que já paga — senão a filha pagaria
+   de menos e a confirmação demoraria mais que o alvo. */
+{
+  const externalScript3 = BTC.scriptFromAddress(
+    BTC.derive('11' + '0'.repeat(254)).addresses.p2wpkh);
+  const grand = makeTx(
+    [{ txid: 'd1'.repeat(32), vout: 0 }],
+    [{ value: 200000, script: externalScript3 }]
+  );
+  const payerFunding = makeTx(
+    [{ txid: grand.txid, vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 149000, script: externalScript2 }
+    ]
+  );
+  const parent = txFrom(
+    [{ txid: payerFunding.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49000, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: parent.txid }]],
+      [externalScript, [{ height: 0, tx_hash: payerFunding.txid }]],
+      [externalScript3, [{ height: 800000, tx_hash: grand.txid }]]
+    ],
+    txs: {
+      [payerFunding.txid]: payerFunding.raw,
+      [grand.txid]: grand.raw
+    }
+  });
+  const histAsked = () => fake.requests
+    .filter(r => r.method === 'blockchain.scripthash.get_history').length;
+  const before = histAsked();
+
+  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
+  const parentVsize = BTC.vsizeOf(parent.tx);
+  const ancestorVsize = BTC.vsizeOf(payerFunding.tx);
+  assert.equal(j.package.ancestors, 1, 'o pai pendente do pagador entra no pacote');
+  assert.equal(j.package.vsize, parentVsize + ancestorVsize + j.vsize,
+    'a vsize do pacote soma o pai, o ancestral pendente e a filha');
+  assert.equal(j.fee_sats,
+    Math.ceil(20 * (parentVsize + ancestorVsize + j.vsize)) - 2000,
+    'a filha paga o que falta descontando a taxa dos dois pendentes');
+  assert.ok(j.package.fee_rate >= 20 - 1e-9,
+    'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
+  assert.equal(histAsked() - before, 2,
+    'uma consulta de histórico por nível pendente: o do pagador e o do avô');
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  assert.equal(signed.txid, j.txid);
+  await client.close();
+  await fake.close();
+  console.log('ok   ancestral pendente do pagador entra no pacote do CPFP');
 }
 
 console.log('\ntestes de RBF passaram');
