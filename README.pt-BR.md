@@ -70,7 +70,10 @@ em segundo plano com a tela fechada.
    direção da transação — uma transação que só move fundos dentro da carteira
    não entra nesses totais —, enquanto a lista mostra o fluxo de cada
    endereço, inclusive o troco; por isso o `+` do troco pode não aparecer no
-   total de recebido. A lista é paginada, com o tamanho da página ajustado à
+   total de recebido. O total de taxas segue a mesma regra: soma só as
+   transações que gastam algo desta carteira, então a taxa de um recebimento
+   — a do pagador, apurada só depois de um CPFP — não infla o resumo. A lista
+   é paginada, com o tamanho da página ajustado à
    área visível. A transação pendente elegível ganha uma única ação,
    **acelerar**. Por baixo, o sistema escolhe entre substituir a transação
    (RBF) e criar uma filha (CPFP); o RBF é preferido quando a original sinaliza
@@ -174,10 +177,16 @@ uma fonte de dados e pode mentir.
   Sem resposta sobre a altura, o CPFP recusa. A cadeia para em 24 transações
   pendentes contando o pai: o limite de ancestrais do mempool inclui a própria
   filha, então essas 24 já são os 24 ancestrais que ela pode ter, mais ela
-  mesma no teto de 25. Um pendente desta carteira que desça
+  mesma no teto de 25. Esse teto de contagem e o de **tamanho** dos ancestrais
+  (101 kvB) são padrões de nó (`limitancestorcount`, `limitancestorsize`), não
+  constantes de protocolo: o pacote também para quando a soma das vsize
+  pendentes passa do limite de tamanho, em vez de deixar o relay recusar com
+  uma mensagem técnica. Um pendente desta carteira que desça
   para entrada de terceiro também mantém o aviso de pedido extra: o aviso
   acompanha os pedidos que o clique ainda vai fazer (`external_inputs`), e não
-  a taxa do pai já conhecida (`parent_fee_known`).
+  a taxa do pai já conhecida (`parent_fee_known`). `parent_fee_known` fica no
+  payload como campo de API, documentado aqui e coberto pelos testes; a tela
+  lê `external_inputs`.
 - A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido
   quando a original sinaliza BIP125; sem sinal, o CPFP é preferido quando
   disponível, porque não depende de full RBF. Se o CPFP não couber, a substituição continua disponível com o

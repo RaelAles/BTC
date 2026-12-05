@@ -32,12 +32,16 @@ const TYPES = ['bip86', 'bip84', 'bip49', 'bip44'];
 const SCAN_BATCH = 200;
 const HIST_CONCURRENCY = 100;
 const TX_CONCURRENCY = 50;
-/* Teto de ancestrais do relay (`limitancestorcount`, 25 por padrão), contando
-   a própria transação: o Core exige `ancestrais + 1 <= 25`, então a filha do
-   CPFP aceita no máximo 24 pendentes no pacote — o pai e mais 23. Acima disso
-   a cadeia não propaga, e o pacote para de descer e recusa em vez de conferir
-   uma cadeia impossível. */
+/* Teto de ancestrais do relay (`limitancestorcount`, 25 no padrão do Core —
+   padrão de nó, não constante de protocolo), contando a própria transação: o
+   Core exige `ancestrais + 1 <= 25`, então a filha do CPFP aceita no máximo 24
+   pendentes no pacote — o pai e mais 23. Acima disso a cadeia não propaga, e o
+   pacote para de descer e recusa em vez de conferir uma cadeia impossível. O
+   relay também limita o tamanho dos ancestrais (`limitancestorsize`, 101 kvB no
+   padrão do Core): 24 pendentes podem caber na contagem e não no tamanho, então
+   a soma das vsize do pacote é conferida contra esse teto antes de montar. */
 const CPFP_ANCESTOR_MAX = 25;
+const CPFP_ANCESTORSIZE_MAX = 101000;
 
 function now() { return new Date().toISOString(); }
 function hex(bytes) { return BTC.bytesToHex(bytes); }
@@ -69,7 +73,7 @@ export class WalletScanner {
     this.gap = Math.max(1, Number(gap) || DEFAULT_GAP);
     this.fingerprint = fingerprint || null;
     this.rows = new Map();
-    this.txCache = new Map();   // txid -> hex cru, só nesta sessão
+    this.txCache = new Map();   // txid -> hex cru conferido contra o txid
     this.txParsed = new Map();  // txid -> transação decodificada do cache
     this.infoCache = new Map(); // txid -> resumo da transação, invalidado por aviso
     this.chainNodes = new Map();
@@ -200,7 +204,9 @@ export class WalletScanner {
       const fetched = missing.length
         ? await transactionsMany(this.client, missing, { concurrency: TX_CONCURRENCY })
         : { raw: new Map(), errors: new Map() };
-      for (const [txid, raw] of fetched.raw) this.txCache.set(txid, raw);
+      /* Só entra no cache o hex que confere com o txid pedido: a conferência
+         fica na inserção, não em cada consumidor. */
+      for (const [txid, raw] of fetched.raw) this.cacheRaw(txid, raw);
       for (const [txid, msg] of fetched.errors) errors.set(txid, msg);
       /* transação nova muda o índice de saídas e a conta das vizinhas:
          zera o resumo em cache para o payload recalcular tudo uma vez */
@@ -208,7 +214,10 @@ export class WalletScanner {
 
       for (const [txid, raw] of [...cached, ...fetched.raw]) {
         try {
-          const tx = BTC.readTx(BTC.hexToBytes(raw));
+          /* Hex de outra transação é tratado como transação faltando (vira
+             erro e trava PSBT), nunca como os valores da transação pedida. */
+          const tx = readTxChecked(txid, raw);
+          if (!tx) throw new Error('transação ilegível');
           entries.push({
             txid, height: heights.get(txid) || 0, outputs: tx.outputs, inputs: tx.inputs,
             vsize: BTC.vsizeOf(tx), locktime: tx.locktime
@@ -321,6 +330,19 @@ export class WalletScanner {
     if (!tx) return null;
     this.txParsed.set(txid, tx);
     return tx;
+  }
+
+  /* Guarda o hex no cache só depois de conferir o txid. A conferência mora na
+     inserção, não em cada consumidor: todo caminho que grava hex (varredura,
+     CPFP, RBF e envio) passa por aqui, então o cache inteiro é hex conferido.
+     Devolve a transação decodificada, ou null sem gravar nada quando o hex é
+     ilegível ou é de outra transação. */
+  cacheRaw(txid, rawHex) {
+    const parsed = readTxChecked(txid, rawHex);
+    if (!parsed) return null;
+    this.txCache.set(txid, rawHex);
+    this.txParsed.set(txid, parsed);
+    return parsed;
   }
 
   /* Os mesmos bytes que `cachedTx` conferiu, para quem precisa do hex cru: o
@@ -459,7 +481,12 @@ export class WalletScanner {
        terceiro ao servidor — é esse pedido que a tela precisa avisar, mesmo
        depois de a taxa passar a ser conhecida. */
     const parentFeeKnown = fee != null && fee >= 0;
-    const externalInputs = this.pendingChainHasExternalInputs(entry);
+    /* A caminhada da cadeia é O(n) e só interessa quando há CPFP oferecido:
+       transação confirmada ou sem saída própria não tem ação que peça
+       histórico de terceiro, então o campo sai falso sem percorrer o grafo. */
+    const externalInputs = !entry.height && cpfpOutput
+      ? this.pendingChainHasExternalInputs(entry)
+      : false;
     /* RBF é oferecido para qualquer transação pendente desta carteira, com
        todas as entradas confirmadas e troco próprio não gasto. A substituição
        sinaliza BIP125; a original sem sinal só é aceita por nós com full RBF
@@ -497,7 +524,10 @@ export class WalletScanner {
         /* Qualquer pendente com uma saída sua ainda não gasta pode ganhar uma
            filha: no envio próprio a taxa do pai já é conhecida, no
            recebimento ela é apurada no clique (`parent_fee_known`). O RBF
-           continua exigindo a transação inteira desta carteira. */
+           continua exigindo a transação inteira desta carteira.
+           `parent_fee_known` é campo de API (documentado no README e coberto
+           pelos testes), não consumido pela tela: o aviso dela segue
+           `external_inputs`, que diz dos pedidos que o clique ainda fará. */
         eligible: !entry.height && !!cpfpOutput,
         parent_fee_known: parentFeeKnown,
         external_inputs: externalInputs,
@@ -564,93 +594,103 @@ export class WalletScanner {
     let vsize = 0;
     let count = 0;
     let rootFee = null;
-    while (queue.length) {
-      const tx = queue.pop();
-      if (seen.has(tx.txid)) continue;
-      /* A filha também conta a si mesma (`count + 1` ancestrais com `count`
-         pendentes no pacote): o teto vale para ela, não para o pacote. */
-      if (count + 1 >= CPFP_ANCESTOR_MAX) {
-        throw new Error('a transação tem pendentes demais na cadeia; não é possível conferir o pacote');
-      }
-      seen.add(tx.txid);
-      const info = this.infoOf(tx);
-      let txFee = info.all_inputs_own && info.fee_sats != null && info.fee_sats >= 0
-        ? info.fee_sats
-        : null;
-      if (txFee == null) {
-        let inputs = this.inputsValue(tx);
-        if (inputs.total_sats == null) {
-          const got = await transactionsMany(this.client, inputs.missing, { concurrency: 1 });
-          for (const [id, raw] of got.raw) {
-            const parsed = readTxChecked(id, raw);
-            if (!parsed) {
-              throw new Error('transação anterior da entrada ' + id + ' não encontrada');
-            }
-            this.txCache.set(id, raw);
-            this.txParsed.set(id, parsed);
-            fetched.push(id);
-          }
-          inputs = this.inputsValue(tx);
+    try {
+      while (queue.length) {
+        const tx = queue.pop();
+        if (seen.has(tx.txid)) continue;
+        /* A filha também conta a si mesma (`count + 1` ancestrais com `count`
+           pendentes no pacote): o teto de contagem vale para ela, não para o
+           pacote. */
+        if (count + 1 >= CPFP_ANCESTOR_MAX) {
+          throw new Error('a transação tem pendentes demais na cadeia; não é possível conferir o pacote');
+        }
+        seen.add(tx.txid);
+        const info = this.infoOf(tx);
+        let txFee = info.all_inputs_own && info.fee_sats != null && info.fee_sats >= 0
+          ? info.fee_sats
+          : null;
+        if (txFee == null) {
+          let inputs = this.inputsValue(tx);
           if (inputs.total_sats == null) {
-            throw new Error('transação anterior da entrada ' + inputs.missing[0] + ' não encontrada');
+            const got = await transactionsMany(this.client, inputs.missing, { concurrency: 1 });
+            for (const [id, raw] of got.raw) {
+              if (!this.cacheRaw(id, raw)) {
+                throw new Error('transação anterior da entrada ' + id + ' não encontrada');
+              }
+              fetched.push(id);
+            }
+            inputs = this.inputsValue(tx);
+            if (inputs.total_sats == null) {
+              throw new Error('transação anterior da entrada ' + inputs.missing[0] + ' não encontrada');
+            }
           }
+          txFee = inputs.total_sats - info.total_out_sats;
+          if (!(txFee >= 0)) throw new Error('taxa da transação pai indisponível');
         }
-        txFee = inputs.total_sats - info.total_out_sats;
-        if (!(txFee >= 0)) throw new Error('taxa da transação pai indisponível');
+        if (tx === entry) rootFee = txFee;
+        fee += txFee;
+        vsize += Number(tx.vsize) || 0;
+        count++;
+        /* O pacote inteiro são os ancestrais da filha: além da contagem, o
+           relay limita a soma das vsize (`limitancestorsize`). Passar do teto
+           aqui é recusar antes do relay, com motivo claro. */
+        if (vsize > CPFP_ANCESTORSIZE_MAX) {
+          throw new Error('o pacote de pendentes passa do tamanho máximo de ancestrais; não é possível conferir o pacote');
+        }
+        /* Pendentes desta carteira entram pelo índice local, sem pedido novo. */
+        for (const input of tx.inputs) {
+          const prev = this.entryByTxid.get(input.txid);
+          if (prev && !prev.height) queue.push(prev);
+        }
+        /* Pendentes de terceiro: só a altura é desconhecida. Os scripts gastos
+           vão numa consulta só; o que ainda está no mempool entra na fila. */
+        const foreign = tx.inputs.filter(input =>
+          !this.entryByTxid.has(input.txid) && !seen.has(input.txid));
+        if (!foreign.length) continue;
+        const scripts = [];
+        const byIndex = [];
+        for (const input of foreign) {
+          const out = this.outputOfTx(input.txid, input.vout);
+          if (out == null) {
+            throw new Error('transação anterior da entrada ' + input.txid + ' não encontrada');
+          }
+          const script = out.script;
+          let index = scripts.indexOf(script);
+          if (index < 0) {
+            index = scripts.length;
+            scripts.push(script);
+          }
+          byIndex.push({ input, index });
+        }
+        const hist = await historiesMany(this.client, scripts.map(BTC.hexToBytes), { concurrency: 1 });
+        for (const { input, index } of byIndex) {
+          const heights = hist[index] ? hist[index].heights : new Map();
+          if (!heights.has(input.txid)) {
+            throw new Error('transação anterior da entrada ' + input.txid + ' não encontrada');
+          }
+          if (Number(heights.get(input.txid)) > 0) continue;
+          const pending = this.externalEntry(input.txid);
+          if (!seen.has(pending.txid)) queue.push(pending);
+        }
       }
-      if (tx === entry) rootFee = txFee;
-      fee += txFee;
-      vsize += Number(tx.vsize) || 0;
-      count++;
-      /* Pendentes desta carteira entram pelo índice local, sem pedido novo. */
-      for (const input of tx.inputs) {
-        const prev = this.entryByTxid.get(input.txid);
-        if (prev && !prev.height) queue.push(prev);
-      }
-      /* Pendentes de terceiro: só a altura é desconhecida. Os scripts gastos
-         vão numa consulta só; o que ainda está no mempool entra na fila. */
-      const foreign = tx.inputs.filter(input =>
-        !this.entryByTxid.has(input.txid) && !seen.has(input.txid));
-      if (!foreign.length) continue;
-      const scripts = [];
-      const byIndex = [];
-      for (const input of foreign) {
-        const out = this.outputOfTx(input.txid, input.vout);
-        if (out == null) {
-          throw new Error('transação anterior da entrada ' + input.txid + ' não encontrada');
+      return { fee_sats: fee, vsize, count, root_fee_sats: rootFee };
+    } finally {
+      /* O cache de hex pode ter mudado mesmo quando o pacote é recusado depois
+         de baixar alguma transação: o resumo em cache das processadas (o pai e
+         os ancestrais) e o dos irmãos — pendentes desta carteira que gastam um
+         dos pais baixados — cai aqui, no finally, e o próximo payload recalcula
+         a taxa em vez de deixar o irmão com `fee_sats: null` até um aviso do
+         Electrum. A lista de `seen` também cobre entradas de terceiro que
+         `infoOf` tenha resumido. */
+      for (const id of [...fetched, ...seen]) this.infoCache.delete(id);
+      if (fetched.length) {
+        const downloaded = new Set(fetched);
+        for (const [txid, tx] of this.entryByTxid) {
+          if (!this.infoCache.has(txid)) continue;
+          if (tx.inputs.some(input => downloaded.has(input.txid))) this.infoCache.delete(txid);
         }
-        const script = out.script;
-        let index = scripts.indexOf(script);
-        if (index < 0) {
-          index = scripts.length;
-          scripts.push(script);
-        }
-        byIndex.push({ input, index });
-      }
-      const hist = await historiesMany(this.client, scripts.map(BTC.hexToBytes), { concurrency: 1 });
-      for (const { input, index } of byIndex) {
-        const heights = hist[index] ? hist[index].heights : new Map();
-        if (!heights.has(input.txid)) {
-          throw new Error('transação anterior da entrada ' + input.txid + ' não encontrada');
-        }
-        if (Number(heights.get(input.txid)) > 0) continue;
-        const pending = this.externalEntry(input.txid);
-        if (!seen.has(pending.txid)) queue.push(pending);
       }
     }
-    /* O cache de hex mudou: o resumo em cache pode passar a trazer a taxa que
-       antes faltava. Apaga o das transações processadas (o pai e os
-       ancestrais desta carteira) e o dos irmãos — pendentes desta carteira
-       que gastam um dos pais baixados —, para o próximo payload recalcular. */
-    for (const id of [...fetched, ...seen]) this.infoCache.delete(id);
-    if (fetched.length) {
-      const downloaded = new Set(fetched);
-      for (const [txid, entry] of this.entryByTxid) {
-        if (!this.infoCache.has(txid)) continue;
-        if (entry.inputs.some(input => downloaded.has(input.txid))) this.infoCache.delete(txid);
-      }
-    }
-    return { fee_sats: fee, vsize, count, root_fee_sats: rootFee };
   }
 
   /* Entrada mínima de uma transação pendente fora da carteira, no formato que
@@ -756,10 +796,7 @@ export class WalletScanner {
         if (cached) return cached;
         const got = await transactionsMany(this.client, [id], { concurrency: 1 });
         const raw = got.raw.get(id);
-        const parsed = raw == null ? null : readTxChecked(id, raw);
-        if (!parsed) return null;
-        this.txCache.set(id, raw);
-        this.txParsed.set(id, parsed);
+        if (!this.cacheRaw(id, raw)) return null;
         return BTC.hexToBytes(raw);
       };
       const parent = {
@@ -857,12 +894,11 @@ export class WalletScanner {
       .filter(id => !this.txCache.has(id)))];
     if (missing.length) {
       const got = await transactionsMany(this.client, missing, { concurrency: TX_CONCURRENCY });
-      for (const [id, raw] of got.raw) this.txCache.set(id, raw);
+      /* Só o hex conferido contra o txid entra no cache; `rawTxFor` lê o cache
+         já conferido, então a substituição não assina sobre hex de terceiro. */
+      for (const [id, raw] of got.raw) this.cacheRaw(id, raw);
     }
-    const rawTxFor = async id => {
-      const cached = this.txCache.get(id);
-      return cached ? BTC.hexToBytes(cached) : null;
-    };
+    const rawTxFor = async id => this.cachedRaw(id);
     const inputs = [];
     for (const input of info.own_inputs) {
       const rawTx = await rawTxFor(input.txid);
@@ -1185,12 +1221,12 @@ export class WalletScanner {
     try {
       const utxos = this.prepareUtxos();
       const rawTxFor = async txid => {
-        const cached = this.txCache.get(txid);
-        if (cached) return BTC.hexToBytes(cached);
+        const cached = this.cachedRaw(txid);
+        if (cached) return cached;
         const got = await transactionsMany(this.client, [txid], { concurrency: 1 });
         const raw = got.raw.get(txid);
-        if (raw) this.txCache.set(txid, raw);
-        return raw ? BTC.hexToBytes(raw) : null;
+        if (!this.cacheRaw(txid, raw)) return null;
+        return BTC.hexToBytes(raw);
       };
       const prepared = await preparePsbt({
         fingerprint: this.fingerprint, utxos, address, amountSats, feeRate, changeRow, rawTxFor,
