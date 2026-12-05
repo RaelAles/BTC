@@ -2256,7 +2256,11 @@
   .key-action[hidden] { display: none; }
   .key-action {
     display: block;
+    /* A largura do rótulo mais longo ("kopieren"/"kopiëren"), para o
+       "copiar" ↔ "copiado" não refluiar o endereço ao lado. */
+    min-width: 8ch;
     margin: var(--space-3) 0 0 auto;
+    text-align: center;
   }
   /* Retomada da varredura: fica abaixo do campo, no mesmo eixo do recado,
      e não usa o alinhamento à direita dos botões de copiar. O progresso da

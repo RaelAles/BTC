@@ -128,6 +128,8 @@ assert.match(blocoHangul[0], /unicode-range: U\+AC00-D7A3,U\+3131-318E;/,
 const woff2Hangul = Buffer.from(blocoHangul[0].match(/base64,([^\n"]+)\)/)[1], 'base64');
 assert.equal(woff2Hangul.subarray(0, 4).toString('latin1'), 'wOF2',
   'o recorte de Hangul é um woff2');
+assert.equal(facesCofre[3], woff2Hangul.toString('base64'),
+  'a quarta face do Cofre é o recorte de Hangul');
 /* A face vale só para o Hangul do Cofre: campos e sugestões da frase e o
    rótulo coreano do seletor de idioma. Qualquer outro seletor é vazamento. */
 const usosDaFace = [...html.matchAll(/font-family: "Cofre Hangul", var\(--mono\);/g)];
