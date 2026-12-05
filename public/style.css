@@ -1919,18 +1919,14 @@
     padding-top: var(--space-5);
   }
   /* A transação no mempool troca a altura por "mempool", no --warning do
-     aviso. */
+     aviso. O link segue os estados do sistema (--fg no hover e --support na
+     pressão); como a cor de repouso é a do aviso, o hover e o :active
+     repetem o seletor com a especificidade desta coluna. */
   #history-list .is-pending { color: var(--warning); }
-  /* O rótulo do extrato é o começo do txid e abre o mempool.space. Como é
-     dado, e não rótulo de ação, mantém a caixa do txid em vez da caixa alta
-     dos links; o sublinhado de link externo continua. */
-  #history-list .history-tx-link {
-    color: var(--accent);
-    text-transform: none;
-  }
-  #history-list .history-tx-link:hover { color: var(--fg); }
-  #history-list .is-pending .history-tx-link { color: var(--warning); }
-  #history-list .is-pending .history-tx-link:hover { color: var(--fg); }
+  #history-list .is-pending a { color: var(--warning); }
+  #history-list .is-pending a:hover { color: var(--fg); }
+  #history-list .is-pending a:active,
+  #history-list .is-pending a:active:hover { color: var(--support); }
   /* Ações de CPFP/RBF: depois dos endereços da transação, centralizadas na
      coluna dos endereços. O divisor de pontos fecha o bloco pendente inteiro,
      abaixo de todas elas. O vão e o respiro dos botões repetem as ações do
