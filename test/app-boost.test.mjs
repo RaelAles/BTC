@@ -143,7 +143,7 @@ const incoming = view.historyActionsHtml({
   cpfp: { eligible: true, parent_fee_known: false }
 });
 assert.match(incoming,
-  /title="acelerar recebimento \(busca as transações anteriores do pagador\)"/,
+  /title="acelerar recebimento \(pede ao servidor o histórico e as transações anteriores do pagador\)"/,
   'recebimento avisa do pedido antes do clique');
 assert.match(incoming, /aria-label="acelerar recebimento/, 'o aviso também é lido em voz alta');
 assert.match(incoming, />acelerar<\/button>$/, 'a legenda visível continua a mesma');
