@@ -2915,13 +2915,13 @@ var __psbt = (function (BTC) {
    p2tr, que é menor. */
 const DUST_SATS = 546;
 
-/* Teto de taxa da própria transação que o relay aceita por padrão. O
-   `sendrawtransaction` do Bitcoin Core recusa, sem parâmetro, taxa acima de
-   0,10 BTC/kvB (100 sat/vB), e é essa a chamada que os servidores Electrum
-   fazem. Uma filha de CPFP carrega sozinha o que falta do pacote e passa
-   desse teto com facilidade quando o pai é grande e a saída usada é pequena:
-   melhor recusar aqui do que entregar um arquivo que o broadcast rejeita. */
-const CHILD_FEE_RATE_MAX = 100;
+/* Teto de taxa da própria filha, em sat/kvB (100 sat/vB). É o valor que o nó
+   aplica no `sendrawtransaction` sem parâmetro e serve de reserva para quem
+   chamar sem um teto: o valor de verdade vem do servidor (`/api/fees` →
+   `max_fee_kvb`). O teto de sanidade impede que uma resposta absurda de
+   servidor desligue a conferência. */
+const CHILD_FEE_RATE_MAX_KVB = 100000;
+const CHILD_FEE_RATE_CEILING_KVB = 100000000;
 
 /* A taxa mínima, em sat/vB: o menor valor que o sat/kvB representa (1 sat/kvB).
    O estimador responde em sat/kvB, então a taxa pode ter casas decimais; a
@@ -3410,7 +3410,8 @@ async function preparePsbt({
    quem escolhe a saída e calcula a taxa do pacote é o chamador (wallet-sync),
    que tem a transação crua e os valores das entradas. */
 async function prepareCpfpPsbt({
-  account, fingerprint, spend, changeRow, childFee, feeRate, rawTxFor, parent, packageBefore
+  account, fingerprint, spend, changeRow, childFee, feeRate, rawTxFor, parent, packageBefore,
+  maxChildKvb
 }) {
   if (!spend || !spend.row) throw new Error('saída do pai indisponível');
   if (!changeRow) throw new Error('endereço de troco indisponível');
@@ -3445,11 +3446,16 @@ async function prepareCpfpPsbt({
   const built = BTC.buildPsbt({ inputs, outputs });
   const tx = built.tx;
   /* A taxa do pacote é o alvo; o que o relay confere é a taxa da filha
-     sozinha. Acima do teto, o arquivo baixaria e só falharia no broadcast. */
-  const childRate = built.vsize ? fee / built.vsize : 0;
-  if (childRate > CHILD_FEE_RATE_MAX) {
-    throw new Error('a filha teria ' + Math.ceil(childRate) + ' sat/vB na própria transação, acima do teto de ' +
-      CHILD_FEE_RATE_MAX + ' sat/vB que os servidores de relay aceitam');
+     sozinha. Acima do teto do servidor, o arquivo baixaria e só falharia no
+     broadcast. */
+  const requested = Number(maxChildKvb);
+  const capKvb = Number.isFinite(requested) && requested > 0
+    ? Math.min(Math.round(requested), CHILD_FEE_RATE_CEILING_KVB)
+    : CHILD_FEE_RATE_MAX_KVB;
+  const childKvb = built.vsize ? fee * 1000 / built.vsize : 0;
+  if (childKvb > capKvb) {
+    throw new Error('a filha teria ' + Math.ceil(childKvb / 1000) + ' sat/vB na própria transação, acima do teto de ' +
+      (capKvb / 1000) + ' sat/vB aceito no broadcast');
   }
   const packageFee = Number(packageBefore.fee_sats) + fee;
   const packageVsize = Number(packageBefore.vsize) + built.vsize;
@@ -4331,7 +4337,7 @@ class WalletScanner {
      do filho é a diferença entre a taxa-alvo do pacote e o que o pai (e os
      ancestrais pendentes) já paga. Vale para envio próprio e para recebimento
      pendente: o que a filha precisa é de uma saída sua, não das entradas. */
-  async prepareCpfp({ txid, feeRate }) {
+  async prepareCpfp({ txid, feeRate, maxChildKvb }) {
     const { entry, info } = this.requirePending(txid, 'cpfp');
     const spend = info.own_outputs
       .filter(o => o.spendable && o.value >= DUST_SATS)
@@ -4368,7 +4374,7 @@ class WalletScanner {
       };
       const prepared = await prepareCpfpPsbt({
         fingerprint: this.fingerprint, spend, changeRow, childFee, feeRate, rawTxFor,
-        parent, packageBefore: pkg
+        parent, packageBefore: pkg, maxChildKvb
       });
       if (prepared.output) {
         prepared.output.reservation = {

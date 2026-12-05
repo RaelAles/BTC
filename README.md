@@ -138,8 +138,11 @@ show the host (only `sources`), with a short cache so the race is not repeated
 every minute. The RBF margin is queried, not fixed: `mempool.get_info`
 (protocol 1.6) carries bitcoind's `incrementalrelayfee`; without it,
 `blockchain.relayfee` (1.4) returns the server's relay floor; without either,
-the project uses the 100 sat/kvB default. The final fee and PSBT are still
-computed in the browser. The Worker remains a data source and can lie.
+the project uses the 100 sat/kvB default. The **cap** on the transaction's own
+fee has no method in the Electrum protocol: `max_fee_kvb` comes from the
+deployment (`FEE_CAP_KVB`), defaulting to Core's 100,000 sat/kvB, and is the
+only limit that does not come from the Electrum server. The final fee and PSBT
+are still computed in the browser. The Worker remains a data source and can lie.
 
 ### PSBT, CPFP and RBF
 
@@ -160,9 +163,10 @@ computed in the browser. The Worker remains a data source and can lie.
   spends one of your outputs of the parent, so the payer signs nothing.
 - The child carries on its own whatever the package is missing, so its own fee
   can get high when the parent is large and the output used is small. Above
-  100 sat/vB — the default `sendrawtransaction` cap in Core, which is what the
-  Electrum servers call — CPFP is refused before the file is generated, with
-  the reason on screen, instead of failing at broadcast.
+  the cap the server declares as `max_fee_kvb` (default 100 sat/vB, what
+  Core's `sendrawtransaction` applies without a parameter) CPFP is refused
+  before the file is generated, with the reason on screen, instead of failing
+  at broadcast.
 - The package fee needs the parent's fee. On an incoming payment the inputs
   belong to the payer, the summary keeps the fee as `null` and it is resolved
   on the click from the values of the spent outputs. For that the browser asks
@@ -342,6 +346,7 @@ Cloudflare.
 | --- | --- | --- |
 | `ELECTRUM_SERVERS` | `electrum.jhoenicke.de:50002:tls, e.keff.org:50002:tls, fulcrum.grey.pw:51002:tls, electrum.diynodes.com:50022:tls` | `host:port[:tls\|:tcp]` list. All are tried in parallel and the first to complete the version check wins (lowest round-trip time). `off` disables Electrum and the API answers 503. |
 | `ELECTRUM_TIMEOUT_MS` | `8000` | Per-request timeout in milliseconds. A non-positive or invalid value answers 503. |
+| `FEE_CAP_KVB` | `100000` | Cap on the transaction's own fee accepted at broadcast, in sat/kvB (100,000 = 100 sat/vB, Core's `sendrawtransaction` default). Served by `/api/fees` as `max_fee_kvb` and used as the CPFP child cap. Electrum does not publish this value, so it is declared here. Absent, invalid or above 100,000,000 falls back to the default. |
 
 The `WATCH` binding points to `WalletWatcher` (the exported `ProxyWatcher`);
 migration `v1` declares it as a SQLite-backed Durable Object class, the only
@@ -388,10 +393,11 @@ routes.
 ### `GET /api/fees`
 
 Returns `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `unit`,
-`sources[]` and `updated_at`. The Worker path caches
+`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `max_fee_kvb`,
+`unit`, `sources[]` and `updated_at`. The Worker path caches
 the answer for 30 seconds; `?session=…` uses the Durable Object's reused
-connection. The screen uses `levels.next` and does not show the source host. An
+connection. The screen uses `levels.next`, the relay floor and the CPFP fee
+cap, and does not show the source host. An
 unavailable level comes back as `null`; a failed Electrum request returns 502.
 
 ### `POST /api/session`
@@ -598,8 +604,8 @@ package.json
   land below target: confirmation takes longer, nothing is lost, and the child
   (which signals RBF) can be bumped again. There is no extra query to learn
   the height of the payer's transactions. And when the parent is large and
-  your output is small, the child's own fee goes above the 100 sat/vB the
-  relay accepts by default: then CPFP is refused before the download, with a
+  your output is small, the child's own fee goes above the cap the server
+  declares as `max_fee_kvb`: then CPFP is refused before the download, with a
   short reason, instead of handing over a file the broadcast would reject.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
 - **RBF.** New transactions signal BIP125. The **replacement** path is only
