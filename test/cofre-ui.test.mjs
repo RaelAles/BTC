@@ -107,17 +107,30 @@ if (fs.existsSync(DEFAULT_SOURCE)) {
   console.log('ok   bloco @copia-estilo.css com sha256 em dia (estilo.css da skill não encontrado)');
 }
 
-/* ---------------- 5b. as três faces do Cofre são as mesmas de fontes.css ---------------- */
+/* ---------------- 5b. as faces do Cofre batem com fontes.css e com o recorte Hangul ---------------- */
 /* O Cofre é standalone e mantém cópia própria das fontes embutidas: sem
    esta trava, um recorte novo em fontes.css não chega ao arquivo publicado. */
 const facesDe = (texto) => [...texto.matchAll(/^  src: url\(data:font\/woff2;base64,([^\n]+)\) format\("woff2"\);$/gm)]
   .map(match => match[1]);
 const facesCofre = facesDe(html);
 const facesFontes = facesDe(fs.readFileSync(new URL('../public/fontes.css', import.meta.url), 'utf8'));
-assert.equal(facesCofre.length, 3, 'o Cofre embute as três faces');
-assert.deepEqual(facesCofre, facesFontes,
+assert.equal(facesFontes.length, 3, 'fontes.css embute as três faces');
+assert.deepEqual(facesCofre.slice(0, 3), facesFontes,
   'as três faces do Cofre são as mesmas de public/fontes.css');
-console.log('ok   as três faces do Cofre batem com public/fontes.css');
+/* A quarta face é exclusiva do Cofre: o recorte de Hangul que só a frase
+   mnemônica coreana usa. Ela não entra em fontes.css, para não pesar em toda
+   página do app. */
+assert.equal(facesCofre.length, 4, 'o Cofre embute uma quarta face, o recorte de Hangul');
+const blocoHangul = html.match(/@font-face \{[^}]*font-family: "Cofre Hangul";[^}]*\}/);
+assert.ok(blocoHangul, 'a quarta face se chama "Cofre Hangul"');
+assert.match(blocoHangul[0], /unicode-range: U\+AC00-D7A3,U\+3131-318E;/,
+  'a face coreana cobre só a sílaba Hangul e o jamo de compatibilidade');
+const woff2Hangul = Buffer.from(blocoHangul[0].match(/base64,([^\n"]+)\)/)[1], 'base64');
+assert.equal(woff2Hangul.subarray(0, 4).toString('latin1'), 'wOF2',
+  'o recorte de Hangul é um woff2');
+assert.match(html, /\.mnemonic-word-input,\s*\n\s*\.mnemonic-option \{ font-family: "Cofre Hangul", var\(--mono\); \}/,
+  'a face coreana entra só nos campos da frase e na lista de sugestões');
+console.log('ok   as três faces do Cofre batem com fontes.css e a quarta é o Hangul');
 
 /* ---------------- 6. o idioma da frase: controles, listas e detecção batem ---------------- */
 const langCodes = listaDeStrings('MNEMONIC_LANG_CODES');
