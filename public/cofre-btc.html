@@ -64,7 +64,8 @@
   unicode-range: U+0020-007E,U+00A0-00FF,U+0100-017F,U+2010-2027,U+2039-203A,U+20AC,U+2116,U+25B2,U+25BA,U+25BC,U+25C4,U+25CF,U+25CB,U+2660;
 }
 
-/* Recorte exclusivo da frase mnemônica coreana.
+/* Recorte para o Hangul do Cofre: a frase mnemônica coreana e o rótulo do
+   idioma no seletor do “gerar”.
    A lista oficial do BIP39 vem em jamo (NFD) e o Cofre mostra a sílaba
    composta; sistema sem fonte coreana não desenha nem uma nem outra. Esta
    face cobre as 658 sílabas que as 2.048 palavras usam e o jamo de
@@ -2416,11 +2417,14 @@
   }
   .mnemonic-word-input:focus { outline: none; }
   .mnemonic-word-input::placeholder { color: var(--dim); opacity: 1; }
-  /* A face coreana entra só na frase mnemônica: é o único texto do Cofre que
-     pode sair em Hangul. `var(--mono)` continua na frente para o resto do
-     texto, e o `unicode-range` da face a limita a sílaba e jamo. */
+  /* A face coreana entra só onde o Cofre escreve Hangul: os campos e a lista
+     de sugestões da frase e o rótulo do idioma coreano no seletor do
+     “gerar” — sem ele, quem não tem fonte coreana não identifica a opção.
+     `var(--mono)` continua na frente para o resto do texto, e o
+     `unicode-range` da face a limita a sílaba e jamo. */
   .mnemonic-word-input,
-  .mnemonic-option { font-family: "Cofre Hangul", var(--mono); }
+  .mnemonic-option,
+  .coin-lang-item[lang="ko"] { font-family: "Cofre Hangul", var(--mono); }
   /* O foco é do item, não do campo: o fio inferior acende inteiro no
      --accent, como a moldura da .field-box. */
   .mnemonic-word:focus-within,
