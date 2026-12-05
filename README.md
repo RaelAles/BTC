@@ -158,6 +158,11 @@ computed in the browser. The Worker remains a data source and can lie.
   computes the child fee and sends the remainder to the next change address.
   It works for an own send and for a **pending incoming payment**: the child
   spends one of your outputs of the parent, so the payer signs nothing.
+- The child carries on its own whatever the package is missing, so its own fee
+  can get high when the parent is large and the output used is small. Above
+  100 sat/vB — the default `sendrawtransaction` cap in Core, which is what the
+  Electrum servers call — CPFP is refused before the file is generated, with
+  the reason on screen, instead of failing at broadcast.
 - The package fee needs the parent's fee. On an incoming payment the inputs
   belong to the payer, the summary keeps the fee as `null` and it is resolved
   on the click from the values of the spent outputs. For that the browser asks
@@ -593,8 +598,9 @@ package.json
   land below target: confirmation takes longer, nothing is lost, and the child
   (which signals RBF) can be bumped again. There is no extra query to learn
   the height of the payer's transactions. And when the parent is large and
-  your output is small, the child's own fee becomes high; some servers refuse
-  the broadcast because of a fee cap.
+  your output is small, the child's own fee goes above the 100 sat/vB the
+  relay accepts by default: then CPFP is refused before the download, with a
+  short reason, instead of handing over a file the broadcast would reject.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
 - **RBF.** New transactions signal BIP125. The **replacement** path is only
   used for a pending transaction with confirmed inputs and unspent change;
