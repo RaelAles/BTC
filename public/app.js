@@ -3699,8 +3699,8 @@
     if ($('#xpub').value.trim() !== state.xpub) clearView();
   }
 
-  /* A varredura longa é feita em passos: a tela mostra o progresso e pede
-     o próximo passo, em vez de esperar tudo numa resposta só. */
+  /* O progresso da varredura local: a tela mostra a contagem de endereços
+     derivados e o relógio, em vez de esperar tudo numa resposta só. */
   function scanText(progress, seconds) {
     var p = progress || {};
     var scanned = p.scanned || 0;
@@ -3710,32 +3710,8 @@
     });
   }
 
-  /* `keepView` é a atualização da MESMA xpub que já está na tela (polling,
-     reabertura do tempo real, sessão expirada): o retrato anterior continua
-     visível e só é substituído quando a varredura termina. Sem isso, cada
-     passo da busca escondia saldo, endereços e histórico, e a tela piscava
-     vazia mesmo sem a chave ter mudado. */
-  function showScan(progress, keepView, quiet) {
-    state.scanning = true;
-    // o progresso ocupa a mesma linha que anunciava a consulta; numa
-    // atualização silenciosa a linha atual fica como está
-    if (!keepView || !quiet) setStatus('', scanText(progress, 0));
-    var btn = $('#scan-continue');
-    if (btn) btn.hidden = true;
-    if (keepView) return;
-    // durante a primeira busca o saldo anterior não é apresentado como final
-    var total = $('#v-total');
-    if (total) total.hidden = true;
-    var pending = $('#v-pending');
-    if (pending) pending.hidden = true;
-    var updated = $('#v-updated');
-    if (updated) updated.hidden = true;
-    var out = $('#out');
-    if (out) out.hidden = true;
-    var summary = $('#history-summary');
-    if (summary) summary.textContent = '';
-  }
-
+  /* Encerra a varredura em andamento. Não mexe no que está na tela: o
+     retrato anterior só é substituído por `render` no fim da busca. */
   function stopScan() {
     state.scanning = false;
     var btn = $('#scan-continue');
@@ -3759,7 +3735,6 @@
     var xpub = $('#xpub').value.trim();
     // nunca mostra o estado de uma xpub que não está mais no campo
     syncViewToInput();
-    var keepView = !!(state.data && state.xpub === xpub);
     var problem = xpubProblem(xpub);
     if (problem) {
       setFieldInvalid($('#xpub'), true);
@@ -3787,6 +3762,10 @@
     state.busy = true;
     stopScan();
     closeWatch();
+    /* A varredura em andamento atualiza o retrato que já está na tela: se
+       ela falhar, `scanIncomplete` mantém o retrato anterior e oferece
+       "continuar busca" em vez de apresentar o saldo antigo como final. */
+    state.scanning = true;
     if (!state.data) {
       state.historyState = 'loading';
       syncHistoryState();
@@ -3830,7 +3809,7 @@
          aqui. O Worker recebe só scripthashes/txids pelo proxy. */
       await scanner.init();
       await scanner.fullSync();
-      if ($('#xpub').value.trim() !== xpub) return;
+      if ($('#xpub').value.trim() !== xpub) { stopScan(); return; }
       state.xpub = xpub;
       state.account = account || state.account;
       state.scanner = scanner;
