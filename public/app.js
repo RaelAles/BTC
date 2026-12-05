@@ -3235,6 +3235,7 @@
       var txid = row.tx.txid;
       if (txid) {
         var link = document.createElement('a');
+        link.className = 'history-tx-link';
         link.href = 'https://mempool.space/tx/' + encodeURIComponent(txid);
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
