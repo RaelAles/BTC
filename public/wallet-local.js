@@ -3507,6 +3507,12 @@ const MAX_PSBT_TEXT = 400000;
 /* Limite de padrão da rede para uma transação (peso 400 000 = 100 000 vB). */
 const MAX_TX_VSIZE = 100000;
 
+/* O servidor devolve o txid como 64 hex. Alguns (o Fulcrum, por exemplo)
+   devolvem texto no lugar dele — um aviso em HTML para clientes que se
+   identificam com versão antiga. Texto não é txid: não entra na comparação
+   nem vira aviso na tela. */
+const TXID_RE = /^[0-9a-f]{64}$/;
+
 const KIND_LABEL = { p2pkh: 'pkh', 'p2sh-p2wpkh': 'sh(wpkh)', p2wpkh: 'wpkh', p2tr: 'tr' };
 
 function mapFind(map, type) {
@@ -3721,7 +3727,8 @@ async function broadcastSignedPsbt({ client, scanner, psbtText, relayMinKvb }) {
   let serverTxid = '';
   try {
     const result = await client.request('blockchain.transaction.broadcast', [inspected.hex]);
-    if (typeof result === 'string') serverTxid = result.trim().toLowerCase();
+    const replied = typeof result === 'string' ? result.trim().toLowerCase() : '';
+    if (TXID_RE.test(replied)) serverTxid = replied;
   } catch (e) {
     throw new Error('o servidor recusou a transação: ' + (e && e.message ? e.message : e));
   }
