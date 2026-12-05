@@ -2995,6 +2995,10 @@
     if (/não há saída própria/.test(key)) return t('sem saída sua');
     if (/já foi confirmada/.test(key)) return t('já confirmada');
     if (/nem todas as entradas|não é um envio desta carteira/.test(key)) return t('entradas externas');
+    /* As duas recusas transitórias novas: nem "indisponível" (que sugere
+       falha definitiva) nem "já confirmada" (que afirma o que não se sabe).
+       Reaproveitam a legenda de tentar de novo que já existe na tabela. */
+    if (/não está mais pendente|em atualização/.test(key)) return t('tentar de novo');
     return t('indisponível');
   }
 
@@ -3399,6 +3403,16 @@
     renderHistory();
     focusBoostAction(txid, action, hadFocus);
     updateScroll();
+    /* A transação que saiu do pendente não volta sozinha: o botão reabre em
+       BOOST_RETRY_MS, mas a linha só sairia da lista no poll de 30 s, e o
+       clique nesse intervalo falharia de novo. Uma atualização silenciosa
+       depois do desenho já traz a lista sem ela. */
+    var refusedKey = item.spec ? String(item.spec.key || item.spec.raw || '') : '';
+    if (item.transient && /não está mais pendente/.test(refusedKey)) {
+      setTimeout(function () {
+        if (state.xpub && !state.busy) load(true);
+      }, 0);
+    }
   }
 
   function clearBoostFailure(txid) {
