@@ -578,7 +578,7 @@ async function scanWith(parent, opts = {}) {
   assert.equal(row.cpfp.parent_fee_known, false);
 
   await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 50 }),
-    /acima do teto de 100 sat\/vB aceito no broadcast/);
+    /acima do teto de 100 sat\/vB que os servidores de relay aceitam/);
 
   const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 5 });
   assert.ok(j.fee_sats / j.vsize <= 100,
@@ -587,18 +587,9 @@ async function scanWith(parent, opts = {}) {
     'o pacote atinge o alvo baixo: ' + j.package.fee_rate);
   const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
   assert.equal(signed.txid, j.txid, 'a filha dentro do teto assina e tem txid estável');
-
-  /* O teto vem do servidor (`/api/fees` → `max_fee_kvb`, em sat/kvB). Um teto
-     mais baixo recusa antes; valor inválido ou absurdo cai no padrão. */
-  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 5, maxChildKvb: 40000 }),
-    /acima do teto de 40 sat\/vB aceito no broadcast/);
-  for (const bogus of [null, '', 'lixo', 0, -1, 1e12]) {
-    const ok = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 5, maxChildKvb: bogus });
-    assert.ok(ok.psbt, 'teto inválido (' + bogus + ') cai no padrão e não desliga a conferência');
-  }
   await client.close();
   await fake.close();
-  console.log('ok   CPFP recusa filha acima do teto de taxa do servidor e aceita alvo baixo');
+  console.log('ok   CPFP recusa filha acima do teto de taxa do relay e aceita alvo baixo');
 }
 
 console.log('\ntestes de RBF passaram');

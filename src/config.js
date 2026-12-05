@@ -26,28 +26,6 @@ export function electrumConfig(env) {
   return { servers, timeoutMs };
 }
 
-/* Teto de taxa da própria transação aceito no broadcast, em sat/kvB.
-
-   O piso e o incremento de relay vêm do próprio Electrum
-   (`mempool.get_info`/`blockchain.relayfee`), mas o teto não: o protocolo
-   não publica o `maxfeerate` do nó — é o valor que o `sendrawtransaction`
-   aplica quando o servidor não passa o parâmetro. Então este limite é
-   declarado no deploy, em `FEE_CAP_KVB`, e sai por `/api/fees` como
-   `max_fee_kvb`, para a tela nunca fixar o número no código. Padrão: o do
-   Core (0,10 BTC/kvB = 100 000 sat/kvB). Valor ausente, inválido ou absurdo
-   cai no padrão: teto errado não pode afrouxar a conferência. */
-export const FEE_CAP_KVB_DEFAULT = 100000;
-/* Acima disso é engano de unidade (100 000 sat/vB), não política. */
-export const FEE_CAP_KVB_MAX = 100000000;
-
-export function feeCapKvb(env) {
-  const raw = env && env.FEE_CAP_KVB;
-  if (raw == null || String(raw).trim() === '') return FEE_CAP_KVB_DEFAULT;
-  const n = Number(String(raw).trim());
-  if (!Number.isFinite(n) || n <= 0 || n > FEE_CAP_KVB_MAX) return FEE_CAP_KVB_DEFAULT;
-  return Math.round(n);
-}
-
 /* Cabeçalhos de segurança aplicados pelo Worker às respostas dinâmicas
    (/api/* e o fallback do ASSETS). Os arquivos estáticos saem direto do
    asset layer, com os mesmos valores em public/_headers; o teste

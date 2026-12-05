@@ -136,9 +136,6 @@ corrida a cada minuto. A margem do RBF é
 consultada, não fixada: `mempool.get_info` (protocolo 1.6) traz o
 `incrementalrelayfee` do bitcoind; sem ele, `blockchain.relayfee` (1.4) traz o
 piso de relay do servidor; sem os dois, o projeto usa o padrão de 100 sat/kvB.
-O **teto** da própria transação não tem método no protocolo Electrum: o
-`max_fee_kvb` sai do deploy (`FEE_CAP_KVB`), com o padrão do Core de
-100 000 sat/kvB, e é o único limite que não vem do servidor Electrum.
 A taxa final e o PSBT continuam sendo calculados no navegador. O Worker ainda é
 uma fonte de dados e pode mentir.
 
@@ -159,10 +156,10 @@ uma fonte de dados e pode mentir.
   envio próprio e para **recebimento pendente**: a filha gasta uma saída sua
   do pai, então quem paga não precisa assinar nada.
 - A filha carrega sozinha o que falta do pacote, então a taxa dela pode ficar
-  alta quando o pai é grande e a saída usada é pequena. Acima do teto que o
-  servidor declara em `max_fee_kvb` (padrão de 100 sat/vB, o que o
-  `sendrawtransaction` do Core aplica sem parâmetro) o CPFP é recusado antes
-  de gerar o arquivo, com o motivo na tela, em vez de falhar no broadcast.
+  alta quando o pai é grande e a saída usada é pequena. Acima de 100 sat/vB —
+  o teto padrão do `sendrawtransaction` do Core, que é quem os servidores
+  Electrum chamam — o CPFP é recusado antes de gerar o arquivo, com o motivo
+  na tela, em vez de falhar no broadcast.
 - A taxa do pacote exige a taxa do pai. Num recebimento as entradas são do
   pagador, a taxa do resumo fica `null` e ela é apurada no clique, pelo valor
   das saídas gastas. Para isso o navegador pede ao proxy, uma única vez e só
@@ -340,7 +337,6 @@ invocação na Cloudflare.
 | --- | --- | --- |
 | `ELECTRUM_SERVERS` | `electrum.jhoenicke.de:50002:tls, e.keff.org:50002:tls, fulcrum.grey.pw:51002:tls, electrum.diynodes.com:50022:tls` | Lista `host:porta[:tls\|:tcp]`. Todos são tentados em paralelo e o primeiro a completar a versão vence (menor tempo de ida e volta). `off` desliga o Electrum e a API responde 503. |
 | `ELECTRUM_TIMEOUT_MS` | `8000` | Timeout por pedido, em milissegundos. Valor inválido ou não positivo responde 503. |
-| `FEE_CAP_KVB` | `100000` | Teto de taxa da própria transação aceito no broadcast, em sat/kvB (100 000 = 100 sat/vB, o padrão do `sendrawtransaction` do Core). Sai no `/api/fees` como `max_fee_kvb` e é o teto da filha do CPFP. O Electrum não publica esse valor, então ele é declarado aqui. Valor ausente, inválido ou acima de 100 000 000 cai no padrão. |
 
 O binding `WATCH` aponta para `WalletWatcher` (o `ProxyWatcher` exportado com
 esse nome); a migration `v1` declara a classe como Durable Object com backend
@@ -386,11 +382,10 @@ O proxy não aceita xpub, endereços, scripts, pubkeys nem rotas de carteira.
 ### `GET /api/fees`
 
 Devolve `levels`, `targets`, `sat_per_vb`, `sat_per_kvb`, `floored`,
-`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `max_fee_kvb`,
-`unit`, `sources[]` e `updated_at`. O caminho do Worker guarda
+`relay_min_kvb`, `incremental_relay_kvb`, `relay_source`, `unit`,
+`sources[]` e `updated_at`. O caminho do Worker guarda
 a resposta por 30 segundos; `?session=…` usa a conexão reaproveitada do Durable
-Object. A tela usa `levels.next`, o piso e o teto de taxa do CPFP, e não mostra
-o host da fonte. Nível
+Object. A tela usa `levels.next` e não mostra o host da fonte. Nível
 indisponível volta como `null`; falha na consulta ao Electrum responde 502.
 
 ### `POST /api/session`
@@ -598,8 +593,8 @@ package.json
   alvo: a confirmação demora mais, nada se perde, e a filha (que sinaliza
   RBF) pode ser acelerada de novo. Não há consulta extra para descobrir a
   altura das transações do pagador. E, quando o pai é grande e a saída sua é
-  pequena, a taxa do próprio filho passa do teto que o servidor declara em
-  `max_fee_kvb`: aí o CPFP é recusado antes do download, com um motivo
+  pequena, a taxa do próprio filho passa do teto de 100 sat/vB que o relay
+  aceita por padrão: aí o CPFP é recusado antes do download, com um motivo
   curto, em vez de entregar um arquivo que o broadcast rejeitaria.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
