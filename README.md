@@ -179,8 +179,9 @@ computed in the browser. The Worker remains a data source and can lie.
   limit counts the child itself, so those 24 are already the 24 ancestors it
   can have, plus itself at the 25-transaction limit.
   A pending transaction of this wallet that descends into a third-party input
-  also keeps the extra-request warning on, even when the parent's fee is
-  already known.
+  also keeps the extra-request warning on: `parent_fee_known` only says whether
+  the fee has been computed, and the warning follows the requests the click
+  will still make (`external_inputs`), not the fee already known.
 - The screen shows a single action, labelled **speed up**. RBF is preferred
   when the original signals BIP125; without a signal, CPFP is preferred when
   available, because it does not depend on full RBF. If CPFP does not fit, replacement remains
