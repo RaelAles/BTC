@@ -74,7 +74,7 @@ for (const key of [
   'entrada ainda não confirmada; use o CPFP',
   'o troco não cobre a taxa extra da substituição: faltam 10 sats para 20 sats a 10 sat/vB',
   'a saída do pai não cobre a taxa necessária (o retorno ficaria abaixo do pó de 546 sats)',
-  'a filha teria 637 sat/vB na própria transação, acima do teto de 100 sat/vB que os servidores de relay aceitam',
+  'a filha teria 637 sat/vB na própria transação, acima do teto de 100 sat/vB aceito no broadcast',
   'saída própria já gasta; substituir o pai invalidaria a transação filha',
   'nem todas as entradas da transação são desta carteira; não é possível assinar a filha',
   'não há saída própria ainda não gasta para acelerar'
