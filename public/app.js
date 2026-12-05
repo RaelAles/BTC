@@ -308,7 +308,6 @@
     ["taxa já coberta","fee already covered","comisión ya cubierta","frais déjà couverts","commissione già coperta","Gebühr bereits gedeckt","kosten al gedekt","comissió ja coberta","comisión xa cuberta"],
     ["troco insuficiente","insufficient change","cambio insuficiente","monnaie insuffisante","resto insufficiente","Wechselgeld reicht nicht","wisselgeld onvoldoende","canvi insuficient","troco insuficiente"],
     ["saída não cobre a taxa","output doesn't cover the fee","la salida no cubre la comisión","la sortie ne couvre pas les frais","l'uscita non copre la commissione","Ausgabe deckt die Gebühr nicht","uitgang dekt de kosten niet","la sortida no cobreix la comissió","a saída non cobre a comisión"],
-    ["taxa acima do teto do relay","fee above the relay cap","comisión por encima del tope del relay","frais au-dessus du plafond du relay","commissione sopra il tetto del relay","Gebühr über der Relay-Obergrenze","kosten boven de relay-limiet","comissió per sobre del sostre del relay","comisión por riba do tope do relay"],
     ["entrada pendente","pending input","entrada pendiente","entrée en attente","entrata in attesa","ausstehender Eingang","invoer in afwachting","entrada pendent","entrada pendente"],
     ["saída já gasta","output already spent","salida ya gastada","sortie déjà dépensée","uscita già spesa","Ausgabe bereits ausgegeben","uitgang al uitgegeven","sortida ja gastada","saída xa gasta"],
     ["histórico incompleto","incomplete history","historial incompleto","historique incomplet","cronologia incompleta","Verlauf unvollständig","geschiedenis onvolledig","historial incomplet","historial incompleto"],
@@ -2987,7 +2986,6 @@
     if (/já paga a taxa alvo/.test(key)) return t('taxa já coberta');
     if (/troco não cobre|não tem troco/.test(key)) return t('troco insuficiente');
     if (/a saída do pai não cobre/.test(key)) return t('saída não cobre a taxa');
-    if (/acima do teto de .* sat\/vB/.test(key)) return t('taxa acima do teto do relay');
     if (/entrada ainda não confirmada/.test(key)) return t('entrada pendente');
     if (/saída própria já gasta/.test(key)) return t('saída já gasta');
     if (/histórico incompleto/.test(key)) return t('histórico incompleto');

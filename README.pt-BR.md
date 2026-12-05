@@ -155,11 +155,6 @@ uma fonte de dados e pode mentir.
   calcula a taxa do filho e manda o resto para o próximo troco. Vale para
   envio próprio e para **recebimento pendente**: a filha gasta uma saída sua
   do pai, então quem paga não precisa assinar nada.
-- A filha carrega sozinha o que falta do pacote, então a taxa dela pode ficar
-  alta quando o pai é grande e a saída usada é pequena. Acima de 100 sat/vB —
-  o teto padrão do `sendrawtransaction` do Core, que é quem os servidores
-  Electrum chamam — o CPFP é recusado antes de gerar o arquivo, com o motivo
-  na tela, em vez de falhar no broadcast.
 - A taxa do pacote exige a taxa do pai. Num recebimento as entradas são do
   pagador, a taxa do resumo fica `null` e ela é apurada no clique, pelo valor
   das saídas gastas. Para isso o navegador pede ao proxy, uma única vez e só
@@ -593,9 +588,8 @@ package.json
   alvo: a confirmação demora mais, nada se perde, e a filha (que sinaliza
   RBF) pode ser acelerada de novo. Não há consulta extra para descobrir a
   altura das transações do pagador. E, quando o pai é grande e a saída sua é
-  pequena, a taxa do próprio filho passa do teto de 100 sat/vB que o relay
-  aceita por padrão: aí o CPFP é recusado antes do download, com um motivo
-  curto, em vez de entregar um arquivo que o broadcast rejeitaria.
+  pequena, a taxa do próprio filho fica alta; alguns servidores recusam o
+  broadcast por teto de taxa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
 - **RBF.** As transações novas sinalizam BIP125. O caminho de **substituição**
