@@ -175,8 +175,9 @@ uma fonte de dados e pode mentir.
   pendentes contando o pai: o limite de ancestrais do mempool inclui a própria
   filha, então essas 24 já são os 24 ancestrais que ela pode ter, mais ela
   mesma no teto de 25. Um pendente desta carteira que desça
-  para entrada de terceiro também mantém o aviso de pedido extra, mesmo com a
-  taxa do pai já conhecida.
+  para entrada de terceiro também mantém o aviso de pedido extra: o aviso
+  acompanha os pedidos que o clique ainda vai fazer (`external_inputs`), e não
+  a taxa do pai já conhecida (`parent_fee_known`).
 - A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido
   quando a original sinaliza BIP125; sem sinal, o CPFP é preferido quando
   disponível, porque não depende de full RBF. Se o CPFP não couber, a substituição continua disponível com o

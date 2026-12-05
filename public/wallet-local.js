@@ -4078,6 +4078,15 @@ class WalletScanner {
     return tx;
   }
 
+  /* Os mesmos bytes que `cachedTx` conferiu, para quem precisa do hex cru: o
+     `non_witness_utxo` do pai no PSBT. Hex que não corresponde ao txid não
+     sai daqui. */
+  cachedRaw(txid) {
+    if (!this.cachedTx(txid)) return null;
+    const raw = this.txCache.get(txid);
+    return raw == null ? null : BTC.hexToBytes(raw);
+  }
+
   outputOfTx(txid, vout) {
     const tx = this.cachedTx(txid);
     if (!tx) return null;
@@ -4090,10 +4099,12 @@ class WalletScanner {
     return out == null ? null : out.value;
   }
 
-  /* Algum pendente desta carteira na cadeia tem entrada de terceiro? Essa
-     caminhada usa só o índice local: se tiver, o CPFP vai precisar descer e
-     pedir hex/histórico ao servidor, então a tela não pode prometer que a
-     taxa do pacote já é conhecida. */
+  /* O clique de CPFP pede histórico ao servidor para cada entrada de terceiro
+     — a que não está no índice desta carteira —, porque a altura dela não é
+     conhecida aqui, e pede o hex das anteriores que faltam. Esta caminhada
+     usa só o índice local e responde o que o clique vai pedir: entrada de
+     terceiro em qualquer nível do pacote, mesmo com a taxa do pai já
+     apurada. */
   pendingChainHasExternalInputs(entry) {
     const seen = new Set();
     const visit = tx => {
@@ -4101,7 +4112,8 @@ class WalletScanner {
       seen.add(tx.txid);
       for (const input of tx.inputs) {
         const prev = this.entryByTxid && this.entryByTxid.get(input.txid);
-        if (!prev || prev.height) continue;
+        if (!prev) return true;
+        if (prev.height) continue;
         if (!this.inputsAllOwn(prev)) return true;
         if (visit(prev)) return true;
       }
@@ -4196,12 +4208,13 @@ class WalletScanner {
     const cpfpOutput = candidates[0] || null;
     /* A taxa está no resumo sem pedido novo quando os valores das entradas já
        estão na sessão (índice local ou cache de hex). Num recebimento ela é
-       apurada no clique, com as transações anteriores do pagador; já um
-       pendente nosso que desça para entrada de terceiro exige o mesmo pedido
-       mesmo com a taxa do pai conhecida. `parent_fee_known` deixa a tela
-       avisar disso antes do primeiro pedido. */
-    const parentFeeKnown = fee != null && fee >= 0 &&
-      !this.pendingChainHasExternalInputs(entry);
+       apurada no clique, com as transações anteriores do pagador. São dois
+       avisos diferentes: `parent_fee_known` diz só se a taxa já foi apurada,
+       e `external_inputs` diz se o clique ainda vai pedir histórico de
+       terceiro ao servidor — é esse pedido que a tela precisa avisar, mesmo
+       depois de a taxa passar a ser conhecida. */
+    const parentFeeKnown = fee != null && fee >= 0;
+    const externalInputs = this.pendingChainHasExternalInputs(entry);
     /* RBF é oferecido para qualquer transação pendente desta carteira, com
        todas as entradas confirmadas e troco próprio não gasto. A substituição
        sinaliza BIP125; a original sem sinal só é aceita por nós com full RBF
@@ -4242,6 +4255,7 @@ class WalletScanner {
            continua exigindo a transação inteira desta carteira. */
         eligible: !entry.height && !!cpfpOutput,
         parent_fee_known: parentFeeKnown,
+        external_inputs: externalInputs,
         output: cpfpOutput ? {
           txid: cpfpOutput.txid, vout: cpfpOutput.vout,
           outpoint: cpfpOutput.txid + ':' + cpfpOutput.vout,
@@ -4381,8 +4395,16 @@ class WalletScanner {
     }
     /* O cache de hex mudou: o resumo em cache pode passar a trazer a taxa que
        antes faltava. Apaga o das transações processadas (o pai e os
-       ancestrais desta carteira) para o próximo payload recalcular. */
+       ancestrais desta carteira) e o dos irmãos — pendentes desta carteira
+       que gastam um dos pais baixados —, para o próximo payload recalcular. */
     for (const id of [...fetched, ...seen]) this.infoCache.delete(id);
+    if (fetched.length) {
+      const downloaded = new Set(fetched);
+      for (const [txid, entry] of this.entryByTxid) {
+        if (!this.infoCache.has(txid)) continue;
+        if (entry.inputs.some(input => downloaded.has(input.txid))) this.infoCache.delete(txid);
+      }
+    }
     return { fee_sats: fee, vsize, count, root_fee_sats: rootFee };
   }
 
@@ -4463,8 +4485,11 @@ class WalletScanner {
        ter confirmado o pai ou gasto a saída escolhida. Reconfere no índice
        atual antes de reservar troco e montar o PSBT. */
     const current = this.entryByTxid && this.entryByTxid.get(entry.txid);
-    if (entry.height > 0 || !current || current.height > 0) {
+    if (entry.height > 0 || (current && current.height > 0)) {
       throw new Error('a transação já foi confirmada; CPFP só vale para pendente');
+    }
+    if (!current) {
+      throw new Error('a transação não está mais pendente nesta carteira; atualize e tente de novo');
     }
     if (!this.utxoByKey.has(spend.txid + ':' + spend.vout)) {
       throw new Error('não há saída própria ainda não gasta para acelerar');
@@ -4482,12 +4507,15 @@ class WalletScanner {
         throw new Error('a transação já paga a taxa alvo; não há o que acelerar');
       }
       const rawTxFor = async id => {
-        const cached = this.txCache.get(id);
-        if (cached) return BTC.hexToBytes(cached);
+        const cached = this.cachedRaw(id);
+        if (cached) return cached;
         const got = await transactionsMany(this.client, [id], { concurrency: 1 });
         const raw = got.raw.get(id);
-        if (raw) this.txCache.set(id, raw);
-        return raw ? BTC.hexToBytes(raw) : null;
+        const parsed = raw == null ? null : readTxChecked(id, raw);
+        if (!parsed) return null;
+        this.txCache.set(id, raw);
+        this.txParsed.set(id, parsed);
+        return BTC.hexToBytes(raw);
       };
       const parent = {
         txid: entry.txid,
