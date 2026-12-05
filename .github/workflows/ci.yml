@@ -26,6 +26,11 @@ jobs:
 
       - run: npm ci
 
+      # A árvore de dev (wrangler) não é publicada, mas fica travada no
+      # lockfile: uma vulnerabilidade alta conhecida falha o CI.
+      - name: Audita dependências
+        run: npm audit --audit-level=high
+
       # Testes sem rede: o Electrum é falso (test/fake-electrum.mjs).
       # test/cdp-ui.mjs e test/dev-server.mjs são utilitários e não entram aqui.
       - run: npm test

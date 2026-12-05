@@ -51,6 +51,18 @@ for (const key of [
   assert.ok(keys.includes(key), 'recado de RBF sem linha em I18N_ROWS: ' + key);
 }
 
+/* A recusa por limitancestorsize sobe do núcleo como texto cru: a chave pt
+   tem de ser exatamente a mensagem lançada. Extrair a mensagem dos dois
+   núcleos evita que a tabela e o `throw` derivem em silêncio. */
+for (const relat of ['../src/wallet-sync.js', '../public/wallet-local.js']) {
+  const nucleo = fs.readFileSync(new URL(relat, import.meta.url), 'utf8');
+  const lancada = [...nucleo.matchAll(/throw new Error\('((?:[^'\\]|\\.)*)'\)/g)]
+    .map(match => match[1]).find(mensagem => mensagem.includes('ancestrais'));
+  assert.ok(lancada, `a recusa de limitancestorsize está presente em ${relat}`);
+  assert.ok(keys.includes(lancada),
+    `a mensagem lançada em ${relat} tem linha em I18N_ROWS: ${lancada}`);
+}
+
 /* A data do "sobre" aparece em dois lugares: o <time> estático de
    public/index.html e a primeira coluna da linha "Última atualização" de
    I18N_ROWS. As duas precisam dizer o mesmo dia. */
