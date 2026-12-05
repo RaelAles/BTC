@@ -70,7 +70,10 @@ background watch with the page closed.
    summary counts received and sent by transaction direction — a transaction
    that only moves funds inside the wallet does not enter those totals —,
    while the list shows each address flow, including change; that is why the
-   `+` on change may not appear in the received total. The list is paginated,
+   `+` on change may not appear in the received total. The fee total follows
+   the same rule: it sums only transactions that spend something of this
+   wallet, so an incoming payment's fee — the payer's fee, resolved only after
+   a CPFP — never inflates the summary. The list is paginated,
    with the page size fitted to the visible area. An eligible pending
    transaction gets a single action, **speed up**. Underneath, the system
    chooses between replacing the transaction (RBF) and creating a child
@@ -177,11 +180,17 @@ computed in the browser. The Worker remains a data source and can lie.
   recomputed. Without an answer about the height, CPFP is refused. The chain
   stops at 24 pending transactions including the parent: the mempool's ancestor
   limit counts the child itself, so those 24 are already the 24 ancestors it
-  can have, plus itself at the 25-transaction limit.
+  can have, plus itself at the 25-transaction limit. That count and the
+  ancestor **size** limit (101 kvB) are node defaults (`limitancestorcount`,
+  `limitancestorsize`), not protocol constants: the package also stops when the
+  sum of the pending vsizes passes the size limit, instead of letting the relay
+  reject it with a technical message.
   A pending transaction of this wallet that descends into a third-party input
   also keeps the extra-request warning on: `parent_fee_known` only says whether
   the fee has been computed, and the warning follows the requests the click
   will still make (`external_inputs`), not the fee already known.
+  `parent_fee_known` stays in the payload as an API field documented here and
+  covered by the tests; the screen itself reads `external_inputs`.
 - The screen shows a single action, labelled **speed up**. RBF is preferred
   when the original signals BIP125; without a signal, CPFP is preferred when
   available, because it does not depend on full RBF. If CPFP does not fit, replacement remains
