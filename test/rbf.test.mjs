@@ -445,4 +445,109 @@ async function scanWith(parent, opts = {}) {
   console.log('ok   RBF reparte a taxa extra entre dois trocos');
 }
 
+/* ---------------- 15. recebimento pendente: CPFP sem tocar no envio ---------------- */
+/* A transação que paga a carteira não tem entrada nossa: a taxa dela não está
+   no resumo. O CPFP vale assim mesmo, porque a filha gasta uma saída NOSSA do
+   pai. A transação anterior do pagador só é pedida no clique, e só ela. */
+{
+  const payerFunding = makeTx(
+    [{ txid: 'c3'.repeat(32), vout: 0 }],
+    [{ value: 50000, script: externalScript }]
+  );
+  const parent = txFrom(
+    [{ txid: payerFunding.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [[receive2.script, [{ height: 0, tx_hash: parent.txid }]]]
+  });
+  const asked = () => fake.requests
+    .filter(r => r.method === 'blockchain.transaction.get')
+    .map(r => r.params[0]);
+
+  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.ok(row, 'o recebimento pendente está no extrato');
+  assert.equal(row.direction, 'in');
+  assert.equal(row.fee_sats, null, 'sem as entradas do pagador a taxa não é exibida');
+  assert.equal(row.rbf.eligible, false, 'recebimento não ganha RBF: as entradas não são nossas');
+  assert.equal(row.cpfp.eligible, true, 'a saída nossa no pai libera o CPFP');
+  assert.equal(row.cpfp.parent_fee_known, false, 'a taxa do pagador ainda não é conhecida');
+  assert.equal(row.cpfp.external_inputs, true, 'a tela sabe que vai haver pedido extra');
+  assert.equal(asked().includes(payerFunding.txid), false,
+    'a varredura não pede transação do pagador: só o clique pede');
+
+  const syncAsked = asked();
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
+    /transação anterior da entrada .* não encontrada/);
+  assert.deepEqual(asked().slice(syncAsked.length), [payerFunding.txid],
+    'a tentativa recusada pediu só a transação do pagador, uma vez');
+
+  /* O servidor passa a ter a transação do pagador: agora a conta fecha. */
+  fake.txs.set(payerFunding.txid, payerFunding.raw);
+  const before = asked().length;
+  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
+  assert.equal(j.input.txid, parent.txid);
+  assert.equal(j.input.vout, 0, 'a filha gasta a saída que paga a carteira');
+  assert.equal(j.input.value, 49900);
+  assert.equal(j.parent.fee_sats, 100, 'a taxa do pagador é apurada pelas entradas dele');
+  const parentVsize = BTC.vsizeOf(parent.tx);
+  assert.equal(j.fee_sats, Math.ceil(20 * (parentVsize + j.vsize)) - 100,
+    'a filha paga o que falta para o pacote atingir a taxa alvo');
+  assert.ok(j.package.fee_rate >= 20 - 1e-9,
+    'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
+  assert.ok(j.output.value >= 546, 'o retorno fica acima do pó');
+  assert.deepEqual(asked().slice(before), [payerFunding.txid],
+    'a transação do pagador é pedida uma vez só, e só no clique');
+  assert.deepEqual([...new Set(asked())].sort(),
+    [funding.txid, parent.txid, payerFunding.txid].sort(),
+    'nenhum txid além do necessário é pedido ao servidor');
+
+  const psbt = BTC.parsePsbt(BTC.psbtParseInput(j.psbt));
+  assert.equal(psbt.tx.inputs.length, 1);
+  assert.equal(psbt.tx.inputs[0].txid, parent.txid);
+  assert.ok(psbt.inputs[0].some(e => e.key[0] === 0x00),
+    'a filha leva o non_witness_utxo do pai para o Cofre conferir');
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  const final = BTC.readTx(BTC.hexToBytes(signed.txHex));
+  assert.equal(final.inputs[0].txid, parent.txid);
+  assert.equal(Number(final.outputs[0].value), j.output.value);
+  assert.equal(49900 - Number(final.outputs[0].value), j.fee_sats,
+    'a taxa montada é a taxa assinada');
+
+  /* Recebimento não vira RBF nem com a taxa na mão: a substituta teria de
+     reassinar entradas do pagador. */
+  await assert.rejects(scanner.prepareRbf({ txid: parent.txid, feeRate: 20 }),
+    /não é um envio desta carteira/);
+
+  await client.close();
+  await fake.close();
+  console.log('ok   recebimento pendente ganha CPFP e a taxa do pagador é apurada no clique');
+}
+
+/* ---------------- 16. recebimento cuja saída já foi gasta ---------------- */
+{
+  const parent = txFrom(
+    [{ txid: 'c4'.repeat(32), vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const child = txFrom(
+    [{ txid: parent.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 48000, script: change.script }]
+  );
+  const { fake, client, scanner } = await scanWith(parent, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: parent.txid }]],
+      [change.script, [{ height: 0, tx_hash: child.txid }]]
+    ],
+    txs: { [child.txid]: child.raw }
+  });
+  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
+  assert.equal(row.cpfp.eligible, false, 'saída própria já gasta não ganha botão');
+  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 }),
+    /não há saída própria ainda não gasta para acelerar/);
+  await client.close();
+  await fake.close();
+  console.log('ok   recebimento com a saída já gasta não ganha CPFP');
+}
+
 console.log('\ntestes de RBF passaram');

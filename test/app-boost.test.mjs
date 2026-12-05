@@ -133,4 +133,27 @@ assert.equal(view.historyActionsHtml(withId(tx(false, false, true))), '',
   'sem ação elegível não há botão');
 console.log('ok   botão recusado continua focável e mantém o motivo curto');
 
+/* ---------------- 7. recebimento avisa do pedido extra ---------------- */
+/* A taxa de um recebimento pendente não vem no resumo: o clique pede as
+   transações anteriores do pagador. O aviso fica no título do botão, sem
+   mudar a legenda visível, e só aparece quando a taxa ainda não é conhecida. */
+const incoming = view.historyActionsHtml({
+  txid: 'bb'.repeat(32),
+  rbf: { eligible: false, signals: true },
+  cpfp: { eligible: true, parent_fee_known: false }
+});
+assert.match(incoming,
+  /title="acelerar recebimento \(busca as transações anteriores do pagador\)"/,
+  'recebimento avisa do pedido antes do clique');
+assert.match(incoming, /aria-label="acelerar recebimento/, 'o aviso também é lido em voz alta');
+assert.match(incoming, />acelerar<\/button>$/, 'a legenda visível continua a mesma');
+const ownSend = view.historyActionsHtml({
+  txid: 'cc'.repeat(32),
+  rbf: { eligible: false, signals: true },
+  cpfp: { eligible: true, parent_fee_known: true }
+});
+assert.doesNotMatch(ownSend, /title=/, 'envio próprio, com taxa já conhecida, não ganha aviso');
+assert.match(ownSend, />acelerar<\/button>$/, 'envio próprio mantém o botão simples');
+console.log('ok   recebimento pendente avisa do pedido extra no título do botão');
+
 console.log('\ntestes da interface de aceleração passaram');
