@@ -1896,10 +1896,11 @@
     }
   }
 
-  /* O extrato segue a lista de endereços da carteira (VG-LST-01): o bloco é o
-     rótulo da linha, o endereço fica em <code> e o valor ocupa o lugar do
-     "copiar". O bloco agrupa as linhas com rowspan; não há legenda de direção,
-     porque o sinal e a cor do valor já dizem o que entrou e o que saiu. */
+  /* O extrato segue a lista de endereços da carteira (VG-LST-01): o começo do
+     txid é o rótulo da linha, o endereço fica em <code> e o valor ocupa o
+     lugar do "copiar". A transação agrupa as linhas com rowspan; não há
+     legenda de direção, porque o sinal e a cor do valor já dizem o que entrou
+     e o que saiu. */
   #history-list { table-layout: auto; }
   #history-list tbody th { width: 1%; }
   /* O valor ocupa o lugar do botão de copiar: a base do endereço encolhe para
@@ -1911,15 +1912,25 @@
     margin-left: auto;
     white-space: nowrap;
   }
-  /* O bloco novo abre um vão maior que o da linha seguinte, para a leitura
+  /* A transação nova abre um vão maior que o da linha seguinte, para a leitura
      separar os grupos sem o divisor da lista antiga. */
   #history-list tbody tr + tr.history-group-start td,
   #history-list tbody tr + tr.history-group-start th {
     padding-top: var(--space-5);
   }
-  /* A transação no mempool troca a altura por hífens na largura dos blocos
-     da página, no --warning do aviso. */
+  /* A transação no mempool troca a altura por "mempool", no --warning do
+     aviso. */
   #history-list .is-pending { color: var(--warning); }
+  /* O rótulo do extrato é o começo do txid e abre o mempool.space. Como é
+     dado, e não rótulo de ação, mantém a caixa do txid em vez da caixa alta
+     dos links; o sublinhado de link externo continua. */
+  #history-list .history-tx-link {
+    color: var(--accent);
+    text-transform: none;
+  }
+  #history-list .history-tx-link:hover { color: var(--fg); }
+  #history-list .is-pending .history-tx-link { color: var(--warning); }
+  #history-list .is-pending .history-tx-link:hover { color: var(--fg); }
   /* Ações de CPFP/RBF: depois dos endereços da transação, centralizadas na
      coluna dos endereços. O divisor de pontos fecha o bloco pendente inteiro,
      abaixo de todas elas. O vão e o respiro dos botões repetem as ações do
@@ -1937,10 +1948,10 @@
     padding: var(--space-1) var(--space-2);
     font-size: inherit;
   }
-  /* O deslocamento devolve metade da largura do rótulo do bloco: com a coluna
-     do bloco fora da caixa de centragem, o grupo fica no eixo da tabela, e não
-     no eixo deslocado da coluna de endereços. O transform não encolhe a
-     célula, então os botões não quebram no piso do card. */
+  /* O deslocamento devolve metade da largura do rótulo da transação: com a
+     coluna do rótulo fora da caixa de centragem, o grupo fica no eixo da
+     tabela, e não no eixo deslocado da coluna de endereços. O transform não
+     encolhe a célula, então os botões não quebram no piso do card. */
   #history-list .history-actions {
     transform: translateX(calc(var(--history-label-w, 0px) / -2));
   }

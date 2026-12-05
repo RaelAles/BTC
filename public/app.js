@@ -2878,7 +2878,7 @@
     return signedBtc(sats, dir) + sharePct(sats);
   }
 
-  /* Extrato agrupado por bloco (VG-LST-01): cada endereço da carteira que
+  /* Extrato por transação (VG-LST-01): cada endereço da carteira que
      participa de uma transação vira uma linha, na ordem que o servidor manda
      — mempool primeiro e depois o bloco mais recente. O sinal diz o que
      entrou (+) e o que saiu (−); a taxa é uma linha sem endereço. A
@@ -2897,8 +2897,8 @@
     });
   }
 
-  /* Linhas da tabela: os endereços de cada transação e as ações, todos com o
-     bloco a que pertencem. A taxa fica só no resumo: ela não tem endereço,
+  /* Linhas da tabela: os endereços de cada transação e as ações, todos com a
+     transação a que pertencem. A taxa fica só no resumo: ela não tem endereço,
      então não vira linha nesta lista. Sem legenda de direção: o sinal e a cor
      do valor já dizem o que entrou e o que saiu. A ação de CPFP/RBF fica
      numa linha própria, para o botão não se repetir em cada endereço.
@@ -2907,16 +2907,33 @@
   var historyTableCache = null;
   function resetHistoryTable() { historyTableCache = null; }
 
-  /* Rótulo de uma transação sem bloco: hífens na largura dos blocos da
-     lista, para a coluna não mudar de tamanho quando o mempool está no topo.
-     Sem bloco na lista, o piso é 4 dígitos. */
-  function pendingBlockLabel(rows) {
-    var digits = 4;
+  /* O rótulo da linha é o começo do txid, com link para o mempool.space. A
+     transação ainda no mempool troca o rótulo pela palavra "mempool", que
+     também abre o explorador. */
+  var HISTORY_TXID_CHARS = 6;
+  function historyTxidShort(txid) {
+    return String(txid || '').slice(0, HISTORY_TXID_CHARS);
+  }
+  function historyLabelText(row) {
+    if (!row || row.separator) return '';
+    if (row.tx && row.tx.pending) return 'mempool';
+    return historyTxidShort(row.tx && row.tx.txid) || row.block || '';
+  }
+  /* A coluna do rótulo reserva a largura do maior rótulo da lista, para a
+     coluna de endereços não andar entre a página do mempool e a das
+     confirmadas. */
+  function historyLabelWidth(rows) {
+    var width = 1;
     rows.forEach(function (row) {
-      if (!row.tx || row.tx.pending) return;
-      digits = Math.max(digits, row.block.length);
+      width = Math.max(width, historyLabelText(row).length);
     });
-    return '-'.repeat(digits);
+    return width;
+  }
+  /* As linhas de uma transação ficam sob o mesmo rótulo (rowspan); a altura
+     do bloco não agrupa mais, porque cada transação tem o próprio txid. */
+  function historyGroupKey(row) {
+    if (!row || row.separator) return '';
+    return (row.tx && row.tx.txid) || row.block || '';
   }
   function historyTableRows() {
     if (historyTableCache) return historyTableCache;
@@ -2949,8 +2966,8 @@
         separator: true
       });
     }
-    /* o mesmo rótulo vale para a medição e para o desenho */
-    rows.pendingLabel = pendingBlockLabel(rows);
+    /* a mesma largura vale para a medição e para o desenho */
+    rows.labelWidth = historyLabelWidth(rows);
     historyTableCache = rows;
     return rows;
   }
@@ -3056,10 +3073,10 @@
     return historyPerPage > 0 ? historyPerPage : PER_PAGE_FALLBACK;
   }
 
-  /* As páginas começam e terminam na fronteira de um bloco: o corte por
-     quantidade de linhas é esticado até o fim do grupo, para nenhum bloco
-     ficar repartido entre duas páginas. O divisor também não termina uma
-     página: a primeira confirmada entra junto com ele. */
+  /* As páginas começam e terminam na fronteira de uma transação: o corte por
+     quantidade de linhas é esticado até o fim do grupo, para nenhuma
+     transação ficar repartida entre duas páginas. O divisor também não
+     termina uma página: a primeira confirmada entra junto com ele. */
   function historyPageBounds(rows) {
     rows = rows || historyTableRows();
     var perPage = historyPerPageCount();
@@ -3068,7 +3085,8 @@
     while (start < rows.length) {
       var end = Math.min(start + perPage, rows.length);
       while (end < rows.length &&
-        (rows[end - 1].block === rows[end].block || rows[end - 1].separator)) end++;
+        (historyGroupKey(rows[end - 1]) === historyGroupKey(rows[end]) ||
+          rows[end - 1].separator)) end++;
       bounds.push({ start: start, end: end });
       start = end;
     }
@@ -3080,11 +3098,12 @@
   }
 
   /* Mede quantas linhas cabem entre o topo da tabela e o fim da área que rola.
-     As linhas de um bloco entram juntas — o grupo que não couber inteiro fica
-     para a página seguinte, e o primeiro grupo entra mesmo que sozinho passe
-     da área. As posições são relativas à própria tabela, então a rolagem e a
-     entrada em foco não mudam o resultado. Abaixo do piso do card a página
-     inteira rola (VG-LAY-12) e a referência passa a ser a altura da janela. */
+     As linhas de uma transação entram juntas — o grupo que não couber inteiro
+     fica para a página seguinte, e o primeiro grupo entra mesmo que sozinho
+     passe da área. As posições são relativas à própria tabela, então a
+     rolagem e a entrada em foco não mudam o resultado. Abaixo do piso do card
+     a página inteira rola (VG-LAY-12) e a referência passa a ser a altura da
+     janela. */
   function fitHistoryRows(rows) {
     var list = $('#history-list');
     var body = list && list.tBodies ? list.tBodies[0] : null;
@@ -3104,18 +3123,17 @@
     body.innerHTML = '';
     // pelo menos uma linha por página, mesmo quando o cabeçalho ocupa tudo
     if (!(limit > 1)) return 1;
-    var pendingLabel = rows.pendingLabel || pendingBlockLabel(rows);
     var count = 0;
     var i = 0;
     while (i < rows.length) {
       var end = i + 1;
-      while (end < rows.length && rows[end].block === rows[i].block) end++;
+      while (end < rows.length &&
+        historyGroupKey(rows[end]) === historyGroupKey(rows[i])) end++;
       var group = [];
       for (var j = i; j < end; j++) {
         var tr = historyRowNode(rows[j], {
           start: j === i,
-          span: end - i,
-          pendingLabel: pendingLabel
+          span: end - i
         });
         body.appendChild(tr);
         group.push(tr);
@@ -3161,26 +3179,28 @@
     }
     body.innerHTML = '';
     var page = rows.slice(bounds[state.page - 1].start, bounds[state.page - 1].end);
-    var pendingLabel = rows.pendingLabel || pendingBlockLabel(rows);
-    /* A coluna do bloco fica à esquerda dos endereços. O deslocamento da linha
+    var labelWidth = rows.labelWidth || historyLabelWidth(rows);
+    /* A coluna do rótulo fica à esquerda dos endereços. O deslocamento da linha
        de ações devolve metade da largura do rótulo, para os botões ficarem no
        eixo da tabela (o do card) e não no eixo da coluna de endereços. */
     list.style.setProperty('--history-label-w',
-      'calc(' + pendingLabel.length + 'ch + var(--space-3))');
+      'calc(' + labelWidth + 'ch + var(--space-3))');
     var i = 0;
     while (i < page.length) {
       var end = i + 1;
-      while (end < page.length && page[end].block === page[i].block) end++;
+      while (end < page.length &&
+        historyGroupKey(page[end]) === historyGroupKey(page[i])) end++;
       for (var j = i; j < end; j++) {
-        body.appendChild(historyRowNode(page[j], { start: j === i, span: end - i, pendingLabel: pendingLabel }));
+        body.appendChild(historyRowNode(page[j], { start: j === i, span: end - i }));
       }
       i = end;
     }
   }
 
-  /* Linha da lista: o bloco é o rótulo da linha, no desenho dos endereços da
-     carteira, e o endereço leva o valor no lugar do botão de copiar. As linhas
-     do mesmo bloco ficam sob o mesmo rótulo (rowspan). */
+  /* Linha da lista: o começo do txid (com link para o mempool.space) é o
+     rótulo da linha, no desenho dos endereços da carteira, e o endereço leva
+     o valor no lugar do botão de copiar. As linhas da mesma transação ficam
+     sob o mesmo rótulo (rowspan). */
   function historyRowNode(row, group) {
     var tr = document.createElement('tr');
     if (row.separator) {
@@ -3195,8 +3215,8 @@
       tr.appendChild(sep);
       return tr;
     }
-    /* o bloco é o rótulo da linha mesmo com rowspan: o "row group" seria o
-       tbody inteiro e o leitor de tela anunciaria o rótulo fora do grupo. */
+    /* o rótulo é o cabeçalho da linha mesmo com rowspan: o "row group" seria
+       o tbody inteiro e o leitor de tela anunciaria o rótulo fora do grupo. */
     if (row.tx.txid) tr.title = row.tx.txid;
     if (group.start) {
       tr.className = 'history-group-start';
@@ -3205,13 +3225,26 @@
       if (group.span > 1) label.setAttribute('rowspan', String(group.span));
       if (row.tx.pending) {
         label.className = 'is-pending';
-        /* os hífens são só o desenho: o leitor de tela continua ouvindo a
-           palavra, que segue traduzida, e o title repete a pista para quem vê
-           a tela sem distinguir a cor. */
+        /* a palavra no link ("mempool") é o desenho; o leitor de tela continua
+           ouvindo o estado, que segue traduzido, e o title repete a pista para
+           quem vê a tela sem distinguir a cor. */
         label.setAttribute('aria-label', t('pendente'));
         label.title = t('pendente');
       }
-      label.textContent = row.tx.pending ? (group.pendingLabel || '') : row.block;
+      var labelText = historyLabelText(row);
+      var txid = row.tx.txid;
+      if (txid) {
+        var link = document.createElement('a');
+        link.className = 'history-tx-link';
+        link.href = 'https://mempool.space/tx/' + encodeURIComponent(txid);
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = txid;
+        link.textContent = labelText;
+        label.appendChild(link);
+      } else {
+        label.textContent = labelText;
+      }
       tr.appendChild(label);
     }
     var td = document.createElement('td');
