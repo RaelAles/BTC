@@ -66,18 +66,21 @@ Arimo, Tinos and Cousine.
 Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
 
 
-Cofre Hangul — recorte só para a frase mnemônica coreana
---------------------------------------------------------
+Cofre Hangul — recorte do Hangul que o Cofre escreve
+----------------------------------------------------
 A lista coreana do BIP39 (as 2.048 palavras) é feita de sílabas Hangul, que
 um sistema sem fonte coreana não desenha: aparece um quadrado por sílaba.
 Esta face cobre só as 658 sílabas usadas por essas palavras, mais o jamo de
 compatibilidade (U+3131–U+318E) que o IME mostra enquanto a sílaba não fecha.
 O `unicode-range` é U+AC00-D7A3,U+3131-318E: fora dele o texto não passa por
 esta face, e por isso o resto do Cofre — e o site inteiro — continua só com o
-Liberation Mono. Ela é embutida apenas em public/cofre-btc.html;
+Liberation Mono. Quem usa a face é só o Hangul do Cofre: as 24 posições da
+frase, a lista de sugestões e o rótulo 한국어 do seletor de idioma. Ela é
+embutida apenas em public/cofre-btc.html;
 public/fontes.css segue com as três faces, para não somar o recorte a toda
 página do app. O `npm test` confere a quarta face, o `unicode-range`, o
-cabeçalho woff2 e o uso restrito aos campos da frase e à lista de sugestões.
+cabeçalho woff2 e o uso restrito aos campos da frase, à lista de sugestões
+e ao rótulo do idioma coreano no seletor do Cofre.
 
 Origem: Noto Sans KR 2.004, variável em wght, do repositório Google Fonts
 (https://github.com/google/fonts/tree/main/ofl/notosanskr), instanciada em
