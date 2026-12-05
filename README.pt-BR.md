@@ -30,8 +30,9 @@ Cloudflare, e a xpub não é enviada ao Worker.
 - Um **visualizador de histórico**: uma tabela com os endereços da carteira
   que participam de cada transação, agrupados por transação, do mempool para
   o bloco mais recente, com o começo do txid (link para o mempool.space),
-  o endereço e o valor com sinal. Uma transação pendente pode ser acelerada
-  por CPFP ou substituída por RBF.
+  o endereço e o valor com sinal. Uma transação pendente pode ser substituída
+  por RBF (envio próprio) ou acelerada por CPFP (envio próprio ou
+  recebimento).
 - Um **portão de transmissão**: o PSBT assinado é conferido contra a carteira
   antes de qualquer coisa ir para a rede. A publicação só acontece depois do
   clique explícito em **confirmar**.
@@ -151,7 +152,17 @@ uma fonte de dados e pode mentir.
   externos e tira a taxa extra do troco. Ela paga mais taxa absoluta e por
   vbyte que a original.
 - O CPFP também é montado no navegador: ele soma pai e ancestrais pendentes,
-  calcula a taxa do filho e manda o resto para o próximo troco.
+  calcula a taxa do filho e manda o resto para o próximo troco. Vale para
+  envio próprio e para **recebimento pendente**: a filha gasta uma saída sua
+  do pai, então quem paga não precisa assinar nada.
+- A taxa do pacote exige a taxa do pai. Num recebimento as entradas são do
+  pagador, a taxa do resumo fica `null` e ela é apurada no clique, pelo valor
+  das saídas gastas. Para isso o navegador pede ao proxy, uma única vez e só
+  nesse clique, as transações anteriores que faltam — os txids que já
+  aparecem nas entradas do pagador, o mesmo tipo de pedido que o envio faz
+  para as próprias entradas. Se o servidor não entregar alguma, o CPFP é
+  recusado em vez de estimar por cima. O hex fica só na memória da sessão,
+  como todo o resto.
 - A tela mostra uma ação só, com o rótulo **acelerar**. O RBF é preferido
   quando a original sinaliza BIP125; sem sinal, o CPFP é preferido quando
   disponível, porque não depende de full RBF. Se o CPFP não couber, a substituição continua disponível com o
@@ -445,7 +456,7 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `electrum.test.mjs` | Protocolo, pipelining, timeouts e erros. |
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP e recusas. |
+| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente e recusas. |
 | `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
 | `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |
@@ -571,6 +582,14 @@ package.json
   cabeçalhos, prova Merkle, PoW nem segunda fonte. Um Worker que omita um
   gasto e ajuste o saldo ainda pode induzir um PSBT inválido, que a rede
   recusa.
+- **CPFP de recebimento confere o pai, não a cadeia dele.** A filha acerta a
+  taxa do pacote pai+filha. Se o pagador gastou uma saída ainda não
+  confirmada, o pacote real é maior e a taxa efetiva pode ficar abaixo da
+  alvo: a confirmação demora mais, nada se perde, e a filha (que sinaliza
+  RBF) pode ser acelerada de novo. Não há consulta extra para descobrir a
+  altura das transações do pagador. E, quando o pai é grande e a saída sua é
+  pequena, a taxa do próprio filho fica alta; alguns servidores recusam o
+  broadcast por teto de taxa.
 - **Só rede principal.** O projeto trabalha com chaves e endereços da mainnet
   do Bitcoin.
 - **RBF.** As transações novas sinalizam BIP125. O caminho de **substituição**

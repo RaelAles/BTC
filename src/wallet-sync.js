@@ -369,6 +369,11 @@ export class WalletScanner {
       .filter(o => o.spendable && o.value >= DUST_SATS)
       .sort((a, b) => b.value - a.value);
     const cpfpOutput = candidates[0] || null;
+    /* A taxa só está no resumo sem pedido novo quando todas as entradas do
+       pai são desta carteira. Num recebimento ela é apurada no clique, com as
+       transações anteriores do pagador; `parent_fee_known` deixa a tela
+       avisar disso antes do primeiro pedido. */
+    const parentFeeKnown = allInputsOwn && fee != null && fee >= 0;
     /* RBF é oferecido para qualquer transação pendente desta carteira, com
        todas as entradas confirmadas e troco próprio não gasto. A substituição
        sinaliza BIP125; a original sem sinal só é aceita por nós com full RBF
@@ -403,8 +408,13 @@ export class WalletScanner {
       outputs,
       all_inputs_own: allInputsOwn,
       cpfp: {
-        eligible: !entry.height && ownInputs.length > 0 && allInputsOwn &&
-          fee != null && fee >= 0 && !!cpfpOutput,
+        /* Qualquer pendente com uma saída sua ainda não gasta pode ganhar uma
+           filha: no envio próprio a taxa do pai já é conhecida, no
+           recebimento ela é apurada no clique (`parent_fee_known`). O RBF
+           continua exigindo a transação inteira desta carteira. */
+        eligible: !entry.height && !!cpfpOutput,
+        parent_fee_known: parentFeeKnown,
+        external_inputs: !allInputsOwn,
         output: cpfpOutput ? {
           txid: cpfpOutput.txid, vout: cpfpOutput.vout,
           outpoint: cpfpOutput.txid + ':' + cpfpOutput.vout,
@@ -441,24 +451,52 @@ export class WalletScanner {
     };
   }
 
-  /* Soma taxa e vsize do pai e de todos os ancestrais ainda no mempool. Se
-     algum deles não for inteiramente desta carteira, a taxa não pode ser
-     conferida e o CPFP é recusado (não há como garantir o pacote). */
-  cpfpPackage(entry) {
+  /* Soma taxa e vsize do pai e de todos os ancestrais pendentes que esta
+     carteira conhece.
+
+     A taxa de uma transação cujas entradas não são todas desta carteira
+     (recebimento) não está no resumo: aqui ela sai do valor das saídas
+     gastas, e as transações anteriores que faltam na sessão são baixadas —
+     só neste caminho, que só roda no clique em “acelerar”, e só os txids que
+     faltam. O hex fica no cache da sessão, como todo o resto; nada é gravado.
+
+     A conta tem de fechar: transação anterior que o servidor não entrega ou
+     taxa negativa derrubam o CPFP em vez de estimar por cima do que o
+     pagador já pagou. */
+  async cpfpPackage(entry) {
     const seen = new Set();
     const queue = [entry];
+    const fetched = [];
     let fee = 0;
     let vsize = 0;
     let count = 0;
+    let rootFee = null;
     while (queue.length) {
       const tx = queue.pop();
       if (seen.has(tx.txid)) continue;
       seen.add(tx.txid);
       const info = this.infoOf(tx);
-      if (!info.all_inputs_own || info.fee_sats == null || info.fee_sats < 0) {
-        return { fee_sats: null, vsize: null, count: null };
+      let txFee = info.all_inputs_own && info.fee_sats != null && info.fee_sats >= 0
+        ? info.fee_sats
+        : null;
+      if (txFee == null) {
+        let inputs = this.inputsValue(tx);
+        if (inputs.total_sats == null) {
+          const got = await transactionsMany(this.client, inputs.missing, { concurrency: 1 });
+          for (const [id, raw] of got.raw) {
+            this.txCache.set(id, raw);
+            fetched.push(id);
+          }
+          inputs = this.inputsValue(tx);
+          if (inputs.total_sats == null) {
+            throw new Error('transação anterior da entrada ' + inputs.missing[0] + ' não encontrada');
+          }
+        }
+        txFee = inputs.total_sats - info.total_out_sats;
+        if (!(txFee >= 0)) throw new Error('taxa da transação pai indisponível');
       }
-      fee += info.fee_sats;
+      if (tx === entry) rootFee = txFee;
+      fee += txFee;
       vsize += Number(tx.vsize) || 0;
       count++;
       for (const input of tx.inputs) {
@@ -466,13 +504,29 @@ export class WalletScanner {
         if (prev && !prev.height) queue.push(prev);
       }
     }
-    return { fee_sats: fee, vsize, count };
+    return { fee_sats: fee, vsize, count, fetched, root_fee_sats: rootFee };
   }
 
-  /* Prólogo comum de CPFP/RBF: a transação precisa ser um envio pendente
-     desta carteira, com todas as entradas conhecidas e taxa apurável. O
-     `action` só muda as mensagens que o usuário lê. */
-  requireOwnPending(txid, action) {
+  /* Valor das entradas de uma transação conhecida: o índice de saídas cobre o
+     que é desta carteira, o cache de hex cobre o que o servidor já entregou.
+     O que faltar vem em `missing`, isto é, os txids a pedir. */
+  inputsValue(tx) {
+    let total = 0;
+    const missing = [];
+    for (const input of tx.inputs) {
+      const known = this.outpointIndex.get(input.txid + ':' + input.vout);
+      if (known) { total += Number(known.value) || 0; continue; }
+      const raw = this.txCache.get(input.txid);
+      const value = raw == null ? null : valueOfOutput(raw, input.vout);
+      if (value != null) { total += value; continue; }
+      if (!missing.includes(input.txid)) missing.push(input.txid);
+    }
+    return { total_sats: missing.length ? null : total, missing };
+  }
+
+  /* Prólogo comum de CPFP/RBF: histórico completo, carteira sincronizada e
+     transação pendente desta carteira. `action` só muda as mensagens. */
+  requirePending(txid, action) {
     if (this.errors && this.errors.size) {
       throw new Error('histórico incompleto (faltou transação do servidor); atualize a carteira e tente de novo');
     }
@@ -483,7 +537,14 @@ export class WalletScanner {
       throw new Error('a transação já foi confirmada; ' +
         (action === 'rbf' ? 'RBF' : 'CPFP') + ' só vale para pendente');
     }
-    const info = this.infoOf(entry);
+    return { entry, info: this.infoOf(entry) };
+  }
+
+  /* O RBF só existe quando a transação é um envio inteiro desta carteira: a
+     substituta reassina as mesmas entradas. O CPFP não precisa disso — a
+     filha gasta uma saída sua qualquer —, então esta guarda é do RBF. */
+  requireOwnPending(txid, action) {
+    const { entry, info } = this.requirePending(txid, action);
     if (!info.own_inputs.length) throw new Error('a transação não é um envio desta carteira');
     if (!info.all_inputs_own) {
       throw new Error('nem todas as entradas da transação são desta carteira; não é possível assinar ' +
@@ -498,17 +559,18 @@ export class WalletScanner {
   /* CPFP: monta o PSBT da filha que gasta a maior saída própria ainda não
      gasta do pai e devolve o resto para o próximo endereço de troco. A taxa
      do filho é a diferença entre a taxa-alvo do pacote e o que o pai (e os
-     ancestrais pendentes) já paga. */
+     ancestrais pendentes) já paga. Vale para envio próprio e para recebimento
+     pendente: o que a filha precisa é de uma saída sua, não das entradas. */
   async prepareCpfp({ txid, feeRate }) {
-    const { entry, info } = this.requireOwnPending(txid, 'cpfp');
+    const { entry, info } = this.requirePending(txid, 'cpfp');
     const spend = info.own_outputs
       .filter(o => o.spendable && o.value >= DUST_SATS)
       .sort((a, b) => b.value - a.value)[0];
     if (!spend) throw new Error('não há saída própria ainda não gasta para acelerar');
-    const pkg = this.cpfpPackage(entry);
-    if (pkg.fee_sats == null || !(pkg.vsize > 0)) {
-      throw new Error('há ancestral pendente com taxa que não é desta carteira; não é possível calcular o pacote com segurança');
-    }
+    /* A taxa do pacote vem antes de reservar troco: é ela que pode baixar
+       transação do pagador, e só o faz quando a do pai não é conhecida. */
+    const pkg = await this.cpfpPackage(entry);
+    if (!(pkg.vsize > 0)) throw new Error('taxa da transação pai indisponível');
     const rateKvb = feeRateKvb(feeRate);
     const type = this.chooseType();
     const changeRow = this.takeChangeRow(type).row;
@@ -531,8 +593,8 @@ export class WalletScanner {
       const parent = {
         txid: entry.txid,
         vsize: Number(entry.vsize) || 0,
-        fee_sats: info.fee_sats,
-        fee_rate: entry.vsize ? info.fee_sats / entry.vsize : 0
+        fee_sats: pkg.root_fee_sats,
+        fee_rate: entry.vsize ? pkg.root_fee_sats / entry.vsize : 0
       };
       const prepared = await prepareCpfpPsbt({
         fingerprint: this.fingerprint, spend, changeRow, childFee, feeRate, rawTxFor,
@@ -1106,4 +1168,16 @@ function shOf(script) {
   let out = '';
   for (let i = h.length - 1; i >= 0; i--) out += h[i].toString(16).padStart(2, '0');
   return out;
+}
+
+/* Valor da saída `vout` de uma transação crua em hex. Null quando o hex não
+   decodifica ou o índice não existe: o chamador trata os dois como “ainda
+   falta esta transação” e para de estimar. */
+function valueOfOutput(rawHex, vout) {
+  try {
+    const out = BTC.readTx(BTC.hexToBytes(rawHex)).outputs[vout];
+    return out == null ? null : Number(out.value) || 0;
+  } catch (e) {
+    return null;
+  }
 }
