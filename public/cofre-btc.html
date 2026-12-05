@@ -2164,6 +2164,13 @@
     margin: var(--space-3) 0 0 auto;
   }
   .key-line .key-action { margin: 0; }
+  /* Os dois rótulos do botão ocupam a mesma célula da grade: a largura é
+     sempre a do mais longo, então a troca de "copiar" para "copiado" não
+     reflui o valor na linha. O aria-disabled escolhe o rótulo visível. */
+  .key-labels { display: grid; }
+  .key-label { grid-area: 1 / 1; }
+  .key-action:not([aria-disabled="true"]) .key-label-copied,
+  .key-action[aria-disabled="true"] .key-label-copy { visibility: hidden; }
   /* As tabelas de revisão do PSBT seguem o desenho e a largura das chaves,
      para que as linhas da revisão caiam nas mesmas colunas dos outros
      subtítulos. */
@@ -5612,9 +5619,18 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       var action = document.createElement('button');
       action.type = 'button';
       action.className = 'key-action';
-      action.textContent = t('copiar');
       action.dataset.key = id;
-      action.setAttribute('aria-label', t('copiar {id}', { id: id }));
+      var labels = document.createElement('span');
+      labels.className = 'key-labels';
+      labels.setAttribute('aria-hidden', 'true');
+      var copyLabel = document.createElement('span');
+      copyLabel.className = 'key-label key-label-copy';
+      var copiedLabel = document.createElement('span');
+      copiedLabel.className = 'key-label key-label-copied';
+      labels.appendChild(copyLabel);
+      labels.appendChild(copiedLabel);
+      action.appendChild(labels);
+      paintCopyLabel(action);
       action.hidden = true;
       line.appendChild(action);
     });
@@ -5628,7 +5644,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       action._copyTimer = 0;
     }
     if (action) {
-      action.textContent = t('copiar');
       action.setAttribute('aria-label', t('copiar {id}', { id: action.dataset.key }));
       action.removeAttribute('aria-disabled');
     }
@@ -5642,16 +5657,22 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     out.textContent = value;
     if (action) action.hidden = false;
   }
-  /* "copiar" e "copiado" são criados no idioma em vigor; na troca de
-     idioma, o estado de cada botão é relido sem perder o "copiado". */
+  /* "copiar" e "copiado" são criados no idioma em vigor e ficam os dois no
+     botão; quem aparece é o do estado em vigor (aria-disabled), e a largura
+     é a do mais longo. Na troca de idioma, os dois são reescritos sem perder
+     o "copiado". */
+  function paintCopyLabel(action) {
+    var copy = action.querySelector('.key-label-copy');
+    var copied = action.querySelector('.key-label-copied');
+    if (copy) copy.textContent = t('copiar');
+    if (copied) copied.textContent = t('copiado');
+    var isCopied = action.getAttribute('aria-disabled') === 'true';
+    action.setAttribute('aria-label', t(isCopied ? 'copiado {id}' : 'copiar {id}', {
+      id: action.dataset.key
+    }));
+  }
   function paintCopyLabels() {
-    $$('.key-action').forEach(function (action) {
-      var copied = action.getAttribute('aria-disabled') === 'true';
-      action.textContent = t(copied ? 'copiado' : 'copiar');
-      action.setAttribute('aria-label', t(copied ? 'copiado {id}' : 'copiar {id}', {
-        id: action.dataset.key
-      }));
-    });
+    $$('.key-action').forEach(paintCopyLabel);
   }
   function paintValues() {
     KEY_CELLS.forEach(function (id) {
@@ -6302,12 +6323,10 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     if (!value) return;
     copyText(value, action).then(function (ok) {
       if (!ok) return;
-      action.textContent = t('copiado');
       action.setAttribute('aria-label', t('copiado {id}', { id: action.dataset.key }));
       action.setAttribute('aria-disabled', 'true');
       if (action._copyTimer) window.clearTimeout(action._copyTimer);
       action._copyTimer = window.setTimeout(function () {
-        action.textContent = t('copiar');
         action.setAttribute('aria-label', t('copiar {id}', { id: action.dataset.key }));
         action.removeAttribute('aria-disabled');
         action._copyTimer = 0;
