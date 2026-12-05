@@ -1,8 +1,8 @@
 LICENÇA DA FONTE EMBUTIDA
 =========================
 
-Liberation Mono — a única fonte do projeto
-------------------------------------------
+Liberation Mono — a fonte do projeto (três cortes)
+--------------------------------------------------
 Arquivos de origem: LiberationMono-Regular.ttf, LiberationMono-Bold.ttf e
 LiberationMono-Italic.ttf, do projeto Liberation Fonts
 (https://github.com/liberationfonts), versão instalada em
@@ -64,6 +64,70 @@ as duas cópias e acusa a divergência.
 Digitized data copyright (c) 2010 Google Corporation with Reserved Font
 Arimo, Tinos and Cousine.
 Copyright (c) 2012 Red Hat, Inc. with Reserved Font Name Liberation.
+
+
+Cofre Hangul — recorte do Hangul que o Cofre escreve
+----------------------------------------------------
+A lista coreana do BIP39 (as 2.048 palavras) é feita de sílabas Hangul, que
+um sistema sem fonte coreana não desenha: aparece um quadrado por sílaba.
+Esta face cobre só as 658 sílabas usadas por essas palavras, mais o jamo de
+compatibilidade (U+3131–U+318E) que o IME mostra enquanto a sílaba não fecha.
+O `unicode-range` é U+AC00-D7A3,U+3131-318E: fora dele o texto não passa por
+esta face, e por isso o resto do Cofre — e o site inteiro — continua só com o
+Liberation Mono. Quem usa a face é só o Hangul do Cofre: as 24 posições da
+frase, a lista de sugestões e o rótulo 한국어 do seletor de idioma. Ela é
+embutida apenas em public/cofre-btc.html;
+public/fontes.css segue com as três faces, para não somar o recorte a toda
+página do app. O `npm test` confere a quarta face, o `unicode-range`, o
+cabeçalho woff2 e o uso restrito aos campos da frase, à lista de sugestões
+e ao rótulo do idioma coreano no seletor do Cofre.
+
+Origem: Noto Sans KR 2.004, variável em wght, do repositório Google Fonts
+(https://github.com/google/fonts/tree/main/ofl/notosanskr), instanciada em
+wght=400 e recortada com pyftsubset; a família interna foi renomeada para
+"Cofre Hangul", como a OFL pede de versões modificadas. Copyright original:
+(c) 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name
+'Source'. Licenciado sob a SIL Open Font License, Version 1.1 (texto ao fim
+do arquivo).
+
+sha256 do woff2 embutido:
+7398cddc97838fc64a7685bd3d0d537588cdc47f7abf1c4bed39d777c9d44266
+
+Como refazer o recorte (fonttools + brotli), a partir do Cofre:
+
+    python3 - <<'FIM'
+    import re
+    import unicodedata
+    html = open('public/cofre-btc.html', encoding='utf-8').read()
+    lista = re.search(r"korean: \('([^']*)'\)", html).group(1).split()
+    chars = {c for p in lista for c in unicodedata.normalize('NFC', p)}
+    chars |= {chr(c) for c in range(0x3131, 0x318F)}
+    open('hangul.txt', 'w', encoding='utf-8').write(''.join(sorted(chars)))
+    FIM
+    python3 -m fontTools.varLib.instancer 'NotoSansKR[wght].ttf' wght=400 \
+        -o NotoSansKR-400.ttf
+    python3 -m fontTools.subset NotoSansKR-400.ttf --text-file=hangul.txt \
+        --flavor=woff2 --no-hinting --layout-features='' --no-layout-closure \
+        --output-file=cofre-hangul.woff2
+
+A renomeação da família, depois do recorte:
+
+    python3 - <<'FIM'
+    from fontTools.ttLib import TTFont
+    f = TTFont('cofre-hangul.woff2')
+    for nid, valor in ((1, 'Cofre Hangul'), (2, 'Regular'),
+                       (3, 'Cofre Hangul'), (4, 'Cofre Hangul'),
+                       (6, 'CofreHangul-Regular')):
+        for plataforma, codificacao, idioma in ((3, 1, 0x409), (1, 0, 0)):
+            f['name'].setName(valor, nid, plataforma, codificacao, idioma)
+    f['OS/2'].usWeightClass = 400
+    f.flavor = 'woff2'
+    f.save('cofre-hangul.woff2')
+    FIM
+
+O recorte não tem script de build, como as faces do Liberation Mono: gere o
+woff2, troque a linha `src: url(data:font/woff2;base64,...)` da face "Cofre
+Hangul" em public/cofre-btc.html e rode `npm test`.
 
 Licenciado sob a SIL Open Font License, Version 1.1:
 
