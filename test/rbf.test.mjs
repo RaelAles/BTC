@@ -617,7 +617,8 @@ async function scanWith(parent, opts = {}) {
   const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
   const parentVsize = BTC.vsizeOf(parent.tx);
   const ancestorVsize = BTC.vsizeOf(payerFunding.tx);
-  assert.equal(j.package.ancestors, 1, 'o pai pendente do pagador entra no pacote');
+  assert.equal(j.package.ancestors, 2,
+    'os dois pendentes (pai e o anterior do pagador) são ancestrais da filha');
   assert.equal(j.package.vsize, parentVsize + ancestorVsize + j.vsize,
     'a vsize do pacote soma o pai, o ancestral pendente e a filha');
   assert.equal(j.fee_sats,
@@ -694,7 +695,8 @@ async function cpfpOverChain(chain) {
 {
   const { ctx, job, error } = await cpfpOverChain(chainOf(24));
   assert.equal(error, undefined, 'pacote de 24 pendentes é aceito: ' + (error && error.message));
-  assert.equal(job.package.ancestors, 23, 'o pacote leva o pai e 23 ancestrais');
+  assert.equal(job.package.ancestors, 24,
+    'os 24 pendentes do pacote são os ancestrais da filha');
   await ctx.client.close();
   await ctx.fake.close();
   console.log('ok   pacote no teto de ancestrais (24 pendentes, 25 com a filha)');
@@ -748,6 +750,105 @@ async function cpfpOverChain(chain) {
   await client.close();
   await fake.close();
   console.log('ok   irmão aproveita o hex baixado no clique do CPFP');
+}
+
+/* ---------------- 22. hex da varredura com txid errado ---------------- */
+/* A conferência do hex fica na inserção do cache, não só no consumidor do
+   CPFP: a varredura também recusa o hex de outra transação, em vez de indexar
+   valores dela e deixar o RBF assinar sobre eles. */
+{
+  const parent = spend(0xfffffffd, [
+    { value: 60000, script: externalScript },
+    { value: 39000, script: change.script }
+  ]);
+  parent.change = true;
+  const { fake, client, scanner } = await scanWith(parent, {
+    txs: { [funding.txid]: parent.raw }
+  });
+  assert.equal(scanner.txCache.has(funding.txid), false,
+    'hex de outra transação não é gravado no cache');
+  await assert.rejects(scanner.prepareRbf({ txid: parent.txid, feeRate: 20 }),
+    /histórico incompleto/);
+  await client.close();
+  await fake.close();
+  console.log('ok   hex de outra transação na varredura não vira valor nem PSBT');
+}
+
+/* ---------------- 23. teto de tamanho dos ancestrais ---------------- */
+/* A contagem de ancestrais cabe (uma pendente), mas a vsize dela passa do
+   `limitancestorsize` do relay: o pacote recusa antes de o relay devolver a
+   mensagem técnica. */
+{
+  const bigFunding = makeTx(
+    [{ txid: 'd1'.repeat(32), vout: 0 }],
+    [{ value: 10000000, script: receive.script }]
+  );
+  const outputs = [
+    { value: 4000000, script: externalScript },
+    { value: 100000, script: receive2.script }
+  ];
+  for (let i = 0; i < 3600; i++) outputs.push({ value: 546, script: externalScript2 });
+  const huge = txFrom(
+    [{ txid: bigFunding.txid, vout: 0, sequence: 0xfffffffd }],
+    outputs
+  );
+  assert.ok(BTC.vsizeOf(huge.tx) > 101000,
+    'a transação do teste passa de 101 kvB de vsize: ' + BTC.vsizeOf(huge.tx));
+  const { fake, client, scanner } = await scanWith(huge, {
+    histories: [
+      [receive.script, [{ height: 800000, tx_hash: bigFunding.txid }]],
+      [receive2.script, [{ height: 0, tx_hash: huge.txid }]]
+    ],
+    txs: { [bigFunding.txid]: bigFunding.raw }
+  });
+  await assert.rejects(scanner.prepareCpfp({ txid: huge.txid, feeRate: 20 }),
+    /tamanho máximo de ancestrais/);
+  await client.close();
+  await fake.close();
+  console.log('ok   pacote acima do limite de tamanho de ancestrais é recusado');
+}
+
+/* ---------------- 24. clique recusado ainda invalida o irmão ---------------- */
+/* O clique baixa o hex do pai de terceiro e só então falha, ao não achar a
+   entrada anterior dele. O irmão que gasta outra saída do mesmo pai tem de
+   recalcular a taxa com o hex já baixado — a invalidação não pode ficar só no
+   caminho de sucesso. */
+{
+  const funding2 = makeTx(
+    [{ txid: 'd2'.repeat(32), vout: 0 }],
+    [
+      { value: 50000, script: externalScript },
+      { value: 40000, script: externalScript2 }
+    ]
+  );
+  const first = txFrom(
+    [{ txid: funding2.txid, vout: 0, sequence: 0xffffffff }],
+    [{ value: 49900, script: receive2.script }]
+  );
+  const sibling = txFrom(
+    [{ txid: funding2.txid, vout: 1, sequence: 0xffffffff }],
+    [{ value: 39500, script: receive2.script }]
+  );
+  const { fake, client, scanner } = await scanWith(first, {
+    histories: [
+      [receive2.script, [{ height: 0, tx_hash: sibling.txid }]],
+      /* o pai de terceiro está no mempool: a caminhada desce até a entrada
+         anterior dele, que o servidor não tem */
+      [externalScript, [{ height: 0, tx_hash: funding2.txid }]]
+    ],
+    txs: { [sibling.txid]: sibling.raw, [funding2.txid]: funding2.raw }
+  });
+  const payloadRow = async id =>
+    (await scanner.payload()).transactions.find(t => t.txid === id);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, null,
+    'sem o hex do pai o irmão não mostra taxa');
+  await assert.rejects(scanner.prepareCpfp({ txid: first.txid, feeRate: 20 }),
+    /transação anterior da entrada/);
+  assert.equal((await payloadRow(sibling.txid)).fee_sats, 500,
+    'o irmão recalcula a taxa mesmo com o clique recusado');
+  await client.close();
+  await fake.close();
+  console.log('ok   clique recusado invalida o resumo do irmão');
 }
 
 console.log('\ntestes de RBF passaram');

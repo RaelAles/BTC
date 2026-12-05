@@ -95,6 +95,15 @@ console.log('ok   legenda visível única');
 /* ---------------- 5. recusa do CPFP não vira "indisponível" ---------------- */
 assert.match(extract('boostFailureText'), /a saída do pai não cobre[\s\S]*?t\('saída não cobre a taxa'\)/,
   'a recusa de cobertura do CPFP tem um motivo curto específico');
+const failureText = new Function('t',
+  extract('boostFailureText') + '\nreturn boostFailureText;')(key => key);
+assert.equal(failureText({ spec: { key: 'carteira em atualização; tente de novo' } }),
+  'tentar de novo', 'a recusa transitória por atualização não vira "indisponível"');
+assert.equal(failureText({
+  spec: { key: 'a transação não está mais pendente nesta carteira; atualize e tente de novo' }
+}), 'tentar de novo', 'a transação evadida também tem rótulo transitório');
+assert.equal(failureText({ spec: null }), 'indisponível',
+  'sem motivo reconhecido o rótulo genérico continua');
 console.log('ok   recusa de cobertura do CPFP tem motivo específico');
 
 /* ---------------- 6. botão recusado continua focável ---------------- */
