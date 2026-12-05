@@ -376,13 +376,11 @@ async function scanWith(parent, opts = {}) {
 
   await assert.rejects(scanner.prepareRbf({ txid: parent.txid, feeRate: 100 }),
     /faltam \d+ sats/);
-  /* Alvo 20 sat/vB: a 100 a filha passaria do teto de taxa do relay e o CPFP
-     seria recusado (caso 17). Aqui o que interessa é a cobertura do pacote. */
-  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 20 });
+  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 100 });
   assert.equal(j.input.txid, parent.txid);
   assert.equal(j.input.vout, 2, 'o CPFP usa a maior saída própria');
   assert.ok(j.fee_sats > 0, 'a filha paga a taxa que faltava');
-  assert.ok(j.package.fee_rate >= 20 - 1e-9,
+  assert.ok(j.package.fee_rate >= 100 - 1e-9,
     'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
   assert.ok(j.output.value >= 546, 'o retorno fica acima do pó');
   await client.close();
@@ -550,46 +548,6 @@ async function scanWith(parent, opts = {}) {
   await client.close();
   await fake.close();
   console.log('ok   recebimento com a saída já gasta não ganha CPFP');
-}
-
-/* ---------------- 17. taxa da filha acima do teto do relay ---------------- */
-/* O pacote pode exigir da filha uma taxa própria altíssima: pai grande (muitas
-   entradas) e saída nossa pequena. O Core recusa, por padrão, transação acima
-   de 0,10 BTC/kvB no `sendrawtransaction`; o arquivo baixaria e só falharia no
-   broadcast. O scanner recusa antes, e um alvo baixo continua passando. */
-{
-  const payerFunding = makeTx(
-    [{ txid: 'c5'.repeat(32), vout: 0 }],
-    Array.from({ length: 30 }, () => ({ value: 5000, script: externalScript }))
-  );
-  const parent = txFrom(
-    Array.from({ length: 30 }, (_, i) => ({ txid: payerFunding.txid, vout: i, sequence: 0xffffffff })),
-    [
-      { value: 100000, script: receive2.script },
-      { value: 49000, script: externalScript2 }
-    ]
-  );
-  const { fake, client, scanner } = await scanWith(parent, {
-    histories: [[receive2.script, [{ height: 0, tx_hash: parent.txid }]]],
-    txs: { [payerFunding.txid]: payerFunding.raw }
-  });
-  const row = (await scanner.payload()).transactions.find(t => t.txid === parent.txid);
-  assert.equal(row.cpfp.eligible, true);
-  assert.equal(row.cpfp.parent_fee_known, false);
-
-  await assert.rejects(scanner.prepareCpfp({ txid: parent.txid, feeRate: 50 }),
-    /acima do teto de 100 sat\/vB que os servidores de relay aceitam/);
-
-  const j = await scanner.prepareCpfp({ txid: parent.txid, feeRate: 5 });
-  assert.ok(j.fee_sats / j.vsize <= 100,
-    'com alvo baixo a filha fica dentro do teto: ' + (j.fee_sats / j.vsize));
-  assert.ok(j.package.fee_rate >= 5 - 1e-9,
-    'o pacote atinge o alvo baixo: ' + j.package.fee_rate);
-  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
-  assert.equal(signed.txid, j.txid, 'a filha dentro do teto assina e tem txid estável');
-  await client.close();
-  await fake.close();
-  console.log('ok   CPFP recusa filha acima do teto de taxa do relay e aceita alvo baixo');
 }
 
 console.log('\ntestes de RBF passaram');

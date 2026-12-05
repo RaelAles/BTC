@@ -16,14 +16,6 @@ import BTC from './btc-core.js';
    p2tr, que é menor. */
 export const DUST_SATS = 546;
 
-/* Teto de taxa da própria transação que o relay aceita por padrão. O
-   `sendrawtransaction` do Bitcoin Core recusa, sem parâmetro, taxa acima de
-   0,10 BTC/kvB (100 sat/vB), e é essa a chamada que os servidores Electrum
-   fazem. Uma filha de CPFP carrega sozinha o que falta do pacote e passa
-   desse teto com facilidade quando o pai é grande e a saída usada é pequena:
-   melhor recusar aqui do que entregar um arquivo que o broadcast rejeita. */
-export const CHILD_FEE_RATE_MAX = 100;
-
 /* A taxa mínima, em sat/vB: o menor valor que o sat/kvB representa (1 sat/kvB).
    O estimador responde em sat/kvB, então a taxa pode ter casas decimais; a
    conta é feita em sat/kvB inteiro e só o valor final da taxa vira satoshi
@@ -545,13 +537,6 @@ export async function prepareCpfpPsbt({
   }];
   const built = BTC.buildPsbt({ inputs, outputs });
   const tx = built.tx;
-  /* A taxa do pacote é o alvo; o que o relay confere é a taxa da filha
-     sozinha. Acima do teto, o arquivo baixaria e só falharia no broadcast. */
-  const childRate = built.vsize ? fee / built.vsize : 0;
-  if (childRate > CHILD_FEE_RATE_MAX) {
-    throw new Error('a filha teria ' + Math.ceil(childRate) + ' sat/vB na própria transação, acima do teto de ' +
-      CHILD_FEE_RATE_MAX + ' sat/vB que os servidores de relay aceitam');
-  }
   const packageFee = Number(packageBefore.fee_sats) + fee;
   const packageVsize = Number(packageBefore.vsize) + built.vsize;
   const rateKvb = feeRateKvb(feeRate);
