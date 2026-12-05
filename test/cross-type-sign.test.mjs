@@ -99,29 +99,106 @@ for (const type of ['bip84', 'bip86', 'bip49', 'bip44']) {
   assert.equal(payload.types.find(t => t.type === 'bip44').path, "m/44'/0'/0'/0/1",
     'xpub simples grava o caminho do tipo da linha');
 }
+for (const type of ['bip84', 'bip49']) {
+  await spendFrom(hd.accounts.bip86.xpub, type, "m/86'/0'/0'");
+}
 await spendFrom(hd.accounts.bip44.xpub, 'bip86', "m/44'/0'/0'");
 
-/* Resolver a conta pela impressão digital não assina chave estranha: a
-   pubkey do PSBT continua tendo de ser a derivada do caminho. */
+/* Conta 1' (zpub): o caminho real leva o índice da conta, não 0'. */
 {
-  const Q = BTC.pointFromD(21n);
-  const script = BTC.scriptForKind('p2wpkh', Q);
+  const node = await BTC.derivePath(hd.master, "m/84'/0'/1'");
+  const zpub1 = BTC.extendedKey(0x04b24746, node, false);
+  const payload = await spendFrom(zpub1, 'bip84', "m/84'/0'/1'");
+  for (const row of payload.types.filter(t => t.type === 'bip84')) {
+    assert.ok(row.path.startsWith("m/84'/0'/1'/0/"),
+      "conta 1' grava o índice real no caminho: " + row.path);
+  }
+}
+
+/* PSBT de coordenador externo: a impressão digital é a da RAIZ. O prefixo
+   declarado pode estar errado; a conta é resolvida pelo par cadeia/índice e
+   a chave e o script continuam decidindo. */
+{
+  const account = parseXpub(hd.accounts.bip86.xpub);
+  const leaf = await deriveAddress('bip86', account, 0, 0);
+  const prev = {
+    version: 2,
+    inputs: [{ txid: '00'.repeat(32), vout: 0, scriptSig: new Uint8Array(0), sequence: 0xffffffff }],
+    outputs: [{ value: 100000n, script: leaf.script }], witnesses: [], locktime: 0, segwit: false
+  };
+  const rawTx = BTC.writeTx(prev, false);
+  const built = BTC.buildPsbt({
+    inputs: [{
+      txid: BTC.txidOf(prev), vout: 0, value: 100000n, script: leaf.script,
+      kind: 'p2tr', pub: leaf.pub, path: "m/44'/0'/0'/0/0",
+      fingerprint: ehd.fingerprint, rawTx
+    }],
+    outputs: [{ value: 99000n, script: externalScript }]
+  });
+  const review = await C.analyzePsbt(built.bytes, ehd);
+  assert.equal(review.inputs[0].path, "m/86'/0'/0'/0/0",
+    'impressão digital da raiz resolve a conta pelo par cadeia/índice');
+  const signed = await C.signPsbt(built.bytes, ehd, zeros);
+  const byCore = await BTC.signPsbt(built.bytes, hd, zeros);
+  assert.equal(signed.txHex, byCore.txHex, 'raiz: Cofre e núcleo assinam igual');
+}
+
+/* Monta um PSBT de uma entrada com a origem BIP32 declarada à mão. */
+function psbtWithOrigin({ kind, script, pub, path, fingerprint }) {
   const prev = {
     version: 2,
     inputs: [{ txid: '00'.repeat(32), vout: 0, scriptSig: new Uint8Array(0), sequence: 0xffffffff }],
     outputs: [{ value: 100000n, script }], witnesses: [], locktime: 0, segwit: false
   };
   const rawTx = BTC.writeTx(prev, false);
-  const fp = BTC.bytesToHex(BTC.hash160(parseXpub(hd.accounts.bip84.xpub).pub)).slice(0, 8);
-  const built = BTC.buildPsbt({
+  return BTC.buildPsbt({
     inputs: [{
-      txid: BTC.txidOf(prev), vout: 0, value: 100000n, script, kind: 'p2wpkh',
-      pub: BTC.pubCompressed(Q), path: "m/44'/0'/0'/0/0", fingerprint: fp, rawTx
+      txid: BTC.txidOf(prev), vout: 0, value: 100000n, script, kind,
+      pub, path, fingerprint, rawTx
     }],
     outputs: [{ value: 99000n, script: externalScript }]
+  }).bytes;
+}
+
+/* Resolver a conta pela impressão digital não assina chave estranha: a
+   pubkey do PSBT continua tendo de ser a derivada do caminho. */
+{
+  const Q = BTC.pointFromD(21n);
+  const script = BTC.scriptForKind('p2wpkh', Q);
+  const fp = BTC.bytesToHex(BTC.hash160(parseXpub(hd.accounts.bip84.xpub).pub)).slice(0, 8);
+  const built = psbtWithOrigin({
+    kind: 'p2wpkh', script, pub: BTC.pubCompressed(Q),
+    path: "m/44'/0'/0'/0/0", fingerprint: fp
   });
-  await assert.rejects(C.signPsbt(built.bytes, ehd, zeros), /origem|pertence/,
+  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
     'impressão digital não assina chave estranha');
+}
+
+/* Prefixo igual ao da conta e chave estranha: o caminho completo é derivado,
+   mas a pubkey não é a dele; recusa. */
+{
+  const Q = BTC.pointFromD(22n);
+  const script = BTC.scriptForKind('p2wpkh', Q);
+  const fp = BTC.bytesToHex(BTC.hash160(parseXpub(hd.accounts.bip84.xpub).pub)).slice(0, 8);
+  const built = psbtWithOrigin({
+    kind: 'p2wpkh', script, pub: BTC.pubCompressed(Q),
+    path: "m/84'/0'/0'/0/0", fingerprint: fp
+  });
+  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
+    'prefixo da conta com chave estranha não assina');
+}
+
+/* Impressão digital alheia com script e chave da carteira: sem conta
+   resolvida não há candidato; recusa. */
+{
+  const account = parseXpub(hd.accounts.bip84.xpub);
+  const leaf = await deriveAddress('bip84', account, 0, 0);
+  const built = psbtWithOrigin({
+    kind: 'p2wpkh', script: leaf.script, pub: leaf.pub,
+    path: "m/84'/0'/0'/0/0", fingerprint: 'deadbeef'
+  });
+  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
+    'impressão digital alheia não assina script da carteira');
 }
 
 rmSync(dir, { recursive: true, force: true });

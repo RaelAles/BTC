@@ -1406,7 +1406,9 @@ var BTC = (function () {
 
   /* Contas da raiz cuja impressão digital é a do PSBT. A xpub simples
      (BIP44 e BIP86 usam a mesma versão) não diz de que propósito veio; a
-     impressão digital da conta, que o PSBT carrega, identifica a conta. */
+     impressão digital da conta, que o PSBT carrega, identifica a conta. Isso
+     só oferece candidatos: a autorização é a conferência de chave e script
+     em findKeyForScript. */
   async function accountsByFingerprint(session, fp) {
     session.accFps = session.accFps || {};
     var out = [];
@@ -1436,6 +1438,32 @@ var BTC = (function () {
     var derivs = mapFindAll(map, kind === 'p2tr' ? tapType : bip32Type).map(function (e) {
       return { key: e.key.subarray(1), value: e.value };
     });
+    /* O candidato só vira chave de assinatura se a chave e o script baterem;
+       a origem no PSBT é dica de derivação, nunca prova de identidade. */
+    function keyFrom(c, key) {
+      var pub = pubCompressed(c.Q);
+      if (kind === 'p2tr' && bytesToHex(pad32(c.Q.x)) !== bytesToHex(key)) return null;
+      if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(key)) return null;
+      if (bytesToHex(scriptForKind(kind, c.Q)) !== wanted) return null;
+      return {
+        d: c.d, Q: c.Q, pub: pub, kind: kind,
+        chain: c.chain, index: c.index, indices: c.indices
+      };
+    }
+    function fromNode(node, chain, index, indices) {
+      return { d: node.d, Q: pointFromD(node.d), chain: chain, index: index, indices: indices };
+    }
+    /* As contas do Cofre, na cadeia e no índice do caminho declarado. Só a
+       conferência de chave e script decide qual delas (se alguma) assina. */
+    async function fromAccounts(chain, index, key) {
+      for (var id in session.hd.accounts) {
+        var acc = session.hd.accounts[id];
+        if (!acc || !acc.node) continue;
+        var hit = keyFrom(await session.at(id, chain, index), key);
+        if (hit) return hit;
+      }
+      return null;
+    }
     for (i = 0; i < derivs.length; i++) {
       var d = derivs[i];
       /* BIP371: em tap_bip32_derivation o valor começa pelo compact size da
@@ -1448,66 +1476,57 @@ var BTC = (function () {
       if (num < 1 || num % 1 !== 0) continue;
       var idxs = [];
       for (j = 0; j < num; j++) idxs.push(readLE32(d.value, 4 + offset + j * 4));
+      var chain = idxs.length >= 2 ? idxs[idxs.length - 2] : -1;
+      var index = idxs.length >= 2 ? idxs[idxs.length - 1] : -1;
+      /* Interpretar "os dois últimos = cadeia/índice" só faz sentido no
+         caminho completo (conta de 3 níveis + cadeia + índice), sem índice
+         endurecido. Fora do padrão nada é tentado: a entrada não assina. */
+      var wellFormed = idxs.length >= 5 &&
+        chain < 0x80000000 && index < 0x80000000;
+
       /* O PSBT do Monitor BTC carrega a impressão digital da CONTA (a única
-         chave que o lado watch-only tem), não a da raiz. Com raiz, o caminho
-         é o completo. Com conta, o prefixo de três níveis identifica a
-         conta; se ele não bater (xpub simples, que não diz o propósito),
-         a própria impressão digital resolve a conta. */
-      var candidates = [];
+         chave que o lado watch-only tem). Com a impressão digital da raiz
+         (BIP174, o normal em coordenadores externos), o caminho é o
+         completo. */
       if (fp === session.hd.fingerprint) {
         var nodeR = await derivePath(session.hd.master, pathText(idxs));
-        candidates.push({
-          d: nodeR.d, Q: pointFromD(nodeR.d), accountId: null,
-          chain: idxs[idxs.length - 2], index: idxs[idxs.length - 1], indices: idxs
-        });
-      } else {
-        var declared = false;
-        if (idxs.length >= 3) {
-          var accPath = pathText(idxs.slice(0, 3));
-          session.fpCache = session.fpCache || {};
-          if (!session.fpCache[accPath]) {
-            session.fpCache[accPath] = bytesToHex(fingerprintOf(
-              await derivePath(session.hd.master, accPath)));
-          }
-          declared = session.fpCache[accPath] === fp;
+        var hitR = keyFrom(fromNode(nodeR, chain, index, idxs), d.key);
+        if (hitR) return hitR;
+        /* A raiz não diz de que conta é o caminho, e o prefixo pode estar
+           errado (xpub simples não identifica o propósito). O par final
+           continua sendo cadeia/índice: as contas entram como candidatas. */
+        if (wellFormed) {
+          var hitAcc = await fromAccounts(chain, index, d.key);
+          if (hitAcc) return hitAcc;
         }
-        if (declared) {
-          var nodeA = await derivePath(session.hd.master, pathText(idxs));
-          candidates.push({
-            d: nodeA.d, Q: pointFromD(nodeA.d), accountId: null,
-            chain: idxs[idxs.length - 2], index: idxs[idxs.length - 1], indices: idxs
-          });
-        } else if (idxs.length >= 2) {
-          /* A xpub simples não identifica o propósito (BIP44 e BIP86 usam a
-             mesma versão), então o prefixo do caminho pode estar errado. A
-             impressão digital identifica a conta; o último par continua
-             sendo cadeia/índice. A chave e o script são verificados abaixo,
-             então resolver a conta aqui não afrouxa a checagem — só deixa
-             de acreditar no prefixo declarado. */
-          var ids = await accountsByFingerprint(session, fp);
-          for (j = 0; j < ids.length; j++) {
-            var k = await session.at(ids[j],
-              idxs[idxs.length - 2], idxs[idxs.length - 1]);
-            candidates.push({
-              d: k.d, Q: k.Q, accountId: ids[j],
-              chain: k.chain, index: k.index, indices: k.indices
-            });
-          }
-        }
+        continue;
       }
-      for (j = 0; j < candidates.length; j++) {
-        var c = candidates[j];
-        var Q = c.Q;
-        var pub = pubCompressed(Q);
-        if (kind === 'p2tr' && bytesToHex(pad32(Q.x)) !== bytesToHex(d.key)) continue;
-        if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(d.key)) continue;
-        if (bytesToHex(scriptForKind(kind, Q)) !== wanted) continue;
-        return {
-          d: c.d, Q: Q, pub: pub, kind: kind,
-          accountId: c.accountId ||
-            (kind === 'p2pkh' ? 'bip44' : kind === 'p2sh-p2wpkh' ? 'bip49' : kind === 'p2wpkh' ? 'bip84' : 'bip86'),
-          chain: c.chain, index: c.index, indices: c.indices
-        };
+      var declared = false;
+      if (idxs.length >= 3) {
+        var accPath = pathText(idxs.slice(0, 3));
+        session.fpCache = session.fpCache || {};
+        if (!session.fpCache[accPath]) {
+          session.fpCache[accPath] = bytesToHex(fingerprintOf(
+            await derivePath(session.hd.master, accPath)));
+        }
+        /* O cache acima só decide se o prefixo declarado é o da conta; não
+           autoriza nada. Quem autoriza é a conferência de chave e script. */
+        declared = session.fpCache[accPath] === fp;
+      }
+      if (declared) {
+        var nodeA = await derivePath(session.hd.master, pathText(idxs));
+        var hitA = keyFrom(fromNode(nodeA, chain, index, idxs), d.key);
+        if (hitA) return hitA;
+      } else if (wellFormed) {
+        /* A xpub simples não identifica o propósito (BIP44 e BIP86 usam a
+           mesma versão), então o prefixo do caminho pode estar errado. A
+           impressão digital identifica a conta; o último par continua sendo
+           cadeia/índice. */
+        var ids = await accountsByFingerprint(session, fp);
+        for (j = 0; j < ids.length; j++) {
+          var hitB = keyFrom(await session.at(ids[j], chain, index), d.key);
+          if (hitB) return hitB;
+        }
       }
     }
 
@@ -2771,12 +2790,23 @@ function scriptForType(type, node) {
 /* Caminho da conta da xpub importada. zpub/ypub identificam o propósito
    pela versão; a xpub simples não identifica (BIP44 e BIP86 usam a mesma
    versão), então o caminho continua vindo do tipo da linha e o Cofre
-   resolve a conta pela impressão digital. */
+   resolve a conta pela impressão digital.
+
+   O índice da conta vem da própria xpub (o filho endurecido de
+   profundidade 3), não do rótulo do tipo: importar a conta 1' de zpub gera
+   m/84'/0'/1'/..., e não m/84'/0'/0'/.... Moeda 0' é a única suportada.
+
+   Os quatro formatos derivam da mesma conta e compartilham a chave de cada
+   índice. Gastar tipos diferentes do mesmo índice liga os endereços pela
+   chave pública; não há risco de roubo, mas é perda de privacidade (o BIP86
+   desaconselha reutilizar a chave interna do Taproot). */
 function accountPathOf(account) {
   const v = account && account.versionType;
-  if (v === 'bip84') return "m/84'/0'/0'";
-  if (v === 'bip49') return "m/49'/0'/0'";
-  return null;
+  const purpose = v === 'bip84' ? 84 : v === 'bip49' ? 49 : null;
+  if (!purpose) return null;
+  const child = account.child == null ? 0 : account.child >>> 0;
+  const index = child & 0x7fffffff;
+  return "m/" + purpose + "'/0'/" + index + "'";
 }
 
 function pathFor(type, chain, index, accountPath) {
@@ -2973,7 +3003,10 @@ var __psbt = (function (BTC) {
    A origem leva a impressão digital da CONTA, e não a da raiz: é o máximo
    que a xpub permite conhecer. O caminho continua completo (m/84'/0'/0'/0/i)
    e o assinante confere a chave e o script antes de usar, então a origem é
-   uma dica de derivação, não uma prova de identidade. */
+   uma dica de derivação, não uma prova de identidade. Para xpub simples o
+   prefixo é apenas o rótulo do tipo da linha (BIP44 e BIP86 usam a mesma
+   versão) e pode não ser a conta real: o Monitor BTC resolve a conta pela
+   impressão digital, outros coordenadores não. */
 
 /* Abaixo disso a saída de troco vira pó e é mais barato somar à taxa. O
    valor é conservador: cobre p2pkh (546) e fica acima do pó de p2wpkh e
