@@ -243,7 +243,7 @@ legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
 nem com uma fonte independente.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`e1ae2c6ee5c1621201bacb631e1d11d320afcfbc05595980983c2826c4885d18` — rode
+`c74cb3d13593b1d053ed7bfddb1d76f5df0593da0536c35726e34c2eacd8c3ca` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
