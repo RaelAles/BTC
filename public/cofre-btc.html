@@ -5701,6 +5701,14 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     text = String(text);
     return text.normalize ? text.normalize('NFKD') : text;
   }
+  /* No campo e na lista de sugestões a palavra aparece composta (NFC): a
+     forma NFKD da lista — jamo coreano solto, acento separado — não é o que
+     se lê, e o jamo decomposto vira quadrado de glifo ausente em muitas
+     fontes. A comparação (`mnemonicFold`) e a seed continuam em NFKD. */
+  function mnemonicDisplay(text) {
+    text = String(text);
+    return text.normalize ? text.normalize('NFC') : text;
+  }
   /* A comparação é feita sem os acentos: quem digita à mão costuma escrever
      `cafe` para `café`, e a lista só tem a forma com acento. Nenhuma lista
      tem duas palavras iguais depois de perder as marcas, então a palavra
@@ -5847,7 +5855,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       return false;
     }
     input.removeAttribute('aria-invalid');
-    setMnemonicValue(input, typed);
+    setMnemonicValue(input, mnemonicDisplay(typed));
     return true;
   }
 
@@ -5906,7 +5914,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       var index = data.fold.indexOf(folded);
       if (index >= 0) {
         input.removeAttribute('aria-invalid');
-        setMnemonicValue(input, data.list[index]);
+        setMnemonicValue(input, mnemonicDisplay(data.list[index]));
         return '';
       }
     }
@@ -6054,7 +6062,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       option.id = 'mnemonic-option-' + i;
       option.setAttribute('role', 'option');
       option.setAttribute('aria-selected', 'false');
-      option.textContent = word;
+      option.textContent = mnemonicDisplay(word);
       mnemonicOptions.appendChild(option);
     });
     mnemonicMatches = matches;
@@ -6080,7 +6088,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     var input = mnemonicOpen;
     var word = mnemonicMatches[index];
     closeMnemonicOptions();
-    setMnemonicValueEnd(input, word);
+    setMnemonicValueEnd(input, mnemonicDisplay(word));
     syncMnemonic();
   }
 
@@ -6309,7 +6317,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     var words = hd ? hd.mnemonic.split(' ') : [];
     mnemonicInputs.forEach(function (input, i) {
       input.removeAttribute('aria-invalid');
-      setMnemonicValueEnd(input, words[i] || '');
+      setMnemonicValueEnd(input, mnemonicDisplay(words[i] || ''));
     });
   }
   document.addEventListener('click', function (ev) {

@@ -208,6 +208,7 @@ console.log('ok   idioma da frase: ' + langCodes.length + ' listas, detecção p
       return entrada.value;
     }
     ${fonteDaFuncao('mnemonicNorm')}
+    ${fonteDaFuncao('mnemonicDisplay')}
     ${fonteDaFuncao('mnemonicFold')}
     ${fonteDaFuncao('mnemonicLangData')}
     ${fonteDaFuncao('setMnemonicLang')}
@@ -271,8 +272,13 @@ console.log('ok   idioma da frase: ' + langCodes.length + ' listas, detecção p
   /* A palavra ambígua volta para a grafia da lista em vigor: `area` em
      espanhol é `área`, e não a forma inglesa. */
   executar("setWords(['']); setLang('spanish'); var entrada = fakeInput('area'); mnemonicInputs[0] = entrada; commitMnemonicWord(entrada)");
-  assert.equal(executar('mnemonicInputs[0].value'), 'área'.normalize('NFKD'),
-    'a grafia canônica segue a lista em vigor');
+  assert.equal(executar('mnemonicInputs[0].value'), 'área',
+    'a grafia canônica segue a lista em vigor e aparece composta');
+  /* A lista coreana é NFKD (jamo solto): o campo mostra a sílaba composta,
+     que é o que as fontes desenham, e a comparação segue em NFKD. */
+  executar("setWords(['']); setLang('korean'); entrada = fakeInput('고등학생'.normalize('NFD')); mnemonicInputs[0] = entrada; commitMnemonicWord(entrada)");
+  assert.equal(executar('mnemonicInputs[0].value'), '고등학생',
+    'a palavra coreana aparece composta no campo');
   executar("setWords(['']); setLang('english'); entrada = fakeInput('area'); mnemonicInputs[0] = entrada; commitMnemonicWord(entrada)");
   assert.equal(executar('mnemonicInputs[0].value'), 'area',
     'a grafia canônica inglesa é preservada');
