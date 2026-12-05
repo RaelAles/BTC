@@ -175,8 +175,9 @@ computed in the browser. The Worker remains a data source and can lie.
   address, already visible in the transaction's hex); if it is still in the
   mempool, it joins the package with the fee it already pays and the target is
   recomputed. Without an answer about the height, CPFP is refused. The chain
-  stops at 25 pending transactions including the parent: the mempool's ancestor
-  limit counts the transaction itself, so there is room for 24 ancestors.
+  stops at 24 pending transactions including the parent: the mempool's ancestor
+  limit counts the child itself, so those 24 are already the 24 ancestors it
+  can have, plus itself at the 25-transaction limit.
   A pending transaction of this wallet that descends into a third-party input
   also keeps the extra-request warning on, even when the parent's fee is
   already known.

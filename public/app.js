@@ -3556,15 +3556,25 @@
     }).join('<br>');
   }
 
+  /* A taxa de um recebimento é a do pagador: ela só passa a existir no
+     payload depois do CPFP, que apura o pacote para acelerar, e não é nossa.
+     O resumo soma só a taxa das transações que gastam algo desta carteira. */
+  function historyFee(txs) {
+    var fee = 0;
+    txs.forEach(function (tx) {
+      if (tx.direction !== 'in') fee += Number(tx.fee_sats) || 0;
+    });
+    return fee;
+  }
+
   /* O resumo do extrato: quatro pares legenda/valor com o plural do rótulo
      pela contagem e a marcação de valor do sistema. */
   function renderHistoryTotals(d) {
     var txs = d.transactions || [];
-    var sum = { received: 0, sent: 0, fee: 0 };
+    var sum = { received: 0, sent: 0, fee: historyFee(txs) };
     txs.forEach(function (tx) {
       if (tx.direction === 'in') sum.received += Number(tx.received_sats) || 0;
       if (tx.direction === 'out') sum.sent += Number(tx.sent_sats) || 0;
-      sum.fee += Number(tx.fee_sats) || 0;
     });
     /* O resumo é a leitura curta do extrato (VG-ABS-04): quatro pares
        legenda/valor — a legenda em cima e o valor embaixo, na mesma coluna —,
