@@ -141,12 +141,23 @@ export function scriptForType(type, node) {
 /* Caminho da conta da xpub importada. zpub/ypub identificam o propósito
    pela versão; a xpub simples não identifica (BIP44 e BIP86 usam a mesma
    versão), então o caminho continua vindo do tipo da linha e o Cofre
-   resolve a conta pela impressão digital. */
+   resolve a conta pela impressão digital.
+
+   O índice da conta vem da própria xpub (o filho endurecido de
+   profundidade 3), não do rótulo do tipo: importar a conta 1' de zpub gera
+   m/84'/0'/1'/..., e não m/84'/0'/0'/.... Moeda 0' é a única suportada.
+
+   Os quatro formatos derivam da mesma conta e compartilham a chave de cada
+   índice. Gastar tipos diferentes do mesmo índice liga os endereços pela
+   chave pública; não há risco de roubo, mas é perda de privacidade (o BIP86
+   desaconselha reutilizar a chave interna do Taproot). */
 export function accountPathOf(account) {
   const v = account && account.versionType;
-  if (v === 'bip84') return "m/84'/0'/0'";
-  if (v === 'bip49') return "m/49'/0'/0'";
-  return null;
+  const purpose = v === 'bip84' ? 84 : v === 'bip49' ? 49 : null;
+  if (!purpose) return null;
+  const child = account.child == null ? 0 : account.child >>> 0;
+  const index = child & 0x7fffffff;
+  return "m/" + purpose + "'/0'/" + index + "'";
 }
 
 export function pathFor(type, chain, index, accountPath) {
