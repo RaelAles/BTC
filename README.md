@@ -70,7 +70,10 @@ background watch with the page closed.
    summary counts received and sent by transaction direction — a transaction
    that only moves funds inside the wallet does not enter those totals —,
    while the list shows each address flow, including change; that is why the
-   `+` on change may not appear in the received total. The list is paginated,
+   `+` on change may not appear in the received total. The fee total follows
+   the same rule: it sums only transactions that spend something of this
+   wallet, so an incoming payment's fee — the payer's fee, resolved only after
+   a CPFP — never inflates the summary. The list is paginated,
    with the page size fitted to the visible area. An eligible pending
    transaction gets a single action, **speed up**. Underneath, the system
    chooses between replacing the transaction (RBF) and creating a child
@@ -116,7 +119,10 @@ a session, the Durable Object reuses the connection. With more than one
 configured server, the connections are opened in parallel and the first to
 answer wins. It stores nothing.
 
-Electrum sees the scripthashes, txids, IP and timing. The Worker sees the same
+Electrum sees the scripthashes, txids, IP and timing. Speeding up a pending
+incoming payment also asks for the history of the address that funded it (one
+per spent script) and for its previous transactions: the same set already
+visible in the transaction's hex, nothing beyond it. The Worker sees the same
 plus raw transactions and the signed transaction at broadcast; raw
 transactions include their public scripts. There is no Esplora, database,
 D1/KV/R2 or private key.
@@ -166,6 +172,25 @@ computed in the browser. The Worker remains a data source and can lie.
   kind of request a send already makes for its own inputs. If the server does
   not return one of them, CPFP is refused instead of estimating over the
   payer's value. The hex stays only in session memory, like everything else.
+- A pending parent outside the wallet changes the math: the miner sees the
+  whole package, not just parent+child. That ancestor's height comes from a
+  `scripthash.get_history` on the script its input spends (the payer's source
+  address, already visible in the transaction's hex); if it is still in the
+  mempool, it joins the package with the fee it already pays and the target is
+  recomputed. Without an answer about the height, CPFP is refused. The chain
+  stops at 24 pending transactions including the parent: the mempool's ancestor
+  limit counts the child itself, so those 24 are already the 24 ancestors it
+  can have, plus itself at the 25-transaction limit. That count and the
+  ancestor **size** limit (101 kvB) are node defaults (`limitancestorcount`,
+  `limitancestorsize`), not protocol constants: the package also stops when the
+  sum of the pending vsizes passes the size limit, instead of letting the relay
+  reject it with a technical message.
+  A pending transaction of this wallet that descends into a third-party input
+  also keeps the extra-request warning on: `parent_fee_known` only says whether
+  the fee has been computed, and the warning follows the requests the click
+  will still make (`external_inputs`), not the fee already known.
+  `parent_fee_known` stays in the payload as an API field documented here and
+  covered by the tests; the screen itself reads `external_inputs`.
 - The screen shows a single action, labelled **speed up**. RBF is preferred
   when the original signals BIP125; without a signal, CPFP is preferred when
   available, because it does not depend on full RBF. If CPFP does not fit, replacement remains
@@ -463,7 +488,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `electrum.test.mjs` | Protocol, pipelining, timeouts and errors. |
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment, and refusals. |
+| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment (with the payer's pending chain), and refusals. |
 | `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
 | `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |
@@ -572,7 +597,9 @@ package.json
   at 2,500 items, and a large scan batch may be refused with 429; the screen
   retries after `Retry-After`.
 - **Electrum sees the queried scripthashes** (TLS hides them from the network
-  path, not from the server). The Cofre remains the authoritative signer.
+  path, not from the server) — including, on a **speed up** click for a pending
+  incoming payment, the payer's source address. The Cofre remains the
+  authoritative signer.
 - **The Worker sees scripthashes, txids, raw transactions and the signed
   transaction at broadcast**; raw transactions contain their public scripts.
   It does not receive the xpub or the derived address/pubkey list. A
@@ -587,14 +614,13 @@ package.json
   Merkle proof, PoW or second-source check. A Worker that omits a spend and
   adjusts the balance can still induce an invalid PSBT, which the network
   rejects.
-- **Incoming CPFP checks the parent, not its own parent chain.** The child
-  makes the parent+child package reach the target fee. If the payer spent an
-  unconfirmed output, the real package is larger and the effective fee can
-  land below target: confirmation takes longer, nothing is lost, and the child
-  (which signals RBF) can be bumped again. There is no extra query to learn
-  the height of the payer's transactions. And when the parent is large and
-  your output is small, the child's own fee becomes high; some servers refuse
-  the broadcast because of a fee cap.
+- **Incoming CPFP checks the parent and its pending chain.** The child makes
+  the package the miner sees reach the target fee: parent, plus the ancestors
+  still in the mempool (whose height is queried on the script they spend, one
+  request per level), plus the child. When the server does not say whether a
+  transaction is already in a block, CPFP is refused instead of estimating.
+  And when the parent is large and your output is small, the child's own fee
+  becomes high; some servers refuse the broadcast because of a fee cap.
 - **Mainnet only.** The project works with Bitcoin mainnet keys and addresses.
 - **RBF.** New transactions signal BIP125. The **replacement** path is only
   used for a pending transaction with confirmed inputs and unspent change;
