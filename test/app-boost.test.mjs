@@ -65,7 +65,8 @@ for (const key of [
   'transação anterior da entrada ' + 'a'.repeat(64) + ' não encontrada',
   'transação pai não encontrada para o non_witness_utxo',
   'taxa da transação original indisponível',
-  'endereço de troco indisponível'
+  'endereço de troco indisponível',
+  'a transação tem pendentes demais na cadeia; não é possível conferir o pacote'
 ]) {
   assert.equal(boostTransientKey(key), true, 'recusa transitória: ' + key);
 }
