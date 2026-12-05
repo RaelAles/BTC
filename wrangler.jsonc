@@ -73,6 +73,10 @@
   "vars": {
     // Fonte única de saldo/histórico: servidor Electrum (Sparrow usa os mesmos).
     "ELECTRUM_SERVERS": "electrum.jhoenicke.de:50002:tls,e.keff.org:50002:tls,fulcrum.grey.pw:51002:tls,electrum.diynodes.com:50022:tls",
-    "ELECTRUM_TIMEOUT_MS": "8000"
+    "ELECTRUM_TIMEOUT_MS": "8000",
+    // Teto de taxa da própria transação aceito no broadcast (sat/kvB). O
+    // Electrum não publica o maxfeerate do nó; 100000 = 100 sat/vB, o padrão
+    // do sendrawtransaction do Core. Sai no /api/fees como max_fee_kvb.
+    "FEE_CAP_KVB": "100000"
   }
 }
