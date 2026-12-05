@@ -249,7 +249,7 @@ an
 independent source.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `6ccc3567dbfc9ce5d83802cc8ed3a95bae47195dc3a1078ef9c40d860e0fc790` —
+file is `3556a1049fc85a9b3227dac328aa1ca328da18986a239da27fe3fb6eabb2bbd4` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
@@ -568,6 +568,10 @@ package.json
   scripthashes. The Durable Object only stays awake while a screen is open.
 - **Gap limit.** Addresses after 50 consecutive unused ones are invisible; an
   interrupted scan shows "incomplete search" instead of a final balance.
+- **Mnemonic shown in NFC.** The Cofre displays the phrase composed (NFC) and
+  folds both the phrase and the secret phrase to NFKD for the seed, as BIP39
+  requires. A phrase copied into a wallet that does not normalize would not
+  produce the same seed.
 - **Subscriptions cover used scripthashes and the gap tail**, not the whole
   wallet. A payment beyond the tail only appears in a new scan.
 - **No 24/7 watch.** Closing the page ends the session; there is no monitoring
