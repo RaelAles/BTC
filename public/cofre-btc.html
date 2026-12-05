@@ -2180,7 +2180,11 @@
   .key-action[hidden] { display: none; }
   .key-action {
     display: block;
+    /* A largura do rótulo mais longo ("gekopieerd"), para o "copiar" ↔
+       "copiado" não refluiar a chave ao lado. */
+    min-width: 10ch;
     margin: var(--space-3) 0 0 auto;
+    text-align: center;
   }
   .key-line .key-action { margin: 0; }
   /* As tabelas de revisão do PSBT seguem o desenho e a largura das chaves,
