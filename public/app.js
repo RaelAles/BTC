@@ -2086,7 +2086,7 @@
       state.feesRetryTimer = 0;
     }
     syncDownloadButton();
-    updateFeeVisibility(addressProblem);
+    updateFeeVisibility();
     /* o custo de cada nível depende do valor, do destino e do preview que
        acabou de mudar; é o único lugar em que todos os três se encontram */
     renderFeeLine();
@@ -2095,15 +2095,13 @@
     schedulePsbt();
   }
 
-  /* A seção de taxa só aparece quando há valor e destino válidos: é quando
-     o preview consegue cotar a taxa em BTC. Sem os dois, não haveria custo
-     para mostrar; destino recusado também esconde o grupo. */
-  function updateFeeVisibility(addressProblem) {
+  /* A taxa em sat/vB não depende do valor nem do destino: aparece assim que
+     a estimativa chega. O custo em BTC (e o percentual) é que só entra
+     quando o preview cotou o par valor/destino digitado — ver renderFeeLine. */
+  function updateFeeVisibility() {
     var section = $('#fee-section');
     if (!section) return;
-    var amount = amountSats();
-    var address = $('#send-address') ? $('#send-address').value.trim() : '';
-    section.hidden = !!addressProblem || !(amount > 0 && addressLooksValid(address));
+    section.hidden = !feeRateOk(feeRateNow());
   }
 
   /* O máximo depende do destino (tamanho do script) e da taxa. A conta roda
