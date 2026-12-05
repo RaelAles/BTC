@@ -28,9 +28,10 @@ Cloudflare, e a xpub não é enviada ao Worker.
   vivo bastam para produzir um PSBT v0 sem assinatura, com troco, sem o
   servidor escolher moedas.
 - Um **visualizador de histórico**: uma tabela com os endereços da carteira
-  que participam de cada transação, agrupados por bloco, do mempool para o
-  bloco mais recente, com o endereço e o valor com sinal. Uma transação
-  pendente pode ser acelerada por CPFP ou substituída por RBF.
+  que participam de cada transação, agrupados por transação, do mempool para
+  o bloco mais recente, com o começo do txid (link para o mempool.space),
+  o endereço e o valor com sinal. Uma transação pendente pode ser acelerada
+  por CPFP ou substituída por RBF.
 - Um **portão de transmissão**: o PSBT assinado é conferido contra a carteira
   antes de qualquer coisa ir para a rede. A publicação só acontece depois do
   clique explícito em **confirmar**.
@@ -49,14 +50,15 @@ em segundo plano com a tela fechada.
    sempre o primeiro índice sem uso daquele ramo (`último usado + 1`), para o
    pagador escolher o formato. O rótulo é só o BIP (`bip86`, `bip84`,
    `bip49`, `bip44`), e cada endereço tem um botão de copiar.
-3. **Histórico agrupado por bloco**, do mais recente para o mais antigo, com
-   uma linha por endereço da carteira no mesmo desenho dos endereços de
-   receber: o bloco como rótulo da linha, o endereço e o valor com sinal no
-   lugar do botão de copiar. As linhas do mempool usam hífens da largura dos
-   blocos (a palavra `pendente` fica no rótulo acessível), e um divisor de
-   pontos as separa das confirmadas. Não há legenda de entrada, saída ou
-   troco: o sinal e a cor do valor já mostram o que entrou e o que saiu, e a
-   taxa fica só no resumo, porque não tem endereço. O sinal segue o fluxo da
+3. **Histórico agrupado por transação**, do mais recente para o mais antigo,
+   com uma linha por endereço da carteira no mesmo desenho dos endereços de
+   receber: o começo do txid como rótulo da linha (link para o mempool.space),
+   o endereço e o valor com sinal no lugar do botão de copiar. As linhas do
+   mempool mostram `mempool` no lugar do txid (a palavra `pendente` fica no
+   rótulo acessível), e um divisor de pontos as separa das confirmadas. Não há
+   legenda de entrada, saída ou troco: o sinal e a cor do valor já mostram o
+   que entrou e o que saiu, e a taxa fica só no resumo, porque não tem
+   endereço. O sinal segue o fluxo da
    carteira: `+` no que entrou e `−` no que saiu. Acima da lista, o resumo
    mostra os endereços únicos usados e os totais de recebido, enviado e taxas.
    O valor de cada linha é o que passou por aquele endereço na transação,
