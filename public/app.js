@@ -3892,9 +3892,9 @@
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(function () {
       if (!state.xpub) return;
-      // com o tempo real aberto quem avisa é o Durable Object; o polling
-      // fica só como rede de segurança, bem mais espaçado.
-      if (state.watch && state.watch.readyState === 1) return;
+      /* Rede de segurança independente do tempo real: um WebSocket aberto
+         pode parar de entregar avisos sem fechar (falha silenciosa), e a
+         reconsulta periódica é o que garante o estado real em 30 s. */
       load(true);
     }, 30000);
   }
