@@ -603,8 +603,9 @@ package.json
 - **O PSBT é um retrato.** Não há reserva de moeda. Se outra carteira gastar
   uma entrada antes da assinatura/transmissão, a rede recusa a transação e é
   preciso criar outro PSBT.
-- **Polling de segurança.** Sem WebSocket em funcionamento, a tela recarrega
-  a cada 30 segundos; cada recarga começa uma varredura completa nova.
+- **Polling de segurança.** A tela recarrega a cada 30 segundos, com ou sem
+  WebSocket em funcionamento; cada recarga começa uma varredura completa nova.
+  O tempo real acelera o aviso, mas não substitui essa reconsulta.
 - **Estimador de taxa.** O `estimatefee` é histórico: pode ficar acima ou
   abaixo da fila atual. A tela usa a fonte principal e um cache curto; não há
   histograma nem piso econômico; só o piso de relay aparece como aviso.
