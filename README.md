@@ -256,8 +256,16 @@ the summary's fee label. The Cofre does not compare it with `estimatefee` or
 an
 independent source.
 
+`signPsbt(bytes, hd, auxRand)` accepts either 32 fixed bytes or a generator
+function that returns 32 fresh bytes for each Taproot input; omitting
+`auxRand` uses 32 zero bytes, and any other value is rejected. With a
+generator, signing the same Taproot PSBT twice produces different but valid
+signatures, while the txid of a key-path-only transaction stays the same;
+ECDSA inputs remain deterministic. The same rule is enforced inside
+`bip340Sign`, which is exported by the core.
+
 Before opening it, compare the published hash: the sha256 of the published
-file is `9308830f2bfa7dc0bd37c5fbf615f78fc8791107505a4f2f87b0da9500a6d035` —
+file is `cc6d12b5dde1f495391e0bb6320e985598d2f30abedfaeb964cab7f48fc1f77e` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
@@ -502,7 +510,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `electrum.test.mjs` | Protocol, pipelining, timeouts and errors. |
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment (with the payer's pending chain), and refusals. |
+| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment (with the payer's pending chain), replacement and CPFP on a Taproot account signed by the Cofre's embedded core, and refusals. |
 | `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
 | `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |

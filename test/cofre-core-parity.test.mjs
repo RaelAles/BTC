@@ -17,19 +17,10 @@
 
    node test/cofre-core-parity.test.mjs */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createRequire } from 'node:module';
 import BTC from '../src/btc-core.js';
-import { embeddedCore } from '../scripts/sync-cofre-core.mjs';
+import { loadCofreCore } from './cofre-core-fixture.mjs';
 
-const html = readFileSync(new URL('../public/cofre-btc.html', import.meta.url), 'utf8');
-const dir = mkdtempSync(join(tmpdir(), 'cofre-parity-'));
-const coreFile = join(dir, 'core.cjs');
-writeFileSync(coreFile, embeddedCore(html));
-const require = createRequire(import.meta.url);
-const C = require(coreFile);
+const C = loadCofreCore();
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
@@ -49,6 +40,20 @@ for (const [label, fn] of [
   ['b64 roundtrip', (core) => hex(core.b64decode(core.b64encode(bytes('00ff10'))))]
 ]) {
   assert.equal(fn(BTC), fn(C), label);
+}
+
+/* ---------------- aux do BIP340: mesma validação nas duas cópias ---------------- */
+{
+  for (const core of [BTC, C]) {
+    assert.throws(() => core.bip340Sign(3n, new Uint8Array(32), new Uint8Array(16)),
+      /aux Schnorr/, 'aux de 16 bytes é recusado');
+    assert.throws(() => core.bip340Sign(3n, new Uint8Array(32), () => new Uint8Array(32)),
+      /aux Schnorr/, 'função de aux é recusada dentro do bip340Sign');
+  }
+  assert.equal(hex(BTC.bip340Sign(3n, new Uint8Array(32), new Uint8Array(32))),
+    hex(C.bip340Sign(3n, new Uint8Array(32), new Uint8Array(32))),
+    'aux de 32 bytes assina igual nas duas cópias');
+  console.log('ok   aux do BIP340 validado nas duas cópias');
 }
 
 /* ---------------- validações malformadas: as duas recusam ---------------- */
@@ -351,5 +356,4 @@ function psbtWithGlobal(global, inputs, outputs) {
   console.log('ok   estrutura das saídas igual nas duas cópias');
 }
 
-rmSync(dir, { recursive: true, force: true });
 console.log('\ntestes de paridade do núcleo passaram');

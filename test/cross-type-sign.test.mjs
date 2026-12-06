@@ -9,10 +9,6 @@
 
    node test/cross-type-sign.test.mjs */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createRequire } from 'node:module';
 import { deriveAddress, parseXpub } from '../src/derivation.js';
 import { scripthash, openElectrum, setConnectOverride } from '../src/electrum.js';
 import { WalletScanner } from '../src/wallet-sync.js';
@@ -20,16 +16,12 @@ import { broadcastSignedPsbt } from '../src/broadcast.js';
 import BTC from '../src/btc-core.js';
 import { startFakeElectrum, nodeConnect } from './fake-electrum.mjs';
 import { makeTx } from './tx-fixture.mjs';
-import { embeddedCore } from '../scripts/sync-cofre-core.mjs';
+import { loadCofreCore } from './cofre-core-fixture.mjs';
 
 setConnectOverride(nodeConnect);
 
 /* Núcleo do Cofre, extraído do HTML como nos testes do cofre. */
-const html = readFileSync(new URL('../public/cofre-btc.html', import.meta.url), 'utf8');
-const dir = mkdtempSync(join(tmpdir(), 'cofre-cross-'));
-const coreFile = join(dir, 'core.cjs');
-writeFileSync(coreFile, embeddedCore(html));
-const C = createRequire(import.meta.url)(coreFile);
+const C = loadCofreCore();
 
 const bits = '1' + '0'.repeat(255);
 const hd = await BTC.deriveHD(bits);
@@ -201,5 +193,4 @@ function psbtWithOrigin({ kind, script, pub, path, fingerprint }) {
     'impressão digital alheia não assina script da carteira');
 }
 
-rmSync(dir, { recursive: true, force: true });
 console.log('ok   UTXO de formato diferente do BIP da xpub: monitor monta, Cofre assina e monitor transmite');
