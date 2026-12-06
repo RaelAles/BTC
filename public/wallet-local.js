@@ -1638,15 +1638,22 @@ var BTC = (function () {
     var dd = mod(d, N);
     var Q = pointFromD(dd);
     if (!hasEvenY(Q)) dd = mod(N - dd, N);
-    var Px = xonlyOf(pointFromD(dd));
-    var auxRand = aux && aux.length === 32 ? aux : new Uint8Array(32);
+    /* Negar o escalar nega a ordenada e conserva a abcissa: Px e Rx saem do
+       mesmo ponto já calculado, sem uma segunda multiplicação escalar. */
+    var Px = xonlyOf(Q);
+    if (aux == null) aux = new Uint8Array(32);
+    if (typeof aux === 'function' || aux.length !== 32) {
+      throw new Error('aux Schnorr precisa de 32 bytes');
+    }
+    var ddBytes = pad32(dd);
+    var auxHash = taggedHash('BIP0340/aux', aux);
     var t = new Uint8Array(32);
-    for (var i = 0; i < 32; i++) t[i] = pad32(dd)[i] ^ taggedHash('BIP0340/aux', auxRand)[i];
+    for (var i = 0; i < 32; i++) t[i] = ddBytes[i] ^ auxHash[i];
     var k0 = BigInt('0x' + bytesToHex(taggedHash('BIP0340/nonce', concatBytes(t, Px, msg)))) % N;
     if (k0 === 0n) throw new Error('nonce Schnorr nulo');
     var R = pointFromD(k0);
     var k = hasEvenY(R) ? k0 : mod(N - k0, N);
-    var Rx = xonlyOf(pointFromD(k));
+    var Rx = xonlyOf(R);
     var e = BigInt('0x' + bytesToHex(taggedHash('BIP0340/challenge', concatBytes(Rx, Px, msg)))) % N;
     var s = mod(k + e * dd, N);
     var sig = concatBytes(Rx, pad32(s));
