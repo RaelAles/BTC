@@ -326,16 +326,23 @@ instalado e o servidor de desenvolvimento rodando) e grava um screenshot em
 ### Assets e performance
 
 `npm run build` minifica `public/app.js`, `public/wallet-local.js`,
-`public/style.css` e `public/fontes.css` em `public/dist/` e reescreve o SRI
+`public/style.css` e `public/fontes.css` em `public/dist/`, extrai as três
+faces de `fontes.css` para `public/fontes/*.woff2` e reescreve o SRI
 de `public/index.html`. A página publicada aponta só para os bundles de
-`dist`; os arquivos-fonte em `public/` continuam versionados.
+`dist` e para as faces extraídas; os arquivos-fonte em `public/` continuam
+versionados.
 
 O CSS de `@font-face` é ligado no `<head>` antes da folha de estilo, como no
-sistema ASCII UI: a primeira pintura já usa as métricas da fonte embutida. O
-`font-display: block` mantém o texto oculto só enquanto o woff2 embutido é
-decodificado, em vez de pintar a monoespaçada do sistema e trocar o tamanho
-aparente depois. Mantenha a minificação e o Rocket Loader da Cloudflare
-desligados: o SRI é calculado sobre os bytes de `dist`.
+sistema ASCII UI. O `font-display: block` mantém o texto oculto só enquanto o
+woff2 carrega, em vez de pintar a monoespaçada do sistema e trocar o tamanho
+aparente depois; a face regular é pré-carregada, então ela viaja junto da
+folha de estilo, não depois. O `fontes.css` de origem mantém os data URIs (o
+Cofre standalone copia esse texto), mas o CSS publicado só aponta para
+`/fontes/`. As réguas das duas primeiras molduras já chegam desenhadas no
+`index.html`, então o maior texto entra na primeira pintura e não depois do
+`app.min.js`; o `fillFrames()` reescreve o mesmo conteúdo no arranque.
+Mantenha a minificação e o Rocket Loader da Cloudflare desligados: o SRI é
+calculado sobre os bytes de `dist`.
 
 ## Publicação
 
@@ -528,11 +535,15 @@ public/
     wallet-local.min.js  wallet-local.js minificado (SRI)
     style.min.css        style.css minificado (SRI)
     fontes.min.css       @font-face minificado (SRI, antes do estilo)
+  fontes/
+    ascii-mono-400.woff2         face regular (pré-carregada no index)
+    ascii-mono-700.woff2         face negrito
+    ascii-mono-400-italic.woff2  face itálico
   .well-known/
     ard.json             manifesto ARD (catálogo de agentes vazio)
     ai-catalog.json      nome anterior, mesmo manifesto
 scripts/
-  build-assets.mjs       minifica em public/dist e atualiza o SRI do index.html
+  build-assets.mjs       minifica em public/dist, extrai as faces e atualiza o SRI do index.html
   build-icons.mjs        gera os ícones da PWA a partir do icon.svg
   sync-cofre-core.mjs    extrai o núcleo do Cofre para os testes de paridade
   sync-cofre-css.mjs     reinjeta o estilo da skill no Cofre
