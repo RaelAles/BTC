@@ -1404,6 +1404,8 @@
     updateScroll();
   }
   function fillFrames() {
+    /* O mesmo conteúdo está escrito à mão em `public/index.html` (`.edge`);
+       mudar a contagem aqui exige mudar lá. */
     $$('.edge').forEach(function (el) {
       el.innerHTML = '<span>+</span><span class="fill">' + '-'.repeat(240) + '</span><span>+</span>';
     });
@@ -3786,7 +3788,9 @@
     }
     state.busy = true;
     stopScan();
-    closeWatch();
+    /* Troca de carteira muda a assinatura do tempo real; a reconsulta da mesma
+       carteira pode manter a conexão aberta. */
+    if (!sameWallet) closeWatch();
     /* `keepView` mantém o retrato anterior na tela; `quiet` não troca a
        linha de recado de uma atualização silenciosa. */
     showScan(null, keepView, quiet);
@@ -3847,6 +3851,9 @@
       startFeeTimer();
       schedule();
       openWatch();
+      /* Endereço novo descoberto nesta varredura entra na assinatura sem
+         fechar a conexão: se o socket abriu agora, o onopen já assina. */
+      subscribeWatch(state.watch);
     } catch (e) {
       if (state.scanning && state.scanner) {
         scanIncomplete(msg('busca interrompida: o saldo pode estar incompleto. {message}', {
@@ -3892,6 +3899,8 @@
     if (state.timer) clearInterval(state.timer);
     state.timer = setInterval(function () {
       if (!state.xpub) return;
+      /* campo editado: quem decide a hora de consultar é o auto-load */
+      if ($('#xpub').value.trim() !== state.xpub) return;
       /* Rede de segurança independente do tempo real: um WebSocket aberto
          pode parar de entregar avisos sem fechar (falha silenciosa), e a
          reconsulta periódica é o que garante o estado real em 30 s. */
