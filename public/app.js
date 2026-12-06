@@ -3122,7 +3122,13 @@
      passe da área. As posições são relativas à própria tabela, então a
      rolagem e a entrada em foco não mudam o resultado. Abaixo do piso do card
      a página inteira rola (VG-LAY-12) e a referência passa a ser a altura da
-     janela. */
+     janela.
+
+     O respiro que sobra depois da última linha entra na conta: a margem
+     inferior da tabela também é área rolável, e sem descontá-la a página
+     termina alguns pixels depois do fim da área que rola. Com isso a página
+     medida cabe inteira, a lista não rola e o paginador (VG-LST-08) já
+     aparece na abertura da tela e na troca de página. */
   function fitHistoryRows(rows) {
     var list = $('#history-list');
     var body = list && list.tBodies ? list.tBodies[0] : null;
@@ -3131,12 +3137,14 @@
     if (!list || !body || !sc || list.hidden) return 0;
     var pageScroll = !!page && page.classList.contains('is-page-scroll');
     var listRect = list.getBoundingClientRect();
+    var tail = parseFloat(window.getComputedStyle(list).marginBottom) || 0;
     /* na rolagem única a página inteira rola, então a página da tabela vale
        uma tela de linhas; prender a sobra abaixo do cabeçalho deixaria uma ou
        duas linhas por página em telas baixas. */
     var limit = pageScroll
       ? window.innerHeight
       : sc.clientHeight - (listRect.top - sc.getBoundingClientRect().top + sc.scrollTop);
+    limit -= tail;
     // o corpo sai mesmo quando a área não comporta uma linha: a medida é o
     // único ponto que limpa a tabela antes do desenho da página.
     body.innerHTML = '';
@@ -3281,7 +3289,9 @@
 
   /* Paginador mínimo (VG-LST-08): uma página por vez, com a seta fora de
      alcance em --dim e aria-disabled. Ele aparece no lugar da seta de
-     rolagem quando a lista tem mais de uma página e a rolagem chega ao fim. */
+     rolagem quando a lista tem mais de uma página e a rolagem chega ao fim;
+     como a página medida (VG-LST-03) não deixa sobra, isso vale desde a
+     abertura da tela e a troca de página. */
   function setPagerEdge(btn, enabled) {
     if (!btn) return;
     btn.classList.toggle('is-off', !enabled);
