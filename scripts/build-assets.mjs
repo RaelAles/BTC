@@ -2,8 +2,13 @@
 /* Gera os assets minificados de public/dist e atualiza o SRI no index.html.
 
    O index publicado aponta para os arquivos de dist. A folha de fontes é
-   ligada antes da folha de estilo, como no sistema ASCII UI, para a primeira
-   pintura já usar as métricas da fonte embutida.
+   ligada antes da folha de estilo, como no sistema ASCII UI.
+
+   fontes.css guarda os recortes em data URI (o Cofre standalone copia o
+   mesmo texto), mas o index publicado não precisa carregar ~63 KiB de base64
+   no caminho crítico: o build extrai as faces para public/fontes/*.woff2 e
+   deixa no dist/fontes.min.css só o @font-face apontando para elas. Assim o
+   CSS render-blocking fica pequeno e o index pré-carrega a face regular.
 
    Uso:
      node scripts/build-assets.mjs
@@ -17,6 +22,7 @@ import { transformSync } from 'esbuild';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
 const distDir = path.join(publicDir, 'dist');
+const fontsDir = path.join(publicDir, 'fontes');
 const indexPath = path.join(publicDir, 'index.html');
 
 const assets = [
@@ -43,12 +49,43 @@ function read(file) {
   return fs.readFileSync(path.join(publicDir, file), 'utf8');
 }
 
+const FACE_BLOCK = /@font-face\s*\{[\s\S]*?\}/g;
+const INLINE_FONT = /url\(data:font\/woff2;base64,([A-Za-z0-9+/=]+)\)/;
+
+/* Troca cada src em data URI pela face equivalente em /fontes/, nomeada pelo
+   peso e estilo declarados no próprio bloco. O retorno separa o CSS das faces
+   para o build gravar os dois lados a partir da mesma fonte. */
+function externalizeFonts(css) {
+  const fonts = new Map();
+  const out = css.replace(FACE_BLOCK, (block) => {
+    const inline = INLINE_FONT.exec(block);
+    if (!inline) return block;
+    const weight = (/font-weight:\s*(\d+)/.exec(block) || [])[1];
+    const style = (/font-style:\s*(\w+)/.exec(block) || [])[1];
+    if (!weight || !style) {
+      throw new Error('@font-face de fontes.css sem font-weight/font-style');
+    }
+    const name = 'ascii-mono-' + weight + (style === 'italic' ? '-italic' : '') + '.woff2';
+    fonts.set(name, Buffer.from(inline[1], 'base64'));
+    return block.replace(inline[0], `url(/fontes/${name})`);
+  });
+  if (!fonts.size) throw new Error('fontes.css não tem faces embutidas para extrair');
+  return { css: out, fonts };
+}
+
 function buildOutputs() {
   const outputs = new Map();
+  const fonts = new Map();
   for (const asset of assets) {
-    outputs.set(asset.out, minify(read(asset.source), asset.loader));
+    let source = read(asset.source);
+    if (asset.source === 'fontes.css') {
+      const extracted = externalizeFonts(source);
+      for (const [name, bytes] of extracted.fonts) fonts.set(name, bytes);
+      source = extracted.css;
+    }
+    outputs.set(asset.out, minify(source, asset.loader));
   }
-  return outputs;
+  return { outputs, fonts };
 }
 
 function tagFor(asset, outputs) {
@@ -141,7 +178,7 @@ function buildIndex(html, outputs) {
   return out + html.slice(at);
 }
 
-const outputs = buildOutputs();
+const { outputs, fonts } = buildOutputs();
 const currentIndex = fs.readFileSync(indexPath, 'utf8');
 const nextIndex = buildIndex(currentIndex, outputs);
 const check = process.argv.includes('--check');
@@ -152,6 +189,13 @@ if (check) {
     const file = path.join(distDir, name);
     if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== code) {
       console.error('desatualizado: public/dist/' + name);
+      ok = false;
+    }
+  }
+  for (const [name, bytes] of fonts) {
+    const file = path.join(fontsDir, name);
+    if (!fs.existsSync(file) || !fs.readFileSync(file).equals(bytes)) {
+      console.error('desatualizado: public/fontes/' + name);
       ok = false;
     }
   }
@@ -169,6 +213,14 @@ if (check) {
   for (const [name, code] of outputs) {
     fs.writeFileSync(path.join(distDir, name), code);
   }
+  fs.mkdirSync(fontsDir, { recursive: true });
+  for (const [name, bytes] of fonts) {
+    fs.writeFileSync(path.join(fontsDir, name), bytes);
+  }
+  /* Face retirada de fontes.css não pode ficar publicada como sobra. */
+  for (const name of fs.readdirSync(fontsDir)) {
+    if (name.endsWith('.woff2') && !fonts.has(name)) fs.unlinkSync(path.join(fontsDir, name));
+  }
   fs.writeFileSync(indexPath, nextIndex);
-  console.log('ok   public/dist gerado e SRI do index atualizado');
+  console.log('ok   public/dist e public/fontes gerados, SRI do index atualizado');
 }

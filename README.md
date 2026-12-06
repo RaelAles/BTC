@@ -331,16 +331,20 @@ Chromium installed and the dev server running) and writes a screenshot to
 ### Assets and performance
 
 `npm run build` minifies `public/app.js`, `public/wallet-local.js`,
-`public/style.css` and `public/fontes.css` into `public/dist/` and rewrites
-the SRI in `public/index.html`. The published page points only to the `dist`
-bundles; the sources in `public/` stay versioned.
+`public/style.css` and `public/fontes.css` into `public/dist/`, extracts the
+three faces of `fontes.css` into `public/fontes/*.woff2` and rewrites the SRI
+in `public/index.html`. The published page points only to the `dist` bundles
+and to the extracted faces; the sources in `public/` stay versioned.
 
 The `@font-face` CSS is linked in the `<head>` before the stylesheet, as in
-the ASCII UI system: the first paint already uses the embedded font metrics.
-`font-display: block` hides the text only while the embedded woff2 decodes,
-instead of painting the system monospace and changing the apparent size
-later. Keep Cloudflare minification and Rocket Loader off: the SRI is computed
-over the `dist` bytes.
+the ASCII UI system. `font-display: block` hides the text only while the woff2
+loads, instead of painting the system monospace and changing the apparent size
+later; the regular face is preloaded, so it travels next to the stylesheet
+instead of after it. The `fontes.css` source keeps the data URIs (the
+standalone Cofre copies that text), but the published CSS only points to
+`/fontes/`. The frame rulers of the first two edges already come drawn in
+`index.html`, so the largest text enters at the first paint instead of after
+`app.min.js`; `fillFrames()` rewrites the same content on startup.
 
 ## Deploy
 
@@ -535,11 +539,15 @@ public/
     wallet-local.min.js  minified wallet-local.js (SRI)
     style.min.css        minified style.css (SRI)
     fontes.min.css       minified @font-face (SRI, before the stylesheet)
+  fontes/
+    ascii-mono-400.woff2         regular face (preloaded in the index)
+    ascii-mono-700.woff2         bold face
+    ascii-mono-400-italic.woff2  italic face
   .well-known/
     ard.json             ARD manifest (empty agent catalog)
     ai-catalog.json      previous name, same manifest
 scripts/
-  build-assets.mjs       minifies into public/dist and updates the index.html SRI
+  build-assets.mjs       minifies into public/dist, extracts the faces and updates the index.html SRI
   build-icons.mjs        renders the PWA icons from icon.svg
   sync-cofre-core.mjs    extracts the Cofre core for parity tests
   sync-cofre-css.mjs     reinjects the skill's style.css into the Cofre
