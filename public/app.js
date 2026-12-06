@@ -3137,7 +3137,7 @@
     if (!list || !body || !sc || list.hidden) return 0;
     var pageScroll = !!page && page.classList.contains('is-page-scroll');
     var listRect = list.getBoundingClientRect();
-    var tail = parseFloat(window.getComputedStyle(list).marginBottom) || 0;
+    var tail = parseFloat(getComputedStyle(list).marginBottom) || 0;
     /* na rolagem única a página inteira rola, então a página da tabela vale
        uma tela de linhas; prender a sobra abaixo do cabeçalho deixaria uma ou
        duas linhas por página em telas baixas. */
