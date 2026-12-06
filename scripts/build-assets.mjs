@@ -62,12 +62,21 @@ function externalizeFonts(css) {
     if (!inline) return block;
     const weight = (/font-weight:\s*(\d+)/.exec(block) || [])[1];
     const style = (/font-style:\s*(\w+)/.exec(block) || [])[1];
-    if (!weight || !style) {
-      throw new Error('@font-face de fontes.css sem font-weight/font-style');
+    if (!weight || (style !== 'normal' && style !== 'italic')) {
+      throw new Error('@font-face de fontes.css sem font-weight/font-style suportados');
     }
     const name = 'ascii-mono-' + weight + (style === 'italic' ? '-italic' : '') + '.woff2';
-    fonts.set(name, Buffer.from(inline[1], 'base64'));
-    return block.replace(inline[0], `url(/fontes/${name})`);
+    if (fonts.has(name)) throw new Error('face duplicada em fontes.css: ' + name);
+    const bytes = Buffer.from(inline[1], 'base64');
+    if (bytes.subarray(0, 4).toString('latin1') !== 'wOF2') {
+      throw new Error('data URI de ' + name + ' não é um woff2 (base64 truncado?)');
+    }
+    fonts.set(name, bytes);
+    const next = block.replace(inline[0], `url(/fontes/${name})`);
+    if (next.includes('data:font/')) {
+      throw new Error('@font-face com mais de um data URI: ' + name);
+    }
+    return next;
   });
   if (!fonts.size) throw new Error('fontes.css não tem faces embutidas para extrair');
   return { css: out, fonts };
@@ -219,7 +228,9 @@ if (check) {
   }
   /* Face retirada de fontes.css não pode ficar publicada como sobra. */
   for (const name of fs.readdirSync(fontsDir)) {
-    if (name.endsWith('.woff2') && !fonts.has(name)) fs.unlinkSync(path.join(fontsDir, name));
+    if (name.startsWith('ascii-mono-') && name.endsWith('.woff2') && !fonts.has(name)) {
+      fs.unlinkSync(path.join(fontsDir, name));
+    }
   }
   fs.writeFileSync(indexPath, nextIndex);
   console.log('ok   public/dist e public/fontes gerados, SRI do index atualizado');
