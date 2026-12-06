@@ -1,20 +1,38 @@
 /* Teste do RBF: a transação pendente pode ser substituída pelas mesmas
    entradas, com a taxa extra tirada do troco. Sem rede: servidor Electrum
-   falso e assinatura no btc-core.
+   falso, e a substituição e a filha do CPFP são assinadas pelos dois núcleos
+   — o do projeto e o embutido no Cofre, que é quem assina na vida real.
 
    node test/rbf.test.mjs */
 import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createRequire } from 'node:module';
 import { deriveAddress, parseXpub } from '../src/derivation.js';
 import { scripthash, openElectrum, setConnectOverride } from '../src/electrum.js';
 import { WalletScanner } from '../src/wallet-sync.js';
 import BTC from '../src/btc-core.js';
 import { startFakeElectrum, nodeConnect } from './fake-electrum.mjs';
 import { makeTx } from './tx-fixture.mjs';
+import { embeddedCore } from '../scripts/sync-cofre-core.mjs';
 
 setConnectOverride(nodeConnect);
 
+/* O núcleo do Cofre, extraído do HTML, assina as mesmas transações: é ele que
+   aplica as regras mais estritas (SIGHASH_DEFAULT no Taproot, sem campo
+   parcial, UTXO anterior inteiro). Comparar o hex dos dois prova que o PSBT
+   do Monitor é legível pelo Cofre, e não só pelo núcleo do projeto. */
+const cofreDir = mkdtempSync(join(tmpdir(), 'rbf-cofre-'));
+const cofreFile = join(cofreDir, 'core.cjs');
+writeFileSync(cofreFile,
+  embeddedCore(readFileSync(new URL('../public/cofre-btc.html', import.meta.url), 'utf8')));
+const C = createRequire(import.meta.url)(cofreFile);
+
 const bits = '1' + '0'.repeat(255);
 const hd = await BTC.deriveHD(bits);
+const ehd = await C.deriveHD(bits);
+const zeros = new Uint8Array(32);
 const account = parseXpub(hd.accounts.bip84.xpub);
 const receive = await deriveAddress('bip84', account, 0, 0);
 const receive2 = await deriveAddress('bip84', account, 0, 1);
@@ -121,8 +139,13 @@ async function scanWith(parent, opts = {}) {
   assert.equal(review.outputs[0].own, 'externo');
   assert.equal(review.outputs[1].own, 'troco');
 
-  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, zeros);
   assert.equal(signed.txid, j.txid);
+  /* Mesma substituição, assinada pelo núcleo do Cofre: mesma chave, mesma
+     assinatura. É a prova de que o PSBT montado aqui é assinável lá. */
+  const byCofre = await C.signPsbt(BTC.psbtParseInput(j.psbt), ehd, zeros);
+  assert.equal(byCofre.txHex, signed.txHex, 'o Cofre assina a substituição igual');
+  assert.equal(byCofre.txid, signed.txid, 'o txid da substituição confere no Cofre');
   const final = BTC.readTx(BTC.hexToBytes(signed.txHex));
   assert.equal(final.inputs[0].sequence, 0xfffffffd);
   assert.equal(final.outputs[0].value, 60000n);
@@ -533,7 +556,10 @@ async function scanWith(parent, opts = {}) {
   assert.equal(psbt.tx.inputs[0].txid, parent.txid);
   assert.ok(psbt.inputs[0].some(e => e.key[0] === 0x00),
     'a filha leva o non_witness_utxo do pai para o Cofre conferir');
-  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, zeros);
+  const byCofre = await C.signPsbt(BTC.psbtParseInput(j.psbt), ehd, zeros);
+  assert.equal(byCofre.txHex, signed.txHex, 'o Cofre assina a filha do CPFP igual');
+  assert.equal(byCofre.txid, signed.txid, 'o txid da filha confere no Cofre');
   const final = BTC.readTx(BTC.hexToBytes(signed.txHex));
   assert.equal(final.inputs[0].txid, parent.txid);
   assert.equal(Number(final.outputs[0].value), j.output.value);
@@ -628,8 +654,10 @@ async function scanWith(parent, opts = {}) {
     'o pacote atinge a taxa alvo: ' + j.package.fee_rate);
   assert.equal(histAsked() - before, 2,
     'uma consulta de histórico por nível pendente: o do pagador e o do avô');
-  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, new Uint8Array(32));
+  const signed = await BTC.signPsbt(BTC.psbtParseInput(j.psbt), hd, zeros);
   assert.equal(signed.txid, j.txid);
+  const byCofre = await C.signPsbt(BTC.psbtParseInput(j.psbt), ehd, zeros);
+  assert.equal(byCofre.txHex, signed.txHex, 'o Cofre assina a filha do pacote igual');
   await client.close();
   await fake.close();
   console.log('ok   ancestral pendente do pagador entra no pacote do CPFP');
@@ -851,4 +879,65 @@ async function cpfpOverChain(chain) {
   console.log('ok   clique recusado invalida o resumo do irmão');
 }
 
+/* ---------------- 25. RBF e CPFP em conta Taproot, assinados pelo Cofre ---------------- */
+/* A conta padrão do Cofre é a bip86 (p2tr), e é nela que as regras estritas
+   pesam: SIGHASH_DEFAULT obrigatório, chave interna no mapa da entrada e
+   script path recusado. Os blocos acima usam bip84, então só exercitam
+   ECDSA. Aqui a substituição e a filha são montadas para p2tr e assinadas
+   pelo núcleo embutido no Cofre. */
+{
+  const account86 = parseXpub(hd.accounts.bip86.xpub);
+  const receive86 = await deriveAddress('bip86', account86, 0, 0);
+  const change86 = await deriveAddress('bip86', account86, 1, 0);
+  const funding86 = makeTx([{ txid: 'b1'.repeat(32), vout: 0 }],
+    [{ value: 100000, script: receive86.script }]);
+  const parent86 = makeTx([{ txid: funding86.txid, vout: 0, sequence: 0xfffffffd }],
+    [{ value: 60000, script: externalScript }, { value: 39000, script: change86.script }]);
+  const fake86 = await startFakeElectrum({
+    histories: {
+      [scripthash(receive86.script)]: [
+        { height: 800000, tx_hash: funding86.txid },
+        { height: 0, tx_hash: parent86.txid }
+      ],
+      [scripthash(change86.script)]: [{ height: 0, tx_hash: parent86.txid }]
+    },
+    txs: { [funding86.txid]: funding86.raw, [parent86.txid]: parent86.raw }
+  });
+  const client86 = await openElectrum({
+    servers: [{ host: '127.0.0.1', port: fake86.port, secure: false }],
+    timeoutMs: 5000
+  });
+  const scanner86 = await new WalletScanner({
+    xpub: hd.accounts.bip86.xpub, account: account86, client: client86
+  }).init();
+  await scanner86.fullSync();
+
+  /* RBF: um destino externo e o troco, como o Cofre espera. */
+  const rbf86 = await scanner86.prepareRbf({ txid: parent86.txid, feeRate: 20 });
+  const review86 = await C.analyzePsbt(BTC.psbtParseInput(rbf86.psbt), ehd);
+  assert.ok(review86.inputs.every(i => i.kind === 'p2tr'),
+    'as entradas da substituição são p2tr');
+  assert.deepEqual(review86.outputs.map(o => o.own), ['externo', 'troco'],
+    'o Cofre reconhece destino e troco na substituição Taproot');
+  const signedRbf86 = await C.signPsbt(BTC.psbtParseInput(rbf86.psbt), ehd, zeros);
+  assert.equal(signedRbf86.txid, rbf86.txid,
+    'a substituição Taproot assinada tem o txid que o Monitor montou');
+
+  /* CPFP: só troco na saída, e o pai pendente como UTXO anterior. */
+  const cpfp86 = await scanner86.prepareCpfp({ txid: parent86.txid, feeRate: 25 });
+  const reviewCpfp86 = await C.analyzePsbt(BTC.psbtParseInput(cpfp86.psbt), ehd);
+  assert.equal(reviewCpfp86.inputs[0].kind, 'p2tr', 'a filha gasta o troco p2tr do pai');
+  assert.deepEqual(reviewCpfp86.outputs.map(o => o.own), ['troco'],
+    'o Cofre reconhece a filha Taproot como gasto próprio');
+  const signedCpfp86 = await C.signPsbt(BTC.psbtParseInput(cpfp86.psbt), ehd, zeros);
+  assert.equal(signedCpfp86.txid, cpfp86.txid,
+    'a filha Taproot assinada tem o txid que o Monitor montou');
+  assert.ok(cpfp86.fee_sats > 0, 'a filha paga taxa');
+
+  await client86.close();
+  await fake86.close();
+  console.log('ok   RBF e CPFP em conta Taproot: o Cofre lê, confere e assina');
+}
+
+rmSync(cofreDir, { recursive: true, force: true });
 console.log('\ntestes de RBF passaram');
