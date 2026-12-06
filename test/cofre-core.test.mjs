@@ -244,6 +244,43 @@ for (const c of cases) {
 }
 console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc-core');
 
+/* ---------------- aux do BIP340: um par de bytes por assinatura ---------------- */
+{
+  /* O BIP340 recomenda aux novo a cada assinatura Schnorr. Com uma função no
+     lugar dos 32 bytes, cada entrada Taproot consome um aux; a entrada ECDSA
+     não consome nenhum, porque continua determinística pelo RFC 6979. Com 32
+     bytes prontos, o resultado é o de antes (é o que a paridade usa). */
+  const pedidos = () => { pedidos.n++; return new Uint8Array(32).fill(pedidos.n); };
+
+  pedidos.n = 0;
+  const ecdsa = await BTC.signPsbt(p2wBytes, hd, pedidos);
+  assert.equal(pedidos.n, 0, 'entrada ECDSA não consome aux');
+  assert.equal(ecdsa.txHex, (await BTC.signPsbt(p2wBytes, hd, zeros)).txHex,
+    'ECDSA continua determinística com aux descartado');
+
+  pedidos.n = 0;
+  const fixo = await BTC.signPsbt(p2trBytes, hd, zeros);
+  assert.equal(pedidos.n, 0, 'aux de 32 bytes não chama a função');
+
+  const s1 = await BTC.signPsbt(p2trBytes, hd, pedidos);
+  assert.equal(pedidos.n, 1, 'uma entrada Taproot consome um aux');
+  const s2 = await BTC.signPsbt(p2trBytes, hd, pedidos);
+  assert.equal(pedidos.n, 2, 'cada assinatura pede o seu');
+  assert.notEqual(s1.txHex, s2.txHex, 'aux novo muda a assinatura');
+  assert.equal(s1.txid, s2.txid, 'aux novo não muda o txid de transação só Taproot');
+  assert.equal((await BTC.signPsbt(p2trBytes, hd, zeros)).txHex, fixo.txHex,
+    'aux fixo continua reproduzível');
+
+  /* Mesma regra na cópia embutida no Cofre. */
+  pedidos.n = 0;
+  await C.signPsbt(p2trBytes, ehd, pedidos);
+  assert.equal(pedidos.n, 1, 'o núcleo do Cofre pede aux por assinatura Taproot');
+
+  await assert.rejects(BTC.signPsbt(p2trBytes, hd, () => new Uint8Array(16)),
+    /aux Schnorr/, 'aux com tamanho errado é recusado');
+  console.log('ok   aux do BIP340 é pedido por assinatura Taproot');
+}
+
 /* ---------------- entrada sem a transação anterior ---------------- */
 {
   /* SegWit sem non_witness_utxo não pode ter o valor conferido: recusa. */

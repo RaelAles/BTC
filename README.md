@@ -257,7 +257,7 @@ an
 independent source.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `4620faf73e8b141cc9204d976302663106f7a17e4001bfdf5df4f0d9021375aa` —
+file is `3a256629032b376fb1ecce3e41967d4b5072db73c6c385470238cd3525e44e13` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this

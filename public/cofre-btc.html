@@ -4345,6 +4345,15 @@ var BTC = (function () {
   /* ---------------------------------------------------- Schnorr (BIP340) */
   function xonlyOf(Q) { return pad32(Q.x); }
   function hasEvenY(Q) { return (Q.y & 1n) === 0n; }
+  /* BIP340 recomenda aux novo a cada assinatura: com uma função, cada entrada
+     Taproot recebe 32 bytes frescos; com 32 bytes prontos, eles valem para
+     todas as entradas (é o caminho dos testes de paridade). */
+  function auxForSignature(auxRand) {
+    if (typeof auxRand !== 'function') return auxRand;
+    var fresh = auxRand();
+    if (!fresh || fresh.length !== 32) throw new Error('aux Schnorr precisa de 32 bytes');
+    return fresh;
+  }
   function bip340Sign(d, msg, aux) {
     var dd = mod(d, N);
     var Q = pointFromD(dd);
@@ -4641,7 +4650,7 @@ var BTC = (function () {
         if (bytesToHex(check) !== bytesToHex(inp.script.subarray(2))) {
           throw new Error('uma entrada: a chave derivada não corresponde à saída Taproot; PSBT inconsistente.');
         }
-        var ssig = bip340Sign(tweaked, digest, auxRand);
+        var ssig = bip340Sign(tweaked, digest, auxForSignature(auxRand));
         mapSet(map, 0x13, new Uint8Array(0), hashType === 0x00 ? ssig : concatBytes(ssig, new Uint8Array([hashType])));
         mapSet(map, 0x17, new Uint8Array(0), pad32(inp.key.Q.x));
         var tapPath = concatBytes(new Uint8Array([0x00]), hexToBytes(hd.fingerprint), pathBytes(inp.key.indices));
@@ -6691,6 +6700,8 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     if (!a || !a.feeNotice) return '';
     return ' <span class="review-fee-note">[ ' + escapeHtml(t(a.feeNotice)) + ' ]</span>';
   }
+  /* Passada como função para o núcleo: ele pede 32 bytes novos a cada
+     assinatura Taproot, como o BIP340 recomenda. */
   function auxRandom() {
     if (typeof crypto === 'undefined' || !crypto.getRandomValues) {
       throw new Error('Web Crypto indisponível');
@@ -6842,7 +6853,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
       setStatus(signStatus, 'neutro', 'assinando...');
       var res;
       try {
-        res = await BTC.signPsbt(bytes, hd, auxRandom());
+        res = await BTC.signPsbt(bytes, hd, auxRandom);
       } catch (e) {
         /* A chave ou o PSBT mudou durante a assinatura: o erro é da operação
            antiga e não pode mexer no estado novo. */
