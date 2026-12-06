@@ -606,8 +606,9 @@ package.json
 - **PSBT is a snapshot.** There is no coin reservation. If another wallet
   spends an input before signing/broadcasting, the network refuses the
   transaction and a new PSBT is needed.
-- **Fallback polling.** Without a working WebSocket, the screen reloads every
-  30 seconds; each reload starts a new full scan.
+- **Safety polling.** The screen reloads every 30 seconds, with or without a
+  working WebSocket; each reload starts a new full scan. Real time makes the
+  notice faster but does not replace this recheck.
 - **Fee estimator.** `estimatefee` is historical: it may be above or below the
   current queue. The screen uses the primary source and a short cache; there is
   no histogram or economic floor; only the relay floor is shown as a warning.
