@@ -1621,6 +1621,15 @@ var BTC = (function () {
   /* ---------------------------------------------------- Schnorr (BIP340) */
   function xonlyOf(Q) { return pad32(Q.x); }
   function hasEvenY(Q) { return (Q.y & 1n) === 0n; }
+  /* BIP340 recomenda aux novo a cada assinatura: com uma função, cada entrada
+     Taproot recebe 32 bytes frescos; com 32 bytes prontos, eles valem para
+     todas as entradas (é o caminho dos testes de paridade). */
+  function auxForSignature(auxRand) {
+    if (typeof auxRand !== 'function') return auxRand;
+    var fresh = auxRand();
+    if (!fresh || fresh.length !== 32) throw new Error('aux Schnorr precisa de 32 bytes');
+    return fresh;
+  }
   function bip340Sign(d, msg, aux) {
     var dd = mod(d, N);
     var Q = pointFromD(dd);
@@ -1914,7 +1923,7 @@ var BTC = (function () {
         if (bytesToHex(check) !== bytesToHex(inp.script.subarray(2))) {
           throw new Error('entrada ' + inp.index + ': a chave ajustada não é a do script');
         }
-        var ssig = bip340Sign(tweaked, digest, auxRand);
+        var ssig = bip340Sign(tweaked, digest, auxForSignature(auxRand));
         mapSet(map, 0x13, new Uint8Array(0), hashType === 0x00 ? ssig : concatBytes(ssig, new Uint8Array([hashType])));
         mapSet(map, 0x17, new Uint8Array(0), pad32(inp.key.Q.x));
         var tapPath = concatBytes(new Uint8Array([0x00]), hexToBytes(hd.fingerprint), pathBytes(inp.key.indices));
