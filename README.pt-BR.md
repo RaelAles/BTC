@@ -338,8 +338,8 @@ woff2 carrega, em vez de pintar a monoespaçada do sistema e trocar o tamanho
 aparente depois; a face regular é pré-carregada, então ela viaja junto da
 folha de estilo, não depois. O `fontes.css` de origem mantém os data URIs (o
 Cofre standalone copia esse texto), mas o CSS publicado só aponta para
-`/fontes/`. As réguas das duas primeiras molduras já chegam desenhadas no
-`index.html`, então o maior texto entra na primeira pintura e não depois do
+`/fontes/`. As réguas da moldura já chegam desenhadas no `index.html`,
+então o maior texto entra na primeira pintura e não depois do
 `app.min.js`; o `fillFrames()` reescreve o mesmo conteúdo no arranque.
 Mantenha a minificação e o Rocket Loader da Cloudflare desligados: o SRI é
 calculado sobre os bytes de `dist`.
@@ -476,7 +476,9 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `public/_headers` dos estáticos e o `SECURITY_HEADERS` de `src/config.js`
   mantêm esses nove valores iguais; um teste confere.
 - Os bundles `public/dist/app.min.js`, `wallet-local.min.js`, `fontes.min.css`
-  e `style.min.css` usam SRI em `public/index.html`. Rode `npm run build`
+  e `style.min.css` usam SRI em `public/index.html`. As faces em
+  `/fontes/*.woff2` não levam SRI, porque quem as busca é o `@font-face`; o SRI
+  cobre as folhas de estilo e os scripts. Rode `npm run build`
   após editar `app.js`, `style.css` ou `fontes.css` (ou depois de rodar
   `sync:browser-core`); o `npm test` acusa bundle ou hash vencido. Mantenha a
   minificação e o Rocket Loader da Cloudflare desligados pelo mesmo motivo.
@@ -603,8 +605,9 @@ package.json
 - **O PSBT é um retrato.** Não há reserva de moeda. Se outra carteira gastar
   uma entrada antes da assinatura/transmissão, a rede recusa a transação e é
   preciso criar outro PSBT.
-- **Polling de segurança.** A tela recarrega a cada 30 segundos, com ou sem
-  WebSocket em funcionamento; cada recarga começa uma varredura completa nova.
+- **Polling de segurança.** A tela reconsulta o estado a cada 30 segundos, com
+  ou sem WebSocket em funcionamento; cada reconsulta atualiza o histórico e
+  estende a varredura se aparecer endereço usado novo.
   O tempo real acelera o aviso, mas não substitui essa reconsulta.
 - **Estimador de taxa.** O `estimatefee` é histórico: pode ficar acima ou
   abaixo da fila atual. A tela usa a fonte principal e um cache curto; não há
