@@ -342,8 +342,8 @@ loads, instead of painting the system monospace and changing the apparent size
 later; the regular face is preloaded, so it travels next to the stylesheet
 instead of after it. The `fontes.css` source keeps the data URIs (the
 standalone Cofre copies that text), but the published CSS only points to
-`/fontes/`. The frame rulers of the first two edges already come drawn in
-`index.html`, so the largest text enters at the first paint instead of after
+`/fontes/`. The frame rulers already come drawn in `index.html`, so the
+largest text enters at the first paint instead of after
 `app.min.js`; `fillFrames()` rewrites the same content on startup.
 
 ## Deploy
@@ -480,7 +480,9 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `public/_headers` and `SECURITY_HEADERS` in `src/config.js` keep those nine
   values identical; a test enforces it.
 - The `public/dist/app.min.js`, `wallet-local.min.js`, `fontes.min.css` and
-  `style.min.css` bundles use SRI in `public/index.html`. Run `npm run build`
+  `style.min.css` bundles use SRI in `public/index.html`. The faces under
+  `/fontes/*.woff2` carry no SRI because the `@font-face` fetches them; SRI
+  covers the stylesheets and the scripts. Run `npm run build`
   after editing `app.js`, `style.css` or `fontes.css` (or after running
   `sync:browser-core`); `npm test` fails on a stale bundle or hash.
   Keep Cloudflare minification and Rocket Loader off for the same reason.
@@ -606,9 +608,10 @@ package.json
 - **PSBT is a snapshot.** There is no coin reservation. If another wallet
   spends an input before signing/broadcasting, the network refuses the
   transaction and a new PSBT is needed.
-- **Safety polling.** The screen reloads every 30 seconds, with or without a
-  working WebSocket; each reload starts a new full scan. Real time makes the
-  notice faster but does not replace this recheck.
+- **Safety polling.** The screen rechecks the state every 30 seconds, with or
+  without a working WebSocket; each recheck updates the history and extends
+  the scan if a newly used address appears.
+  Real time makes the notice faster but does not replace this recheck.
 - **Fee estimator.** `estimatefee` is historical: it may be above or below the
   current queue. The screen uses the primary source and a short cache; there is
   no histogram or economic floor; only the relay floor is shown as a warning.
