@@ -251,8 +251,16 @@ importação, e taxa fora da faixa de 0,1 a 500 sat/vB é aceita com a marca na
 legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
 nem com uma fonte independente.
 
+`signPsbt(bytes, hd, auxRand)` aceita 32 bytes fixos ou uma função geradora
+que devolve 32 bytes novos por entrada Taproot; sem `auxRand`, valem 32 bytes
+zerados, e qualquer outro valor é recusado. Com a função, assinar o mesmo
+PSBT Taproot duas vezes gera assinaturas diferentes, todas válidas, enquanto
+o txid de uma transação só-keypath não muda; entradas ECDSA continuam
+determinísticas. A mesma regra é aplicada dentro de `bip340Sign`, exportado
+pelo núcleo.
+
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`9308830f2bfa7dc0bd37c5fbf615f78fc8791107505a4f2f87b0da9500a6d035` — rode
+`cc6d12b5dde1f495391e0bb6320e985598d2f30abedfaeb964cab7f48fc1f77e` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
@@ -498,7 +506,7 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `electrum.test.mjs` | Protocolo, pipelining, timeouts e erros. |
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente (com a cadeia pendente do pagador) e recusas. |
+| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente (com a cadeia pendente do pagador), substituição e CPFP em conta Taproot assinadas pelo núcleo embutido do Cofre e recusas. |
 | `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
 | `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |

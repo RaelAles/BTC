@@ -4348,9 +4348,12 @@ var BTC = (function () {
     /* Negar o escalar nega a ordenada e conserva a abcissa: Px e Rx saem do
        mesmo ponto já calculado, sem uma segunda multiplicação escalar. */
     var Px = xonlyOf(Q);
-    var auxRand = aux && aux.length === 32 ? aux : new Uint8Array(32);
+    if (aux == null) aux = new Uint8Array(32);
+    if (typeof aux === 'function' || aux.length !== 32) {
+      throw new Error('aux Schnorr precisa de 32 bytes');
+    }
     var ddBytes = pad32(dd);
-    var auxHash = taggedHash('BIP0340/aux', auxRand);
+    var auxHash = taggedHash('BIP0340/aux', aux);
     var t = new Uint8Array(32);
     for (var i = 0; i < 32; i++) t[i] = ddBytes[i] ^ auxHash[i];
     var k0 = BigInt('0x' + bytesToHex(taggedHash('BIP0340/nonce', concatBytes(t, Px, msg)))) % N;

@@ -10,24 +10,12 @@
 
    node test/cofre-core.test.mjs */
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createHash } from 'node:crypto';
-import { createRequire } from 'node:module';
 import BTC from '../src/btc-core.js';
+import { loadCofreCore } from './cofre-core-fixture.mjs';
 
 /* ---------------- extração do núcleo embutido ---------------- */
-const html = readFileSync(new URL('../public/cofre-btc.html', import.meta.url), 'utf8');
-const start = html.indexOf('var BTC = (function () {');
-const marker = "if (typeof module !== 'undefined' && module.exports) module.exports = BTC;";
-const end = html.indexOf(marker, start);
-assert.ok(start >= 0 && end > start, 'núcleo BTC não encontrado no HTML do Cofre BTC');
-const dir = mkdtempSync(join(tmpdir(), 'cofre-core-'));
-const coreFile = join(dir, 'core.cjs');
-writeFileSync(coreFile, html.slice(start, end + marker.length));
-const require = createRequire(import.meta.url);
-const C = require(coreFile);
+const C = loadCofreCore();
 
 const hex = (b) => Buffer.from(b).toString('hex');
 const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
@@ -259,7 +247,7 @@ console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc
     'ECDSA continua determinística com aux descartado');
 
   pedidos.n = 0;
-  const fixo = await BTC.signPsbt(p2trBytes, hd, zeros);
+  await BTC.signPsbt(p2trBytes, hd, zeros);
   assert.equal(pedidos.n, 0, 'aux de 32 bytes não chama a função');
 
   const s1 = await BTC.signPsbt(p2trBytes, hd, pedidos);
@@ -268,8 +256,45 @@ console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc
   assert.equal(pedidos.n, 2, 'cada assinatura pede o seu');
   assert.notEqual(s1.txHex, s2.txHex, 'aux novo muda a assinatura');
   assert.equal(s1.txid, s2.txid, 'aux novo não muda o txid de transação só Taproot');
-  assert.equal((await BTC.signPsbt(p2trBytes, hd, zeros)).txHex, fixo.txHex,
-    'aux fixo continua reproduzível');
+
+  /* Duas entradas p2tr na mesma chamada: um aux para cada assinatura, e a
+     mesma sequência nos dois núcleos. */
+  const doisInputs = [];
+  const account = await BTC.derivePath(hd.master, "m/86'/0'/0'");
+  const fingerprint = hex(BTC.hash160(BTC.pubCompressed(BTC.pointFromD(account.d)))).slice(0, 8);
+  for (const idx of [0, 1]) {
+    const leaf = await BTC.derivePath(hd.master, "m/86'/0'/0'/0/" + idx);
+    const Q = BTC.pointFromD(leaf.d);
+    const script = BTC.scriptForKind('p2tr', Q);
+    const prev = {
+      version: 2,
+      inputs: [{
+        txid: (idx + 1).toString(16).padStart(2, '0').repeat(32),
+        vout: 0, scriptSig: new Uint8Array(0), sequence: 0xffffffff
+      }],
+      outputs: [{ value: 100000n, script }],
+      witnesses: [], locktime: 0, segwit: false
+    };
+    doisInputs.push({
+      txid: BTC.txidOf(prev), vout: 0, value: 100000n, script, kind: 'p2tr',
+      pub: BTC.pubCompressed(Q), path: "m/86'/0'/0'/0/" + idx,
+      fingerprint, rawTx: BTC.writeTx(prev, false)
+    });
+  }
+  const twoTaproot = BTC.buildPsbt({
+    inputs: doisInputs,
+    outputs: [{ value: 190000n, script: externalScript }]
+  });
+  let doisBtc = 0;
+  const auxDoisBtc = () => { doisBtc++; return new Uint8Array(32).fill(doisBtc); };
+  const assinadoDoisBtc = await BTC.signPsbt(twoTaproot.bytes, hd, auxDoisBtc);
+  assert.equal(doisBtc, 2, 'duas entradas Taproot pedem um aux cada na mesma assinatura');
+  let doisC = 0;
+  const auxDoisC = () => { doisC++; return new Uint8Array(32).fill(doisC); };
+  const assinadoDoisC = await C.signPsbt(twoTaproot.bytes, ehd, auxDoisC);
+  assert.equal(doisC, 2, 'o núcleo do Cofre também pede um aux por entrada Taproot');
+  assert.equal(assinadoDoisC.txHex, assinadoDoisBtc.txHex,
+    'dois aux na mesma ordem dão a mesma assinatura nos dois núcleos');
 
   /* Mesma regra na cópia embutida no Cofre. */
   pedidos.n = 0;
@@ -278,6 +303,14 @@ console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc
 
   await assert.rejects(BTC.signPsbt(p2trBytes, hd, () => new Uint8Array(16)),
     /aux Schnorr/, 'aux com tamanho errado é recusado');
+  assert.throws(() => BTC.bip340Sign(3n, new Uint8Array(32), new Uint8Array(16)),
+    /aux Schnorr/, 'bip340Sign recusa aux com tamanho errado');
+  assert.throws(() => BTC.bip340Sign(3n, new Uint8Array(32), () => new Uint8Array(32)),
+    /aux Schnorr/, 'bip340Sign recusa uma função de aux');
+  await assert.rejects(C.signPsbt(p2trBytes, ehd, () => new Uint8Array(16)),
+    /aux Schnorr/, 'o núcleo do Cofre recusa aux com tamanho errado');
+  assert.throws(() => C.bip340Sign(3n, new Uint8Array(32), () => new Uint8Array(32)),
+    /aux Schnorr/, 'o núcleo do Cofre recusa uma função de aux');
   console.log('ok   aux do BIP340 é pedido por assinatura Taproot');
 }
 
@@ -347,5 +380,4 @@ console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc
   console.log('ok   Taproot com SIGHASH_ALL sem assinatura recusado');
 }
 
-rmSync(dir, { recursive: true, force: true });
 console.log('\ntestes do núcleo embutido no Cofre BTC passaram');

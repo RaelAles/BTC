@@ -5,10 +5,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { createRequire } from 'node:module';
-import { embeddedCore } from '../scripts/sync-cofre-core.mjs';
+import { loadCofreCore } from './cofre-core-fixture.mjs';
 import {
   DEFAULT_SOURCE,
   cssHash,
@@ -192,10 +189,7 @@ console.log('ok   idioma da frase: ' + langCodes.length + ' listas, detecção p
    browser. Cobre ambiguidade, checagem decidindo a lista, frase mista e a
    grafia canônica da palavra ambígua. */
 {
-  const coreDir = fs.mkdtempSync(join(tmpdir(), 'cofre-infer-'));
-  const coreFile = join(coreDir, 'core.cjs');
-  fs.writeFileSync(coreFile, embeddedCore(html));
-  const C = createRequire(import.meta.url)(coreFile);
+  const C = loadCofreCore(html);
 
   const fonteDaFuncao = (nome) => {
     const inicio = html.indexOf('function ' + nome + '(');
@@ -367,7 +361,6 @@ console.log('ok   idioma da frase: ' + langCodes.length + ' listas, detecção p
   assert.equal(executar('mnemonicInputs[1].value'), '',
     'no commit a palavra conta e a frase mista apaga `nut`');
 
-  fs.rmSync(coreDir, { recursive: true, force: true });
   console.log('ok   inferência do idioma: ambiguidade, checagem, frase mista, grafia canônica e recusa que apaga');
 }
 
