@@ -2028,19 +2028,8 @@
   .screen > .rule-dots { margin: var(--space-7) 0; }
   /* Grupo oculto não entra no fluxo da tabela. */
   .data-table tbody[hidden] { display: none; }
-  /* O rodapé tem três colunas (idioma, aviso de rede e tema): os botões não
-     encolhem, e o aviso ocupa a sobra centralizada. */
+  /* O rodapé tem duas colunas (idioma e tema): os botões não encolhem. */
   .status button { flex: 0 0 auto; }
-  #foot-state {
-    flex: 1 1 0;
-    min-width: 0;
-    text-align: center;
-    font-size: var(--text-xs);
-  }
-  /* O rodapé lê só o navigator.onLine, sem requisição: com rede ativa ele
-     avisa para desconectar e usa o --warning do "[ atenção ]"; sem rede, o
-     marcador fica vazio. */
-  #foot-state.is-warning { color: var(--warning); }
   /* Sem chave derivada não há o que revisar: o anexo do PSBT fica fora de
      alcance (VG-BOT-09), no --dim, sem hover e sem ponteiro, como o resto do
      que não responde ao clique. O input desabilitado já barra a escolha de
@@ -2757,7 +2746,6 @@
 
     <footer class="status">
       <button type="button" id="lang-btn" aria-label="Idioma">PT</button>
-      <span id="foot-state" role="status"></span>
       <button type="button" id="theme-toggle" class="theme-toggle" aria-label="Ativar tema claro"><span class="glyph"><span class="glyph-ring">○</span></span></button>
     </footer>
 
@@ -4898,7 +4886,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     ["assinando...","signing...","firmando...","signature…","firma in corso…","wird signiert …","ondertekenen…","signant…","asinando..."],
     ["não foi possível assinar; nenhum arquivo foi gerado. Recarregue a página e tente de novo.","could not sign; no file was generated. Reload the page and try again.","no se pudo firmar; no se generó ningún archivo. Recarga la página e inténtalo de nuevo.","impossible de signer ; aucun fichier n'a été généré. Rechargez la page et réessayez.","impossibile firmare; nessun file è stato generato. Ricarica la pagina e riprova.","das Signieren war nicht möglich; es wurde keine Datei erzeugt. Lade die Seite neu und versuche es erneut.","ondertekenen is niet gelukt; er is geen bestand gemaakt. Herlaad de pagina en probeer het opnieuw.","no s'ha pogut signar; no s'ha generat cap fitxer. Recarrega la pàgina i torna-ho a provar.","non foi posible asinar; non se xerou ningún ficheiro. Recarga a páxina e téntao de novo."],
     ["assinado-","signed-","firmado-","signé-","firmato-","signiert-","ondertekend-","signat-","asinado-"],
-    ["[ atenção ] desconecte a internet","[ warning ] disconnect the internet","[ atención ] desconecta internet","[ attention ] déconnectez internet","[ attenzione ] disconnetti internet","[ Achtung ] Internet trennen","[ let op ] verbreek de internetverbinding","[ atenció ] desconnecta internet","[ atención ] desconecta internet"],
     ["[ ok ]","[ ok ]","[ ok ]","[ ok ]","[ ok ]","[ ok ]","[ ok ]","[ ok ]","[ ok ]"],
     ["[ erro ]","[ error ]","[ error ]","[ erreur ]","[ errore ]","[ Fehler ]","[ fout ]","[ error ]","[ erro ]"],
     ["[ atenção ]","[ warning ]","[ atención ]","[ attention ]","[ attenzione ]","[ Achtung ]","[ let op ]","[ atenció ]","[ atención ]"],
@@ -5219,7 +5206,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     syncMeta();
     syncLangButton();
     updateThemeButton();
-    paintFootState();
     setClearLabel(!!signedPsbtText);
     paintCopyLabels();
     paintMnemonicLabels();
@@ -7265,22 +7251,6 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     if (THEME_MEDIA.addEventListener) THEME_MEDIA.addEventListener('change', onSystemTheme);
     else if (THEME_MEDIA.addListener) THEME_MEDIA.addListener(onSystemTheme);
   }
-
-  /* --------------------------------------------------------- estado da rede */
-  // Nenhuma requisição sai do arquivo: navigator.onLine só informa se o
-  // navegador tem uma conexão de rede ativa. O sinal não prova internet, mas
-  // qualquer rede já basta para pedir a desconexão; os eventos online/offline
-  // mantêm o rodapé em dia sem recarregar a página.
-  var footState = $('#foot-state');
-  function paintFootState() {
-    if (!footState) return;
-    var online = !!navigator.onLine;
-    footState.classList.toggle('is-warning', online);
-    footState.textContent = online ? t('[ atenção ] desconecte a internet') : '';
-  }
-  window.addEventListener('online', paintFootState);
-  window.addEventListener('offline', paintFootState);
-  paintFootState();
 
   /* ----------------------------------------------- grão, rolagem e página */
   // Grão (VG-FND-05): a tinta não é --line. A cobertura média dos glifos e o
