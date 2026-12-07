@@ -16,6 +16,27 @@
     display: none;
   }
 
+  /* Tokens de cor registrados para animar na troca de tema (VG-EFE-07).
+     `@property` é o que permite transicionar uma custom property: com os
+     tokens animando na raiz, todo consumidor de var() acompanha no mesmo
+     quadro, inclusive o texto que herda a cor do body. O valor inicial é o
+     do tema escuro, o padrão do sistema; os temas declaram por cima. */
+  @property --bg { syntax: "<color>"; inherits: true; initial-value: #2e2d2b; }
+  @property --panel { syntax: "<color>"; inherits: true; initial-value: rgba(38, 37, 36, .95); }
+  @property --fg { syntax: "<color>"; inherits: true; initial-value: #f1f5f9; }
+  @property --dim { syntax: "<color>"; inherits: true; initial-value: rgba(241, 245, 249, .62); }
+  @property --fg-weak { syntax: "<color>"; inherits: true; initial-value: rgba(241, 245, 249, .66); }
+  @property --line { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, .12); }
+  @property --sep { syntax: "<color>"; inherits: true; initial-value: rgba(255, 255, 255, .22); }
+  @property --accent { syntax: "<color>"; inherits: true; initial-value: #e8c07d; }
+  @property --support { syntax: "<color>"; inherits: true; initial-value: #9ecf9a; }
+  @property --success { syntax: "<color>"; inherits: true; initial-value: #9ecf9a; }
+  @property --error { syntax: "<color>"; inherits: true; initial-value: #f0a6a0; }
+  @property --warning { syntax: "<color>"; inherits: true; initial-value: #f1ae7e; }
+  @property --watermark { syntax: "<color>"; inherits: true; initial-value: rgba(232, 192, 125, .1); }
+  @property --field-line { syntax: "<color>"; inherits: true; initial-value: rgba(232, 192, 125, .46); }
+  @property --on-strong { syntax: "<color>"; inherits: true; initial-value: #2e2d2b; }
+
   :root, [data-theme="dark"] {
     --bg: #2e2d2b;
     --panel: rgba(38, 37, 36, .95);
@@ -235,26 +256,36 @@
     color-scheme: light;
   }
 
-  /* Troca de tema: a classe theme-fx existe só durante o crossfade
-     (--motion-theme) e liga a transição de cor em todos os elementos, para
-     fundo, card, moldura, menu, rodapé, texto e controles passarem juntos.
-     Fora dela, hover e foco usam a regra única de --motion-fast (ver
-     VG-EFE-08). O grão é sempre desenhado com a tinta do tema claro; o tema
-     escuro é essa mesma textura escurecida por um filtro, que o compositor
-     anima junto com as cores (ver setTheme). */
-  html.theme-fx,
-  html.theme-fx *,
-  html.theme-fx *::before,
-  html.theme-fx *::after,
-  html.theme-fx *::placeholder {
+  /* Troca de tema (VG-EFE-07): a classe theme-fx existe só durante o
+     crossfade (--motion-theme) e anima os tokens de cor na raiz. Como todo o
+     desenho sai de token, fundo, card, moldura, menu, rodapé, texto e
+     controles passam juntos, inclusive o texto que herda a cor do body.
+     Não ponha `transition: color` nos elementos: um descendente que herda a
+     cor animaria a própria cópia em cima da animação do pai, sairia de fase
+     quando a troca fosse alternada antes do fim e saltaria para o valor final
+     ao fim do crossfade — as letras piscam. Fora dela, hover e foco usam a
+     regra única de --motion-fast (ver VG-EFE-08). O grão é sempre desenhado
+     com a tinta do tema claro; o tema escuro é essa mesma textura escurecida
+     por um filtro, que o compositor anima junto com as cores (ver setTheme).
+     Sem @property, os tokens não animam e as cores trocam direto, como com menos
+     movimento. */
+  html.theme-fx {
     transition:
-      background-color var(--motion-theme) var(--motion-ease),
-      color var(--motion-theme) var(--motion-ease),
-      border-color var(--motion-theme) var(--motion-ease),
-      outline-color var(--motion-theme) var(--motion-ease),
-      text-decoration-color var(--motion-theme) var(--motion-ease),
-      fill var(--motion-theme) var(--motion-ease),
-      stroke var(--motion-theme) var(--motion-ease);
+      --bg var(--motion-theme) var(--motion-ease),
+      --panel var(--motion-theme) var(--motion-ease),
+      --fg var(--motion-theme) var(--motion-ease),
+      --dim var(--motion-theme) var(--motion-ease),
+      --fg-weak var(--motion-theme) var(--motion-ease),
+      --line var(--motion-theme) var(--motion-ease),
+      --sep var(--motion-theme) var(--motion-ease),
+      --accent var(--motion-theme) var(--motion-ease),
+      --support var(--motion-theme) var(--motion-ease),
+      --success var(--motion-theme) var(--motion-ease),
+      --error var(--motion-theme) var(--motion-ease),
+      --warning var(--motion-theme) var(--motion-ease),
+      --watermark var(--motion-theme) var(--motion-ease),
+      --field-line var(--motion-theme) var(--motion-ease),
+      --on-strong var(--motion-theme) var(--motion-ease);
   }
 
   body {

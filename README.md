@@ -265,7 +265,7 @@ ECDSA inputs remain deterministic. The same rule is enforced inside
 `bip340Sign`, which is exported by the core.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `cc6d12b5dde1f495391e0bb6320e985598d2f30abedfaeb964cab7f48fc1f77e` —
+file is `6a8920d0bf8861d8bda58e65f0add2c4be49b607efd7e098d5157ca06befe980` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
