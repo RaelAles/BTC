@@ -289,7 +289,9 @@ npm install
 npm run dev             # build + wrangler dev, com a configuração real do Electrum
 npm test                # todos os *.test.mjs, sem rede
 npm run build           # minifica em public/dist e atualiza o SRI do index.html
-npm run check:assets    # confere dist e SRI sem gravar
+npm run check:assets    # confere dist e SRI sem gravar (precisa de esbuild)
+npm run test:build      # roda test/build (é o único teste que precisa de esbuild)
+npm run oracle:vetores  # regrava test/vectors do oráculo (só quando acrescentar caso)
 npm run icons           # gera os ícones da PWA a partir do icon.svg (precisa do Chromium)
 npm run sync:cofre-css  # reinjeta o estilo embutido no Cofre (mantenedor)
 npm run sync:browser-core # gera a derivação local usada pela tela
@@ -300,8 +302,17 @@ caminho para usar outro arquivo. Ele regrava só o bloco marcado e o hash em
 `public/cofre-btc.html`, e o `npm test` acusa a cópia fora de sincronia.
 O `sync:browser-core` gera `public/wallet-local.js` a partir dos módulos de
 `src/` usados por `scripts/sync-browser-core.mjs`; depois de rodar, rode
-`npm run build` para regerar `public/dist` e o SRI. O `npm test` acusa bundle
-ou hash vencido.
+`npm run build` para regerar `public/dist` e o SRI. O `npm run test:build`
+acusa bundle ou hash vencido.
+
+O `npm test` não instala nem importa pacote: `test/no-third-party.test.mjs`
+percorre os imports a partir dos testes e falha se algum arquivo alcançável
+passar a depender de npm. O único teste que precisa de esbuild é
+`test/build/assets-build.test.mjs`, fora do glob do `npm test`. O oráculo de
+testes vive em `scripts/gen-oracle-vectors.mjs`: ele importa
+`@noble/curves`, `@scure/bip32` e `bitcoinjs-lib`, roda à mão e só grava
+`test/vectors/oracle-core.json`; o `test/core-oracle.test.mjs` confere o
+núcleo do `src/` e o embutido no Cofre contra esse JSON sem importar nada.
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 
@@ -488,8 +499,18 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `/fontes/*.woff2` não levam SRI, porque quem as busca é o `@font-face`; o SRI
   cobre as folhas de estilo e os scripts. Rode `npm run build`
   após editar `app.js`, `style.css` ou `fontes.css` (ou depois de rodar
-  `sync:browser-core`); o `npm test` acusa bundle ou hash vencido. Mantenha a
-  minificação e o Rocket Loader da Cloudflare desligados pelo mesmo motivo.
+  `sync:browser-core`); o `npm run test:build` acusa bundle ou hash vencido.
+  Mantenha a minificação e o Rocket Loader da Cloudflare desligados pelo mesmo
+  motivo.
+- Cadeia de suprimentos: as páginas publicadas não carregam biblioteca de
+  terceiro. O `index.html` só aponta para `/dist/*`, `/fontes/*` e os ícones do
+  próprio host, com SRI; o Cofre é arquivo único e não busca subrecurso de
+  rede (um teste confere as duas coisas). As versões em `devDependencies` são
+  exatas, o `package-lock.json` tem `integrity` de todos os pacotes e o CI
+  instala com `npm ci --ignore-scripts`. O `npm test` não importa pacote, então
+  o job de release do Cofre roda sem executar código de terceiro — ele nem
+  usa npm: confere o sha256 do arquivo do commit contra o dos READMEs em shell
+  puro e publica.
 
 ## Testes
 
@@ -512,7 +533,10 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |
 | `proxy-watcher.test.mjs` | Durable Object novo: só scripthashes, sem carteira. |
 | `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com os módulos Node. |
-| `assets-build.test.mjs` | `public/dist` e o SRI de `index.html` em dia com as fontes. |
+| `core-oracle.test.mjs` | Núcleo do `src/` e núcleo embutido no Cofre contra `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, endereços, transação, os três sighashes e PSBT). |
+| `no-third-party.test.mjs` | Nenhum import de npm no caminho do `npm test`, versões travadas e `integrity` no lockfile, oráculo só no gerador. |
+| `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhuma tag busca fora do host, a CSP do Cofre segue literal e nenhum script publicado executa código dinâmico. |
+| `build/assets-build.test.mjs` | `public/dist` e o SRI do `index.html` em dia com as fontes. Precisa de esbuild; roda em `npm run test:build`. |
 | `hardening.test.mjs` | Tetos do lote, freio de abuso, Origin do WebSocket e configuração do Electrum. |
 | `security-headers.test.mjs` | Cabeçalhos iguais, CSP, SRI dos bundles e o hash do Cofre nos dois READMEs. |
 | `http-surface.test.mjs` | Status 404 em caminho desconhecido e a superfície somente leitura dos estáticos. |

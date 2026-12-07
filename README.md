@@ -294,7 +294,9 @@ npm install
 npm run dev             # build + wrangler dev, with the real Electrum configuration
 npm test                # all *.test.mjs, no network
 npm run build           # minify into public/dist and update the index.html SRI
-npm run check:assets    # check dist and SRI without writing
+npm run check:assets    # check dist and SRI without writing (needs esbuild)
+npm run test:build      # run test/build (the only test that needs esbuild)
+npm run oracle:vetores  # rewrite test/vectors from the oracle (new cases only)
 npm run icons           # render the PWA icons from icon.svg (needs Chromium)
 npm run sync:cofre-css  # re-inject the embedded style into the Cofre (maintainer)
 npm run sync:browser-core # generate the local derivation used by the screen
@@ -305,8 +307,18 @@ path to use another file. It rewrites only the marked block and its hash in
 `public/cofre-btc.html`, and `npm test` fails when the copy is out of sync.
 `sync:browser-core` generates `public/wallet-local.js` from the `src/` modules
 listed in `scripts/sync-browser-core.mjs`; after running it, run
-`npm run build` to regenerate `public/dist` and the SRI. `npm test` fails on a
-stale bundle or hash.
+`npm run build` to regenerate `public/dist` and the SRI. `npm run test:build`
+fails on a stale bundle or hash.
+
+`npm test` installs and imports nothing: `test/no-third-party.test.mjs` walks
+the imports from the test entry points and fails if any reachable file starts
+depending on npm. The only test that needs esbuild is
+`test/build/assets-build.test.mjs`, outside the `npm test` glob. The test
+oracle lives in `scripts/gen-oracle-vectors.mjs`: it imports
+`@noble/curves`, `@scure/bip32` and `bitcoinjs-lib`, runs by hand and only
+writes `test/vectors/oracle-core.json`; `test/core-oracle.test.mjs` checks the
+`src/` core and the one embedded in the Cofre against that JSON, importing
+nothing.
 
 For a fully offline UI with a fake Electrum and a fixed scenario:
 
@@ -492,8 +504,17 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `/fontes/*.woff2` carry no SRI because the `@font-face` fetches them; SRI
   covers the stylesheets and the scripts. Run `npm run build`
   after editing `app.js`, `style.css` or `fontes.css` (or after running
-  `sync:browser-core`); `npm test` fails on a stale bundle or hash.
+  `sync:browser-core`); `npm run test:build` fails on a stale bundle or hash.
   Keep Cloudflare minification and Rocket Loader off for the same reason.
+- Supply chain: the published pages load no third-party library. The
+  `index.html` points only at `/dist/*`, `/fontes/*` and icons on its own host,
+  with SRI; the Cofre is a single file and fetches no network subresource (a
+  test checks both). Versions in `devDependencies` are exact, every package in
+  `package-lock.json` carries `integrity`, and CI installs with
+  `npm ci --ignore-scripts`. `npm test` imports nothing, so the Cofre release
+  job needs no third-party code — it does not even use npm: it checks the
+  committed file's sha256 against the one published in both READMEs with plain
+  shell and publishes.
 
 ## Tests
 
@@ -516,7 +537,10 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |
 | `proxy-watcher.test.mjs` | New Durable Object: scripthashes only, no wallet. |
 | `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the Node modules. |
-| `assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. |
+| `core-oracle.test.mjs` | The `src/` core and the Cofre's embedded core against `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, addresses, transaction, the three sighashes and PSBT). |
+| `no-third-party.test.mjs` | No npm import on the `npm test` path, exact versions and lockfile `integrity`, oracle only in the generator. |
+| `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no tag loads from another host, the Cofre CSP stays literal and no published script executes dynamic code. |
+| `build/assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. Needs esbuild; runs under `npm run test:build`. |
 | `hardening.test.mjs` | Batch caps, abuse brake, WebSocket Origin and Electrum config. |
 | `security-headers.test.mjs` | Header parity, CSP, bundle SRI and the Cofre hash in both READMEs. |
 | `http-surface.test.mjs` | 404 status for unknown paths and the read-only asset surface. |
