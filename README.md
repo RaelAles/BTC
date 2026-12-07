@@ -292,7 +292,7 @@ phrase loses the wallet it defines.
 ```bash
 npm install
 npm run dev             # build + wrangler dev, with the real Electrum configuration
-npm test                # all *.test.mjs, no network
+npm test                # test/*.test.mjs, no network
 npm run build           # minify into public/dist and update the index.html SRI
 npm run check:assets    # check dist and SRI without writing (needs esbuild)
 npm run test:build      # run test/build (the only test that needs esbuild)
@@ -312,7 +312,8 @@ fails on a stale bundle or hash.
 
 `npm test` installs and imports nothing: `test/no-third-party.test.mjs` walks
 the imports from the test entry points and fails if any reachable file starts
-depending on npm. The only test that needs esbuild is
+depending on npm (including side-effect imports, `require(...)` and
+`createRequire(...)`). The only test that needs esbuild is
 `test/build/assets-build.test.mjs`, outside the `npm test` glob. The test
 oracle lives in `scripts/gen-oracle-vectors.mjs`: it imports
 `@noble/curves`, `@scure/bip32` and `bitcoinjs-lib`, runs by hand and only
@@ -508,13 +509,13 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   Keep Cloudflare minification and Rocket Loader off for the same reason.
 - Supply chain: the published pages load no third-party library. The
   `index.html` points only at `/dist/*`, `/fontes/*` and icons on its own host,
-  with SRI; the Cofre is a single file and fetches no network subresource (a
-  test checks both). Versions in `devDependencies` are exact, every package in
-  `package-lock.json` carries `integrity`, and CI installs with
-  `npm ci --ignore-scripts`. `npm test` imports nothing, so the Cofre release
-  job needs no third-party code — it does not even use npm: it checks the
-  committed file's sha256 against the one published in both READMEs with plain
-  shell and publishes.
+  with SRI; the Cofre is a single file and has no network `<link>`/`<script>`
+  subresource (a test checks both). Versions in `devDependencies` are exact,
+  every package in `package-lock.json` carries `integrity`, and CI installs
+  with `npm ci --ignore-scripts`. `npm test` imports nothing, so the Cofre
+  release job needs no third-party code — it does not even use npm: it checks
+  the committed file's sha256 against the one published in both READMEs with
+  plain shell and publishes.
 
 ## Tests
 
@@ -539,7 +540,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the Node modules. |
 | `core-oracle.test.mjs` | The `src/` core and the Cofre's embedded core against `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, addresses, transaction, the three sighashes and PSBT). |
 | `no-third-party.test.mjs` | No npm import on the `npm test` path, exact versions and lockfile `integrity`, oracle only in the generator. |
-| `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no tag loads from another host, the Cofre CSP stays literal and no published script executes dynamic code. |
+| `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no `<link>`/`<script>` loads from another host, the Cofre CSP stays literal and no published script executes dynamic code. |
 | `build/assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. Needs esbuild; runs under `npm run test:build`. |
 | `hardening.test.mjs` | Batch caps, abuse brake, WebSocket Origin and Electrum config. |
 | `security-headers.test.mjs` | Header parity, CSP, bundle SRI and the Cofre hash in both READMEs. |

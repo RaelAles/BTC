@@ -80,8 +80,9 @@ jobs:
             echo "sha256 do README vencido: publicado $esperado, arquivo $obtido" >&2
             exit 1
           fi
-          # O arquivo publicado tem de ser exatamente o do commit.
-          git diff --exit-code -- public/cofre-btc.html
+          # O arquivo publicado tem de ser exatamente o do commit. `HEAD`
+          # inclui o que já estiver em stage, ao contrário de `git diff` puro.
+          git diff --exit-code HEAD -- public/cofre-btc.html
 
           # Nome fixo: é o alvo do link da tela “sobre”, que aponta para
           # .../releases/latest/download/cofre-btc.html.

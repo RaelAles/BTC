@@ -5,9 +5,10 @@
    se alguém vigiar, porque a forma natural de "resolver rápido" é importar um
    pacote no teste. Aqui três coisas falham o build:
 
-   1. qualquer `import` que não seja `node:`, especificador de ambiente
-      (`cloudflare:sockets`) ou caminho relativo do projeto, fora da lista
-      abaixo;
+   1. qualquer `import`/`require` que não seja `node:`, especificador de
+      ambiente (`cloudflare:sockets`) ou caminho relativo do projeto, fora da
+      lista abaixo — inclusive import de efeito colateral (sem `from`), a
+      forma sem espaço antes de `from` e require literal;
    2. qualquer arquivo que importa terceiro e é alcançável a partir de
       `npm test` (rastreando os imports relativos);
    3. `dependencies` de produção, ou `devDependencies` fora da lista exata e
@@ -35,6 +36,12 @@ const PERMITIDO = new Map([
   ['scripts/gen-oracle-vectors.mjs', new Set(['@noble/curves/secp256k1', '@scure/bip32', 'bitcoinjs-lib'])]
 ]);
 
+/* Único arquivo que pode montar require dinâmico: ele carrega o núcleo
+   embutido de um .cjs temporário. */
+const REQUIREDINAMICO = new Set([
+  'test/cofre-core-fixture.mjs'
+]);
+
 /* npm test = `node --test test/*.test.mjs`. */
 const ENTRADAS = fs.readdirSync(path.join(root, 'test'))
   .filter((nome) => /\.test\.mjs$/.test(nome))
@@ -48,22 +55,61 @@ const ESCOPO = [
   ...fs.readdirSync(path.join(root, 'test/build')).filter((n) => n.endsWith('.mjs')).map((n) => 'test/build/' + n)
 ];
 
-const IMPORTAR = /(?:^|[\s;])(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|[\s;])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+/* O nome da função que monta require dinâmico é partido para este arquivo
+   não casar com a própria varredura textual. */
+const CR = 'create' + 'Require';
+const USA_REQUIRE_DINAMICO = new RegExp('\\b' + CR + '\\b');
+
+/* Formas que a fronteira precisa enxergar: import de efeito colateral,
+   import/export com ou sem espaço antes de `from`, import dinâmico literal,
+   require literal e o require montado por `node:module`. */
+const IMPORTAR = [
+  /(?:^|[;\s])import(?![\w$])\s*['"]([^'"]+)['"]/g,
+  /(?:^|[;\s])(?:import|export)(?![\w$])[^'"]*?\bfrom\s*['"]([^'"]+)['"]/g,
+  /(?:^|[;\s])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g,
+  /(?:^|[^\w$])require\s*(?:\.\s*resolve\s*)?\(\s*['"]([^'"]+)['"]\s*\)/g,
+  new RegExp(String.raw`(?:^|[^\w$])` + CR + String.raw`\s*\([^)]*\)\s*\(\s*['"]([^'"]+)['"]\s*\)`, 'g')
+];
 
 export function importsDe(texto) {
   const fora = new Set();
-  let m;
-  IMPORTAR.lastIndex = 0;
-  while ((m = IMPORTAR.exec(texto)) !== null) fora.add(m[1] || m[2]);
+  for (const regra of IMPORTAR) {
+    regra.lastIndex = 0;
+    let m;
+    while ((m = regra.exec(texto)) !== null) fora.add(m[1]);
+  }
   return [...fora];
+}
+
+/* Auto-teste do scanner: as formas que já furaram a fronteira. Os literais
+   são montados por concatenação para o próprio arquivo não se autodenunciar. */
+{
+  const IM = 'im' + 'port';
+  const RQ = 're' + 'quire';
+  assert.deepEqual(importsDe(IM + " 'x';"), ['x'], 'import de efeito colateral');
+  assert.deepEqual(importsDe(IM + "{x}from'x';"), ['x'], 'import sem espaço antes de from');
+  assert.deepEqual(importsDe(IM + "('x');"), ['x'], 'import dinâmico literal');
+  assert.deepEqual(importsDe(RQ + "('x');"), ['x'], 'require literal');
+  assert.deepEqual(importsDe(CR + "(import.meta.url)('x');"), ['x'], 'require montado por node:module');
+  console.log('ok   scanner reconhece import/require literais');
 }
 
 /* ---------------- 1. nenhum import de npm fora da lista ---------------- */
 {
   let vistos = 0;
   for (const arquivo of ESCOPO) {
+    const texto = read(arquivo);
     const permitidos = PERMITIDO.get(arquivo) || new Set();
-    for (const spec of importsDe(read(arquivo))) {
+    /* Um require dinâmico pode esconder o especificador numa variável. Fora
+       do único arquivo que monta o núcleo embutido, é recusado. */
+    if (!REQUIREDINAMICO.has(arquivo)) {
+      assert.doesNotMatch(texto, USA_REQUIRE_DINAMICO,
+        arquivo + ' monta require dinâmico; só ' + [...REQUIREDINAMICO].join(', ') +
+        ' pode fazer isso');
+    }
+    assert.doesNotMatch(texto, /\brequire\s*\(/,
+      arquivo + ' chama require; o npm test só aceita import de node:/projeto');
+    for (const spec of importsDe(texto)) {
       if (spec.startsWith('.') || spec.startsWith('node:') || AMBIENTE.has(spec)) continue;
       assert.ok(permitidos.has(spec),
         arquivo + ' importa ' + spec + ', que não é `node:`, caminho do projeto ' +
