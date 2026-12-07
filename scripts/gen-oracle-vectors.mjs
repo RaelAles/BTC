@@ -9,11 +9,11 @@
    Cofre, não executa código de terceiro.
 
    As bibliotecas aqui são oráculo, não implementação: elas não entram em
-   public/ nem em src/. Duas linhagens independentes (noble/curves para a
-   curva e bitcoinjs-lib para serialização/endereço/sighash) são cruzadas
-   entre si antes de gravar, para que um erro de uma delas não vire "verdade"
-   no JSON. O gerador também confere vetores oficiais conhecidos (BIP340
-   vetor 0 e BIP86) e aborta se a própria referência estiver errada.
+   public/ nem em src/. Cada seção usa a linhagem mais adequada — noble/curves
+   para a curva (ECDSA, Schnorr, Taproot e BIP32 via @scure/bip32) e
+   bitcoinjs-lib para serialização/endereço/sighash/PSBT — e o gerador ancora
+   a referência em vetores oficiais conhecidos (BIP340 vetor 0, BIP86 e BIP32
+   vetores 1 e 2) e aborta se a própria referência estiver errada.
 
    Uso:
      npm run oracle:vetores           # grava o JSON
@@ -131,6 +131,22 @@ for (const seed of SEEDS) {
   }
 }
 
+/* BIP32, vetores oficiais 1 e 2 (path `m`): se a referência regredir, o
+   gerador aborta em vez de gravar um JSON novo com o mesmo erro. */
+for (const [seed, xprv, xpub] of [
+  [SEEDS[0],
+    'xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi',
+    'xpub661MyMwAqRbcFtXgS5sYJABqqG9YLmC4Q1Rdap9gSE8NqtwybGhePY2gZ29ESFjqJoCu1Rupje8YtGqsefD265TMg7usUDFdp6W1EGMcet8'],
+  [SEEDS[1],
+    'xprv9s21ZrQH143K31xYSDQpPDxsXRTUcvj2iNHm5NUtrGiGG5e2DtALGdso3pGz6ssrdK4PFmM8NSpSBHNqPqm55Qn3LqFtT2emdEXVYsCzC2U',
+    'xpub661MyMwAqRbcFW31YEwpkMuc5THy2PSt5bDMsktWQcFF8syAmRUapSCGu8ED9W6oDMSgv6Zz8idoc4a6mr8BDzTJY47LJhkJ8UB7WEGuduB']
+]) {
+  const caso = bip32.find((c) => c.seed === seed && c.path === 'm');
+  if (!caso || caso.xprv !== xprv || caso.xpub !== xpub) {
+    throw new Error('BIP32 oficial não bate: referência inválida');
+  }
+}
+
 /* --------------------------------------------------------- BIP39 (PBKDF2) */
 const bip39 = [
   ['abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', ''],
@@ -195,9 +211,9 @@ for (let i = 0; i < 4; i += 1) {
   const d = randScalar(0xc0 + i);
   const pub = secp256k1.ProjectivePoint.fromPrivateKey(scalarBytes(d)).toAffine();
   const xonly = hex(pad32(pub.x));
-  /* Um caso com raiz de merkle de 32 bytes exercita o ramo com árvore. */
-  const merkleRoot = i === 1 ? hex(randBytes(0x71, 32)) : '';
-  taproot.push({ xonly, merkleRoot, out: hex(taprootOutput(bytes(xonly), bytes(merkleRoot))) });
+  /* Key path sem árvore: o caso com merkleRoot vive em `tweak` e é conferido
+     por tweakPrivate, que também valida a chave de saída. */
+  taproot.push({ xonly, merkleRoot: '', out: hex(taprootOutput(bytes(xonly))) });
 }
 
 const tweak = [];
@@ -335,9 +351,22 @@ const saida = {
 };
 
 const texto = JSON.stringify(saida, null, 2) + '\n';
+/* A versão do Node é metadado: o --check compara os vetores e as versões das
+   libs, não o patch do runtime que gerou os mesmos bytes. */
+const semVersaoDoNode = (obj) => {
+  const copia = { ...obj, geradoPor: { ...obj.geradoPor } };
+  delete copia.geradoPor.node;
+  return copia;
+};
 if (process.argv.includes('--check')) {
-  const atual = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '';
-  if (atual !== texto) {
+  let atual = null;
+  try {
+    atual = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+  } catch {
+    /* arquivo ausente ou inválido: o check abaixo acusa desatualizado */
+  }
+  if (!atual ||
+      JSON.stringify(semVersaoDoNode(atual)) !== JSON.stringify(semVersaoDoNode(saida))) {
     console.error('test/vectors/oracle-core.json está desatualizado; rode npm run oracle:vetores');
     process.exit(1);
   }
