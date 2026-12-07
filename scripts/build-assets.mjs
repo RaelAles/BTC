@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { transformSync } from 'esbuild';
+import { attribute, findTag } from './html-tags.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const publicDir = path.join(root, 'public');
@@ -105,57 +106,6 @@ function tagFor(asset, outputs) {
     return `<link rel="stylesheet" href="${url}" integrity="${integrity}">`;
   }
   return `<script src="${url}" defer integrity="${integrity}"></script>`;
-}
-
-/* O index é arquivo do repositório, mas o build não precisa apostar nisso
-   para achar as tags: um regex de tag corta errado um atributo que contenha
-   ">" e ignora variações aceitas pelo navegador. O leitor abaixo vai até o
-   ">" fora de aspas e só então extrai o atributo. */
-function tagEnd(html, start) {
-  let quote = '';
-  for (let i = start + 1; i < html.length; i += 1) {
-    const char = html[i];
-    if (quote) {
-      if (char === quote) quote = '';
-    } else if (char === '"' || char === "'") {
-      quote = char;
-    } else if (char === '>') {
-      return i + 1;
-    }
-  }
-  return -1;
-}
-
-function findTag(html, from) {
-  const lower = html.toLowerCase();
-  let best = -1;
-  let name = '';
-  for (const candidate of ['<link', '<script']) {
-    let at = lower.indexOf(candidate, from);
-    /* <linkage> e <scriptsrc> não são as tags que interessam. */
-    while (at >= 0 && /[a-z0-9-]/.test(lower[at + candidate.length] || '')) {
-      at = lower.indexOf(candidate, at + candidate.length);
-    }
-    if (at >= 0 && (best < 0 || at < best)) {
-      best = at;
-      name = candidate;
-    }
-  }
-  if (best < 0) return null;
-  const end = tagEnd(html, best);
-  if (end < 0) return null;
-  return { start: best, end, name, tag: html.slice(best, end) };
-}
-
-const ATTRIBUTE = /([^\s"'=<>/]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))/g;
-
-function attribute(tag, name) {
-  ATTRIBUTE.lastIndex = 0;
-  let match;
-  while ((match = ATTRIBUTE.exec(tag)) !== null) {
-    if (match[1].toLowerCase() === name) return match[2] ?? match[3] ?? match[4];
-  }
-  return null;
 }
 
 function buildIndex(html, outputs) {

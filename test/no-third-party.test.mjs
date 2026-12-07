@@ -1,0 +1,140 @@
+/* Trava da fronteira com terceiros.
+
+   O projeto tem uma promessa concreta: o que roda no `npm test` — e portanto
+   no job que publica o Cofre — não executa código de terceiro. Isso só vale
+   se alguém vigiar, porque a forma natural de "resolver rápido" é importar um
+   pacote no teste. Aqui três coisas falham o build:
+
+   1. qualquer `import` que não seja `node:`, especificador de ambiente
+      (`cloudflare:sockets`) ou caminho relativo do projeto, fora da lista
+      abaixo;
+   2. qualquer arquivo que importa terceiro e é alcançável a partir de
+      `npm test` (rastreando os imports relativos);
+   3. `dependencies` de produção, ou `devDependencies` fora da lista exata e
+      sem versão travada.
+
+   A lista é curta de propósito. Para acrescentar algo, o diff deste arquivo é
+   a revisão. O gerador de vetores é o único que pode importar oráculo, e ele
+   fica fora do alcance do `npm test`.
+
+   node test/no-third-party.test.mjs */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = (name) => fs.readFileSync(path.join(root, name), 'utf8');
+
+/* Especificadores de ambiente: quem fornece é o runtime, não o npm. */
+const AMBIENTE = new Set(['cloudflare:sockets']);
+
+/* Únicos arquivos que podem importar npm, e o que cada um pode importar. */
+const PERMITIDO = new Map([
+  ['scripts/build-assets.mjs', new Set(['esbuild'])],
+  ['scripts/gen-oracle-vectors.mjs', new Set(['@noble/curves/secp256k1', '@scure/bip32', 'bitcoinjs-lib'])]
+]);
+
+/* npm test = `node --test test/*.test.mjs`. */
+const ENTRADAS = fs.readdirSync(path.join(root, 'test'))
+  .filter((nome) => /\.test\.mjs$/.test(nome))
+  .map((nome) => 'test/' + nome);
+
+const ESCOPO = [
+  ...fs.readdirSync(path.join(root, 'src')).filter((n) => n.endsWith('.js')).map((n) => 'src/' + n),
+  ...fs.readdirSync(path.join(root, 'public')).filter((n) => n.endsWith('.js')).map((n) => 'public/' + n),
+  ...fs.readdirSync(path.join(root, 'scripts')).filter((n) => n.endsWith('.mjs')).map((n) => 'scripts/' + n),
+  ...fs.readdirSync(path.join(root, 'test')).filter((n) => n.endsWith('.mjs')).map((n) => 'test/' + n),
+  ...fs.readdirSync(path.join(root, 'test/build')).filter((n) => n.endsWith('.mjs')).map((n) => 'test/build/' + n)
+];
+
+const IMPORTAR = /(?:^|[\s;])(?:import|export)\s[^'"]*?from\s*['"]([^'"]+)['"]|(?:^|[\s;])import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+
+export function importsDe(texto) {
+  const fora = new Set();
+  let m;
+  IMPORTAR.lastIndex = 0;
+  while ((m = IMPORTAR.exec(texto)) !== null) fora.add(m[1] || m[2]);
+  return [...fora];
+}
+
+/* ---------------- 1. nenhum import de npm fora da lista ---------------- */
+{
+  let vistos = 0;
+  for (const arquivo of ESCOPO) {
+    const permitidos = PERMITIDO.get(arquivo) || new Set();
+    for (const spec of importsDe(read(arquivo))) {
+      if (spec.startsWith('.') || spec.startsWith('node:') || AMBIENTE.has(spec)) continue;
+      assert.ok(permitidos.has(spec),
+        arquivo + ' importa ' + spec + ', que não é `node:`, caminho do projeto ' +
+        'nem está na lista de PERMITIDO deste teste');
+      vistos += 1;
+    }
+  }
+  assert.ok(vistos >= 1, 'a varredura achou os imports permitidos');
+  console.log('ok   só ' + vistos + ' imports de terceiro, todos na lista (build/oráculo)');
+}
+
+/* ------- 2. nada de terceiro alcançável a partir de `npm test` ------- */
+{
+  const fila = [...ENTRADAS];
+  const vistos = new Set();
+  while (fila.length) {
+    const arquivo = fila.pop();
+    if (vistos.has(arquivo)) continue;
+    vistos.add(arquivo);
+    assert.ok(!PERMITIDO.has(arquivo),
+      'npm test alcança ' + arquivo + ', que precisa de npm; mova o teste para ' +
+      'test/build/ ou tire o import daqui');
+    const dir = path.dirname(path.join(root, arquivo));
+    for (const spec of importsDe(read(arquivo))) {
+      if (!spec.startsWith('.')) {
+        assert.ok(spec.startsWith('node:') || AMBIENTE.has(spec),
+          arquivo + ' é alcançável pelo npm test e importa ' + spec);
+        continue;
+      }
+      const alvo = path.relative(root, path.resolve(dir, spec));
+      assert.ok(fs.existsSync(path.join(root, alvo)), arquivo + ' importa ' + spec + ' (não existe)');
+      fila.push(alvo);
+    }
+  }
+  console.log('ok   npm test alcança ' + vistos.size + ' arquivos e nenhum importa npm');
+}
+
+/* ---------------- 3. dependências travadas e sem produção ---------------- */
+{
+  const pkg = JSON.parse(read('package.json'));
+  assert.equal(pkg.dependencies, undefined, 'não há dependência de produção');
+  const ESPERADO = {
+    '@noble/curves': '1.9.7',
+    '@scure/bip32': '1.7.0',
+    'bitcoinjs-lib': '6.1.10',
+    esbuild: '0.28.2',
+    wrangler: '4.171.0'
+  };
+  assert.deepEqual(pkg.devDependencies, ESPERADO,
+    'devDependencies exatas: acrescentar dependência exige revisar este teste');
+  for (const [nome, versao] of Object.entries(pkg.devDependencies)) {
+    assert.match(versao, /^\d+\.\d+\.\d+$/,
+      nome + ' precisa de versão exata (sem ^, ~ ou intervalo)');
+  }
+  /* O lockfile trava o conteúdo do pacote, não só a versão. */
+  const lock = JSON.parse(read('package-lock.json'));
+  const semIntegrity = Object.entries(lock.packages)
+    .filter(([chave, meta]) => chave && meta.resolved && !meta.integrity)
+    .map(([chave]) => chave);
+  assert.deepEqual(semIntegrity, [], 'todo pacote do lockfile tem integrity (sha512 do tarball)');
+  console.log('ok   sem dependência de produção, versões exatas e lockfile com integrity');
+}
+
+/* ---------------- 4. o JSON do oráculo existe e é coerente ---------------- */
+{
+  const vetores = JSON.parse(read('test/vectors/oracle-core.json'));
+  for (const secao of ['bip39', 'bip32', 'ecdsa', 'schnorr', 'taproot', 'tweak', 'address', 'tx', 'sighash', 'psbt']) {
+    assert.ok(Array.isArray(vetores[secao]) && vetores[secao].length > 0,
+      'test/vectors/oracle-core.json tem a seção ' + secao);
+  }
+  assert.ok(vetores.geradoPor['@noble/curves'] && vetores.geradoPor['bitcoinjs-lib'],
+    'os vetores registram a versão do oráculo que os gerou');
+  console.log('ok   vetores do oráculo presentes e com as dez seções');
+}

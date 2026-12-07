@@ -24,16 +24,29 @@ jobs:
           node-version: 22
           cache: npm
 
-      - run: npm ci
+      # Testes antes de qualquer instalação: `npm test` não importa pacote
+      # (test/no-third-party.test.mjs falha se alguém quebrar essa fronteira),
+      # então nenhum código de terceiro roda neste passo.
+      - name: Testes (sem instalar dependências)
+        run: npm test
+
+      # --ignore-scripts: nenhum postinstall roda. O esbuild e o wrangler
+      # funcionam com os binários dos pacotes opcionais por plataforma; o
+      # `test:build` e o dry-run abaixo provam isso a cada CI. Quem for rodar
+      # `wrangler dev` na máquina de dev instala normalmente (sem a flag).
+      - name: Instala dependências de build/validação
+        run: npm ci --ignore-scripts
 
       # A árvore de dev (wrangler) não é publicada, mas fica travada no
       # lockfile: uma vulnerabilidade alta conhecida falha o CI.
       - name: Audita dependências
         run: npm audit --audit-level=high
 
-      # Testes sem rede: o Electrum é falso (test/fake-electrum.mjs).
-      # test/cdp-ui.mjs e test/dev-server.mjs são utilitários e não entram aqui.
-      - run: npm test
+      # Único passo que minifica, e o único que precisa de esbuild. Fica fora
+      # do `npm test` de propósito (test/build/assets-build.test.mjs), para o
+      # job de release do Cofre não precisar instalar nada.
+      - name: Dist e SRI em dia com as fontes
+        run: npm run test:build
 
       # Valida wrangler.jsonc e o bundle sem publicar (não precisa de credencial).
       - name: Valida bundle e configuração do Worker

@@ -16,10 +16,15 @@
     "icons": "node scripts/build-icons.mjs",
     "sync:cofre-css": "node scripts/sync-cofre-css.mjs",
     "test": "node --test test/*.test.mjs",
+    "test:build": "node --test test/build/*.test.mjs",
+    "oracle:vetores": "node scripts/gen-oracle-vectors.mjs",
     "sync:browser-core": "node scripts/sync-browser-core.mjs"
   },
   "devDependencies": {
-    "esbuild": "^0.28.2",
-    "wrangler": "^4.170.0"
+    "@noble/curves": "1.9.7",
+    "@scure/bip32": "1.7.0",
+    "bitcoinjs-lib": "6.1.10",
+    "esbuild": "0.28.2",
+    "wrangler": "4.171.0"
   }
 }
