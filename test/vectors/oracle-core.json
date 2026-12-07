@@ -267,8 +267,8 @@
     },
     {
       "xonly": "e71bf9b811827122e23fdfa0363a735db82e26fd03290b4b6d2fa71f9d4e39ba",
-      "merkleRoot": "b6b8e1e00089ecd7171142b725d75dfb28fb4ee478738f8da6606ce0e2ab6264",
-      "out": "c5c798cc682a19f9441374ffe6fb2ca0ad6cd855a5b52eab1decf6a1c925377a"
+      "merkleRoot": "",
+      "out": "c529c795393eb4bd1e65f45b420fffde73ea6178ef9e81356bfd646279145ee2"
     },
     {
       "xonly": "d6461069bac8f3cd3292f05efd3711d57dce1c3da597148733f05a5d51057c58",

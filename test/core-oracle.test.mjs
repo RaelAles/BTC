@@ -1,10 +1,11 @@
 /* Confronto do código de uso com os vetores de referência de terceiro.
 
    Os vetores vêm de test/vectors/oracle-core.json, gerados por
-   scripts/gen-oracle-vectors.mjs a partir de duas linhagens independentes
-   (noble/curves e bitcoinjs-lib). Este teste NÃO importa nenhuma delas: lê o
-   JSON, roda as duas cópias do código de uso — src/btc-core.js e o núcleo
-   embutido em public/cofre-btc.html — e confere byte a byte.
+   scripts/gen-oracle-vectors.mjs com noble/curves (curva) e bitcoinjs-lib
+   (serialização/endereço/sighash), ancorados em vetores oficiais (BIP340#0,
+   BIP86, BIP32#1/#2). Este teste NÃO importa nenhuma delas: lê o JSON, roda
+   as duas cópias do código de uso — src/btc-core.js e o núcleo embutido em
+   public/cofre-btc.html — e confere byte a byte.
 
    Consequências de propósito:
      - `npm test` continua sem node_modules; o job de release, que publica o
@@ -116,9 +117,8 @@ await confrontar('schnorr', (K) => {
 /* ------------------------------------------------------------- Taproot */
 await confrontar('taproot', (K) => {
   for (const caso of V.taproot) {
-    /* A chave de saída do núcleo é key path sem árvore: `merkleRoot` só entra
-       no tweak privado, conferido na seção seguinte. */
-    if (caso.merkleRoot) continue;
+    /* Key path sem árvore; o caso com merkleRoot fica em `tweak`, conferido
+       por tweakPrivate (que valida a chave de saída ajustada). */
     assert.equal(hex(K.taprootOutputKey(bytes(caso.xonly))), caso.out, 'chave de saída P2TR');
   }
 });

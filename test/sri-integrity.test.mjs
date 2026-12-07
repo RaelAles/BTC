@@ -6,9 +6,11 @@
       arquivo que existe em public/ e leva `integrity` igual ao sha384 dos
       bytes publicados. O SRI é a única coisa que prende o navegador ao
       arquivo do repositório.
-   2. Nenhuma tag do index (script, folha, preload, ícone, imagem) e nenhuma
-      tag do Cofre aponta para fora do host. O Cofre é standalone e o index
-      não pode voltar a buscar CDN por acidente.
+   2. Nenhum `<link>`/`<script>` do index (script, folha, preload, ícone) e
+      nenhum do Cofre aponta para fora do host. O Cofre é standalone e o
+      index não pode voltar a buscar CDN por acidente. Tags de mídia
+      (`img`/`video`/`audio`) não são lidas aqui; hoje nenhuma tem `src`
+      nas páginas publicadas.
 
    E mais duas invariantes da postura de rede: a CSP do próprio Cofre (sem
    `unsafe-eval`/wasm) segue literal, o arquivo não chama API de rede nenhuma

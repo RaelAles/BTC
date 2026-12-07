@@ -287,7 +287,7 @@ define.
 ```bash
 npm install
 npm run dev             # build + wrangler dev, com a configuração real do Electrum
-npm test                # todos os *.test.mjs, sem rede
+npm test                # test/*.test.mjs, sem rede
 npm run build           # minifica em public/dist e atualiza o SRI do index.html
 npm run check:assets    # confere dist e SRI sem gravar (precisa de esbuild)
 npm run test:build      # roda test/build (é o único teste que precisa de esbuild)
@@ -307,7 +307,8 @@ acusa bundle ou hash vencido.
 
 O `npm test` não instala nem importa pacote: `test/no-third-party.test.mjs`
 percorre os imports a partir dos testes e falha se algum arquivo alcançável
-passar a depender de npm. O único teste que precisa de esbuild é
+passar a depender de npm (inclusive import de efeito colateral, `require(...)`
+e `createRequire(...)`). O único teste que precisa de esbuild é
 `test/build/assets-build.test.mjs`, fora do glob do `npm test`. O oráculo de
 testes vive em `scripts/gen-oracle-vectors.mjs`: ele importa
 `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib`, roda à mão e só grava
@@ -504,13 +505,13 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   motivo.
 - Cadeia de suprimentos: as páginas publicadas não carregam biblioteca de
   terceiro. O `index.html` só aponta para `/dist/*`, `/fontes/*` e os ícones do
-  próprio host, com SRI; o Cofre é arquivo único e não busca subrecurso de
-  rede (um teste confere as duas coisas). As versões em `devDependencies` são
-  exatas, o `package-lock.json` tem `integrity` de todos os pacotes e o CI
-  instala com `npm ci --ignore-scripts`. O `npm test` não importa pacote, então
-  o job de release do Cofre roda sem executar código de terceiro — ele nem
-  usa npm: confere o sha256 do arquivo do commit contra o dos READMEs em shell
-  puro e publica.
+  próprio host, com SRI; o Cofre é arquivo único e não tem subrecurso de rede
+  em `<link>`/`<script>` (um teste confere as duas coisas). As versões em
+  `devDependencies` são exatas, o `package-lock.json` tem `integrity` de todos
+  os pacotes e o CI instala com `npm ci --ignore-scripts`. O `npm test` não
+  importa pacote, então o job de release do Cofre roda sem executar código de
+  terceiro — ele nem usa npm: confere o sha256 do arquivo do commit contra o
+  dos READMEs em shell puro e publica.
 
 ## Testes
 
@@ -535,7 +536,7 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com os módulos Node. |
 | `core-oracle.test.mjs` | Núcleo do `src/` e núcleo embutido no Cofre contra `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, endereços, transação, os três sighashes e PSBT). |
 | `no-third-party.test.mjs` | Nenhum import de npm no caminho do `npm test`, versões travadas e `integrity` no lockfile, oráculo só no gerador. |
-| `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhuma tag busca fora do host, a CSP do Cofre segue literal e nenhum script publicado executa código dinâmico. |
+| `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhum `<link>`/`<script>` busca fora do host, a CSP do Cofre segue literal e nenhum script publicado executa código dinâmico. |
 | `build/assets-build.test.mjs` | `public/dist` e o SRI do `index.html` em dia com as fontes. Precisa de esbuild; roda em `npm run test:build`. |
 | `hardening.test.mjs` | Tetos do lote, freio de abuso, Origin do WebSocket e configuração do Electrum. |
 | `security-headers.test.mjs` | Cabeçalhos iguais, CSP, SRI dos bundles e o hash do Cofre nos dois READMEs. |
