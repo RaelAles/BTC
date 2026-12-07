@@ -30,6 +30,21 @@
   var reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   function prefersReducedMotion() { return reducedMotionQuery.matches; }
 
+  /* Lê o token do tema alvo, e não o valor em animação: durante o crossfade
+     (@property) o getComputedStyle da raiz devolve a cor a caminho. A sonda
+     com data-theme resolve os tokens finais do tema; sem theme-fx ela não
+     anima. */
+  function themeToken(name, theme) {
+    var probe = document.createElement('div');
+    probe.setAttribute('data-theme', theme === 'light' ? 'light' : 'dark');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none';
+    document.body.appendChild(probe);
+    var value = getComputedStyle(probe).getPropertyValue(name).trim();
+    probe.remove();
+    return value;
+  }
+
   /* Cliente do proxy: o scanner do navegador fala JSON-RPC com o Electrum
      através do Worker, em lotes. O Worker vê scripthashes, txids e
      transações cruas; não vê endereços, scripts nem pubkeys. */
@@ -1422,8 +1437,7 @@
     var link = document.getElementById('favicon');
     var symbol = document.getElementById('favicon-marca');
     if (!link || !symbol) return;
-    var accent = getComputedStyle(document.documentElement)
-      .getPropertyValue('--accent').trim();
+    var accent = themeToken('--accent', document.documentElement.dataset.theme);
     if (!accent) return;
     var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="' +
       symbol.getAttribute('viewBox') + '" color="' + accent + '">' +
@@ -1469,7 +1483,7 @@
     root.dataset.theme = t;
     updateThemeButton();
     var meta = document.querySelector('meta[name="theme-color"]');
-    var bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+    var bg = themeToken('--bg', t);
     if (meta && bg) meta.setAttribute('content', bg);
     syncFavicon();
     syncGrainTheme();
