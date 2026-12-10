@@ -2715,7 +2715,7 @@
             <p>O Cofre BTC transforma 256 bits de entropia em uma chave Bitcoin. Os 256 bits viram a frase de 24 palavras, que também pode ser digitada à mão na tela “chave”. A frase, com a frase secreta opcional, alimenta o PBKDF2 do BIP39 e produz as quatro contas e as chaves que a tela mostra.</p>
             <p>Ele também assina. Você abre o arquivo de transação (PSBT v0) montado no Monitor BTC, confere valor, destino, troco, taxa e avisos, e assina com a chave. Quem monta e transmite é o Monitor BTC; aqui a chave privada nunca sai da página, que é um arquivo só, sem servidor e sem internet.</p>
             <p>Nada fica guardado: os bits, a frase, a frase secreta, as chaves e os arquivos ficam só na memória da aba e somem ao fechar ou recarregar a página; o navegador não guarda nem o tema nem o idioma. Quem tiver as 24 palavras e a frase secreta (se usada) tem a chave: guarde essa lista em local seguro e confira o sha256 publicado no repositório antes de abrir.</p>
-            <p>O Cofre BTC não é uma carteira de hardware. O modelo de ameaça é uma máquina isolada ou de confiança, com a aba aberta só enquanto você usa: a conta da curva é feita em JavaScript com BigInt, que não promete execução em tempo constante, então a garantia não cobre outro código rodando na mesma máquina nem um atacante que meça o tempo de execução. A chave também não sai da memória de forma garantida: o cofre zera o que controla e corta as referências ao apagar, mas JavaScript não promete sobrescrever tudo. Para valores que você não pode perder, use uma carteira de hardware.</p>
+            <p>O Cofre BTC não é uma carteira de hardware. O modelo de ameaça é uma máquina isolada ou de confiança, com a aba aberta só enquanto você usa. A conta da curva é feita em JavaScript com BigInt: o caminho do segredo não tem ramo dependente de valor — a multiplicação escalar tem iterações fixas, a adição é a mesma em todos os casos e a inversão modular usa expoente público —, mas o runtime não promete tempo constante, então a garantia não cobre outro código rodando na mesma máquina. A análise do PSBT usa só chaves públicas; a chave privada é aberta apenas ao assinar, e não sai da memória de forma garantida: o cofre zera o que controla e corta as referências ao apagar. Para valores que você não pode perder, use uma carteira de hardware.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> como usar</h3>
             <p><b>Gerar.</b> No menu do alto, clique em “gerar” e registre os 256 bits pelo método que você escolher; rolar um dado é uma sugestão: 1, 2 ou 3 valem <code>0</code> e 4, 5 ou 6 valem <code>1</code>. No fim dos 256 bits, escolha o idioma da frase entre as dez listas oficiais do BIP39: é a lista escolhida que vira as 24 palavras e define a chave. A frase e as chaves aparecem na tela “chave”, que também aceita as 24 palavras digitadas à mão e deduz a lista pelas próprias palavras, sem seletor de idioma: quando as palavras cabem em mais de uma lista, é a checagem do BIP39 que decide. Anote a frase no papel antes de seguir.</p>
@@ -3126,15 +3126,15 @@ var BTC = (function () {
     while (e > 0n) { if (e & 1n) r = mod(r * b, m); b = mod(b * b, m); e >>= 1n; }
     return r;
   }
+  /* Inversão por Fermat: P e N são primos, então a^(m-2) é o inverso de a. O
+     expoente é público e fixo, e o laço do powMod tem sempre o mesmo número de
+     passos. O Euclides estendido que ficava aqui variava o número de iterações
+     (e o tamanho dos quocientes) com o valor de a, e é chamado com segredo duas
+     vezes por assinatura: na inversão do Z do k·G e na do próprio k. */
   function invMod(a, m) {
-    var oldR = mod(a, m), r = m, oldS = 1n, s = 0n;
-    while (r !== 0n) {
-      var q = oldR / r;
-      var nr = oldR - q * r; oldR = r; r = nr;
-      var ns = oldS - q * s; oldS = s; s = ns;
-    }
-    if (oldR !== 1n) throw new Error('sem inverso modular');
-    return mod(oldS, m);
+    var base = mod(a, m);
+    if (base === 0n) throw new Error('sem inverso modular');
+    return powMod(base, m - 2n, m);
   }
   function jDouble(p) {
     var X = p[0], Y = p[1], Z = p[2];
@@ -3145,30 +3145,50 @@ var BTC = (function () {
     var Z3 = mod(2n * Y * Z);
     return [X3, Y3, Z3];
   }
+  /* Seleção por aritmética: `f` é 0n ou 1n e o resultado é `a` ou `b`, sem
+     desvio de fluxo. É o que tira do caminho do segredo as decisões por bit e
+     os casos de exceção da soma. */
+  function selCoord(f, a, b) { return a + (b - a) * f; }
+  function selPt(f, p, q) {
+    return [selCoord(f, p[0], q[0]), selCoord(f, p[1], q[1]), selCoord(f, p[2], q[2])];
+  }
+  /* Soma sem exceção: a fórmula genérica é sempre calculada e os casos em que
+     ela não vale (identidade, P = ±Q) saem da seleção, não de um `return`
+     antecipado. `U1 == U2` com `S1 == S2` no caminho de assinatura é evento de
+     2^-256: o teste é sempre falso e não carrega informação. */
   function jAdd(p, q) {
-    if (p[2] === 0n) return q;
-    if (q[2] === 0n) return p;
-    var Z1Z1 = mod(p[2] * p[2]), Z2Z2 = mod(q[2] * q[2]);
-    var U1 = mod(p[0] * Z2Z2), U2 = mod(q[0] * Z1Z1);
-    var S1 = mod(p[1] * q[2] * Z2Z2), S2 = mod(q[1] * p[2] * Z1Z1);
-    if (U1 === U2) {
-      if (S1 !== S2) return [0n, 1n, 0n];
-      return jDouble(p);
-    }
+    var X1 = p[0], Y1 = p[1], Z1 = p[2], X2 = q[0], Y2 = q[1], Z2 = q[2];
+    var Z1Z1 = mod(Z1 * Z1), Z2Z2 = mod(Z2 * Z2);
+    var U1 = mod(X1 * Z2Z2), U2 = mod(X2 * Z1Z1);
+    var S1 = mod(Y1 * Z2 * Z2Z2), S2 = mod(Y2 * Z1 * Z1Z1);
     var H = mod(U2 - U1), I = mod(4n * H * H), J = mod(H * I);
     var r = mod(2n * (S2 - S1)), V = mod(U1 * I);
     var X3 = mod(r * r - J - 2n * V);
     var Y3 = mod(r * (V - X3) - 2n * S1 * J);
-    var Z3 = mod(((p[2] + q[2]) * (p[2] + q[2]) - Z1Z1 - Z2Z2) * H);
-    return [X3, Y3, Z3];
+    var Z3 = mod(mod((Z1 + Z2) * (Z1 + Z2) - Z1Z1 - Z2Z2) * H);
+    var igualX = U1 === U2 ? 1n : 0n;
+    var igualS = S1 === S2 ? 1n : 0n;
+    var pNulo = Z1 === 0n ? 1n : 0n;
+    var qNulo = Z2 === 0n ? 1n : 0n;
+    var soma = selPt(igualX, [X3, Y3, Z3], selPt(igualS, [0n, 1n, 0n], jDouble(p)));
+    return selPt(qNulo, selPt(pNulo, soma, q), p);
   }
+  /* Somar 129·N ao escalar não muda o ponto (N·P é o infinito) e garante 264
+     bits com o mais alto sempre em 1: sem isso o laço começaria com zeros à
+     esquerda e o número de somas com o acumulador ainda vazio dependeria dos
+     bits altos do escalar. */
+  var KMUL = 129n * N;
+  /* Soma-e-dobra sempre: cada bit faz uma dobra e uma soma, e o bit entra só
+     como fator da seleção. São 264 iterações fixas; a primeira é a única que
+     vê a identidade, e sempre ela. */
   function jMul(k, pt) {
     var base = pt || { x: GX, y: GY };
-    var r = [0n, 1n, 0n], q = [base.x, base.y, 1n];
-    while (k > 0n) {
-      if (k & 1n) r = jAdd(r, q);
-      q = jDouble(q);
-      k >>= 1n;
+    var q = [base.x, base.y, 1n];
+    var r = [0n, 1n, 0n];
+    var kp = k + KMUL;
+    for (var i = 263; i >= 0; i--) {
+      r = jDouble(r);
+      r = selPt((kp >> BigInt(i)) & 1n, r, jAdd(r, q));
     }
     return r;
   }
@@ -3191,6 +3211,14 @@ var BTC = (function () {
   }
   function pubUncompressed(Q) {
     return concatBytes(new Uint8Array([4]), pad32(Q.x), pad32(Q.y));
+  }
+  /* Ponto a partir da chave pública comprimida (0x02/0x03 + X): o liftX
+     devolve a raiz de ordenada par, e a 0x03 é o simétrico dela. */
+  function pointFromPub(pub) {
+    var Q = liftX(BigInt('0x' + bytesToHex(pub.subarray(1))));
+    if (!Q) return null;
+    if (((pub[0] & 1) === 1) !== !!(Q.y & 1n)) Q = { x: Q.x, y: mod(-Q.y) };
+    return Q;
   }
   function liftX(x) {
     if (x <= 0n || x >= P) return null;
@@ -3611,6 +3639,20 @@ var BTC = (function () {
     });
     return out;
   }
+  /* Derivação pública (só índice normal): chave e chain code do filho saem da
+     chave pública e do chain code do pai — nenhum escalar privado participa. É
+     o caminho da análise do PSBT, que só precisa conferir chave e script. */
+  async function ckdPub(node, index) {
+    if (index >= 0x80000000) throw new Error('derivação pública só em índice normal');
+    var pai = pointFromPub(node.pub);
+    if (!pai) throw new Error('chave pública inválida na derivação');
+    var I = await hmacSha512(node.chain, concatBytes(node.pub, be32(index)));
+    var il = BigInt('0x' + bytesToHex(I.subarray(0, 32)));
+    if (il >= N) throw new Error('derivação BIP32 inválida');
+    var filho = toAffine(jAdd([pai.x, pai.y, 1n], jMul(il)));
+    if (!filho) throw new Error('derivação BIP32 inválida');
+    return { pub: pubCompressed(filho), chain: I.subarray(32) };
+  }
   async function derivePath(node, path) {
     var parts = path.split('/');
     if (parts[0] !== 'm') throw new Error('caminho BIP32 inválido');
@@ -3624,10 +3666,10 @@ var BTC = (function () {
     }
     return node;
   }
-  function extendedKey(version, node, isPrivate) {
+  function extendedKey(version, node, isPrivate, pub) {
     var key = isPrivate
       ? concatBytes(new Uint8Array([0]), pad32(node.d))
-      : pubCompressed(pointFromD(node.d));
+      : pub || pubCompressed(pointFromD(node.d));
     return base58check(concatBytes(
       be32(version), new Uint8Array([node.depth]), node.parentFingerprint,
       be32(node.childNumber), node.chain, key
@@ -3648,11 +3690,15 @@ var BTC = (function () {
   }
   async function accountFor(master, def) {
     var node = await derivePath(master, def.path);
+    var pub = pubCompressed(pointFromD(node.d));
     return {
       id: def.id, kind: def.kind, path: def.path,
       xprv: extendedKey(def.xprv, node, true),
-      xpub: extendedKey(def.xpub, node, false),
-      node: node
+      xpub: extendedKey(def.xpub, node, false, pub),
+      node: node,
+      /* Chave pública da conta: a análise do PSBT precisa dela e do chain code,
+         e de mais nada. */
+      pub: pub
     };
   }
   async function deriveHD(bits, passphrase, lang) {
@@ -4136,24 +4182,37 @@ var BTC = (function () {
 
   /* ------------------------------------------------ desvios de chave */
   function createSession(hd) {
-    var cache = { chain: {}, at: {} };
+    /* A sessão que a análise usa é pública: `at` sai de chave pública e chain
+       code (ckdPub), e o caminho privado só se abre na hora de assinar, com
+       privateScalar. */
+    var cache = { chain: {}, at: {}, acc: {} };
     function account(id) {
       var acc = hd.accounts[id];
       if (!acc || !acc.node) throw new Error('conta ' + id + ' indisponível');
       return acc;
     }
+    function accountPub(id) {
+      var acc = account(id);
+      if (!cache.acc[id]) {
+        cache.acc[id] = acc.pub
+          ? { pub: acc.pub, chain: acc.node.chain }
+          : { pub: pubCompressed(pointFromD(acc.node.d)), chain: acc.node.chain };
+      }
+      return cache.acc[id];
+    }
     async function chainNode(id, chain) {
       var key = id + ':' + chain;
-      if (!cache.chain[key]) cache.chain[key] = await ckdPriv(account(id).node, chain);
+      if (!cache.chain[key]) cache.chain[key] = await ckdPub(accountPub(id), chain);
       return cache.chain[key];
     }
     async function at(id, chain, index) {
       var key = id + ':' + chain + ':' + index;
       if (!cache.at[key]) {
-        var node = await ckdPriv(await chainNode(id, chain), index);
-        var Q = pointFromD(node.d);
+        var node = await ckdPub(await chainNode(id, chain), index);
+        var Q = pointFromPub(node.pub);
+        if (!Q) throw new Error('derivação pública inválida');
         cache.at[key] = {
-          d: node.d, Q: Q, pub: pubCompressed(Q),
+          Q: Q, pub: node.pub,
           kind: account(id).kind, accountId: id, chain: chain, index: index,
           indices: parsePath(account(id).path).concat([chain, index])
         };
@@ -4166,15 +4225,32 @@ var BTC = (function () {
   /* Contas da raiz cuja impressão digital é a do PSBT. A xpub simples
      (BIP44 e BIP86 usam a mesma versão) não diz de que propósito veio; a
      impressão digital da conta, que o PSBT carrega, identifica a conta. */
+  /* Conta do cofre cujo caminho é exatamente `accPath` (m/84'/0'/0', ...). */
+  function accountByPath(hd, accPath) {
+    for (var id in hd.accounts) {
+      var acc = hd.accounts[id];
+      if (acc && acc.node && acc.path === accPath) return id;
+    }
+    return null;
+  }
+
+  /* Impressão digital da conta, da chave pública: é o que o lado watch-only
+     tem, e o que decide qual conta um PSBT declara. */
+  function accountFingerprint(hd, id) {
+    var acc = hd.accounts[id];
+    if (!acc || !acc.node) return '';
+    return acc.pub
+      ? bytesToHex(hash160(acc.pub).subarray(0, 4))
+      : bytesToHex(fingerprintOf(acc.node));
+  }
+
   async function accountsByFingerprint(session, fp) {
     session.accFps = session.accFps || {};
     var out = [];
     for (var id in session.hd.accounts) {
       var acc = session.hd.accounts[id];
       if (!acc || !acc.node) continue;
-      if (!session.accFps[id]) {
-        session.accFps[id] = bytesToHex(fingerprintOf(acc.node));
-      }
+      if (!session.accFps[id]) session.accFps[id] = accountFingerprint(session.hd, id);
       if (session.accFps[id] === fp) out.push(id);
     }
     return out;
@@ -4203,7 +4279,8 @@ var BTC = (function () {
       if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(key)) return null;
       if (bytesToHex(scriptForKind(kind, c.Q)) !== wanted) return null;
       return {
-        d: c.d, Q: c.Q, pub: pub, kind: kind,
+        Q: c.Q, pub: pub, kind: kind,
+        accountId: c.accountId, d: c.d,
         chain: c.chain, index: c.index, indices: c.indices
       };
     }
@@ -4241,14 +4318,35 @@ var BTC = (function () {
       var wellFormed = idxs.length >= 5 &&
         chain < 0x80000000 && index < 0x80000000;
 
+      /* Caminho no formato do cofre: conta nos três primeiros níveis, cadeia e
+         índice nos dois últimos. Aqui a conta sai do próprio caminho e a chave
+         da derivação pública — a chave privada não participa. Sem casar, o
+         resto da função tenta a conta pela impressão digital (o prefixo
+         declarado pode estar errado quando a xpub simples não diz o propósito). */
+      if (idxs.length === 5 && wellFormed) {
+        var idCaminho = accountByPath(session.hd, pathText(idxs.slice(0, 3)));
+        /* A impressão digital continua sendo parte da origem: só entra o
+           caminho cuja conta é a declarada (ou a raiz do cofre). */
+        if (idCaminho && (fp === session.hd.fingerprint || accountFingerprint(session.hd, idCaminho) === fp)) {
+          var hitC = keyFrom(await session.at(idCaminho, chain, index), d.key);
+          if (hitC) return hitC;
+        }
+      }
+
       /* O PSBT do Monitor BTC carrega a impressão digital da CONTA (a única
          chave que o lado watch-only tem). Com a impressão digital da raiz
          (BIP174, o normal em coordenadores externos), o caminho é o
          completo. */
       if (fp === session.hd.fingerprint) {
-        var nodeR = await derivePath(session.hd.master, pathText(idxs));
-        var hitR = keyFrom(fromNode(nodeR, chain, index, idxs), d.key);
-        if (hitR) return hitR;
+        /* Caminho de cinco níveis: a raiz não diz de que conta é, mas o par
+           final é cadeia/índice e as quatro contas do cofre bastam, tudo pela
+           derivação pública. Só o caminho fora desse formato (seis níveis ou
+           índice endurecido) precisa da raiz privada. */
+        if (idxs.length !== 5 || !wellFormed) {
+          var nodeR = await derivePath(session.hd.master, pathText(idxs));
+          var hitR = keyFrom(fromNode(nodeR, chain, index, idxs), d.key);
+          if (hitR) return hitR;
+        }
         /* A raiz não diz de que conta é o caminho, e o prefixo pode estar
            errado (xpub simples não identifica o propósito). O par final
            continua sendo cadeia/índice: as contas entram como candidatas. */
@@ -4672,11 +4770,28 @@ var BTC = (function () {
   }
 
   /* ------------------------------------------------ assinatura do PSBT */
+  /* A chave privada do caminho, aberta só na hora de assinar: a análise não
+     carrega escalar nenhum. A chave derivada é conferida contra a pública que a
+     análise já validou contra o script — caminho errado não assina nada. */
+  async function privateScalar(hd, key) {
+    if (key.d) return key.d;
+    if (!key.accountId) throw new Error('uma entrada: sem conta para a chave do caminho; PSBT inconsistente.');
+    var acc = hd.accounts && hd.accounts[key.accountId];
+    if (!acc || !acc.node) throw new Error('conta ' + key.accountId + ' indisponível');
+    var node = await ckdPriv(acc.node, key.chain);
+    node = await ckdPriv(node, key.index);
+    if (bytesToHex(pubCompressed(pointFromD(node.d))) !== bytesToHex(key.pub)) {
+      throw new Error('uma entrada: a chave derivada do caminho não corresponde à chave pública do PSBT.');
+    }
+    return node.d;
+  }
   async function signPsbt(bytes, hd, auxRand) {
     var a = await analyzePsbt(bytes, hd);
     if (a.alreadySigned) throw new Error('este PSBT já tem assinatura (parcial ou final); o cofre só assina PSBT sem assinatura.');
     var psbt = a.psbt, tx = a.tx;
-    a.inputs.forEach(function (inp) {
+    for (var i = 0; i < a.inputs.length; i++) {
+      var inp = a.inputs[i];
+      var d = await privateScalar(hd, inp.key);
       var map = psbt.inputs[inp.index];
       var sigType = mapFind(map, 0x03);
       var hashType = sigType ? readLE32(sigType.value, 0) : (inp.kind === 'p2tr' ? 0x00 : 0x01);
@@ -4684,7 +4799,7 @@ var BTC = (function () {
         if (hashType !== 0x00) throw new Error('uma entrada: SIGHASH ' + hashType + ' no Taproot; use SIGHASH_DEFAULT (0x00).');
         var prevouts = a.inputs.map(function (x) { return { value: x.value, script: x.script }; });
         var digest = sighashTaproot(tx, inp.index, prevouts, hashType);
-        var tweaked = tweakPrivate(inp.key.d, null);
+        var tweaked = tweakPrivate(d, null);
         var check = taprootOutputKey(pad32(inp.key.Q.x));
         if (bytesToHex(check) !== bytesToHex(inp.script.subarray(2))) {
           throw new Error('uma entrada: a chave derivada não corresponde à saída Taproot; PSBT inconsistente.');
@@ -4702,7 +4817,7 @@ var BTC = (function () {
         var dg = inp.kind === 'p2pkh'
           ? sighashLegacy(tx, inp.index, code, hashType)
           : sighashV0(tx, inp.index, code, inp.value, hashType);
-        var sig = signDigest(inp.key.d, dg);
+        var sig = signDigest(d, dg);
         if (!verifyDigest(inp.key.Q, dg, sig.r, sig.s)) {
           throw new Error('uma entrada: falha interna ao verificar a assinatura; nenhum arquivo foi gerado.');
         }
@@ -4727,7 +4842,7 @@ var BTC = (function () {
          ordem de escrita ficar igual à de um finalizador BIP174 e caem logo
          abaixo: o PSBT finalizado leva apenas UTXO + campos finais. */
       clearFinalizedFields(map);
-    });
+    }
 
     var fin = psbtFinalTx(psbt);
     var feerate = fin.vsize > 0 ? Number(a.fee) / fin.vsize : 0;
@@ -4955,7 +5070,7 @@ if (typeof module !== 'undefined' && module.exports) module.exports = BTC;
     ["O Cofre BTC transforma 256 bits de entropia em uma chave Bitcoin. Os 256 bits viram a frase de 24 palavras, que também pode ser digitada à mão na tela “chave”. A frase, com a frase secreta opcional, alimenta o PBKDF2 do BIP39 e produz as quatro contas e as chaves que a tela mostra.","Cofre BTC turns 256 bits of entropy into a Bitcoin key. The 256 bits become the 24-word phrase, which can also be typed by hand on the “key” screen. The phrase, with the optional secret phrase, feeds the BIP39 PBKDF2 and produces the four accounts and the keys the screen shows.","Cofre BTC convierte 256 bits de entropía en una clave Bitcoin. Los 256 bits se convierten en la frase de 24 palabras, que también se puede escribir a mano en la pantalla “clave”. La frase, con la frase secreta opcional, alimenta el PBKDF2 de BIP39 y produce las cuatro cuentas y las claves que muestra la pantalla.","Cofre BTC transforme 256 bits d'entropie en une clé Bitcoin. Les 256 bits deviennent la phrase de 24 mots, qui peut aussi être saisie à la main sur l'écran « clé ». La phrase, avec la phrase secrète facultative, alimente le PBKDF2 de BIP39 et produit les quatre comptes et les clés affichés par l'écran.","Cofre BTC trasforma 256 bit di entropia in una chiave Bitcoin. I 256 bit diventano la frase di 24 parole, che può anche essere digitata a mano nella schermata “chiave”. La frase, con la frase segreta opzionale, alimenta il PBKDF2 di BIP39 e produce i quattro conti e le chiavi che la schermata mostra.","Cofre BTC verwandelt 256 Bit Entropie in einen Bitcoin-Schlüssel. Die 256 Bits werden zur Merkhilfe aus 24 Wörtern, die auch von Hand auf dem Bildschirm „schlüssel“ eingegeben werden kann. Die Merkhilfe speist zusammen mit der optionalen geheimen Phrase den PBKDF2 von BIP39 und erzeugt die vier Konten und die Schlüssel, die der Bildschirm zeigt.","Cofre BTC verandert 256 bits entropie in een Bitcoin-sleutel. De 256 bits worden de zin van 24 woorden, die ook met de hand op het scherm “sleutel” kan worden getypt. De zin voedt samen met de optionele geheime zin het PBKDF2 van BIP39 en levert de vier rekeningen en de sleutels die het scherm toont.","Cofre BTC converteix 256 bits d'entropia en una clau Bitcoin. Els 256 bits es converteixen en la frase de 24 paraules, que també es pot escriure a mà a la pantalla “clau”. La frase, amb la frase secreta opcional, alimenta el PBKDF2 de BIP39 i produeix els quatre comptes i les claus que mostra la pantalla.","Cofre BTC converte 256 bits de entropía nunha clave Bitcoin. Os 256 bits convértense na frase de 24 palabras, que tamén se pode escribir a man na pantalla “clave”. A frase, coa frase secreta opcional, alimenta o PBKDF2 de BIP39 e produce as catro contas e as claves que mostra a pantalla."],
     ["Ele também assina. Você abre o arquivo de transação (PSBT v0) montado no Monitor BTC, confere valor, destino, troco, taxa e avisos, e assina com a chave. Quem monta e transmite é o Monitor BTC; aqui a chave privada nunca sai da página, que é um arquivo só, sem servidor e sem internet.","It also signs. You open the transaction file (PSBT v0) built in Monitor BTC, check the amount, destination, change, fee and warnings, and sign it with the key. Monitor BTC builds and broadcasts it; here the private key never leaves the page, which is a single file, with no server and no internet.","También firma. Abres el archivo de transacción (PSBT v0) montado en Monitor BTC, compruebas el importe, el destino, el cambio, la comisión y los avisos, y lo firmas con la clave. Quien monta y transmite es Monitor BTC; aquí la clave privada nunca sale de la página, que es un solo archivo, sin servidor y sin internet.","Il signe aussi. Vous ouvrez le fichier de transaction (PSBT v0) construit dans Monitor BTC, vérifiez le montant, la destination, la monnaie, les frais et les avertissements, puis le signez avec la clé. C'est Monitor BTC qui le construit et le diffuse ; ici, la clé privée ne quitte jamais la page, qui est un seul fichier, sans serveur et sans internet.","Firma anche. Apri il file di transazione (PSBT v0) creato in Monitor BTC, controlli importo, destinazione, resto, commissione e avvisi, e lo firmi con la chiave. Chi lo crea e lo trasmette è Monitor BTC; qui la chiave privata non lascia mai la pagina, che è un solo file, senza server e senza internet.","Es signiert auch. Du öffnest die in Monitor BTC erstellte Transaktionsdatei (PSBT v0), prüfst Betrag, Ziel, Wechselgeld, Gebühr und Warnungen und signierst sie mit dem Schlüssel. Monitor BTC erstellt und überträgt sie; hier verlässt der private Schlüssel nie die Seite, die eine einzige Datei ist, ohne Server und ohne Internet.","Het ondertekent ook. Je opent het transactiebestand (PSBT v0) dat in Monitor BTC is gemaakt, controleert bedrag, bestemming, wisselgeld, kosten en waarschuwingen, en ondertekent het met de sleutel. Monitor BTC maakt en verstuurt het; hier verlaat de privésleutel nooit de pagina, die één bestand is, zonder server en zonder internet.","També signa. Obres el fitxer de transacció (PSBT v0) muntat a Monitor BTC, comproves l'import, la destinació, el canvi, la comissió i els avisos, i el signes amb la clau. Qui el munta i el transmet és Monitor BTC; aquí la clau privada no surt mai de la pàgina, que és un sol fitxer, sense servidor i sense internet.","Tamén asina. Abres o ficheiro de transacción (PSBT v0) montado en Monitor BTC, comprobas o importe, o destino, o troco, a comisión e os avisos, e asínas con a clave. Quen o monta e transmite é Monitor BTC; aquí a clave privada nunca sae da páxina, que é un só ficheiro, sen servidor e sen internet."],
     ["Nada fica guardado: os bits, a frase, a frase secreta, as chaves e os arquivos ficam só na memória da aba e somem ao fechar ou recarregar a página; o navegador não guarda nem o tema nem o idioma. Quem tiver as 24 palavras e a frase secreta (se usada) tem a chave: guarde essa lista em local seguro e confira o sha256 publicado no repositório antes de abrir.","Nothing is stored: the bits, the phrase, the secret phrase, the keys and the files live only in the tab's memory and disappear when you close or reload the page; the browser stores neither the theme nor the language. Whoever has the 24 words and the secret phrase (if used) has the key: keep that list somewhere safe and check the sha256 published in the repository before opening.","No se guarda nada: los bits, la frase, la frase secreta, las claves y los archivos solo están en la memoria de la pestaña y desaparecen al cerrar o recargar la página; el navegador no guarda ni el tema ni el idioma. Quien tenga las 24 palabras y la frase secreta (si se usa) tiene la clave: guarda esa lista en un lugar seguro y comprueba el sha256 publicado en el repositorio antes de abrir.","Rien n'est conservé : les bits, la phrase, la phrase secrète, les clés et les fichiers restent uniquement dans la mémoire de l'onglet et disparaissent à la fermeture ou au rechargement de la page ; le navigateur ne garde ni le thème ni la langue. Qui possède les 24 mots et la phrase secrète (si elle est utilisée) possède la clé : conservez cette liste en lieu sûr et vérifiez le sha256 publié dans le dépôt avant d'ouvrir.","Niente viene salvato: i bit, la frase, la frase segreta, le chiavi e i file restano solo nella memoria della scheda e spariscono chiudendo o ricaricando la pagina; il browser non conserva né il tema né la lingua. Chi ha le 24 parole e la frase segreta (se usata) ha la chiave: conserva quell'elenco in un luogo sicuro e controlla lo sha256 pubblicato nel repository prima di aprire.","Nichts wird gespeichert: die Bits, die Merkhilfe, die geheime Phrase, die Schlüssel und die Dateien liegen nur im Speicher des Tabs und verschwinden beim Schließen oder Neuladen der Seite; der Browser speichert weder das Design noch die Sprache. Wer die 24 Wörter und die geheime Phrase (falls verwendet) hat, hat den Schlüssel: bewahre diese Liste an einem sicheren Ort auf und prüfe vor dem Öffnen den im Repository veröffentlichten sha256.","Niets wordt bewaard: de bits, de zin, de geheime zin, de sleutels en de bestanden staan alleen in het geheugen van het tabblad en verdwijnen bij het sluiten of herladen van de pagina; de browser bewaart noch het thema noch de taal. Wie de 24 woorden en de geheime zin (indien gebruikt) heeft, heeft de sleutel: bewaar die lijst op een veilige plek en controleer de sha256 die in de repository is gepubliceerd voordat je opent.","No es guarda res: els bits, la frase, la frase secreta, les claus i els fitxers només són a la memòria de la pestanya i desapareixen en tancar o recarregar la pàgina; el navegador no guarda ni el tema ni l'idioma. Qui tingui les 24 paraules i la frase secreta (si s'usa) té la clau: guarda aquesta llista en un lloc segur i comprova el sha256 publicat al repositori abans d'obrir.","Non se garda nada: os bits, a frase, a frase secreta, as claves e os ficheiros están só na memoria da lapela e desaparecen ao pechar ou recargar a páxina; o navegador non garda nin o tema nin o idioma. Quen teña as 24 palabras e a frase secreta (se se usa) ten a clave: garda esa lista nun lugar seguro e comproba o sha256 publicado no repositorio antes de abrir."],
-    ["O Cofre BTC não é uma carteira de hardware. O modelo de ameaça é uma máquina isolada ou de confiança, com a aba aberta só enquanto você usa: a conta da curva é feita em JavaScript com BigInt, que não promete execução em tempo constante, então a garantia não cobre outro código rodando na mesma máquina nem um atacante que meça o tempo de execução. A chave também não sai da memória de forma garantida: o cofre zera o que controla e corta as referências ao apagar, mas JavaScript não promete sobrescrever tudo. Para valores que você não pode perder, use uma carteira de hardware.","Cofre BTC is not a hardware wallet. The threat model is an isolated or trusted machine, with the tab open only while you use it: the curve arithmetic runs in JavaScript with BigInt, which does not promise constant-time execution, so the guarantee covers neither other code running on the same machine nor an attacker measuring execution time. The key also does not leave memory in a guaranteed way: the vault zeroes what it controls and drops the references when it erases, but JavaScript does not promise to overwrite everything. For funds you cannot afford to lose, use a hardware wallet.","Cofre BTC no es una cartera de hardware. El modelo de amenaza es una máquina aislada o de confianza, con la pestaña abierta solo mientras la usas: la aritmética de la curva se hace en JavaScript con BigInt, que no promete ejecución en tiempo constante, así que la garantía no cubre otro código en la misma máquina ni un atacante que mida el tiempo de ejecución. La clave tampoco sale de la memoria de forma garantizada: el cofre pone a cero lo que controla y corta las referencias al borrar, pero JavaScript no promete sobrescribirlo todo. Para valores que no puedes perder, usa una cartera de hardware.","Cofre BTC n'est pas un portefeuille matériel. Le modèle de menace est une machine isolée ou de confiance, avec l'onglet ouvert seulement pendant l'usage : l'arithmétique de la courbe se fait en JavaScript avec BigInt, qui ne promet pas une exécution à temps constant ; la garantie ne couvre donc ni d'autre code sur la même machine, ni un attaquant qui mesure le temps d'exécution. La clé ne quitte pas non plus la mémoire de façon garantie : le coffre met à zéro ce qu'il contrôle et coupe les références à l'effacement, mais JavaScript ne promet pas de tout écraser. Pour des fonds que vous ne pouvez pas perdre, utilisez un portefeuille matériel.","Cofre BTC non è un portafoglio hardware. Il modello di minaccia è una macchina isolata o affidabile, con la scheda aperta solo durante l'uso: l'aritmetica della curva è in JavaScript con BigInt, che non promette un'esecuzione a tempo costante, quindi la garanzia non copre altro codice sulla stessa macchina né un attaccante che misura il tempo di esecuzione. La chiave non esce dalla memoria nemmeno in modo garantito: il cofre azzera quello che controlla e recide i riferimenti alla cancellazione, ma JavaScript non promette di sovrascrivere tutto. Per importi che non puoi perdere, usa un portafoglio hardware.","Cofre BTC ist keine Hardware-Wallet. Das Bedrohungsmodell ist ein isolierter oder vertrauenswürdiger Rechner, mit dem Tab nur während der Nutzung geöffnet: die Kurvenarithmetik läuft in JavaScript mit BigInt, was keine konstante Laufzeit zusichert; die Garantie deckt daher weder anderen Code auf demselben Rechner noch einen Angreifer ab, der die Laufzeit misst. Auch der Schlüssel verlässt den Speicher nicht garantiert: der Cofre überschreibt, was er kontrolliert, und kappt die Verweise beim Löschen, aber JavaScript verspricht nicht, alles zu überschreiben. Für Beträge, die du nicht verlieren kannst, nutze eine Hardware-Wallet.","Cofre BTC is geen hardwarewallet. Het dreigingsmodel is een geïsoleerde of vertrouwde machine, met het tabblad alleen open tijdens gebruik: de kromme-rekenkunde gebeurt in JavaScript met BigInt, dat geen constante looptijd belooft, dus de garantie dekt geen andere code op dezelfde machine en geen aanvaller die de uitvoeringstijd meet. Ook de sleutel verdwijnt niet gegarandeerd uit het geheugen: de kluis zet op nul wat hij beheert en knipt de verwijzingen door bij het wissen, maar JavaScript belooft niet alles te overschrijven. Voor bedragen die je niet kunt missen, gebruik een hardwarewallet.","Cofre BTC no és una cartera de maquinari. El model d'amenaça és una màquina aïllada o de confiança, amb la pestanya oberta només mentre la fas servir: l'aritmètica de la corba es fa en JavaScript amb BigInt, que no promet execució en temps constant, així que la garantia no cobreix altre codi a la mateixa màquina ni un atacant que mesuri el temps d'execució. La clau tampoc surt de la memòria de manera garantida: el cofre posa a zero el que controla i talla les referències en esborrar, però JavaScript no promet sobreescriure-ho tot. Per a valors que no pots perdre, fes servir una cartera de maquinari.","Cofre BTC non é unha carteira de hardware. O modelo de ameaza é unha máquina illada ou de confianza, coa lapela aberta só mentres a usas: a aritmética da curva faise en JavaScript con BigInt, que non promete execución en tempo constante, así que a garantía non cobre outro código na mesma máquina nin un atacante que mida o tempo de execución. A clave tampouco sae da memoria de forma garantida: o cofre pon a cero o que controla e corta as referencias ao borrar, pero JavaScript non promete sobrescribilo todo. Para valores que non podes perder, usa unha carteira de hardware."],
+    ["O Cofre BTC não é uma carteira de hardware. O modelo de ameaça é uma máquina isolada ou de confiança, com a aba aberta só enquanto você usa. A conta da curva é feita em JavaScript com BigInt: o caminho do segredo não tem ramo dependente de valor — a multiplicação escalar tem iterações fixas, a adição é a mesma em todos os casos e a inversão modular usa expoente público —, mas o runtime não promete tempo constante, então a garantia não cobre outro código rodando na mesma máquina. A análise do PSBT usa só chaves públicas; a chave privada é aberta apenas ao assinar, e não sai da memória de forma garantida: o cofre zera o que controla e corta as referências ao apagar. Para valores que você não pode perder, use uma carteira de hardware.","Cofre BTC is not a hardware wallet. The threat model is an isolated or trusted machine, with the tab open only while you use it. The curve arithmetic runs in JavaScript with BigInt: the secret path has no value-dependent branch — scalar multiplication has fixed iterations, addition is the same in every case and modular inversion uses a public exponent — but the runtime does not promise constant time, so the guarantee does not cover other code on the same machine. PSBT analysis uses public keys only; the private key is opened only when signing, and it does not leave memory in a guaranteed way: the vault zeroes what it controls and drops the references when it erases. For funds you cannot afford to lose, use a hardware wallet.","Cofre BTC no es una cartera de hardware. El modelo de amenaza es una máquina aislada o de confianza, con la pestaña abierta solo mientras la usas. La aritmética de la curva se hace en JavaScript con BigInt: el camino del secreto no tiene ramas que dependan del valor —la multiplicación escalar tiene iteraciones fijas, la suma es la misma en todos los casos y la inversión modular usa exponente público—, pero el entorno no promete tiempo constante, así que la garantía no cubre otro código en la misma máquina. La revisión del PSBT usa solo claves públicas; la clave privada se abre únicamente al firmar, y no sale de la memoria de forma garantizada: el cofre pone a cero lo que controla y corta las referencias al borrar. Para valores que no puedes perder, usa una cartera de hardware.","Cofre BTC n'est pas un portefeuille matériel. Le modèle de menace est une machine isolée ou de confiance, avec l'onglet ouvert seulement pendant l'usage. L'arithmétique de la courbe se fait en JavaScript avec BigInt : le chemin du secret n'a pas de branche dépendante de la valeur — la multiplication scalaire a des itérations fixes, l'addition est la même dans tous les cas et l'inversion modulaire utilise un exposant public —, mais l'environnement ne promet pas un temps constant ; la garantie ne couvre donc pas d'autre code sur la même machine. L'analyse du PSBT n'utilise que des clés publiques ; la clé privée n'est ouverte qu'à la signature, et elle ne quitte pas la mémoire de façon garantie : le coffre met à zéro ce qu'il contrôle et coupe les références à l'effacement. Pour des fonds que vous ne pouvez pas perdre, utilisez un portefeuille matériel.","Cofre BTC non è un portafoglio hardware. Il modello di minaccia è una macchina isolata o affidabile, con la scheda aperta solo durante l'uso. L'aritmetica della curva è in JavaScript con BigInt: il percorso del segreto non ha rami dipendenti dal valore — la moltiplicazione scalare ha iterazioni fisse, la somma è la stessa in ogni caso e l'inversione modulare usa un esponente pubblico —, ma l'ambiente non promette un tempo costante, quindi la garanzia non copre altro codice sulla stessa macchina. L'analisi del PSBT usa solo chiavi pubbliche; la chiave privata si apre solo al momento della firma, e non esce dalla memoria in modo garantito: il cofre azzera quello che controlla e recide i riferimenti alla cancellazione. Per importi che non puoi perdere, usa un portafoglio hardware.","Cofre BTC ist keine Hardware-Wallet. Das Bedrohungsmodell ist ein isolierter oder vertrauenswürdiger Rechner, mit dem Tab nur während der Nutzung geöffnet. Die Kurvenarithmetik läuft in JavaScript mit BigInt: der Pfad des Geheimnisses hat keine wertabhängigen Verzweigungen — die Skalarmultiplikation hat feste Iterationen, die Addition ist in jedem Fall dieselbe und die modulare Inversion nutzt einen öffentlichen Exponenten —, aber die Laufzeitumgebung sichert keine konstante Laufzeit zu; die Garantie deckt daher keinen anderen Code auf demselben Rechner ab. Die PSBT-Analyse nutzt nur öffentliche Schlüssel; der private Schlüssel wird erst beim Signieren geöffnet und verlässt den Speicher nicht garantiert: der Cofre überschreibt, was er kontrolliert, und kappt die Verweise beim Löschen. Für Beträge, die du nicht verlieren kannst, nutze eine Hardware-Wallet.","Cofre BTC is geen hardwarewallet. Het dreigingsmodel is een geïsoleerde of vertrouwde machine, met het tabblad alleen open tijdens gebruik. De kromme-rekenkunde gebeurt in JavaScript met BigInt: het pad van het geheim heeft geen waardeafhankelijke vertakking — de scalaire vermenigvuldiging heeft vaste iteraties, de optelling is in elk geval dezelfde en de modulaire inverse gebruikt een publieke exponent —, maar de omgeving belooft geen constante looptijd, dus de garantie dekt geen andere code op dezelfde machine. De PSBT-analyse gebruikt alleen publieke sleutels; de privésleutel wordt pas bij het ondertekenen geopend en verdwijnt niet gegarandeerd uit het geheugen: de kluis zet op nul wat hij beheert en knipt de verwijzingen door bij het wissen. Voor bedragen die je niet kunt missen, gebruik een hardwarewallet.","Cofre BTC no és una cartera de maquinari. El model d'amenaça és una màquina aïllada o de confiança, amb la pestanya oberta només mentre la fas servir. L'aritmètica de la corba es fa en JavaScript amb BigInt: el camí del secret no té branques que depenguin del valor —la multiplicació escalar té iteracions fixes, la suma és la mateixa en tots els casos i la inversió modular fa servir exponent públic—, però l'entorn no promet temps constant, així que la garantia no cobreix altre codi a la mateixa màquina. La revisió del PSBT fa servir només claus públiques; la clau privada només s'obre en signar, i no surt de la memòria de manera garantida: el cofre posa a zero el que controla i talla les referències en esborrar. Per a valors que no pots perdre, fes servir una cartera de maquinari.","Cofre BTC non é unha carteira de hardware. O modelo de ameaza é unha máquina illada ou de confianza, coa lapela aberta só mentres a usas. A aritmética da curva faise en JavaScript con BigInt: o camiño do segredo non ten ramas que dependan do valor — a multiplicación escalar ten iteracións fixas, a suma é a mesma en todos os casos e a inversión modular usa expoñente público —, pero a contorna non promete tempo constante, así que a garantía non cobre outro código na mesma máquina. A revisión do PSBT usa só claves públicas; a clave privada só se abre ao asinar, e non sae da memoria de forma garantida: o cofre pon a cero o que controla e corta as referencias ao borrar. Para valores que non podes perder, usa unha carteira de hardware."],
     ["<b>Gerar.</b> No menu do alto, clique em “gerar” e registre os 256 bits pelo método que você escolher; rolar um dado é uma sugestão: 1, 2 ou 3 valem <code>0</code> e 4, 5 ou 6 valem <code>1</code>. No fim dos 256 bits, escolha o idioma da frase entre as dez listas oficiais do BIP39: é a lista escolhida que vira as 24 palavras e define a chave. A frase e as chaves aparecem na tela “chave”, que também aceita as 24 palavras digitadas à mão e deduz a lista pelas próprias palavras, sem seletor de idioma: quando as palavras cabem em mais de uma lista, é a checagem do BIP39 que decide. Anote a frase no papel antes de seguir.","<b>Generate.</b> In the top menu, click “generate” and record the 256 bits using the method you choose; rolling a die is one suggestion: 1, 2 or 3 is <code>0</code> and 4, 5 or 6 is <code>1</code>. Once the 256 bits are in, choose the language of the phrase among the ten official BIP39 lists: the chosen list becomes the 24 words and defines the key. The phrase and the keys appear on the “key” screen, which also accepts the 24 words typed by hand and infers the list from the words themselves, with no language selector: when the words fit more than one list, the BIP39 checksum decides. Write the phrase on paper before continuing.","<b>Generar.</b> En el menú de arriba, haz clic en “generar” y registra los 256 bits como prefieras; lanzar un dado es una sugerencia: 1, 2 o 3 vale <code>0</code> y 4, 5 o 6 vale <code>1</code>. Al completar los 256 bits, elige el idioma de la frase entre las diez listas oficiales del BIP39: la lista elegida se convierte en las 24 palabras y define la clave. La frase y las claves aparecen en la pantalla “clave”, que también acepta las 24 palabras escritas a mano y deduce la lista de las propias palabras, sin selector de idioma: cuando las palabras caben en más de una lista, la suma de comprobación del BIP39 decide. Anota la frase en papel antes de seguir.","<b>Générer.</b> Dans le menu du haut, cliquez sur « générer » et enregistrez les 256 bits comme vous voulez ; lancer un dé n'est qu'une suggestion : 1, 2 ou 3 vaut <code>0</code> et 4, 5 ou 6 vaut <code>1</code>. Une fois les 256 bits complets, choisissez la langue de la phrase parmi les dix listes officielles du BIP39 : la liste choisie devient les 24 mots et définit la clé. La phrase et les clés apparaissent sur l'écran « clé », qui accepte aussi les 24 mots saisis à la main et déduit la liste des mots eux-mêmes, sans sélecteur de langue : quand les mots tiennent dans plus d'une liste, c'est la somme de contrôle du BIP39 qui décide. Notez la phrase sur papier avant de continuer.","<b>Genera.</b> Nel menu in alto, fai clic su “genera” e registra i 256 bit come preferisci; lanciare un dado è un suggerimento: 1, 2 o 3 vale <code>0</code> e 4, 5 o 6 vale <code>1</code>. Completati i 256 bit, scegli la lingua della frase tra le dieci liste ufficiali del BIP39: la lista scelta diventa le 24 parole e definisce la chiave. La frase e le chiavi compaiono nella schermata “chiave”, che accetta anche le 24 parole digitate a mano e deduce la lista dalle parole stesse, senza selettore di lingua: quando le parole stanno in più di una lista, decide il checksum del BIP39. Annota la frase su carta prima di proseguire.","<b>Erzeugen.</b> Klicke im Menü oben auf „erzeugen“ und erfasse die 256 Bit, wie du willst; ein Würfelwurf ist ein Vorschlag: 1, 2 oder 3 zählt <code>0</code> und 4, 5 oder 6 zählt <code>1</code>. Sind die 256 Bit voll, wähle die Sprache der Merkhilfe aus den zehn offiziellen BIP39-Listen: Die gewählte Liste wird zu den 24 Wörtern und bestimmt den Schlüssel. Merkhilfe und Schlüssel erscheinen auf dem Bildschirm „schlüssel“, der auch die von Hand eingegebenen 24 Wörter annimmt und die Liste aus den Wörtern selbst ableitet – ohne Sprachwähler: Passen die Wörter in mehr als eine Liste, entscheidet die BIP39-Prüfsumme. Notiere die Merkhilfe auf Papier, bevor du fortfährst.","<b>Genereren.</b> Klik in het menu bovenaan op “genereren” en leg de 256 bits vast zoals je wilt; een dobbelsteen gooien is een suggestie: 1, 2 of 3 is <code>0</code> en 4, 5 of 6 is <code>1</code>. Zijn de 256 bits vol, kies dan de taal van de zin uit de tien officiële BIP39-lijsten: de gekozen lijst wordt de 24 woorden en bepaalt de sleutel. De zin en de sleutels verschijnen op het scherm “sleutel”, dat ook de 24 met de hand getypte woorden accepteert en de lijst uit de woorden zelf afleidt, zonder taalkeuze: passen de woorden in meer dan één lijst, dan beslist de BIP39-controlesom. Schrijf de zin op papier voordat je verdergaat.","<b>Genera.</b> Al menú de dalt, fes clic a “genera” i registra els 256 bits com vulguis; llançar un dau és un suggeriment: 1, 2 o 3 val <code>0</code> i 4, 5 o 6 val <code>1</code>. Amb els 256 bits complets, tria l'idioma de la frase entre les deu llistes oficials del BIP39: la llista triada es converteix en les 24 paraules i defineix la clau. La frase i les claus apareixen a la pantalla “clau”, que també accepta les 24 paraules escrites a mà i dedueix la llista de les mateixes paraules, sense selector d'idioma: quan les paraules caben en més d'una llista, decideix la suma de verificació del BIP39. Anota la frase en paper abans de continuar.","<b>Xerar.</b> No menú de arriba, fai clic en “xerar” e rexistra os 256 bits como queiras; lanzar un dado é unha suxestión: 1, 2 ou 3 vale <code>0</code> e 4, 5 ou 6 vale <code>1</code>. Cos 256 bits completos, escolle o idioma da frase entre as dez listas oficiais do BIP39: a lista escollida convértese nas 24 palabras e define a clave. A frase e as claves aparecen na pantalla “clave”, que tamén acepta as 24 palabras escritas a man e deduce a lista das propias palabras, sen selector de idioma: cando as palabras caben en máis dunha lista, decide a comprobación do BIP39. Anota a frase en papel antes de seguir."],
     ["<b>Assinar.</b> Clique em “importar psbt” e escolha o arquivo que veio do Monitor BTC. Confira a revisão: valor, destino, troco, taxa e avisos. Se estiver tudo certo, clique em “assinar” e baixe o arquivo assinado. Transmitir é no Monitor BTC. Depois de assinar, feche ou recarregue a aba: é assim que a chave deixa de estar aberta nesta página.","<b>Sign.</b> Click “import psbt” and choose the file that came from Monitor BTC. Check the review: amount, destination, change, fee and warnings. If everything is right, click “sign” and download the signed file. Broadcasting is done in Monitor BTC. After signing, close or reload the tab: that is how the key stops being open on this page.","<b>Firmar.</b> Haz clic en “importar psbt” y elige el archivo que vino de Monitor BTC. Revisa la revisión: valor, destino, cambio, comisión y avisos. Si todo está bien, haz clic en “firmar” y descarga el archivo firmado. La transmisión se hace en Monitor BTC. Después de firmar, cierra o recarga la pestaña: así la clave deja de estar abierta en esta página.","<b>Signer.</b> Cliquez sur « importer psbt » et choisissez le fichier venu de Monitor BTC. Vérifiez la revue : montant, destination, monnaie, frais et avertissements. Si tout est correct, cliquez sur « signer » et téléchargez le fichier signé. La diffusion se fait dans Monitor BTC. Après avoir signé, fermez ou rechargez l'onglet : c'est ainsi que la clé cesse d'être ouverte sur cette page.","<b>Firma.</b> Fai clic su “importa psbt” e scegli il file che arriva da Monitor BTC. Controlla la revisione: importo, destinazione, resto, commissione e avvisi. Se è tutto corretto, fai clic su “firma” e scarica il file firmato. La trasmissione avviene in Monitor BTC. Dopo aver firmato, chiudi o ricarica la scheda: è così che la chiave smette di essere aperta in questa pagina.","<b>Signieren.</b> Klicke auf „psbt importieren“ und wähle die Datei, die aus Monitor BTC kommt. Prüfe die Übersicht: Betrag, Ziel, Wechselgeld, Gebühr und Warnungen. Wenn alles stimmt, klicke auf „signieren“ und lade die signierte Datei herunter. Das Übertragen erfolgt in Monitor BTC. Schließe nach dem Signieren den Tab oder lade ihn neu: so ist der Schlüssel auf dieser Seite nicht mehr offen.","<b>Ondertekenen.</b> Klik op “psbt importeren” en kies het bestand dat uit Monitor BTC komt. Controleer het overzicht: bedrag, bestemming, wisselgeld, kosten en waarschuwingen. Als alles klopt, klik je op “ondertekenen” en download je het ondertekende bestand. Verzenden gebeurt in Monitor BTC. Sluit na het ondertekenen het tabblad of herlaad het: zo staat de sleutel niet meer open op deze pagina.","<b>Signar.</b> Fes clic a “importar psbt” i tria el fitxer que ve de Monitor BTC. Revisa la revisió: import, destinació, canvi, comissió i avisos. Si tot és correcte, fes clic a “signar” i descarrega el fitxer signat. La transmissió es fa a Monitor BTC. Després de signar, tanca o recarrega la pestanya: així la clau deixa d'estar oberta en aquesta pàgina.","<b>Asinar.</b> Fai clic en “importar psbt” e escolle o ficheiro que vén de Monitor BTC. Revisa a revisión: importe, destino, troco, comisión e avisos. Se todo está correcto, fai clic en “asinar” e descarga o ficheiro asinado. A transmisión faise en Monitor BTC. Despois de asinar, pecha ou recarga a lapela: así a clave deixa de estar aberta nesta páxina."],
     ["<b>Telas.</b> O menu no alto alterna entre “chave”, “gerar” e “sobre”.","<b>Screens.</b> The menu at the top switches between “key”, “generate” and “about”.","<b>Pantallas.</b> El menú de arriba alterna entre “clave”, “generar” y “acerca de”.","<b>Écrans.</b> Le menu du haut alterne entre « clé », « générer » et « à propos ».","<b>Schermate.</b> Il menu in alto alterna tra “chiave”, “genera” e “informazioni”.","<b>Bildschirme.</b> Das Menü oben wechselt zwischen „schlüssel“, „erzeugen“ und „über“.","<b>Schermen.</b> Het menu bovenaan wisselt tussen “sleutel”, “genereren” en “over”.","<b>Pantalles.</b> El menú de dalt alterna entre “clau”, “genera” i “sobre”.","<b>Pantallas.</b> O menú de arriba alterna entre “clave”, “xerar” e “sobre”."],
