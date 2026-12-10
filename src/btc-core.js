@@ -787,15 +787,24 @@ var BTC = (function () {
     if (n <= 0xffffffff) return concatBytes(new Uint8Array([0xfe]), le32(n));
     throw new Error('varint grande demais');
   }
+  /* CompactSize só na forma mínima, como no Cofre: a forma alongada daria
+     duas grafias para o mesmo número, e o valor de 9 bytes fica em BigInt
+     até a conferência porque acima de 2^53 o Number deixa de ser exato. */
+  var VARINT_MAX = 9007199254740991n;
   function readVarInt(b, o) {
     if (o >= b.length) throw new Error('varint fora do buffer');
     var c = b[o];
     var size = c < 0xfd ? 1 : c === 0xfd ? 3 : c === 0xfe ? 5 : 9;
     if (o + size > b.length) throw new Error('varint fora do buffer');
     if (c < 0xfd) return { value: c, size: 1 };
-    if (c === 0xfd) return { value: readLE16(b, o + 1), size: 3 };
-    if (c === 0xfe) return { value: readLE32(b, o + 1), size: 5 };
-    return { value: Number(readLE64(b, o + 1)), size: 9 };
+    var value = c === 0xfd ? BigInt(readLE16(b, o + 1))
+      : c === 0xfe ? BigInt(readLE32(b, o + 1))
+      : readLE64(b, o + 1);
+    var minimo = c === 0xfd ? 0xfdn : c === 0xfe ? 0x10000n : 0x100000000n;
+    if (value < minimo || value > VARINT_MAX) {
+      throw new Error('varint não canônico ou fora do intervalo');
+    }
+    return { value: Number(value), size: size };
   }
   function dsha256(b) { return sha256(sha256(b)); }
 
