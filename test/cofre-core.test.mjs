@@ -372,6 +372,21 @@ console.log('ok   PSBTs p2pkh, p2sh-p2wpkh, p2wpkh e p2tr assinados igual ao btc
 }
 
 {
+  /* campo de assinatura vazio não é assinatura: o próprio cofre grava o
+     final_scriptSig vazio no segwit/Taproot, e um PSBT de outra ferramenta
+     que traga só esse campo vazio (sem witness, sem partial_sigs) continua
+     assinável em vez de ser classificado como já assinado. */
+  const psbt = C.parsePsbt(p2wBytes);
+  psbt.inputs[0].push({ key: new Uint8Array([0x07]), value: new Uint8Array(0) });
+  const vazioBytes = C.writePsbt(psbt);
+  const a = await C.analyzePsbt(vazioBytes, ehd);
+  assert.equal(a.alreadySigned, false, 'final_scriptSig vazio não conta como assinatura');
+  const assinado = await C.signPsbt(vazioBytes, ehd, zeros);
+  assert.match(assinado.txid, /^[0-9a-f]{64}$/);
+  console.log('ok   final_scriptSig vazio não conta como assinatura');
+}
+
+{
   /* Taproot com SIGHASH_ALL sem assinatura: recusa em vez de gerar tx inválida */
   const psbt = C.parsePsbt(p2trBytes);
   psbt.inputs[0].push({ key: new Uint8Array([0x03]), value: new Uint8Array([1, 0, 0, 0]) });
