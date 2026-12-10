@@ -25,11 +25,22 @@ Please do not disclose the issue publicly before a fix is available.
 `public/cofre-btc.html` is an offline, single-file signer. Its threat model is
 an isolated or trusted machine, with the tab open only for the operation:
 
-- **Side channels.** The secp256k1 arithmetic runs in JavaScript with `BigInt`,
-  which does not guarantee constant-time execution: scalar multiplication and
-  modular inversion branch on secret values. The file does not claim any
-  resistance to timing or microarchitectural observation. Do not use it on a
-  shared machine, next to untrusted code, or for repeated automated signing.
+- **Side channels.** The secp256k1 arithmetic runs in JavaScript with `BigInt`.
+  The secret path is written without value-dependent branching: scalar
+  multiplication runs a fixed number of always-add iterations with bits used
+  only as selection factors, the addition formula is evaluated for every case
+  and the exception cases come out of an arithmetic select, and modular
+  inversion uses a public exponent (Fermat) instead of the extended Euclidean
+  algorithm. The runtime still does not promise constant time: `BigInt`
+  multiplication, remainder and comparison take value-dependent time inside the
+  engine, the JIT may rewrite loops and the garbage collector may pause. Do not
+  use it on a shared machine, next to untrusted code, or for repeated automated
+  signing.
+- **Exposure.** PSBT analysis derives keys from the account public keys
+  (`ckdPub`): no private scalar participates while a PSBT is being reviewed,
+  which is the operation repeated on every edit. The private key is opened only
+  when signing, for the specific path being signed, and it is checked against
+  the public key the analysis already validated against the script.
 - **Memory.** JavaScript cannot reliably overwrite secrets: `BigInt` is
   immutable, strings are not overwritable, and the garbage collector may keep
   copies. The vault zeroes the `Uint8Array` buffers it owns (seed and chain

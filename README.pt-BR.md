@@ -259,8 +259,22 @@ o txid de uma transação só-keypath não muda; entradas ECDSA continuam
 determinísticas. A mesma regra é aplicada dentro de `bip340Sign`, exportado
 pelo núcleo.
 
+**Modelo de ameaça.** O Cofre não é uma carteira de hardware: o uso previsto é
+uma máquina isolada ou de confiança, com a aba aberta só durante a operação.
+A aritmética da secp256k1 é escrita sem ramo dependente de valor — a
+multiplicação escalar tem 264 iterações fixas com o bit entrando só como fator
+de seleção, a adição é a mesma em todos os casos (as exceções saem de uma
+seleção aritmética) e a inversão modular usa expoente público, não o Euclides
+estendido —, mas o runtime não promete tempo constante: `BigInt` gasta tempo
+dependente do valor dentro da engine, o JIT pode reescrever laços e o coletor
+de lixo pode pausar. A análise de um PSBT deriva chaves da chave pública da
+conta (`ckdPub`); a chave privada só é aberta ao assinar, no caminho exato da
+entrada, e é conferida contra a chave pública que a análise já validou contra
+o script. O apagamento é o possível em JavaScript: o Cofre zera os buffers que
+controla e corta as referências, sem prometer sobrescrever tudo.
+
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`585b483f497f46fea85e9cb145666d6638d7bd07f29bad6bcd0765e88b86de47` — rode
+`210d394c0ee4d2aff931b84b02073e93283ae89e935f6d3c3cadd22ca63e6d56` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este

@@ -201,15 +201,15 @@ var BTC = (function () {
     while (e > 0n) { if (e & 1n) r = mod(r * b, m); b = mod(b * b, m); e >>= 1n; }
     return r;
   }
+  /* Inversão por Fermat: P e N são primos, então a^(m-2) é o inverso de a. O
+     expoente é público e fixo, e o laço do powMod tem sempre o mesmo número de
+     passos. O Euclides estendido que ficava aqui variava o número de iterações
+     (e o tamanho dos quocientes) com o valor de a, e é chamado com segredo duas
+     vezes por assinatura: na inversão do Z do k·G e na do próprio k. */
   function invMod(a, m) {
-    var oldR = mod(a, m), r = m, oldS = 1n, s = 0n;
-    while (r !== 0n) {
-      var q = oldR / r;
-      var nr = oldR - q * r; oldR = r; r = nr;
-      var ns = oldS - q * s; oldS = s; s = ns;
-    }
-    if (oldR !== 1n) throw new Error('sem inverso modular');
-    return mod(oldS, m);
+    var base = mod(a, m);
+    if (base === 0n) throw new Error('sem inverso modular');
+    return powMod(base, m - 2n, m);
   }
   function jDouble(p) {
     var X = p[0], Y = p[1], Z = p[2];
@@ -220,30 +220,50 @@ var BTC = (function () {
     var Z3 = mod(2n * Y * Z);
     return [X3, Y3, Z3];
   }
+  /* Seleção por aritmética: `f` é 0n ou 1n e o resultado é `a` ou `b`, sem
+     desvio de fluxo. É o que tira do caminho do segredo as decisões por bit e
+     os casos de exceção da soma. */
+  function selCoord(f, a, b) { return a + (b - a) * f; }
+  function selPt(f, p, q) {
+    return [selCoord(f, p[0], q[0]), selCoord(f, p[1], q[1]), selCoord(f, p[2], q[2])];
+  }
+  /* Soma sem exceção: a fórmula genérica é sempre calculada e os casos em que
+     ela não vale (identidade, P = ±Q) saem da seleção, não de um `return`
+     antecipado. `U1 == U2` com `S1 == S2` no caminho de assinatura é evento de
+     2^-256: o teste é sempre falso e não carrega informação. */
   function jAdd(p, q) {
-    if (p[2] === 0n) return q;
-    if (q[2] === 0n) return p;
-    var Z1Z1 = mod(p[2] * p[2]), Z2Z2 = mod(q[2] * q[2]);
-    var U1 = mod(p[0] * Z2Z2), U2 = mod(q[0] * Z1Z1);
-    var S1 = mod(p[1] * q[2] * Z2Z2), S2 = mod(q[1] * p[2] * Z1Z1);
-    if (U1 === U2) {
-      if (S1 !== S2) return [0n, 1n, 0n];
-      return jDouble(p);
-    }
+    var X1 = p[0], Y1 = p[1], Z1 = p[2], X2 = q[0], Y2 = q[1], Z2 = q[2];
+    var Z1Z1 = mod(Z1 * Z1), Z2Z2 = mod(Z2 * Z2);
+    var U1 = mod(X1 * Z2Z2), U2 = mod(X2 * Z1Z1);
+    var S1 = mod(Y1 * Z2 * Z2Z2), S2 = mod(Y2 * Z1 * Z1Z1);
     var H = mod(U2 - U1), I = mod(4n * H * H), J = mod(H * I);
     var r = mod(2n * (S2 - S1)), V = mod(U1 * I);
     var X3 = mod(r * r - J - 2n * V);
     var Y3 = mod(r * (V - X3) - 2n * S1 * J);
-    var Z3 = mod(((p[2] + q[2]) * (p[2] + q[2]) - Z1Z1 - Z2Z2) * H);
-    return [X3, Y3, Z3];
+    var Z3 = mod(mod((Z1 + Z2) * (Z1 + Z2) - Z1Z1 - Z2Z2) * H);
+    var igualX = U1 === U2 ? 1n : 0n;
+    var igualS = S1 === S2 ? 1n : 0n;
+    var pNulo = Z1 === 0n ? 1n : 0n;
+    var qNulo = Z2 === 0n ? 1n : 0n;
+    var soma = selPt(igualX, [X3, Y3, Z3], selPt(igualS, [0n, 1n, 0n], jDouble(p)));
+    return selPt(qNulo, selPt(pNulo, soma, q), p);
   }
+  /* Somar 129·N ao escalar não muda o ponto (N·P é o infinito) e garante 264
+     bits com o mais alto sempre em 1: sem isso o laço começaria com zeros à
+     esquerda e o número de somas com o acumulador ainda vazio dependeria dos
+     bits altos do escalar. */
+  var KMUL = 129n * N;
+  /* Soma-e-dobra sempre: cada bit faz uma dobra e uma soma, e o bit entra só
+     como fator da seleção. São 264 iterações fixas; a primeira é a única que
+     vê a identidade, e sempre ela. */
   function jMul(k, pt) {
     var base = pt || { x: GX, y: GY };
-    var r = [0n, 1n, 0n], q = [base.x, base.y, 1n];
-    while (k > 0n) {
-      if (k & 1n) r = jAdd(r, q);
-      q = jDouble(q);
-      k >>= 1n;
+    var q = [base.x, base.y, 1n];
+    var r = [0n, 1n, 0n];
+    var kp = k + KMUL;
+    for (var i = 263; i >= 0; i--) {
+      r = jDouble(r);
+      r = selPt((kp >> BigInt(i)) & 1n, r, jAdd(r, q));
     }
     return r;
   }
@@ -266,6 +286,14 @@ var BTC = (function () {
   }
   function pubUncompressed(Q) {
     return concatBytes(new Uint8Array([4]), pad32(Q.x), pad32(Q.y));
+  }
+  /* Ponto a partir da chave pública comprimida (0x02/0x03 + X): o liftX
+     devolve a raiz de ordenada par, e a 0x03 é o simétrico dela. */
+  function pointFromPub(pub) {
+    var Q = liftX(BigInt('0x' + bytesToHex(pub.subarray(1))));
+    if (!Q) return null;
+    if (((pub[0] & 1) === 1) !== !!(Q.y & 1n)) Q = { x: Q.x, y: mod(-Q.y) };
+    return Q;
   }
   function liftX(x) {
     if (x <= 0n || x >= P) return null;
@@ -706,6 +734,20 @@ var BTC = (function () {
       parentFingerprint: fingerprintOf(node), childNumber: index
     };
   }
+  /* Derivação pública (só índice normal): chave e chain code do filho saem da
+     chave pública e do chain code do pai — nenhum escalar privado participa. É
+     o caminho da análise do PSBT, que só precisa conferir chave e script. */
+  async function ckdPub(node, index) {
+    if (index >= 0x80000000) throw new Error('derivação pública só em índice normal');
+    var pai = pointFromPub(node.pub);
+    if (!pai) throw new Error('chave pública inválida na derivação');
+    var I = await hmacSha512(node.chain, concatBytes(node.pub, be32(index)));
+    var il = BigInt('0x' + bytesToHex(I.subarray(0, 32)));
+    if (il >= N) throw new Error('derivação BIP32 inválida');
+    var filho = toAffine(jAdd([pai.x, pai.y, 1n], jMul(il)));
+    if (!filho) throw new Error('derivação BIP32 inválida');
+    return { pub: pubCompressed(filho), chain: I.subarray(32) };
+  }
   async function derivePath(node, path) {
     var parts = path.split('/');
     if (parts[0] !== 'm') throw new Error('caminho BIP32 inválido');
@@ -719,10 +761,10 @@ var BTC = (function () {
     }
     return node;
   }
-  function extendedKey(version, node, isPrivate) {
+  function extendedKey(version, node, isPrivate, pub) {
     var key = isPrivate
       ? concatBytes(new Uint8Array([0]), pad32(node.d))
-      : pubCompressed(pointFromD(node.d));
+      : pub || pubCompressed(pointFromD(node.d));
     return base58check(concatBytes(
       be32(version), new Uint8Array([node.depth]), node.parentFingerprint,
       be32(node.childNumber), node.chain, key
@@ -743,11 +785,15 @@ var BTC = (function () {
   }
   async function accountFor(master, def) {
     var node = await derivePath(master, def.path);
+    var pub = pubCompressed(pointFromD(node.d));
     return {
       id: def.id, kind: def.kind, path: def.path,
       xprv: extendedKey(def.xprv, node, true),
-      xpub: extendedKey(def.xpub, node, false),
-      node: node
+      xpub: extendedKey(def.xpub, node, false, pub),
+      node: node,
+      /* Chave pública da conta: a análise do PSBT precisa dela e do chain code,
+         e de mais nada. */
+      pub: pub
     };
   }
   async function deriveHD(bits, passphrase) {
@@ -1386,24 +1432,37 @@ var BTC = (function () {
 
   /* ------------------------------------------------ desvios de chave */
   function createSession(hd) {
-    var cache = { chain: {}, at: {} };
+    /* A sessão que a análise usa é pública: `at` sai de chave pública e chain
+       code (ckdPub), e caminho/nó privado só se abre na hora de assinar, com
+       privateScalar. */
+    var cache = { chain: {}, at: {}, acc: {} };
     function account(id) {
       var acc = hd.accounts[id];
       if (!acc || !acc.node) throw new Error('conta ' + id + ' indisponível');
       return acc;
     }
+    function accountPub(id) {
+      var acc = account(id);
+      if (!cache.acc[id]) {
+        cache.acc[id] = acc.pub
+          ? { pub: acc.pub, chain: acc.node.chain }
+          : { pub: pubCompressed(pointFromD(acc.node.d)), chain: acc.node.chain };
+      }
+      return cache.acc[id];
+    }
     async function chainNode(id, chain) {
       var key = id + ':' + chain;
-      if (!cache.chain[key]) cache.chain[key] = await ckdPriv(account(id).node, chain);
+      if (!cache.chain[key]) cache.chain[key] = await ckdPub(accountPub(id), chain);
       return cache.chain[key];
     }
     async function at(id, chain, index) {
       var key = id + ':' + chain + ':' + index;
       if (!cache.at[key]) {
-        var node = await ckdPriv(await chainNode(id, chain), index);
-        var Q = pointFromD(node.d);
+        var node = await ckdPub(await chainNode(id, chain), index);
+        var Q = pointFromPub(node.pub);
+        if (!Q) throw new Error('derivação pública inválida');
         cache.at[key] = {
-          d: node.d, Q: Q, pub: pubCompressed(Q),
+          Q: Q, pub: node.pub,
           kind: account(id).kind, accountId: id, chain: chain, index: index,
           indices: parsePath(account(id).path).concat([chain, index])
         };
@@ -1418,15 +1477,32 @@ var BTC = (function () {
      impressão digital da conta, que o PSBT carrega, identifica a conta. Isso
      só oferece candidatos: a autorização é a conferência de chave e script
      em findKeyForScript. */
+  /* Conta do cofre cujo caminho é exatamente `accPath` (m/84'/0'/0', ...). */
+  function accountByPath(hd, accPath) {
+    for (var id in hd.accounts) {
+      var acc = hd.accounts[id];
+      if (acc && acc.node && acc.path === accPath) return id;
+    }
+    return null;
+  }
+
+  /* Impressão digital da conta, da chave pública: é o que o lado watch-only
+     tem, e o que decide qual conta um PSBT declara. */
+  function accountFingerprint(hd, id) {
+    var acc = hd.accounts[id];
+    if (!acc || !acc.node) return '';
+    return acc.pub
+      ? bytesToHex(hash160(acc.pub).subarray(0, 4))
+      : bytesToHex(fingerprintOf(acc.node));
+  }
+
   async function accountsByFingerprint(session, fp) {
     session.accFps = session.accFps || {};
     var out = [];
     for (var id in session.hd.accounts) {
       var acc = session.hd.accounts[id];
       if (!acc || !acc.node) continue;
-      if (!session.accFps[id]) {
-        session.accFps[id] = bytesToHex(fingerprintOf(acc.node));
-      }
+      if (!session.accFps[id]) session.accFps[id] = accountFingerprint(session.hd, id);
       if (session.accFps[id] === fp) out.push(id);
     }
     return out;
@@ -1455,7 +1531,8 @@ var BTC = (function () {
       if (kind !== 'p2tr' && bytesToHex(pub) !== bytesToHex(key)) return null;
       if (bytesToHex(scriptForKind(kind, c.Q)) !== wanted) return null;
       return {
-        d: c.d, Q: c.Q, pub: pub, kind: kind,
+        Q: c.Q, pub: pub, kind: kind,
+        accountId: c.accountId, d: c.d,
         chain: c.chain, index: c.index, indices: c.indices
       };
     }
@@ -1493,14 +1570,35 @@ var BTC = (function () {
       var wellFormed = idxs.length >= 5 &&
         chain < 0x80000000 && index < 0x80000000;
 
+      /* Caminho no formato do cofre: conta nos três primeiros níveis, cadeia e
+         índice nos dois últimos. Aqui a conta sai do próprio caminho e a chave
+         da derivação pública — a chave privada não participa. Sem casar, o
+         resto da função tenta a conta pela impressão digital (o prefixo
+         declarado pode estar errado quando a xpub simples não diz o propósito). */
+      if (idxs.length === 5 && wellFormed) {
+        var idCaminho = accountByPath(session.hd, pathText(idxs.slice(0, 3)));
+        /* A impressão digital continua sendo parte da origem: só entra o
+           caminho cuja conta é a declarada (ou a raiz do cofre). */
+        if (idCaminho && (fp === session.hd.fingerprint || accountFingerprint(session.hd, idCaminho) === fp)) {
+          var hitC = keyFrom(await session.at(idCaminho, chain, index), d.key);
+          if (hitC) return hitC;
+        }
+      }
+
       /* O PSBT do Monitor BTC carrega a impressão digital da CONTA (a única
          chave que o lado watch-only tem). Com a impressão digital da raiz
          (BIP174, o normal em coordenadores externos), o caminho é o
          completo. */
       if (fp === session.hd.fingerprint) {
-        var nodeR = await derivePath(session.hd.master, pathText(idxs));
-        var hitR = keyFrom(fromNode(nodeR, chain, index, idxs), d.key);
-        if (hitR) return hitR;
+        /* Caminho de cinco níveis: a raiz não diz de que conta é, mas o par
+           final é cadeia/índice e as quatro contas do cofre bastam, tudo pela
+           derivação pública. Só o caminho fora desse formato (seis níveis ou
+           índice endurecido) precisa da raiz privada. */
+        if (idxs.length !== 5 || !wellFormed) {
+          var nodeR = await derivePath(session.hd.master, pathText(idxs));
+          var hitR = keyFrom(fromNode(nodeR, chain, index, idxs), d.key);
+          if (hitR) return hitR;
+        }
         /* A raiz não diz de que conta é o caminho, e o prefixo pode estar
            errado (xpub simples não identifica o propósito). O par final
            continua sendo cadeia/índice: as contas entram como candidatas. */
@@ -1926,11 +2024,29 @@ var BTC = (function () {
   }
 
   /* ------------------------------------------------ assinatura do PSBT */
+  /* A chave privada do caminho, aberta só na hora de assinar: a análise não
+     carrega escalar nenhum. A chave derivada é conferida contra a pública que a
+     análise já validou contra o script — caminho errado não assina nada. */
+  async function privateScalar(hd, key) {
+    if (key.d) return key.d;
+    if (!key.accountId) throw new Error('entrada sem conta para a chave do caminho');
+    var acc = hd.accounts && hd.accounts[key.accountId];
+    if (!acc || !acc.node) throw new Error('conta ' + key.accountId + ' indisponível');
+    var node = await ckdPriv(acc.node, key.chain);
+    node = await ckdPriv(node, key.index);
+    if (bytesToHex(pubCompressed(pointFromD(node.d))) !== bytesToHex(key.pub)) {
+      throw new Error('a chave derivada do caminho não corresponde à chave pública do PSBT');
+    }
+    return node.d;
+  }
+
   async function signPsbt(bytes, hd, auxRand) {
     var a = await analyzePsbt(bytes, hd);
     if (a.alreadySigned) throw new Error('este psbt já está assinado');
     var psbt = a.psbt, tx = a.tx;
-    a.inputs.forEach(function (inp) {
+    for (var i = 0; i < a.inputs.length; i++) {
+      var inp = a.inputs[i];
+      var d = await privateScalar(hd, inp.key);
       var map = psbt.inputs[inp.index];
       var sigType = mapFind(map, 0x03);
       var hashType = sigType ? readLE32(sigType.value, 0) : (inp.kind === 'p2tr' ? 0x00 : 0x01);
@@ -1938,7 +2054,7 @@ var BTC = (function () {
         if (hashType !== 0x00 && hashType !== 0x01) throw new Error('entrada ' + inp.index + ': hash type taproot não suportado');
         var prevouts = a.inputs.map(function (x) { return { value: x.value, script: x.script }; });
         var digest = sighashTaproot(tx, inp.index, prevouts, hashType);
-        var tweaked = tweakPrivate(inp.key.d, null);
+        var tweaked = tweakPrivate(d, null);
         var check = taprootOutputKey(pad32(inp.key.Q.x));
         if (bytesToHex(check) !== bytesToHex(inp.script.subarray(2))) {
           throw new Error('entrada ' + inp.index + ': a chave ajustada não é a do script');
@@ -1956,7 +2072,7 @@ var BTC = (function () {
         var dg = inp.kind === 'p2pkh'
           ? sighashLegacy(tx, inp.index, code, hashType)
           : sighashV0(tx, inp.index, code, inp.value, hashType);
-        var sig = signDigest(inp.key.d, dg);
+        var sig = signDigest(d, dg);
         if (!verifyDigest(inp.key.Q, dg, sig.r, sig.s)) {
           throw new Error('entrada ' + inp.index + ': a assinatura ECDSA não verificou');
         }
@@ -1978,7 +2094,7 @@ var BTC = (function () {
         }
       }
       clearFinalizedFields(map);
-    });
+    }
 
     var fin = psbtFinalTx(psbt);
     var feerate = fin.vsize > 0 ? Number(a.fee) / fin.vsize : 0;

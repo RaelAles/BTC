@@ -264,8 +264,23 @@ signatures, while the txid of a key-path-only transaction stays the same;
 ECDSA inputs remain deterministic. The same rule is enforced inside
 `bip340Sign`, which is exported by the core.
 
+**Threat model.** Cofre is not a hardware wallet: the intended use is an
+isolated or trusted machine, with the tab open only during the operation. The
+secp256k1 arithmetic is written without value-dependent branching — scalar
+multiplication has 264 fixed iterations with the bit entering only as a
+selection factor, addition is the same in every case (exceptions come out of an
+arithmetic select) and modular inversion uses a public exponent instead of the
+extended Euclidean algorithm — but the runtime does not promise constant time:
+`BigInt` spends value-dependent time inside the engine, the JIT may rewrite
+loops and the garbage collector may pause. PSBT analysis derives keys from the
+account public key (`ckdPub`); the private key is opened only when signing, for
+the exact input path, and is checked against the public key the analysis already
+validated against the script. Erasing is what JavaScript allows: Cofre zeroes
+the buffers it controls and drops the references, without promising to
+overwrite everything.
+
 Before opening it, compare the published hash: the sha256 of the published
-file is `585b483f497f46fea85e9cb145666d6638d7bd07f29bad6bcd0765e88b86de47` —
+file is `210d394c0ee4d2aff931b84b02073e93283ae89e935f6d3c3cadd22ca63e6d56` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
