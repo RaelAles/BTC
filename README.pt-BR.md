@@ -260,7 +260,7 @@ determinísticas. A mesma regra é aplicada dentro de `bip340Sign`, exportado
 pelo núcleo.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`6a8920d0bf8861d8bda58e65f0add2c4be49b607efd7e098d5157ca06befe980` — rode
+`585b483f497f46fea85e9cb145666d6638d7bd07f29bad6bcd0765e88b86de47` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
