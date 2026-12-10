@@ -65,6 +65,28 @@ for (const [label, fn] of [
 }
 
 {
+  /* CompactSize na forma alongada — 0xfd para um valor que cabe em 1 byte —
+     daria duas grafias para o mesmo conteúdo: as duas cópias recusam. */
+  const built = BTC.buildPsbt({
+    inputs: [{
+      txid: '00'.repeat(32), vout: 0, value: 1000n,
+      script: BTC.scriptForKind('p2wpkh', BTC.pointFromD(7n)),
+      kind: 'p2wpkh', pub: BTC.pubCompressed(BTC.pointFromD(7n)),
+      path: "m/84'/0'/0'/0/0", fingerprint: '00000000'
+    }],
+    outputs: [{ value: 900n, script: BTC.scriptForKind('p2wpkh', BTC.pointFromD(8n)) }]
+  });
+  for (const core of [BTC, C]) assert.doesNotThrow(() => core.parsePsbt(built.bytes), 'PSBT de partida válido');
+  assert.equal(built.bytes[5], 0x01, 'a primeira chave global ocupa 1 byte');
+  const alongado = new Uint8Array(built.bytes.length + 2);
+  alongado.set(built.bytes.subarray(0, 5), 0);
+  alongado.set([0xfd, 0x01, 0x00], 5);
+  alongado.set(built.bytes.subarray(6), 8);
+  for (const core of [BTC, C]) assert.throws(() => core.parsePsbt(alongado), /varint|PSBT/);
+  console.log('ok   parsePsbt recusa CompactSize não canônico nas duas cópias');
+}
+
+{
   /* base64 com comprimento ≡ 1 (mod 4) não completa um byte */
   for (const core of [BTC, C]) assert.throws(() => core.b64decode('AAAAA'), /base64|conteúdo/);
   console.log('ok   b64decode recusa comprimento ≡ 1 mod 4 nas duas cópias');
