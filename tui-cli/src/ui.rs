@@ -450,19 +450,29 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
-/// foco de teclado, como nos demais itens selecionáveis.
-fn botao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema) -> Rect {
+/// foco de teclado, como nos demais itens selecionáveis; inativo fica em
+/// `--dim` e não recebe foco.
+fn botao(
+    f: &mut Frame,
+    area: Rect,
+    y: u16,
+    rotulo: &str,
+    ativo: bool,
+    focado: bool,
+    t: &Tema,
+) -> Rect {
     let texto = rotulo.to_uppercase();
     let largura = (texto.chars().count() as u16).min(area.width);
     let x = area.x + area.width.saturating_sub(largura) / 2;
-    if focado && x > area.x + 1 {
+    if ativo && focado && x > area.x + 1 {
         f.render_widget(
             Paragraph::new("►").style(Style::new().fg(t.support)),
             Rect::new(x - 2, y, 1, 1),
         );
     }
+    let cor = if ativo { t.accent } else { t.dim };
     f.render_widget(
-        Paragraph::new(Line::from(Span::styled(texto, Style::new().fg(t.accent)))),
+        Paragraph::new(Line::from(Span::styled(texto, Style::new().fg(cor)))),
         Rect::new(x, y, largura, 1),
     );
     Rect::new(x, y, largura, 1)
@@ -749,15 +759,13 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
        linha da marca, com margens iguais. O painel tem altura fixa para a
        tela não pular enquanto se digita. */
     const MAX_SUGESTOES: u16 = 8;
-    let tem_erro = imp.aviso.is_some();
     let altura_util = area.height.saturating_sub(3);
     let fixo = linhas
         + 1 /* respiro */
         + 1 /* frase secreta */
         + 1 /* respiro */
         + 2 /* legendas */
-        + 2 /* botões, um abaixo do outro */
-        + u16::from(tem_erro);
+        + 2 /* botões, um abaixo do outro */;
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
     let mut y = area.y + 2 + altura_util.saturating_sub(altura_bloco) / 2;
@@ -878,7 +886,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
 
     /* O painel de sugestões tem a altura reservada acima; os botões vêm
-       logo depois dele e o erro fecha o bloco. */
+       logo depois dele. */
     let inicio_sug = y_meta + 1;
     let y_acoes = inicio_sug + altura_sug;
     let largura_conteudo = largura_grade.max(1);
@@ -941,16 +949,21 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         }
     }
 
+    let pode_importar = imp.pode_importar();
     if visivel(y_acoes) {
         let importar = botao(
             f,
             area,
             y_acoes,
             "importar",
-            imp.campo == CampoImportacao::BotaoImportar,
+            pode_importar,
+            pode_importar && imp.campo == CampoImportacao::BotaoImportar,
             t,
         );
-        acoes.push((Acao::ConfirmarImportacao, importar));
+        /* Inativo: o clique não faz nada e a ação não entra no mapa. */
+        if pode_importar {
+            acoes.push((Acao::ConfirmarImportacao, importar));
+        }
     }
     if visivel(y_acoes + 1) {
         let cancelar = botao(
@@ -958,23 +971,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
             area,
             y_acoes + 1,
             "cancelar",
+            true,
             imp.campo == CampoImportacao::BotaoCancelar,
             t,
         );
         acoes.push((Acao::CancelarImportacao, cancelar));
-    }
-
-    if let Some(aviso) = &imp.aviso {
-        let y_erro = y_acoes + 2;
-        if visivel(y_erro) {
-            f.render_widget(
-                Paragraph::new(Line::from(vec![
-                    Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                    Span::styled(aviso.clone(), Style::new().fg(t.error)),
-                ])),
-                Rect::new(x0, y_erro, largura_conteudo, 1),
-            );
-        }
     }
     acoes
 }
