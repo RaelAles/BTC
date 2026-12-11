@@ -42,6 +42,8 @@ Transportado do CSS para o terminal:
 | --- | --- |
 | `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, com os valores do `:root` e a composição alfa sobre o `--panel` que o navegador faz; nada de hex solto no desenho |
 | `.edge` (`+---+`) | régua em cima, entre conteúdo e rodapé, e embaixo |
+| `.menu` / `.status` (`padding: 8px 16px`) | menu com uma linha em branco antes do primeiro item; rodapé em uma linha entre réguas; duas colunas de respiro nas laterais |
+| `.content` (`padding: var(--content-pad)`) | uma linha em branco no topo e no fim, duas colunas em cada lado: a tela não encosta na moldura nem na régua vertical |
 | `.rule` (`=`) | régua sob o título de cada tela |
 | `h2` em caixa alta, centralizado | título da tela |
 | `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
@@ -54,8 +56,9 @@ Transportado do CSS para o terminal:
 | botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
-espaçamento em `rem`, movimento e `prefers-reduced-motion`, contorno de foco
-(o terminal tem um foco só) e link de salto.
+a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
+movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
+foco só) e link de salto.
 
 Três adaptações, e o motivo:
 
