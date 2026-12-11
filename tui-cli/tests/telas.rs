@@ -1289,7 +1289,7 @@ fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
     let linhas: Vec<&str> = corpo.lines().collect();
     let topo = linhas
         .iter()
-        .position(|l| l.contains("►01"))
+        .position(|l| l.contains("► 01"))
         .expect("o primeiro campo aparece");
 
     /* A numeração desce: 1..8 na primeira coluna, 9..16 na segunda, 17..24 na
@@ -1622,7 +1622,7 @@ fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
 
     /* Mesma cor do texto das palavras da grade. */
     let primeiro = retangulo(Acao::FocarImportacao(CampoImportacao::Palavra(0)));
-    let cor_palavra = cor_da_celula(&terminal, Position::new(primeiro.x + 4, primeiro.y));
+    let cor_palavra = cor_da_celula(&terminal, Position::new(primeiro.x + 5, primeiro.y));
     assert_eq!(cor_valor, cor_palavra, "valor = cor das palavras da lista");
     assert_ne!(cor_valor, t.accent, "o valor não é a cor dos botões");
 }
@@ -1644,7 +1644,8 @@ fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
             })
             .expect("campo clicável")
     };
-    /* Célula: ►01 — só o ► do foco fica em --support; o número é --accent. */
+    /* Célula: ► 01 — só o ► (e o espaço dele) do foco fica em --support; o
+    número é --accent. */
     let primeiro = campo(0);
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x, primeiro.y)),
@@ -1653,15 +1654,20 @@ fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
     );
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x + 1, primeiro.y)),
-        t.accent
+        t.support,
+        "o espaço entre o ► e o número"
     );
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x + 2, primeiro.y)),
         t.accent
     );
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(primeiro.x + 3, primeiro.y)),
+        t.accent
+    );
     let segundo = campo(1);
     assert_eq!(
-        cor_da_celula(&terminal, Position::new(segundo.x + 1, segundo.y)),
+        cor_da_celula(&terminal, Position::new(segundo.x + 2, segundo.y)),
         t.accent,
         "número sem foco também é --accent"
     );
