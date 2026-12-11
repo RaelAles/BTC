@@ -498,10 +498,10 @@ impl Seletor {
 }
 
 pub struct App {
-    /// Primeira tela: só `gerar` e `restaurar`, centralizados. Nada é gravado;
-    /// a escolha vive só na memória desta sessão.
+    /// Primeira tela: `gerar` e `restaurar`, centralizados, e `sair` uma linha
+    /// abaixo. Nada é gravado; a escolha vive só na memória desta sessão.
     pub inicial: bool,
-    /// Item em foco na tela inicial: 0 = gerar, 1 = restaurar.
+    /// Item em foco na tela inicial: 0 = gerar, 1 = restaurar, 2 = sair.
     pub foco_inicial: usize,
     /// Pedido de saída vindo de um item do menu (`sair`).
     pub sair: bool,

@@ -624,6 +624,20 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
         .find(|(a, _)| *a == Acao::IniciarGerar)
         .expect("opção gerar");
     assert!(texto(&terminal, *gerar).contains('►'), "gerar começa em foco");
+
+    /* `sair` fecha o bloco uma linha abaixo de restaurar. */
+    assert!(tela.contains("SAIR"), "opção sair:\n{tela}");
+    let (_, restaurar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::IniciarRestaurar)
+        .expect("opção restaurar");
+    let (_, sair) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::Sair)
+        .expect("opção sair");
+    assert_eq!(sair.y, restaurar.y + 2, "sair fica uma linha em branco abaixo");
 }
 
 #[test]
@@ -718,6 +732,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         let esperado = match acao {
             Acao::IniciarGerar => "GERAR",
             Acao::IniciarRestaurar => "RESTAURAR",
+            Acao::Sair => "SAIR",
             Acao::Tema => "○",
             outra => panic!("ação inesperada na tela inicial: {outra:?}"),
         };
