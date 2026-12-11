@@ -59,6 +59,10 @@ pub enum Acao {
     IniciarGerar,
     /// Tela inicial: abre a importação das 24 palavras.
     IniciarRestaurar,
+    /// Tela inicial: abre a explicação do que é a ferramenta.
+    Sobre,
+    /// Fecha a tela `Sobre` e devolve à tela inicial.
+    FecharSobre,
     MostrarFrase,
     MostrarChavesPrivadas,
     /// Encerra a sessão; nada é gravado.
@@ -226,6 +230,8 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         acoes.extend(tela_fonte(f, app, tela, &t));
     } else if app.idioma_pendente {
         acoes.extend(tela_idioma(f, app, tela, &t));
+    } else if app.sobre {
+        acoes.extend(tela_sobre(f, app, tela, &t));
     } else if app.inicial {
         acoes.extend(tela_inicial(f, app, tela, &t));
     } else {
@@ -378,11 +384,14 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         ]
     } else if app.idioma_pendente {
         vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
+    } else if app.sobre {
+        vec!["[ esc ] voltar"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] gerar",
             "[ 2 ] restaurar",
+            "[ 3 ] sobre",
             "[ esc ] sair",
         ]
     } else if app.aba == Aba::Chave {
@@ -802,15 +811,16 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
 
 /* ---------------------------------------------------------------- inicial */
 
-/// Primeira tela: `gerar` e `restaurar`, empilhados na coluna de referência
-/// do fluxo, e `sair` uma linha abaixo. É a mesma coluna do idioma, da entropia
-/// e da coleta, então o menu não pula de uma tela para outra. Nada é lido nem
-/// gravado: o estado nasce vazio a cada execução.
+/// Primeira tela: `gerar`, `restaurar` e `sobre`, empilhados na coluna de
+/// referência do fluxo, e `sair` uma linha abaixo. É a mesma coluna do idioma,
+/// da entropia e da coleta, então o menu não pula de uma tela para outra. Nada
+/// é lido nem gravado: o estado nasce vazio a cada execução.
 fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Cofre BTC", t);
     let itens = [
         ("gerar", Acao::IniciarGerar),
         ("restaurar", Acao::IniciarRestaurar),
+        ("sobre", Acao::Sobre),
         ("sair", Acao::Sair),
     ];
     let mut acoes = Vec::new();
@@ -857,6 +867,102 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
+}
+
+/* ------------------------------------------------------------------ sobre */
+
+/// O que a ferramenta é, em texto de conteúdo (caixa normal, quebrado pela
+/// largura), com o `voltar` na última linha do conteúdo e uma linha em branco
+/// entre o texto e ele. Nada é lido nem gravado; `Esc`, `Enter` e o clique no
+/// voltar devolvem à tela inicial.
+fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    titulo(f, area, "Sobre", t);
+    let mut acoes = Vec::new();
+
+    /* Três parágrafos separados por uma linha em branco. */
+    const TEXTO: [&str; 3] = [
+        "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
+        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e o tamanho antes de assinar, e grava o assinado ao lado do original.",
+        "A frase e a frase secreta ficam só na memória desta sessão: a frase aparece na tela apenas depois de um gesto explícito e, ao fechar o programa, nada fica para trás.",
+    ];
+    let mut linhas: Vec<Line> = Vec::new();
+    for (i, paragrafo) in TEXTO.iter().enumerate() {
+        if i > 0 {
+            linhas.push(Line::from(""));
+        }
+        for linha in quebrar(paragrafo, area.width) {
+            linhas.push(Line::from(linha));
+        }
+    }
+
+    /* O voltar fecha a tela logo abaixo do texto, uma linha em branco depois
+    do último parágrafo. Se o texto não couber inteiro com o voltar, a tela diz
+    isso em vez de cortar o parágrafo em silêncio, e o voltar fica na última
+    linha do conteúdo. */
+    let topo = area.y + 3;
+    let fundo = area.y + area.height;
+    let altura_texto = linhas.len() as u16;
+    let y_voltar = if topo + altura_texto + 2 <= fundo {
+        escrever(f, area, topo, altura_texto, linhas, t);
+        topo + altura_texto + 1
+    } else {
+        escrever(
+            f,
+            area,
+            topo,
+            fundo.saturating_sub(topo + 1),
+            vec![
+                metadado(
+                    "[ ... ] o texto não cabe na altura do terminal".to_string(),
+                    t,
+                ),
+                Line::from(""),
+                Line::from("Aumente a janela e abra Sobre de novo."),
+            ],
+            t,
+        );
+        fundo.saturating_sub(1)
+    };
+    if y_voltar > topo {
+        f.render_widget(
+            Paragraph::new("VOLTAR").style(Style::new().fg(t.accent)),
+            Rect::new(area.x, y_voltar, area.width, 1),
+        );
+        acoes.push((
+            Acao::FecharSobre,
+            Rect::new(area.x, y_voltar, area.width, 1),
+        ));
+    }
+    acoes
+}
+
+/// Quebra o texto em linhas de no máximo `largura` colunas, entre palavras,
+/// para o desenho saber a altura exata do bloco (é o que separa o texto do
+/// `voltar` sem sobreposição).
+fn quebrar(texto: &str, largura: u16) -> Vec<String> {
+    let largura = largura.max(1) as usize;
+    let mut linhas = Vec::new();
+    let mut atual = String::new();
+    let mut usado = 0usize;
+    for palavra in texto.split_whitespace() {
+        let medida = Line::from(palavra).width();
+        if atual.is_empty() {
+            atual.push_str(palavra);
+            usado = medida;
+        } else if usado + 1 + medida <= largura {
+            atual.push(' ');
+            atual.push_str(palavra);
+            usado += 1 + medida;
+        } else {
+            linhas.push(std::mem::take(&mut atual));
+            atual.push_str(palavra);
+            usado = medida;
+        }
+    }
+    if !atual.is_empty() {
+        linhas.push(atual);
+    }
+    linhas
 }
 
 /* ------------------------------------------------------------------- chave */
@@ -1663,9 +1769,13 @@ mod testes {
         let mut app = App::novo();
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] gerar · [ 2 ] restaurar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] gerar · [ 2 ] restaurar · [ 3 ] sobre · [ esc ] sair"
         );
 
+        app.abrir_sobre();
+        assert_eq!(legenda(&app, 80), "[ esc ] voltar");
+
+        app.fechar_sobre();
         app.inicial = false;
         assert_eq!(legenda(&app, 80), "[ i ] importar · [ q ] sair");
         /* Largura curta: o item que não cabe fica de fora inteiro. */
