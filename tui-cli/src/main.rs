@@ -65,7 +65,16 @@ fn main() {
 /* ------------------------------------------------------------------- menu */
 
 fn menu() -> i32 {
-    let mut terminal = ratatui::init();
+    /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
+       recado e o caminho de quem só quer a linha de comando. */
+    let mut terminal = match ratatui::try_init() {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("erro: o menu precisa de um terminal interativo ({e})");
+            eprintln!("sem terminal, use: cofre-tui gerar | derivar | ajuda");
+            return 2;
+        }
+    };
     let _ = execute!(io::stdout(), EnableMouseCapture);
     let resultado = laco(&mut terminal);
     let _ = execute!(io::stdout(), DisableMouseCapture);
@@ -154,6 +163,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             }
         }
         KeyCode::Char('b') if estado.aba == Aba::Gerar => estado.abrir_bits(),
+        KeyCode::Char('t') => estado.claro = !estado.claro,
         _ => {}
     }
     false
@@ -185,6 +195,7 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::CancelarBits => estado.cancelar_bits(),
         Acao::MostrarFrase => estado.revelar_frase = !estado.revelar_frase,
         Acao::MostrarChavesPrivadas => estado.revelar_xprv = !estado.revelar_xprv,
+        Acao::Tema => estado.claro = !estado.claro,
     }
 }
 
