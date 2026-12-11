@@ -324,7 +324,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if let Some(coleta) = &app.coleta {
         if coleta.fonte == Fonte::Dado {
             vec![
-                "[ ▲ ▼ ◄ ► ] navegar",
+                "[ ▲ ▼ ◄ ► ] mover",
                 "[ 1-6 ] registrar",
                 "[ backspace ] desfazer",
                 "[ esc ] voltar",
