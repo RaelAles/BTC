@@ -16,7 +16,9 @@ bip39 = { version = "=3.0.0", features = ["all-languages"] }
 # Tx, PSBT, BIP32, endereços e sighash: o que o Cofre implementa à mão.
 # `bitcoin` reexporta `secp256k1`, que liga no libsecp256k1 (C) — nenhuma
 # aritmética de curva é escrita aqui.
-bitcoin = "=0.32.102"
+# PSBT em base64 (o texto do .psbt) vem do próprio crate, com a feature
+# ligada; nenhuma codificação é escrita à mão.
+bitcoin = { version = "=0.32.102", features = ["base64"] }
 # Terminal: raw mode, eventos de teclado e de mouse (o menu é clicável).
 crossterm = "=0.29.0"
 # Entropia do CSPRNG do sistema, sem PRNG próprio.

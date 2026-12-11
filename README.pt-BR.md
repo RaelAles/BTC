@@ -341,7 +341,10 @@ endereços por `deriveaddresses` e compara byte a byte. Ele não roda no
 O assinador em terminal (`tui-cli/`) tem o mesmo tratamento: `cargo test
 --locked` roda os vetores oficiais contra o núcleo em Rust e `npm run
 check:tui` compara o binário com as duas cópias do núcleo JavaScript, byte a
-byte. Nenhum dos dois entra no `npm test`, e o binário ainda não lê PSBT.
+byte. Nenhum dos dois entra no `npm test`. O binário já lê e assina PSBT v0
+(revisão e assinatura com paridade byte a byte contra o Cofre em
+`tests/psbt.rs`); a conferência no Bitcoin Core e a transmissão em regtest
+continuam pendentes.
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 

@@ -1,11 +1,13 @@
-# tui-cli — assinador offline em terminal (esqueleto)
+# tui-cli — assinador offline em terminal
 
-Status: **fase 2 concluída, com o menu no lugar.** Entropia, BIP39, BIP32 e as
-quatro contas, derivadas com `bitcoin`/`libsecp256k1` e conferidas contra os
-vetores oficiais dos BIPs 39/49/84/86 e contra o Cofre. O menu de terminal já
-navega entre **Gerar**, **Chave** e **Assinar**; **Assinar** é uma tela de
-aviso, porque este binário ainda **não** lê PSBT e **não** assina — isso é a
-fase 3 e a fase 4. O binário não participa de nenhum caminho de publicação.
+Status: **fases 3 e 4 implementadas: revisão e assinatura de PSBT v0.**
+Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
+deduzida, frase secreta opcional), revisão do PSBT e assinatura ECDSA
+(RFC 6979) / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário.
+A paridade do PSBT com o núcleo do Cofre é conferida byte a byte em
+`tests/psbt.rs`; a conferência no Bitcoin Core e a transmissão em regtest
+continuam pendentes (ver “Contrato de verificação”). O binário não participa
+de nenhum caminho de publicação.
 
 ## Menu
 
@@ -25,13 +27,24 @@ listas oficiais do BIP39, no próprio idioma e em ordem alfabética. Setas e
 lembrada: cada geração pergunta de novo, e os bits pendentes são zerados ao
 serem usados ou descartados.
 
-Duas consequências do terminal que valem saber:
+Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras (a lista
+do BIP39 sai da própria frase) e a frase secreta opcional, que entra no PBKDF2.
+A importação usa um campo com as 24 palavras — não 24 campos com sugestões como
+o Cofre — e a validação é a mesma: a frase tem de fechar em uma das dez listas.
+Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
+grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. O menu
+da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
+
+Quatro consequências do terminal que valem saber:
 
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
 - as chaves estendidas têm 111 caracteres e quebram conforme a largura; quando
   não cabem na altura da janela, a tela diz `[ ... ]` em vez de cortar a chave;
 - o que é desenhado fica no *scrollback* do terminal. A frase nasce oculta por
-  isso, mas depois de `r` ela existe na tela — limpe o terminal ao terminar.
+  isso, mas depois de `r` ela existe na tela; a frase importada aparece
+  enquanto você digita — limpe o terminal ao terminar;
+- o PSBT assinado é um arquivo público gravado na pasta do original; a frase e
+  a frase secreta nunca são gravadas em disco.
 
 ## Visual: o sistema ASCII UI no terminal
 
@@ -52,12 +65,15 @@ Transportado do CSS para o terminal:
 | `h2` em caixa alta, centralizado | título da tela |
 | `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
 | `[aria-current="page"]` (`--support`) | item do menu em vigor, com `►` |
-| `.field-box` | `+---+` em cima e embaixo, `|` nos lados |
+| `.field-box` | `+---+` em cima e embaixo, `|` nos lados; também nos campos da importação |
 | `.data-table` | contas como itens: título e endereço inteiro, sem listra |
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
+| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e o seletor em tela: pastas primeiro, `..` para voltar, foco em `--support` |
+| `.review-readout` / `.data-table` | revisão do PSBT: saída/destino, troco/endereço, taxa, vsize, locktime e sequência |
+| `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
@@ -65,7 +81,7 @@ a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
 movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
 foco só) e link de salto.
 
-Quatro adaptações, e o motivo:
+Cinco adaptações, e o motivo:
 
 1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
    produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
@@ -79,15 +95,32 @@ Quatro adaptações, e o motivo:
    marca o item em vigor; aqui nada é lembrado, porque o idioma muda a frase de
    24 palavras e a derivação. O `►` que no menu marca o item em vigor vira o
    foco do teclado na lista, e a escolha termina quando a tela fecha.
+5. **seletor de arquivo em tela** — o Cofre usa o seletor do sistema; no
+   terminal, a pasta e o arquivo viram uma tela no fluxo (menu sem marca), com
+   `..`, pastas antes dos arquivos e o mesmo `►` de foco.
 
 ## Como testar
 
 Os testes são os mesmos vetores oficiais que o `npm test` roda contra o Cofre
-(`test/vectors/official-bip.json`). Antes de qualquer build de release:
+(`test/vectors/official-bip.json`) e, para o PSBT, `tests/psbt-vectors.json`,
+gerado pelo próprio núcleo embutido em `public/cofre-btc.html`: cada caso traz
+a análise e o PSBT assinado com `aux` zerado, e `tests/psbt.rs` exige os mesmos
+bytes, o mesmo txid e o mesmo vsize. As recusas (taxa zero, dois destinos
+externos, P2WSH, script não padronizado, origem ausente, `non_witness_utxo`
+ausente, time lock, `witness_script`, SIGHASH diferente de `SIGHASH_DEFAULT`
+no Taproot e de `SIGHASH_ALL` fora dele, prevout que não fecha com o txid,
+`witness_utxo` e `non_witness_utxo` divergentes e PSBT já assinado) também são
+as do Cofre. O arquivo é versionado; para refazê-lo quando o Cofre mudar:
+
+```bash
+node tui-cli/tests/gerar-psbt-vectors.mjs
+```
+
+Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 31 testes: vetores oficiais, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 36 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre o menu (Gerar / Chave / Assinar)
 ```
 
@@ -108,7 +141,8 @@ cargo run --locked --quiet -- gerar --hex <64 hex> --passphrase <frase secreta> 
 cargo run --locked --quiet -- ajuda
 ```
 
-E a conferência cruzada, que é o que trava a fase 2 na prática:
+E a conferência cruzada da derivação e dos endereços (a revisão e a assinatura
+do PSBT são conferidas por `tests/psbt.rs`, com os vetores do Cofre):
 
 ```bash
 cd ..
@@ -141,8 +175,11 @@ Entra:
   ou os dois), com as dez listas oficiais do BIP39;
 - derivação das mesmas quatro contas do Cofre (`m/86'/0'/0'`, `m/84'/0'/0'`,
   `m/49'/0'/0'`, `m/44'/0'/0'`);
+- importação das 24 palavras do BIP39, com a lista deduzida e a frase secreta
+  opcional, como a tela “chave” do Cofre;
 - revisão e assinatura de **PSBT v0** montado pelo Monitor (o Monitor continua
-  sendo quem monta e transmite).
+  sendo quem monta e transmite), com o seletor de arquivo na TUI e o assinado
+  gravado ao lado do original.
 
 Não entra (depende de decisão explícita e de harness novo):
 
@@ -173,22 +210,26 @@ mão. O build de release usa `cargo --locked`.
 
 O TUI só é publicável quando passar, no mesmo commit:
 
-1. `test/official-bip.test.mjs` — os mesmos vetores dos BIPs 39/49/84/86, agora
-   contra o binário: conta, endereço de recebimento, troco, `internal_key`,
+1. ✅ `cargo test --locked` — os mesmos vetores dos BIPs 39/49/84/86 contra o
+   binário: conta, endereço de recebimento, troco, `internal_key`,
    `output_key` e `scriptPubKey`;
-2. `npm run check:core` — `deriveaddresses` do Bitcoin Core contra o binário,
+2. ⏳ `npm run check:core` — `deriveaddresses` do Bitcoin Core contra o binário,
    quatro contas, ramos 0 e 1;
-3. paridade com o Cofre — mesma seed de teste, mesmos endereços, byte a byte;
-4. assinatura cruzada: PSBT assinado pelo TUI tem de verificar no Core
+3. ✅ paridade com o Cofre em duas camadas: `npm run check:tui` (derivação e
+   endereços) e `tests/psbt.rs` (análise e assinatura byte a byte, com os
+   vetores gerados pelo núcleo do Cofre; o `aux` do Schnorr entra fixo, zeros,
+   na comparação);
+4. ⏳ assinatura cruzada: PSBT assinado pelo TUI tem de verificar no Core
    (`testmempoolaccept` em regtest, com o witness/scriptSig conferido) e o
    resultado tem de ser idêntico ao do Cofre para o mesmo PSBT — exceto o
    `aux` do Schnorr, que é aleatório por desenho;
-5. build reprodutível: mesmo `Cargo.lock` + mesmo toolchain ⇒ mesmo sha256,
+5. ⏳ build reprodutível: mesmo `Cargo.lock` + mesmo toolchain ⇒ mesmo sha256,
    com o hash publicado junto do release.
 
-Enquanto 1–4 não passarem, o binário não assina nada de verdade.
+Enquanto 2 e 4 não passarem, o binário é experimental e não deve ser usado com
+fundos reais.
 
-## Modelo de ameaças (resumo; detalhar antes da fase 3)
+## Modelo de ameaças (resumo)
 
 Igual ao do Cofre no que importa: máquina isolada, aba/terminal aberto só para a
 operação, sem rede. O que muda:
@@ -198,9 +239,13 @@ operação, sem rede. O que muda:
   `mlock`, e o alerta explícito na tela inicial;
 - binário compilado não é auditável no editor. Mitigação: build reprodutível e
   hash publicado — ou o TUI é pior que o Cofre, não melhor;
-- terminal é superfície: sequência de escape, colagem, histórico de shell. Não
-  aceitar caminho de PSBT por argumento de linha de comando (fica no histórico);
-  ler de stdin ou de arquivo digitado na TUI.
+- terminal é superfície: sequência de escape, colagem, histórico de shell. O
+  PSBT entra pelo seletor de arquivo da TUI, nunca por argumento de linha de
+  comando; a frase entra digitada ou colada no formulário, e não fica no
+  histórico do shell;
+- o TUI lê o PSBT e grava o assinado (público) na pasta do original; a frase e
+  a frase secreta nunca são gravadas. A frase importada aparece na tela
+  enquanto é digitada, como no `r` do Cofre.
 
 ## Fases
 
@@ -210,13 +255,16 @@ operação, sem rede. O que muda:
    `bitcoin`/`libsecp256k1`; critérios 1 e 3 verdes (`cargo test --locked` e
    `npm run check:tui`).
    ✅ **Casca da interface** (antecipada): menu clicável, telas Gerar e Chave
-   funcionando sobre o núcleo, Assinar como aviso. O desenho é conferido no
-   buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
-3. **Leitura de PSBT v0 e revisão** (próxima): o que a tela mostra (valor,
-   destino, troco, taxa, avisos) tem de bater com a de `analyzePsbt` do Cofre.
-4. **Assinatura**: ECDSA RFC 6979 e BIP340 com `aux` novo por entrada; testes 3
-   e 4 verdes.
-5. **TUI e release**: telas, confirmação, build reprodutível, hash publicado.
+   funcionando sobre o núcleo. O desenho é conferido no buffer
+   (`tests/telas.rs`), inclusive a posição de cada botão clicável.
+3. ✅ **Leitura de PSBT v0 e revisão**: valor, destino, troco, taxa, vsize,
+   locktime, sequência e as recusas do `analyzePsbt`, com `tests/psbt.rs`
+   comparando com os vetores do Cofre.
+4. ✅ **Assinatura**: ECDSA RFC 6979 e BIP 340 com `aux` novo por entrada,
+   finalização, txid/vsize reais e o arquivo `assinado-` gravado ao lado do
+   original; paridade byte a byte com o Cofre. A assinatura cruzada no Core
+   (critério 4) continua pendente.
+5. **TUI e release**: decisões de release, build reprodutível, hash publicado.
 
 Cada fase é um commit que deixa o repositório consistente: `npm test` verde e
 nenhum artefato pela metade.
