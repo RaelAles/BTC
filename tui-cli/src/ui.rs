@@ -694,28 +694,9 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
     s
 }
 
-/// Legenda do idioma a partir das listas candidatas.
-fn legenda_listas(listas: &[Language], t: &Tema) -> (String, ratatui::style::Color) {
-    if listas.len() == 1 {
-        (format!("[ idioma: {} ]", nome_idioma(listas[0])), t.dim)
-    } else if listas.len() == Language::ALL.len() {
-        ("[ idioma: ainda não definido ]".to_string(), t.warning)
-    } else {
-        (format!("[ idioma: {} listas ]", listas.len()), t.dim)
-    }
-}
-
-fn nome_idioma(lang: Language) -> &'static str {
-    IDIOMAS
-        .iter()
-        .find(|(l, _)| *l == lang)
-        .map(|(_, nome)| *nome)
-        .unwrap_or("?")
-}
-
 /// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
-/// ordem da frase), a frase secreta logo abaixo, o idioma centralizado e um
-/// painel de sugestões embaixo. O bloco todo é centralizado
+/// ordem da frase), a frase secreta e o contador centralizados, e um painel de
+/// sugestões embaixo. O bloco todo é centralizado
 /// verticalmente e o painel reserva até oito linhas, para a tela não pular
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem; a primeira palavra consulta as dez. Enter aceita a
@@ -764,7 +745,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         + 1 /* respiro */
         + 2 /* frase secreta: rótulo e valor */
         + 1 /* respiro */
-        + 1 /* legenda do idioma */
+        + 1 /* contador de palavras */
         + 2 /* botões, um abaixo do outro */;
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
@@ -868,29 +849,24 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         ));
     }
 
-    /* O idioma vem das palavras anteriores: uma só lista, quando ela fecha; as
-       dez, quando ainda não há palavra anterior ou quando nada fecha. */
-    let y_meta = y_valor + 2;
-    let (meta, cor_meta) = match imp.campo {
-        CampoImportacao::Palavra(0) => ("[ idioma: todas as listas ]".to_string(), t.dim),
-        CampoImportacao::Palavra(i) => legenda_listas(&imp.listas_anteriores(i), t),
-        /* Nos botões, o idioma é o da frase inteira já preenchida. */
-        CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {
-            legenda_listas(&imp.listas_anteriores(PALAVRAS), t)
-        }
-        CampoImportacao::Passphrase => ("[ frase secreta opcional ]".to_string(), t.dim),
-    };
-    if visivel(y_meta) {
+    /* Contador de palavras preenchidas, centralizado abaixo do valor. */
+    let y_contador = y_valor + 2;
+    let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
+    if visivel(y_contador) {
+        let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(meta, Style::new().fg(cor_meta))))
-                .alignment(Alignment::Center),
-            Rect::new(area.x, y_meta, area.width, 1),
+            Paragraph::new(Line::from(Span::styled(
+                format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
+                Style::new().fg(cor),
+            )))
+            .alignment(Alignment::Center),
+            Rect::new(area.x, y_contador, area.width, 1),
         );
     }
 
     /* O painel de sugestões tem a altura reservada acima; os botões vêm
        logo depois dele. */
-    let inicio_sug = y_meta + 1;
+    let inicio_sug = y_contador + 1;
     let y_acoes = inicio_sug + altura_sug;
     let largura_conteudo = largura_grade.max(1);
 
