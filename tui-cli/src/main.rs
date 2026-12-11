@@ -263,23 +263,23 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
-    /* Primeira tela: só gerar e restaurar. Setas e Tab trocam o foco; Enter
-       escolhe; Esc e `q` saem. Nada é gravado. */
+    /* Primeira tela: gerar, restaurar e sair. Setas e Tab trocam o foco;
+       Enter escolhe; Esc e `q` saem. Nada é gravado. */
     if estado.inicial {
         match codigo {
             KeyCode::Esc | KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Up | KeyCode::BackTab | KeyCode::Down | KeyCode::Tab => {
-                estado.foco_inicial = (estado.foco_inicial + 1) % 2;
+                estado.foco_inicial = (estado.foco_inicial + 1) % 3;
             }
             KeyCode::Char('1') => executar(estado, Acao::IniciarGerar),
             KeyCode::Char('2') => executar(estado, Acao::IniciarRestaurar),
             KeyCode::Char('t') => estado.claro = !estado.claro,
             KeyCode::Enter => {
-                let acao = if estado.foco_inicial == 0 {
-                    Acao::IniciarGerar
-                } else {
-                    Acao::IniciarRestaurar
+                let acao = match estado.foco_inicial {
+                    0 => Acao::IniciarGerar,
+                    1 => Acao::IniciarRestaurar,
+                    _ => Acao::Sair,
                 };
                 executar(estado, acao);
             }
