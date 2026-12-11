@@ -345,6 +345,11 @@ Bitcoin Core: `npm run check:core` starts a networkless `bitcoind` on regtest,
 asks for the addresses with `deriveaddresses` and compares byte by byte. It is
 not part of `npm test` because Core is an external binary.
 
+The terminal signer (`tui-cli/`) gets the same treatment: `cargo test
+--locked` runs the official vectors against the Rust core and `npm run
+check:tui` compares the binary with both copies of the JavaScript core, byte by
+byte. Neither is part of `npm test`, and the binary does not read PSBT yet.
+
 For a fully offline UI with a fake Electrum and a fixed scenario:
 
 ```bash

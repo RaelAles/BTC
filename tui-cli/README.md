@@ -1,9 +1,46 @@
 # tui-cli — assinador offline em terminal (esqueleto)
 
-Status: **esqueleto**. Nada é gerado nem assinado aqui ainda. Este diretório existe
-para fixar escopo, política de dependências e critérios de pronto antes da
-primeira linha de criptografia — e para não deixar nenhum binário pela metade
-com cara de pronto.
+Status: **fase 2 concluída** — entropia, BIP39, BIP32 e as quatro contas,
+derivadas com `bitcoin`/`libsecp256k1` e conferidas contra os vetores oficiais
+dos BIPs 39/49/84/86 e contra o Cofre. Ainda **não** lê PSBT e **não** assina:
+isso é a fase 3 e a fase 4. O binário não participa de nenhum caminho de
+publicação.
+
+## Como testar
+
+Os testes são os mesmos vetores oficiais que o `npm test` roda contra o Cofre
+(`test/vectors/official-bip.json`). Antes de qualquer build de release:
+
+```bash
+cd tui-cli
+cargo test --locked          # 7 testes: BIP39, BIP49, BIP84, BIP86, contas e entropia
+cargo build --locked         # binário de depuração
+```
+
+Para ver a derivação de uma frase (a frase vem da entrada padrão; nada de
+segredo em `argv`, que ficaria no histórico do shell):
+
+```bash
+printf 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\n\n' \
+  | cargo run --locked --quiet -- derivar
+```
+
+Outros comandos:
+
+```bash
+cargo run --locked --quiet -- gerar                    # 256 bits do CSPRNG do sistema
+cargo run --locked --quiet -- gerar --idioma portuguese
+cargo run --locked --quiet -- gerar --hex <64 hex> --passphrase <frase secreta> --json
+cargo run --locked --quiet -- ajuda
+```
+
+E a conferência cruzada, que é o que trava a fase 2 na prática:
+
+```bash
+cd ..
+cargo build --release --locked --manifest-path tui-cli/Cargo.toml
+npm run check:tui            # TUI x Cofre x núcleo embutido, byte a byte
+```
 
 ## Por que um TUI, se o `cofre-btc.html` já assina
 
@@ -54,8 +91,9 @@ versões exatas, `Cargo.lock` commitado, `cargo --locked` em todo build,
 | Tx, PSBT, sighash | `bitcoin` | cobre BIP143/341 e PSBT v0 sem código manual | de-fato |
 | Terminal | `ratatui` + `crossterm` | UI; não toca em chave | de-fato |
 
-Versões só entram no `Cargo.toml` **quando houver compilação verificada** —
-fixar número que ninguém compilou é pior que não fixar.
+Versões são **exatas** (`=`) e o `Cargo.lock` está commitado. Ele foi gerado numa
+compilação real (`rustc 1.100.1`, `cargo 1.100.1`); nenhuma versão foi escrita à
+mão. O build de release usa `cargo --locked`.
 
 ## Contrato de verificação (critério de pronto, não sugestão)
 
@@ -92,12 +130,13 @@ operação, sem rede. O que muda:
 
 ## Fases
 
-1. **Esqueleto** (este commit): diretório, plano, `Cargo.toml` sem dependência,
-   `main.rs` que só diz que não está pronto.
-2. **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas, só com
-   `secp256k1`; testes 1 e 2 verdes. Nada de UI além de imprimir.
-3. **Leitura de PSBT v0 e revisão**: o que a tela mostra (valor, destino, troco,
-   taxa, avisos) tem de bater com a de `analyzePsbt` do Cofre.
+1. ~~**Esqueleto**~~: diretório, plano, `Cargo.toml`, `main.rs` que só dizia que
+   não estava pronto.
+2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas, só com
+   `bitcoin`/`libsecp256k1`; critérios 1 e 3 verdes (`cargo test --locked` e
+   `npm run check:tui`). Nada de UI além de imprimir.
+3. **Leitura de PSBT v0 e revisão** (próxima): o que a tela mostra (valor,
+   destino, troco, taxa, avisos) tem de bater com a de `analyzePsbt` do Cofre.
 4. **Assinatura**: ECDSA RFC 6979 e BIP340 com `aux` novo por entrada; testes 3
    e 4 verdes.
 5. **TUI e release**: telas, confirmação, build reprodutível, hash publicado.
