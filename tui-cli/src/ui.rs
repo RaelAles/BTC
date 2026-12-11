@@ -292,24 +292,54 @@ fn desenhar_menu(
     }
 }
 
-fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
-    let contas = app.chave.as_ref().map(|c| c.contas.len()).unwrap_or(0);
-    let esquerda = if contas == 0 {
-        "[ vazio ]".to_string()
+/// Atalhos da tela em vigor, do mais próprio ao mais geral. A legenda é
+/// metadado: caixa normal, colchetes e `--dim`, como o resto do rodapé.
+fn atalhos(app: &App) -> Vec<&'static str> {
+    if app.importacao.is_some() {
+        vec!["[ enter ] importar", "[ tab ] campo", "[ esc ] voltar"]
+    } else if app.seletor.is_some() {
+        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
+    } else if app.idioma_pendente {
+        vec!["[ ▲ ▼ ] lista", "[ enter ] escolher", "[ esc ] voltar"]
+    } else if app.inicial {
+        vec!["[ 1 ] gerar", "[ 2 ] restaurar", "[ esc ] sair"]
+    } else if app.aba == Aba::Chave {
+        if app.chave.is_none() {
+            vec!["[ i ] importar", "[ q ] sair"]
+        } else {
+            vec!["[ i ] importar", "[ r ] frase", "[ x ] xprv", "[ q ] sair"]
+        }
+    } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
+        vec!["[ f ] arquivo", "[ enter ] assinar", "[ q ] sair"]
     } else {
-        format!("[ {contas} contas ]")
-    };
+        vec!["[ f ] arquivo", "[ q ] sair"]
+    }
+}
+
+/// Legenda que cabe na largura: o item seguinte só entra se couber inteiro,
+/// para nenhum atalho aparecer cortado ao meio.
+fn legenda(app: &App, largura: u16) -> String {
+    let mut saida = String::new();
+    for item in atalhos(app) {
+        let extra = if saida.is_empty() { item.len() } else { item.len() + 3 };
+        if saida.len() + extra > largura as usize {
+            break;
+        }
+        if !saida.is_empty() {
+            saida.push_str(" · ");
+        }
+        saida.push_str(item);
+    }
+    saida
+}
+
+/// Rodapé esquerdo: a legenda dos atalhos da tela, no lugar da contagem de
+/// contas. A coluna do tema fica livre à direita.
+fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    let largura = status.width.saturating_sub(RESPIRO_H * 2 + 2);
     f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(esquerda, Style::new().fg(t.dim)),
-            Span::styled("  ·  sem rede", Style::new().fg(t.dim)),
-        ])),
-        Rect::new(
-            status.x + RESPIRO_H,
-            status.y,
-            status.width.saturating_sub(RESPIRO_H * 2),
-            1,
-        ),
+        Paragraph::new(Line::from(legenda(app, largura))).style(Style::new().fg(t.dim)),
+        Rect::new(status.x + RESPIRO_H, status.y, largura, 1),
     );
 
     /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
@@ -1054,6 +1084,20 @@ mod testes {
         assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 1)), Some(Aba::Assinar));
         assert_eq!(mapa.aba_em(Position::new(40, chave.y)), None);
         assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 2 + 2)), None, "fora da lista");
+    }
+
+    #[test]
+    fn a_legenda_do_rodape_segue_a_tela_e_nao_corta_atalho() {
+        let mut app = App::novo();
+        assert_eq!(legenda(&app, 80), "[ 1 ] gerar · [ 2 ] restaurar · [ esc ] sair");
+
+        app.inicial = false;
+        assert_eq!(legenda(&app, 80), "[ i ] importar · [ q ] sair");
+        /* Largura curta: o item que não cabe fica de fora inteiro. */
+        assert_eq!(legenda(&app, 20), "[ i ] importar");
+
+        app.aba = Aba::Assinar;
+        assert_eq!(legenda(&app, 80), "[ f ] arquivo · [ q ] sair");
     }
 
     #[test]
