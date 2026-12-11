@@ -591,7 +591,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
         "o 6 recebe o foco"
     );
     assert!(
-        tudo(&terminal).contains("[ todas setas ] navegar"),
+        tudo(&terminal).contains("[ ▲ ▼ ◄ ► ] navegar"),
         "o rodapé anuncia a navegação pelas setas"
     );
 
