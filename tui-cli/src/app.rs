@@ -77,7 +77,6 @@ pub struct Importacao {
     pub sugestoes: Vec<&'static str>,
     /// Sugestão em destaque (Enter aceita esta).
     pub destaque: usize,
-    pub aviso: Option<String>,
 }
 
 /// A forma das listas do BIP39 é NFKD minúscula: normalizar aqui é o que faz
@@ -136,8 +135,24 @@ impl Importacao {
             passphrase: String::new(),
             sugestoes: Vec::new(),
             destaque: 0,
-            aviso: None,
         }
+    }
+
+    /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
+    /// checksum correto)? É o que libera o botão `importar`.
+    pub fn pode_importar(&self) -> bool {
+        if self.palavras.iter().any(|p| p.trim().is_empty()) {
+            return false;
+        }
+        let frase = self
+            .palavras
+            .iter()
+            .map(|p| p.trim())
+            .collect::<Vec<_>>()
+            .join(" ");
+        bip39::Mnemonic::language_of(&frase)
+            .and_then(|lang| bip39::Mnemonic::parse_in(lang, &frase))
+            .is_ok()
     }
 
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
@@ -175,12 +190,15 @@ impl Importacao {
         self.campo = match self.campo {
             CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
             CampoImportacao::Palavra(_) => CampoImportacao::Passphrase,
-            CampoImportacao::Passphrase => CampoImportacao::BotaoImportar,
+            /* O importar só entra na seleção quando está ativo. */
+            CampoImportacao::Passphrase if self.pode_importar() => {
+                CampoImportacao::BotaoImportar
+            }
+            CampoImportacao::Passphrase => CampoImportacao::BotaoCancelar,
             CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
             /* A seleção circula: depois do último botão, o primeiro campo. */
             CampoImportacao::BotaoCancelar => CampoImportacao::Palavra(0),
         };
-        self.aviso = None;
         self.atualizar_sugestoes();
     }
 
@@ -191,9 +209,11 @@ impl Importacao {
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i - 1),
             CampoImportacao::Passphrase => CampoImportacao::Palavra(PALAVRAS - 1),
             CampoImportacao::BotaoImportar => CampoImportacao::Passphrase,
-            CampoImportacao::BotaoCancelar => CampoImportacao::BotaoImportar,
+            CampoImportacao::BotaoCancelar if self.pode_importar() => {
+                CampoImportacao::BotaoImportar
+            }
+            CampoImportacao::BotaoCancelar => CampoImportacao::Passphrase,
         };
-        self.aviso = None;
         self.atualizar_sugestoes();
     }
 
@@ -455,7 +475,6 @@ impl App {
         if let Some(i) = self.importacao.as_mut() {
             i.campo = campo;
             i.atualizar_sugestoes();
-            i.aviso = None;
         }
     }
 
@@ -523,12 +542,10 @@ impl App {
                 let mut candidato = i.palavras[n].clone();
                 candidato.push(c);
                 let normalizado = normalizar(&candidato);
+                /* Fora da lista, a tecla é simplesmente ignorada. */
                 if prefixo_aceito(&i.palavras, n, &normalizado) {
                     i.palavras[n].extend(c.to_lowercase());
-                    i.aviso = None;
                     i.atualizar_sugestoes();
-                } else {
-                    i.aviso = Some(format!("\"{c}\" não existe nesta lista."));
                 }
             }
             CampoImportacao::Passphrase => i.passphrase.push(c),
@@ -550,7 +567,6 @@ impl App {
                     }
                     let normalizada = normalizar(palavra);
                     if !prefixo_aceito(&tentativa, n, &normalizada) {
-                        i.aviso = Some(format!("\"{palavra}\" não existe nesta lista."));
                         return;
                     }
                     tentativa[n] = palavra.to_lowercase();
@@ -562,7 +578,6 @@ impl App {
                 } else {
                     CampoImportacao::Palavra(n)
                 };
-                i.aviso = None;
                 i.atualizar_sugestoes();
             }
             CampoImportacao::Passphrase => {
@@ -582,7 +597,6 @@ impl App {
                     if i.palavras[n].pop().is_none() && n > 0 {
                         i.campo = CampoImportacao::Palavra(n - 1);
                     }
-                    i.aviso = None;
                     i.atualizar_sugestoes();
                 }
                 CampoImportacao::Passphrase => {
@@ -593,40 +607,28 @@ impl App {
         }
     }
 
-    /// Confere e deriva as 24 palavras. A lista sai da própria frase, como no
-    /// Cofre; erro fica no aviso da importação.
+    /// Confere e deriva as 24 palavras. O botão `importar` (e o Enter na
+    /// frase secreta) só age quando o mnemônico está completo e válido; nesse
+    /// caso a derivação não tem o que recusar. Nada de aviso na tela.
     pub fn confirmar_importacao(&mut self) {
-        let Some((palavras, passphrase, faltando)) = self.importacao.as_ref().map(|i| {
-            let palavras: Vec<String> = i.palavras.iter().map(|p| p.trim().to_string()).collect();
-            let faltando = palavras.iter().filter(|p| p.is_empty()).count();
-            (palavras, i.passphrase.clone(), faltando)
+        let Some((palavras, passphrase)) = self.importacao.as_ref().and_then(|i| {
+            i.pode_importar().then(|| {
+                let palavras: Vec<String> =
+                    i.palavras.iter().map(|p| p.trim().to_string()).collect();
+                (palavras, i.passphrase.clone())
+            })
         }) else {
             return;
         };
-        if faltando > 0 {
-            if let Some(i) = self.importacao.as_mut() {
-                i.aviso = Some(format!(
-                    "faltam {faltando} de {PALAVRAS} palavras."
-                ));
-            }
-            return;
-        }
         let frase = palavras.join(" ");
-        match crate::contas::derivar_frase(&frase, &passphrase) {
-            Ok((fingerprint, derivadas)) => {
-                self.importacao = None;
-                self.guardar(
-                    Zeroizing::new(frase),
-                    Zeroizing::new(passphrase),
-                    fingerprint,
-                    derivadas,
-                );
-            }
-            Err(e) => {
-                if let Some(i) = self.importacao.as_mut() {
-                    i.aviso = Some(e);
-                }
-            }
+        if let Ok((fingerprint, derivadas)) = crate::contas::derivar_frase(&frase, &passphrase) {
+            self.importacao = None;
+            self.guardar(
+                Zeroizing::new(frase),
+                Zeroizing::new(passphrase),
+                fingerprint,
+                derivadas,
+            );
         }
     }
 
@@ -722,6 +724,14 @@ impl App {
 #[cfg(test)]
 mod testes {
     use super::*;
+
+    /// Mnemônico de 256 bits zero: 23 × "abandon" + "art" (inglês, válido).
+    fn frase_valida() -> String {
+        std::iter::repeat_n("abandon", 23)
+            .chain(["art"])
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
 
     #[test]
     fn navegacao_do_menu_circula() {
@@ -824,10 +834,7 @@ mod testes {
     fn colar_a_frase_distribui_as_palavras_nos_campos() {
         let mut app = App::novo();
         app.abrir_importacao();
-        let frase = std::iter::repeat_n("abandon", 23)
-            .chain(["art"])
-            .collect::<Vec<_>>()
-            .join(" ");
+        let frase = frase_valida();
         app.colar_importacao(&frase);
         let i = app.importacao.as_ref().expect("importação");
         assert!(i.palavras.iter().all(|p| !p.is_empty()));
@@ -848,12 +855,10 @@ mod testes {
         app.digitar_importacao('1');
         let i = app.importacao.as_ref().expect("importação");
         assert_eq!(i.palavras[0], "a", "o dígito não entra");
-        assert!(i.aviso.is_some(), "o caractere recusado é explicado");
 
         app.digitar_importacao('b');
         let i = app.importacao.as_ref().expect("importação");
         assert_eq!(i.palavras[0], "ab");
-        assert!(i.aviso.is_none(), "a digitação válida limpa o aviso");
     }
 
     #[test]
@@ -881,7 +886,6 @@ mod testes {
         app.digitar_importacao('k');
         let i = app.importacao.as_ref().expect("importação");
         assert!(i.palavras[1].is_empty(), "k não existe na lista portuguesa");
-        assert!(i.aviso.is_some());
 
         /* "x" abre xadrez, xarope, ... */
         app.digitar_importacao('x');
@@ -892,33 +896,74 @@ mod testes {
     fn as_setas_alcancam_os_botoes_da_importacao() {
         let mut app = App::novo();
         app.abrir_importacao();
-        app.focar_importacao(CampoImportacao::Passphrase);
         let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
 
-        app.seguinte_importacao();
-        assert_eq!(campo(&app), CampoImportacao::BotaoImportar);
+        /* Inativo: o importar fica fora da seleção. */
+        app.focar_importacao(CampoImportacao::Passphrase);
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0), "a seleção circula");
-
         app.anterior_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+
+        /* Com o mnemônico completo, ele entra. */
+        app.abrir_importacao();
+        app.colar_importacao(&frase_valida());
+        app.focar_importacao(CampoImportacao::Passphrase);
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoImportar);
     }
 
     #[test]
-    fn enter_nos_botoes_confirma_ou_cancela() {
+    fn o_importar_inativo_nao_confirma_e_o_ativo_deriva() {
         let mut app = App::novo();
         app.abrir_importacao();
 
         app.focar_importacao(CampoImportacao::BotaoImportar);
         app.enter_importacao();
-        let i = app.importacao.as_ref().expect("continua aberta");
-        assert!(i.aviso.is_some(), "sem palavras, importar avisa");
+        assert!(app.importacao.is_some(), "inativo não importa");
+        assert!(app.chave.is_none());
 
+        app.abrir_importacao();
+        app.colar_importacao(&frase_valida());
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        app.focar_importacao(CampoImportacao::BotaoImportar);
+        app.enter_importacao();
+        assert!(app.importacao.is_none(), "com 24 palavras válidas, importa");
+        assert!(app.chave.is_some());
+
+        app.abrir_importacao();
         app.focar_importacao(CampoImportacao::BotaoCancelar);
         app.enter_importacao();
         assert!(app.importacao.is_none(), "cancelar fecha a tela");
+    }
+
+    #[test]
+    fn o_importar_so_fica_ativo_com_24_palavras_validas() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        /* 23 palavras válidas ainda não bastam. */
+        let vinte_tres = std::iter::repeat_n("abandon", 23)
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&vinte_tres);
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        /* 24 palavras conhecidas, mas com checksum inválido. */
+        app.abrir_importacao();
+        let sem_checksum = std::iter::repeat_n("abandon", 24)
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&sem_checksum);
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        /* O mnemônico completo e válido libera o botão. */
+        app.abrir_importacao();
+        app.colar_importacao(&frase_valida());
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
     }
 
     #[test]
@@ -928,7 +973,6 @@ mod testes {
         app.colar_importacao("abandon 1234 art");
         let i = app.importacao.as_ref().expect("importação");
         assert!(i.palavras.iter().all(|p| p.is_empty()), "nada foi inserido");
-        assert!(i.aviso.is_some(), "a palavra recusada é explicada");
         assert_eq!(i.campo, CampoImportacao::Palavra(0));
     }
 }
