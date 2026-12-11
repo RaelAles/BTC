@@ -793,14 +793,15 @@ fn o_bloco_fica_centralizado_verticalmente_em_terminal_alto() {
             _ => None,
         })
         .expect("campo 0");
+    /* O último elemento do bloco é o botão cancelar, abaixo do importar. */
     let botao = mapa
         .acoes
         .iter()
         .find_map(|(a, r)| match a {
-            Acao::ConfirmarImportacao => Some(*r),
+            Acao::CancelarImportacao => Some(*r),
             _ => None,
         })
-        .expect("botão importar");
+        .expect("botão cancelar");
 
     let acima = campo.y - (regua + 1);
     let abaixo = marca - botao.y - 1;
@@ -809,6 +810,34 @@ fn o_bloco_fica_centralizado_verticalmente_em_terminal_alto() {
         "bloco centralizado: {acima} linhas acima, {abaixo} abaixo"
     );
     assert!(acima >= 5, "em terminal alto há respiro de verdade");
+}
+
+#[test]
+fn botoes_da_importacao_ficam_um_abaixo_do_outro_sem_atalho() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar(&app);
+    let alvo = |acao: Acao| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| (*a == acao).then_some(*r))
+            .expect("ação clicável")
+    };
+    let importar = alvo(Acao::ConfirmarImportacao);
+    let cancelar = alvo(Acao::CancelarImportacao);
+
+    assert_eq!(cancelar.x, importar.x, "mesma coluna");
+    assert_eq!(cancelar.y, importar.y + 1, "um abaixo do outro");
+    assert!(texto(&terminal, importar).contains("IMPORTAR"));
+    assert!(texto(&terminal, cancelar).contains("CANCELAR"));
+    assert!(
+        !texto(&terminal, importar).contains("enter"),
+        "sem o atalho ao lado do botão"
+    );
+    assert!(
+        !texto(&terminal, cancelar).contains("esc"),
+        "sem o atalho ao lado do botão"
+    );
 }
 
 #[test]
