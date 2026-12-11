@@ -5,7 +5,7 @@
    botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
    são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{Aba, App, Chave};
+use cofre_tui::app::{Aba, App, Chave, Pendente};
 use cofre_tui::contas::Derivada;
 use cofre_tui::tema;
 use cofre_tui::ui::{self, Acao};
@@ -223,6 +223,78 @@ fn terminal_pequeno_avisa_em_vez_de_desenhar_quebrado() {
 }
 
 /* ------------------------------------------------------------------- telas */
+
+#[test]
+fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
+    let mut app = App::novo();
+    app.abrir_idioma(Pendente::Sistema);
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    /* Os nomes não latinos são largos: o buffer de teste põe um espaço de
+       célula em cada glifo de duas colunas. A conferência ignora o respiro. */
+    let sem_respiro = corpo.replace(' ', "");
+    for (_, nome) in ui::IDIOMAS {
+        assert!(
+            sem_respiro.contains(&nome.to_uppercase()),
+            "a lista perdeu {nome}:\n{corpo}"
+        );
+    }
+    assert!(corpo.contains("IDIOMA"), "título da tela em caixa alta");
+
+    /* A tela de idioma é uma tela no fluxo: o menu perde a marca e o clique. */
+    assert!(mapa.abas.is_empty(), "o menu não responde por baixo da escolha");
+    assert!(!texto(&terminal, menu()).contains('►'), "o menu fica sem marca");
+
+    let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
+    for (lang, _) in ui::IDIOMAS {
+        assert!(acoes.contains(&Acao::EscolherIdioma(lang)), "falta a ação de {lang:?}");
+    }
+    assert_eq!(
+        acoes.iter().filter(|a| matches!(a, Acao::EscolherIdioma(_))).count(),
+        10,
+        "as dez listas oficiais estão na tela"
+    );
+    assert_eq!(acoes.iter().filter(|a| **a == Acao::VoltarIdioma).count(), 1);
+
+    /* Cada retângulo clicável está sobre o próprio rótulo. */
+    for (acao, area) in &mapa.acoes {
+        let esperado = match acao {
+            Acao::EscolherIdioma(lang) => ui::IDIOMAS
+                .iter()
+                .find(|(l, _)| l == lang)
+                .map(|(_, nome)| nome.to_uppercase())
+                .expect("idioma da lista"),
+            Acao::VoltarIdioma => "VOLTAR".to_string(),
+            Acao::Tema => "○".to_string(),
+            outra => panic!("ação inesperada na tela de idioma: {outra:?}"),
+        };
+        assert!(
+            texto(&terminal, *area).replace(' ', "").contains(&esperado),
+            "o retângulo de {acao:?} não tem {esperado:?}"
+        );
+    }
+
+    let (_, primeiro) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| matches!(a, Acao::EscolherIdioma(_)))
+        .expect("primeiro idioma");
+    assert_eq!(
+        mapa.acao_em(Position::new(primeiro.x + 3, primeiro.y)),
+        Some(Acao::EscolherIdioma(ui::IDIOMAS[0].0)),
+        "o clique cai no idioma da linha"
+    );
+
+    /* A tela também é ASCII: nada de moldura Unicode ou emoji. */
+    for c in tudo(&terminal).chars() {
+        let u = c as u32;
+        assert!(!(0x2500..=0x257F).contains(&u), "moldura Unicode: {c:?} U+{u:04X}");
+        assert!(!(0x1F000..=0x1FAFF).contains(&u), "emoji: {c:?} U+{u:04X}");
+        if (0x2190..=0x27BF).contains(&u) {
+            assert!(SINAIS.contains(c), "sinal fora do repertório: {c:?} U+{u:04X}");
+        }
+    }
+}
 
 #[test]
 fn gerar_mostra_as_duas_fontes_de_entropia() {

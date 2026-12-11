@@ -16,6 +16,7 @@
 
 use crate::app::{Aba, App};
 use crate::tema::Tema;
+use bip39::Language;
 use ratatui::prelude::*;
 use ratatui::widgets::{Paragraph, Wrap};
 
@@ -33,6 +34,22 @@ pub const RESPIRO_H: u16 = 2;
 /// Abaixo disto não há card: só o recado.
 pub const MINIMO: (u16, u16) = (40, 9);
 
+/// As dez listas oficiais do BIP39, no próprio idioma e em ordem alfabética
+/// pelo nome exibido (os nomes não latinos vêm no fim). É a única lista: a
+/// tela e o teclado leem daqui.
+pub const IDIOMAS: [(Language, &str); 10] = [
+    (Language::Czech, "čeština"),
+    (Language::English, "english"),
+    (Language::Spanish, "español"),
+    (Language::French, "français"),
+    (Language::Italian, "italiano"),
+    (Language::Portuguese, "português"),
+    (Language::Japanese, "日本語"),
+    (Language::SimplifiedChinese, "简体中文"),
+    (Language::TraditionalChinese, "繁體中文"),
+    (Language::Korean, "한국어"),
+];
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
     GerarDoSistema,
@@ -42,6 +59,10 @@ pub enum Acao {
     MostrarFrase,
     MostrarChavesPrivadas,
     Tema,
+    /// Item da lista de idiomas escolhido: gera com aquela palavra BIP39.
+    EscolherIdioma(Language),
+    /// Fecha a escolha sem gerar; os bits pendentes caem.
+    VoltarIdioma,
 }
 
 pub struct Mapa {
@@ -138,10 +159,14 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         conteudo.width.saturating_sub(RESPIRO_H * 2),
         conteudo.height.saturating_sub(RESPIRO_V * 2),
     );
-    let mut acoes = match app.aba {
-        Aba::Gerar => tela_gerar(f, app, tela, &t),
-        Aba::Chave => tela_chave(f, app, tela, &t),
-        Aba::Assinar => tela_assinar(f, tela, &t),
+    let mut acoes = if app.idioma_pendente.is_some() {
+        tela_idioma(f, app, tela, &t)
+    } else {
+        match app.aba {
+            Aba::Gerar => tela_gerar(f, app, tela, &t),
+            Aba::Chave => tela_chave(f, app, tela, &t),
+            Aba::Assinar => tela_assinar(f, tela, &t),
+        }
     };
     acoes.extend(desenhar_status(f, app, status, &t));
 
@@ -191,8 +216,11 @@ fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, 
         coluna.height.saturating_sub(RESPIRO_V),
     );
     let abas = abas_de(interno);
+    /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
+       tela nova é quem responde, como a tela de idiomas do sistema. */
+    let modal = app.idioma_pendente.is_some();
     for (aba, r) in &abas {
-        let atual = *aba == app.aba;
+        let atual = !modal && *aba == app.aba;
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
            todo controle do sistema. Nada de fundo preenchido. */
         let (cor, marcador) = if atual {
@@ -206,7 +234,11 @@ fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, 
             Rect::new(r.x, r.y, r.width, 1),
         );
     }
-    abas
+    if modal {
+        Vec::new()
+    } else {
+        abas
+    }
 }
 
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
@@ -237,6 +269,55 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
         Rect::new(x, status.y, 1, 1),
     );
     vec![(Acao::Tema, Rect::new(x, status.y, 1, 1))]
+}
+
+/* ------------------------------------------------------------------ idioma */
+
+/// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
+/// nomes ficam no próprio idioma, em caixa alta porque são ação. O ► marca o
+/// foco de teclado, como no menu; a escolha anterior não é lembrada.
+fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Idioma", t);
+    let mut acoes = Vec::new();
+    let topo = area.y + 3;
+    escrever(
+        f,
+        area,
+        topo,
+        1,
+        vec![metadado(
+            "gera a frase na lista escolhida; setas e Enter, ou clique.".to_string(),
+            t,
+        )],
+        t,
+    );
+
+    let mut y = topo + 2;
+    for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
+        if y >= area.y + area.height {
+            break;
+        }
+        let (cor, marcador) = if i == app.foco_idioma {
+            (t.support, "►")
+        } else {
+            (t.accent, " ")
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(format!("{} {}", marcador, nome.to_uppercase())))
+                .style(Style::new().fg(cor)),
+            Rect::new(area.x, y, area.width, 1),
+        );
+        acoes.push((Acao::EscolherIdioma(*lang), Rect::new(area.x, y, area.width, 1)));
+        y += 1;
+    }
+
+    /* O voltar não age se não couber: retângulo fora da tela viraria clique
+       no vazio (ou na barra de status, que tem o próprio botão). */
+    if y + 1 < area.y + area.height {
+        let voltar = acao(f, area, y + 1, "voltar", "esc", t);
+        acoes.push((Acao::VoltarIdioma, voltar));
+    }
+    acoes
 }
 
 /// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
