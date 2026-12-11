@@ -72,6 +72,8 @@ pub enum Acao {
     EscolherFonte(Fonte),
     /// Lançamento registrado pelo clique em moeda ou dado.
     RegistrarLancamento(usize),
+    /// Fecha a coleta sem gerar; os bits pendentes caem.
+    CancelarColeta,
     /// Abre a importação das 24 palavras.
     ImportarFrase,
     /// Foca um campo da importação.
@@ -529,7 +531,8 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 /// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento,
 /// com o `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
 /// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Cada escolha registra um bit;
-/// aos 256 a frase nasce.
+/// aos 256 a frase nasce. O voltar fecha a tela e vem uma linha em branco
+/// depois da última opção, na coluna da esquerda, como no idioma.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     let Some(coleta) = &app.coleta else { return Vec::new() };
     titulo(f, area, coleta.fonte.rotulo(), t);
@@ -540,8 +543,9 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     let linhas = coleta.linhas();
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    /* Contador, barra, uma linha em branco e as opções. */
-    let altura_bloco = 3 + linhas as u16;
+    /* Contador, barra, uma linha em branco, as opções, outra linha em branco
+       e o voltar. */
+    let altura_bloco = 3 + linhas as u16 + 2;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
@@ -630,6 +634,26 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
             Acao::RegistrarLancamento(i),
             Rect::new(x_alvo, y, x + larguras[coluna] - x_alvo, 1),
         ));
+    }
+
+    /* O voltar fecha a tela: uma linha em branco depois da última opção, na
+       coluna da esquerda da grade, em caixa alta e sem atalho ao lado. Não age
+       se não couber: retângulo fora da tela viraria clique no vazio. */
+    let y = topo + linhas as u16 + 1;
+    if y < area.y + area.height {
+        let focado = coleta.no_voltar();
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Rect::new(x_inicio, y, area.width.saturating_sub(x_inicio - area.x), 1),
+        );
+        if focado && x_inicio > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_inicio - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::CancelarColeta, Rect::new(area.x, y, area.width, 1)));
     }
 
     acoes
