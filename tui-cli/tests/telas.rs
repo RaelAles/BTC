@@ -767,6 +767,51 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
 }
 
 #[test]
+fn o_bloco_fica_centralizado_verticalmente_em_terminal_alto() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar_em(&app, 100, 50);
+    let buf = terminal.backend().buffer();
+    let simbolo = |x: u16, y: u16| {
+        buf.cell(Position::new(x, y))
+            .map(|c| c.symbol())
+            .unwrap_or(" ")
+    };
+
+    let regua = (0..50u16)
+        .find(|y| (0..100u16).filter(|x| simbolo(*x, *y) == "=").count() > 50)
+        .expect("régua do título");
+    let marca = (0..50u16)
+        .find(|y| (0..100u16).any(|x| simbolo(x, *y) == "♠"))
+        .expect("marca d'água");
+
+    let campo = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| match a {
+            Acao::FocarImportacao(CampoImportacao::Palavra(0)) => Some(*r),
+            _ => None,
+        })
+        .expect("campo 0");
+    let botao = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| match a {
+            Acao::ConfirmarImportacao => Some(*r),
+            _ => None,
+        })
+        .expect("botão importar");
+
+    let acima = campo.y - (regua + 1);
+    let abaixo = marca - botao.y - 1;
+    assert!(
+        acima.abs_diff(abaixo) <= 1,
+        "bloco centralizado: {acima} linhas acima, {abaixo} abaixo"
+    );
+    assert!(acima >= 5, "em terminal alto há respiro de verdade");
+}
+
+#[test]
 fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
     let mut app = App::novo();
     app.claro = false;

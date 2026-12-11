@@ -675,10 +675,11 @@ fn nome_idioma(lang: Language) -> &'static str {
 
 /// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
 /// ordem da frase), a frase secreta logo abaixo, o contador e o idioma
-/// centralizados, e um painel de sugestões embaixo. O painel consulta só as
-/// listas BIP39 em que as palavras anteriores cabem; a primeira palavra
-/// consulta as dez. Enter aceita a sugestão em destaque e avança; na frase
-/// secreta, Enter confirma.
+/// centralizados, e um painel de sugestões embaixo. O bloco todo é centralizado
+/// verticalmente e o painel reserva até oito linhas, para a tela não pular
+/// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
+/// anteriores cabem; a primeira palavra consulta as dez. Enter aceita a
+/// sugestão em destaque e avança; na frase secreta, Enter confirma.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
@@ -712,7 +713,24 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let passo = coluna + vao;
     let largura_grade = COLUNAS as u16 * coluna + (COLUNAS as u16 - 1) * vao;
     let x0 = area.x + area.width.saturating_sub(largura_grade) / 2;
-    let mut y = area.y + 2;
+
+    /* Centralização vertical: o bloco todo (grade, frase secreta, legendas,
+       sugestões até oito linhas e botões) fica entre a régua do título e a
+       linha da marca, com margens iguais. O painel tem altura fixa para a
+       tela não pular enquanto se digita. */
+    const MAX_SUGESTOES: u16 = 8;
+    let tem_erro = imp.aviso.is_some();
+    let altura_util = area.height.saturating_sub(3);
+    let fixo = linhas
+        + 1 /* respiro */
+        + 1 /* frase secreta */
+        + 1 /* respiro */
+        + 2 /* legendas */
+        + 1 /* botões */
+        + u16::from(tem_erro);
+    let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
+    let altura_bloco = fixo + altura_sug;
+    let mut y = area.y + 2 + altura_util.saturating_sub(altura_bloco) / 2;
     if coluna > PREFIXO {
         for i in 0..PALAVRAS {
             let linha = y + (i % linhas as usize) as u16;
@@ -835,12 +853,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         );
     }
 
-    /* Rodapé ancorado no fim, deixando a última linha livre para a marca: o
-       que sobra entre a meta e os botões é o painel de sugestões. */
-    let tem_erro = imp.aviso.is_some();
-    let y_acoes = fim_tela.saturating_sub(2 + u16::from(tem_erro));
-    let inicio_sug = (y_meta + 1).min(y_acoes);
-    let altura_sug = y_acoes.saturating_sub(inicio_sug);
+    /* O painel de sugestões tem a altura reservada acima; os botões vêm
+       logo depois dele e o erro fecha o bloco. */
+    let inicio_sug = y_meta + 1;
+    let y_acoes = inicio_sug + altura_sug;
     let largura_conteudo = largura_grade.max(1);
 
     if let CampoImportacao::Palavra(indice) = imp.campo {
