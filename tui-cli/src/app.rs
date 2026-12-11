@@ -165,6 +165,36 @@ impl Importacao {
         listas_para(&self.palavras, indice)
     }
 
+    /// A palavra do campo `i` está inteira e existe em alguma das listas
+    /// candidatas? Prefixo (`ab`) e campo vazio não valem.
+    pub fn palavra_completa(&self, i: usize) -> bool {
+        let palavra = normalizar(self.palavras[i].trim());
+        !palavra.is_empty()
+            && self
+                .listas_anteriores(i)
+                .iter()
+                .any(|lang| lang.find_word(&palavra).is_some())
+    }
+
+    /// Posição do campo na ordem da tela: palavras, frase secreta, botões.
+    fn posicao(campo: CampoImportacao) -> usize {
+        match campo {
+            CampoImportacao::Palavra(i) => i,
+            CampoImportacao::Passphrase => PALAVRAS,
+            CampoImportacao::BotaoImportar => PALAVRAS + 1,
+            CampoImportacao::BotaoCancelar => PALAVRAS + 2,
+        }
+    }
+
+    /// Sair da palavra em foco para frente exige a palavra inteira: vazia ou
+    /// só prefixo, o foco fica onde está.
+    fn pode_avancar(&self) -> bool {
+        match self.campo {
+            CampoImportacao::Palavra(i) => self.palavra_completa(i),
+            _ => true,
+        }
+    }
+
     pub fn atualizar_sugestoes(&mut self) {
         self.sugestoes = match self.campo {
             CampoImportacao::Palavra(i) => {
@@ -194,6 +224,10 @@ impl Importacao {
     }
 
     pub fn avancar(&mut self) {
+        /* A frase se monta na ordem: nada pula uma palavra incompleta. */
+        if !self.pode_avancar() {
+            return;
+        }
         self.campo = match self.campo {
             CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
             CampoImportacao::Palavra(_) => CampoImportacao::Passphrase,
@@ -222,7 +256,8 @@ impl Importacao {
         self.atualizar_sugestoes();
     }
 
-    /// Próximo item da lista de sugestões; no fim dela, o próximo campo.
+    /// Próximo item da lista de sugestões; no fim dela, o próximo campo — se
+    /// a palavra estiver inteira.
     pub fn seguinte(&mut self) {
         if matches!(self.campo, CampoImportacao::Palavra(_))
             && self.destaque + 1 < self.sugestoes.len()
@@ -242,7 +277,8 @@ impl Importacao {
     }
 
     /// Fixa a sugestão em destaque no campo e vai para o próximo. Sem
-    /// sugestão, só avança (a validação fica na confirmação).
+    /// sugestão, só avança se a palavra já estiver inteira (a validação
+    /// final fica na confirmação).
     pub fn aceitar_e_avancar(&mut self) {
         if let CampoImportacao::Palavra(i) = self.campo {
             if let Some(palavra) = self.sugestoes.get(self.destaque) {
@@ -790,6 +826,11 @@ impl App {
 
     pub fn focar_importacao(&mut self, campo: CampoImportacao) {
         if let Some(i) = self.importacao.as_mut() {
+            /* O clique não pula para frente com a palavra vazia ou só
+            prefixo; o próprio campo e os anteriores continuam alcançáveis. */
+            if Importacao::posicao(campo) > Importacao::posicao(i.campo) && !i.pode_avancar() {
+                return;
+            }
             i.campo = campo;
             i.atualizar_sugestoes();
         }
@@ -1336,6 +1377,64 @@ mod testes {
     }
 
     #[test]
+    fn a_palavra_vazia_ou_incompleta_nao_solta_o_campo() {
+        let mut i = Importacao::nova();
+        i.avancar();
+        assert_eq!(i.campo, CampoImportacao::Palavra(0), "vazio fica");
+
+        for c in "ab".chars() {
+            i.palavras[0].push(c);
+        }
+        i.atualizar_sugestoes();
+        i.avancar();
+        assert_eq!(i.campo, CampoImportacao::Palavra(0), "prefixo fica");
+
+        /* Enter completa a palavra com a sugestão em destaque e aí avança. */
+        i.aceitar_e_avancar();
+        assert_eq!(i.palavras[0], "abandon");
+        assert_eq!(i.campo, CampoImportacao::Palavra(1));
+    }
+
+    #[test]
+    fn o_clique_nao_pula_palavra_vazia_nem_prefixo() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        app.focar_importacao(CampoImportacao::Palavra(5));
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "vazio trava");
+        app.focar_importacao(CampoImportacao::Passphrase);
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(0),
+            "a frase secreta também fica atrás da palavra"
+        );
+
+        app.digitar_importacao('a');
+        app.digitar_importacao('b');
+        app.focar_importacao(CampoImportacao::Palavra(1));
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "prefixo trava");
+
+        /* Com a palavra inteira o clique segue; o campo seguinte, vazio,
+        volta a travar. */
+        app.colar_importacao("abandon");
+        app.focar_importacao(CampoImportacao::Palavra(0));
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "voltar é livre");
+        app.focar_importacao(CampoImportacao::Palavra(5));
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(5),
+            "palavra inteira libera"
+        );
+        app.focar_importacao(CampoImportacao::Passphrase);
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(5),
+            "o campo em foco está vazio"
+        );
+    }
+
+    #[test]
     fn o_autocompletar_consulta_todas_as_listas_na_primeira_palavra() {
         let mut i = Importacao::nova();
         for c in "ab".chars() {
@@ -1459,8 +1558,9 @@ mod testes {
         app.abrir_importacao();
         let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
 
-        /* Inativo: o importar fica fora da seleção. */
-        app.focar_importacao(CampoImportacao::Passphrase);
+        /* Inativo: o importar fica fora da seleção. O clique para frente não
+        salta com a palavra vazia, então o foco inicial vem do próprio estado. */
+        app.importacao.as_mut().expect("aberta").campo = CampoImportacao::Passphrase;
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.seguinte_importacao();
@@ -1485,7 +1585,7 @@ mod testes {
         let mut app = App::novo();
         app.abrir_importacao();
 
-        app.focar_importacao(CampoImportacao::BotaoImportar);
+        app.importacao.as_mut().expect("aberta").campo = CampoImportacao::BotaoImportar;
         app.enter_importacao();
         assert!(app.importacao.is_some(), "inativo não importa");
         assert!(app.chave.is_none());
@@ -1499,7 +1599,7 @@ mod testes {
         assert!(app.chave.is_some());
 
         app.abrir_importacao();
-        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        app.importacao.as_mut().expect("aberta").campo = CampoImportacao::BotaoCancelar;
         app.enter_importacao();
         assert!(app.importacao.is_none(), "cancelar fecha a tela");
     }
