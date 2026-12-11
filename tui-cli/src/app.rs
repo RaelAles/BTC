@@ -191,6 +191,11 @@ impl Importacao {
         self.primeiro_incompleto().is_none()
     }
 
+    /// O campo tem um prefixo que ainda não é palavra da lista?
+    fn palavra_parcial(&self, i: usize) -> bool {
+        !self.palavras[i].trim().is_empty() && !self.palavra_completa(i)
+    }
+
     /// O campo de palavra `j` pode receber o foco: os já preenchidos e o
     /// último não preenchido (a fronteira).
     fn palavra_alcancavel(&self, j: usize) -> bool {
@@ -275,10 +280,13 @@ impl Importacao {
         self.atualizar_sugestoes();
     }
 
-    /// ◄: volta à palavra preenchida anterior (pulando buracos). Nas opções do
-    /// menu, volta à última palavra em foco.
+    /// ◄: volta à palavra preenchida anterior (pulando buracos); com prefixo
+    /// incompleto, fica (não deixa palavra inválida para trás); na primeira
+    /// palavra, vai ao cancelar. Nas opções do menu, volta à última palavra.
     pub fn retroceder(&mut self) {
         self.campo = match self.campo {
+            CampoImportacao::Palavra(i) if self.palavra_parcial(i) => CampoImportacao::Palavra(i),
+            CampoImportacao::Palavra(0) => CampoImportacao::BotaoCancelar,
             CampoImportacao::Palavra(i) => (0..i)
                 .rev()
                 .find(|j| self.palavra_alcancavel(*j))
@@ -1691,17 +1699,16 @@ mod testes {
     }
 
     #[test]
-    fn o_voltar_do_primeiro_campo_nao_sobe_para_o_cancelar() {
+    fn o_voltar_do_primeiro_campo_vai_ao_cancelar() {
         let mut app = App::novo();
         app.abrir_importacao();
         let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
 
-        /* Tudo vazio: ← e ↑ no primeiro campo não marcam o cancelar nem
-        mandam o foco para o fim da frase. */
+        /* ↑ no topo das sugestões fica; ◄ na primeira palavra vai ao cancelar. */
         app.anterior_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0), "↑ fica");
         app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "← fica");
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "← vai");
     }
 
     #[test]
@@ -1720,21 +1727,26 @@ mod testes {
         app.anterior_importacao();
         assert_eq!(destaque(&app), 0, "no topo, fica");
 
-        /* ► na palavra incompleta vai ao cancelar; ◄ volta a ela. */
+        /* ► na palavra vazia vai ao cancelar; ◄ nas opções volta a ela. */
         app.avancar_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0));
-        /* Esquerda no primeiro campo continua no primeiro. */
+
+        /* ◄ na primeira palavra vai ao cancelar; e de lá volta. */
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0));
 
-        /* Prefixo: ↓ continua na lista; ► também sai ao cancelar. */
+        /* Prefixo: ↓ continua na lista; ► sai ao cancelar; ◄ não sai. */
         app.digitar_importacao('a');
         app.digitar_importacao('b');
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0));
         assert_eq!(destaque(&app), 1);
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "prefixo não sai");
         app.avancar_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.enter_importacao();
@@ -1761,6 +1773,10 @@ mod testes {
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0));
+
+        /* ◄ na primeira palavra já preenchida também vai ao cancelar. */
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
     }
 
     #[test]

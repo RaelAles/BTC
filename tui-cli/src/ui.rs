@@ -1040,7 +1040,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// sugestão em destaque e avança; na frase secreta, Enter confirma. ↑/↓
 /// percorrem as sugestões e, no fim delas, as opções do menu (frase secreta →
 /// importar → cancelar); ◄/► andam entre as palavras preenchidas e a última
-/// não preenchida.
+/// não preenchida. Com prefixo incompleto, ◄ não sai; na primeira palavra, ◄
+/// vai ao cancelar.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
