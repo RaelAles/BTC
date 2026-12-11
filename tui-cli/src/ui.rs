@@ -332,8 +332,8 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         } else {
             vec![
                 "[ ▲ ▼ ] mover",
-                "[ 1 2 ] registrar",
-                "[ enter ] registrar",
+                "[ 1 ] cara",
+                "[ 2 ] coroa",
                 "[ backspace ] desfazer",
                 "[ esc ] voltar",
             ]
