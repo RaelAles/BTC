@@ -480,9 +480,8 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
 
 /// A fonte de entropia, depois do idioma: `automático` usa o CSPRNG do
 /// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos. Os itens ficam
-/// numa coluna só, com o rótulo em caixa alta e a descrição em `--dim` ao
-/// lado; os rótulos começam todos na mesma coluna. Esc volta à lista de
-/// idiomas.
+/// numa coluna só, com o rótulo em caixa alta; os rótulos começam todos na
+/// mesma coluna. Esc volta à lista de idiomas.
 fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Entropia", t);
     let mut acoes = Vec::new();
@@ -507,10 +506,7 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
         let focado = i == app.foco_fonte;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(fonte.rotulo().to_uppercase(), Style::new().fg(cor)),
-                Span::styled(format!("  ·  {}", fonte.descricao()), Style::new().fg(t.dim)),
-            ])),
+            Paragraph::new(fonte.rotulo().to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_bloco, y, area.width.saturating_sub(x_bloco - area.x), 1),
         );
         if focado && x_bloco > area.x + 1 {
