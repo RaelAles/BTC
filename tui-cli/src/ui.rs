@@ -233,11 +233,8 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
     let glifo = if app.claro { "●" } else { "○" };
     let x = status.x + status.width.saturating_sub(RESPIRO_H + 1);
     f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled("· ", Style::new().fg(t.dim)),
-            Span::styled(glifo, Style::new().fg(t.accent)),
-        ])),
-        Rect::new(x.saturating_sub(2), status.y, 3, 1),
+        Paragraph::new(Line::from(glifo)).style(Style::new().fg(t.accent)),
+        Rect::new(x, status.y, 1, 1),
     );
     vec![(Acao::Tema, Rect::new(x, status.y, 1, 1))]
 }
