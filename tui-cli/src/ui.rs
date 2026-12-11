@@ -674,7 +674,8 @@ fn nome_idioma(lang: Language) -> &'static str {
 }
 
 /// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
-/// ordem da frase), e um painel de sugestões abaixo. O painel consulta só as
+/// ordem da frase), a frase secreta logo abaixo, o contador e o idioma
+/// centralizados, e um painel de sugestões embaixo. O painel consulta só as
 /// listas BIP39 em que as palavras anteriores cabem; a primeira palavra
 /// consulta as dez. Enter aceita a sugestão em destaque e avança; na frase
 /// secreta, Enter confirma.
@@ -751,20 +752,62 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
     y += linhas;
 
+    /* Frase secreta logo abaixo da grade, centralizada como as legendas. */
+    let y_senha = y;
+    let focado_senha = imp.campo == CampoImportacao::Passphrase;
+    if visivel(y_senha) {
+        let prefixo = if focado_senha {
+            "► frase secreta: "
+        } else {
+            "frase secreta: "
+        };
+        let mut valor = if focado_senha {
+            format!("{}_", imp.passphrase)
+        } else if imp.passphrase.is_empty() {
+            "[ vazia ]".to_string()
+        } else {
+            imp.passphrase.clone()
+        };
+        let disponivel = (area.width as usize).saturating_sub(prefixo.chars().count());
+        valor = encurtar_inicio(&valor, disponivel.max(1));
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(
+                    prefixo,
+                    Style::new().fg(if focado_senha { t.support } else { t.dim }),
+                ),
+                Span::styled(
+                    valor,
+                    Style::new().fg(if focado_senha { t.fg } else { t.dim }),
+                ),
+            ]))
+            .alignment(Alignment::Center),
+            Rect::new(area.x, y_senha, area.width, 1),
+        );
+        acoes.push((
+            Acao::FocarImportacao(CampoImportacao::Passphrase),
+            Rect::new(area.x, y_senha, area.width, 1),
+        ));
+    }
+
+    /* Contador e idioma, centralizados abaixo da frase secreta. */
+    let y_contador = y_senha + 1;
     let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
-    if visivel(y) {
+    if visivel(y_contador) {
         let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
                 Style::new().fg(cor),
-            ))),
-            Rect::new(x0, y, largura_grade, 1),
+            )))
+            .alignment(Alignment::Center),
+            Rect::new(area.x, y_contador, area.width, 1),
         );
     }
 
     /* O idioma vem das palavras anteriores: uma só lista, quando ela fecha; as
        dez, quando ainda não há palavra anterior ou quando nada fecha. */
+    let y_meta = y_senha + 2;
     let (meta, cor_meta) = match imp.campo {
         CampoImportacao::Palavra(i) => {
             let listas = imp.listas_anteriores(i);
@@ -780,38 +823,34 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         }
         CampoImportacao::Passphrase => ("[ frase secreta opcional ]".to_string(), t.dim),
     };
-    if visivel(y + 1) {
+    if visivel(y_meta) {
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(meta, Style::new().fg(cor_meta)))),
-            Rect::new(x0, y + 1, largura_grade, 1),
+            Paragraph::new(Line::from(Span::styled(meta, Style::new().fg(cor_meta))))
+                .alignment(Alignment::Center),
+            Rect::new(area.x, y_meta, area.width, 1),
         );
     }
 
-    /* Rodapé ancorado no fim, deixando a última linha livre para a marca:
-       frase secreta, ações e erro. O que sobra entre a meta e a frase secreta
-       é o painel de sugestões. */
+    /* Rodapé ancorado no fim, deixando a última linha livre para a marca: o
+       que sobra entre a meta e os botões é o painel de sugestões. */
     let tem_erro = imp.aviso.is_some();
     let y_acoes = fim_tela.saturating_sub(2 + u16::from(tem_erro));
-    let y_senha = y_acoes.saturating_sub(1);
-    let inicio_sug = (y + 2).min(y_senha);
-    let altura_sug = y_senha.saturating_sub(inicio_sug);
+    let inicio_sug = (y_meta + 1).min(y_acoes);
+    let altura_sug = y_acoes.saturating_sub(inicio_sug);
     let largura_conteudo = largura_grade.max(1);
 
     if let CampoImportacao::Palavra(indice) = imp.campo {
         if altura_sug > 0 {
             if imp.sugestoes.is_empty() {
-                let vazio = imp.palavras[indice].trim().is_empty();
-                f.render_widget(
-                    Paragraph::new(Line::from(Span::styled(
-                        if vazio {
-                            "[ digite para ver sugestões ]"
-                        } else {
-                            "[ sem sugestões ]"
-                        },
-                        Style::new().fg(if vazio { t.dim } else { t.warning }),
-                    ))),
-                    Rect::new(x0, inicio_sug, largura_conteudo, 1),
-                );
+                if !imp.palavras[indice].trim().is_empty() {
+                    f.render_widget(
+                        Paragraph::new(Line::from(Span::styled(
+                            "[ sem sugestões ]",
+                            Style::new().fg(t.warning),
+                        ))),
+                        Rect::new(x0, inicio_sug, largura_conteudo, 1),
+                    );
+                }
             } else {
                 let total = imp.sugestoes.len();
                 let altura = altura_sug as usize;
@@ -844,7 +883,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
                 }
                 if fim < total {
                     let ly = inicio_sug + (fim - inicio) as u16;
-                    if ly < y_senha {
+                    if ly < y_acoes {
                         f.render_widget(
                             Paragraph::new(Line::from(Span::styled(
                                 format!("[ +{} sugestões ]", total - fim),
@@ -856,37 +895,6 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
                 }
             }
         }
-    }
-
-    if visivel(y_senha) {
-        let focado = imp.campo == CampoImportacao::Passphrase;
-        let prefixo = format!("{} frase secreta: ", if focado { "►" } else { " " });
-        let mut valor = if focado {
-            format!("{}_", imp.passphrase)
-        } else if imp.passphrase.is_empty() {
-            "[ vazia ]".to_string()
-        } else {
-            imp.passphrase.clone()
-        };
-        let disponivel = (largura_conteudo as usize).saturating_sub(prefixo.chars().count());
-        valor = encurtar_inicio(&valor, disponivel.max(1));
-        f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(
-                    prefixo,
-                    Style::new().fg(if focado { t.support } else { t.dim }),
-                ),
-                Span::styled(
-                    valor,
-                    Style::new().fg(if focado { t.fg } else { t.dim }),
-                ),
-            ])),
-            Rect::new(x0, y_senha, largura_conteudo, 1),
-        );
-        acoes.push((
-            Acao::FocarImportacao(CampoImportacao::Passphrase),
-            Rect::new(x0, y_senha, largura_conteudo, 1),
-        ));
     }
 
     if visivel(y_acoes) {
