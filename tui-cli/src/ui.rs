@@ -1037,7 +1037,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
 /// primeira palavra consulta as dez. Enter aceita a
-/// sugestão em destaque e avança; na frase secreta, Enter confirma.
+/// sugestão em destaque e avança; na frase secreta, Enter confirma. Para frente
+/// (setas, Tab no fim da lista e clique) o foco só sai com a palavra inteira.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
