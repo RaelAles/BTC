@@ -60,7 +60,14 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | Assinar | clique | `2` |
 | Sair | clique | `3`, `q`, `Esc` |
 
-Dentro das telas: `r` mostra a frase, `x` mostra as `xprv`, `t` troca o tema.
+Dentro das telas: `t` troca o tema; na tela Chave, `PgUp`/`PgDn` rolam o
+conteúdo.
+
+A tela **Chave** mostra tudo o que a sessão tem, sem gesto: a impressão
+digital, a frase mnemônica, os 256 bits da entropia em binário e em
+hexadecimal, as chaves privadas e públicas das quatro contas e os endereços.
+Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` rolam em vez de a
+tela cortar uma chave ao meio; o rodapé lembra os dois atalhos.
 
 Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
@@ -106,11 +113,11 @@ da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
 Quatro consequências do terminal que valem saber:
 
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
-- as chaves estendidas têm 111 caracteres e quebram conforme a largura; quando
-  não cabem na altura da janela, a tela diz `[ ... ]` em vez de cortar a chave;
-- o que é desenhado fica no *scrollback* do terminal. A frase nasce oculta por
-  isso, mas depois de `r` ela existe na tela; a frase importada aparece
-  enquanto você digita — limpe o terminal ao terminar;
+- as chaves estendidas têm 111 caracteres e quebram conforme a largura; a tela
+  Chave rola com `PgUp`/`PgDn`, então a chave aparece inteira, nunca cortada;
+- o que é desenhado fica no *scrollback* do terminal. A frase e as chaves
+  privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
+  digita — limpe o terminal ao terminar;
 - o PSBT assinado é um arquivo público gravado na pasta do original; a frase e
   a frase secreta nunca são gravadas em disco.
 

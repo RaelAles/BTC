@@ -122,6 +122,7 @@ fn chave_de_teste() -> Chave {
         ),
         passphrase: Zeroizing::new(String::new()),
         fingerprint: "73c5da0a".to_string(),
+        entropia: Zeroizing::new(vec![0u8; 16]),
         contas: vec![
             conta("bip86", "m/86'/0'/0'", "p2tr", "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
             conta("bip84", "m/84'/0'/0'", "p2wpkh", "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
@@ -1069,64 +1070,92 @@ fn chave_vazia_usa_o_estado_vazio_do_sistema() {
 }
 
 #[test]
-fn a_frase_nasce_oculta_e_so_aparece_com_gesto() {
+fn a_tela_chave_mostra_tudo_sem_gesto() {
     let mut app = App::novo();
     com_chave(&mut app);
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
-    let (terminal, _) = desenhar(&app);
-    let oculta = texto(&terminal, conteudo());
-    assert!(
-        !oculta.contains("abandon"),
-        "a frase vazou sem gesto:\n{oculta}"
-    );
-    assert!(!oculta.contains("zprv"), "a xprv vazou sem gesto");
-    assert!(oculta.contains("73c5da0a"), "a impressão digital aparece");
-    assert!(
-        oculta.contains("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
-        "os endereços aparecem"
-    );
-    assert!(
-        oculta.contains("[ oculta ]"),
-        "a frase é metadado, não texto"
-    );
-
-    app.revelar_frase = true;
-    let (terminal, _) = desenhar(&app);
-    assert!(
-        texto(&terminal, conteudo()).contains("abandon"),
-        "com o gesto, a frase aparece"
-    );
-
-    /* As chaves privadas não cabem em 30 linhas: o sistema diz isso em vez de
-    cortar a chave ao meio. */
-    app.revelar_xprv = true;
-    let (terminal, _) = desenhar(&app);
-    let curto = texto(&terminal, conteudo());
-    assert!(
-        curto.contains("[ ... ] as chaves não cabem"),
-        "avisa em vez de cortar:\n{curto}"
-    );
-    assert!(!curto.contains("zprv"), "não mostra chave pela metade");
-
-    let (terminal, _) = desenhar_em(&app, LARGURA, 48);
-    let alto = texto(
+    /* Na janela alta, tudo cabe de uma vez: impressão digital, frase, os
+    binários e o hex da entropia, as privadas, as públicas e os endereços. */
+    let (terminal, _) = desenhar_em(&app, LARGURA, 70);
+    let corpo = texto(
         &terminal,
-        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 48 - 4),
+        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
+    );
+    for trecho in [
+        "impressão digital",
+        "73c5da0a",
+        "## mnemonic",
+        "abandon",
+        "## binários",
+        "## hex",
+        "## privadas",
+        "zprv",
+        "## públicas",
+        "zpub",
+        "## endereços",
+        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+    ] {
+        assert!(
+            corpo.contains(trecho),
+            "a tela Chave perdeu {trecho:?}:\n{corpo}"
+        );
+    }
+    /* A entropia de teste é 128 bits zero: binário e hex saem dos mesmos bits
+    da frase, e não de uma cópia guardada à parte. */
+    let sem_espacos: String = corpo.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        sem_espacos.contains(&"0".repeat(128)),
+        "os binários da entropia não aparecem:\n{corpo}"
     );
     assert!(
-        alto.contains("zprv"),
-        "na janela alta, a xprv aparece inteira"
+        corpo.lines().any(|linha| linha.trim() == "0".repeat(32)),
+        "o hex da entropia não aparece:\n{corpo}"
     );
-    assert!(alto.contains("zpub"), "e a xpub também");
+}
+
+#[test]
+fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+
+    let (terminal, _) = desenhar(&app);
+    let topo = texto(&terminal, conteudo());
+    assert!(topo.contains("## mnemonic"), "o começo aparece:\n{topo}");
+    assert!(
+        !topo.contains("## endereços"),
+        "em 30 linhas o fim não aparece de uma vez:\n{topo}"
+    );
+
+    /* PgDn até o fim: o resto da chave fica alcançável, inteiro. */
+    app.rolar_chave(100);
+    let (terminal, _) = desenhar(&app);
+    let fim = texto(&terminal, conteudo());
+    assert!(
+        fim.contains("## endereços"),
+        "o fim da chave aparece depois de rolar:\n{fim}"
+    );
+    assert!(
+        fim.contains("1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA"),
+        "o endereço inteiro aparece no fim:\n{fim}"
+    );
+    assert!(
+        !fim.contains("## mnemonic"),
+        "a rolagem desceu a tela de fato:\n{fim}"
+    );
 }
 
 #[test]
 fn cada_conta_mostra_tipo_caminho_e_o_endereco_inteiro() {
     let mut app = App::novo();
     com_chave(&mut app);
-    let (terminal, _) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
+    /* A seção de endereços fica no fim da tela: aqui a janela é alta o bas-
+    tante para ela caber inteira, sem rolar. */
+    let (terminal, _) = desenhar_em(&app, LARGURA, 70);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
+    );
     for id in ["bip86", "bip84", "bip49", "bip44"] {
         assert!(corpo.contains(id), "a lista perdeu a conta {id}:\n{corpo}");
     }
@@ -1200,8 +1229,6 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
     let mut vistos = 0;
     for (acao, area) in &mapa.acoes {
         let esperado = match acao {
-            Acao::MostrarFrase => "MOSTRAR FRASE",
-            Acao::MostrarChavesPrivadas => "MOSTRAR CHAVES PRIVADAS",
             Acao::ImportarFrase => "IMPORTAR 24 PALAVRAS",
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
@@ -1213,7 +1240,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    assert_eq!(vistos, 5, "três botões da tela, sair e o tema");
+    assert_eq!(vistos, 3, "o importar, o sair e o tema");
 }
 
 /* --------------------------------------------------- importação e PSBT */
@@ -1325,7 +1352,9 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
         "a frase secreta entra na derivação"
     );
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, conteudo()).contains("as quatro contas do Cofre"));
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("## mnemonic"), "a frase importada aparece");
+    assert!(corpo.contains("## binários"), "e a entropia dela também");
 }
 
 #[test]
