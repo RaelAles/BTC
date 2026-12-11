@@ -540,6 +540,25 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
         "o clique em 6 registra 6"
     );
 
+    /* ◄► transitam entre as colunas: o foco sai do 3 e para no 6, e o
+       rodapé anuncia a navegação lateral. */
+    app.mover_coleta(2); // 3
+    app.mover_coluna_coleta(1); // 6
+    let (terminal, mapa) = desenhar(&app);
+    let (_, foco) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::RegistrarLancamento(5))
+        .expect("6");
+    assert!(
+        texto(&terminal, Rect::new(foco.x, foco.y, 1, 1)).contains("►"),
+        "o 6 recebe o foco"
+    );
+    assert!(
+        tudo(&terminal).contains("[ ◄ ► ] coluna"),
+        "o rodapé anuncia as colunas"
+    );
+
     for _ in 0..LANCAMENTOS {
         app.registrar_lancamento(5);
     }
