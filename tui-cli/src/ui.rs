@@ -512,19 +512,24 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 
 /* ----------------------------------------------------------------- coleta */
 
-/// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento
-/// (cara/coroa ou 1–6) numa coluna, com o `►` do foco e o mapa do bit em
-/// `--dim` embaixo. Cada escolha registra um bit; aos 256 a frase nasce.
+/// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento,
+/// com o `►` do foco e o mapa do bit em `--dim` embaixo. A moeda fica numa
+/// coluna (cara/coroa); o dado, em duas (1 2 3 / 4 5 6). Cada escolha registra
+/// um bit; aos 256 a frase nasce.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     let Some(coleta) = &app.coleta else { return Vec::new() };
     titulo(f, area, coleta.fonte.rotulo(), t);
     let mut acoes = Vec::new();
 
     let opcoes = coleta.opcoes();
+    /* O dado vai em duas colunas (1 2 3 na primeira, 4 5 6 na segunda); a
+       moeda, numa coluna só. */
+    let colunas = if coleta.fonte == Fonte::Dado { 2 } else { 1 };
+    let linhas = opcoes.len().div_ceil(colunas);
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     /* Contador, barra, uma linha em branco, as opções e o mapa do bit. */
-    let altura_bloco = 3 + opcoes.len() as u16 + 1;
+    let altura_bloco = 3 + linhas as u16 + 1;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
@@ -566,32 +571,53 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         );
     }
 
-    /* Opções numa coluna, alinhadas pelo maior rótulo (COROA). */
-    let largura_opcao = opcoes
-        .iter()
-        .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
-        .max()
-        .unwrap_or(0);
-    let x_opcao = area.x + area.width.saturating_sub(largura_opcao).div_ceil(2);
+    /* Largura de cada coluna: o maior rótulo dela (COROA, na moeda). As opções
+       descem pela coluna (1 2 3) e só então passam para a seguinte (4 5 6). */
+    let larguras: Vec<u16> = (0..colunas)
+        .map(|c| {
+            let de = c * linhas;
+            let ate = opcoes.len().min(de + linhas);
+            opcoes[de..ate]
+                .iter()
+                .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    /* Vão entre colunas: o marcador de uma não encosta no rótulo da outra. */
+    const VAO_COLUNA: u16 = 4;
+    let largura_total: u16 =
+        larguras.iter().sum::<u16>() + VAO_COLUNA * (colunas as u16 - 1);
+    let x_inicio = area.x + area.width.saturating_sub(largura_total).div_ceil(2);
     let topo = bloco + 3;
     for (i, rotulo) in opcoes.iter().enumerate() {
-        let y = topo + i as u16;
+        let coluna = i / linhas;
+        let y = topo + (i % linhas) as u16;
         if y >= area.y + area.height {
             continue;
         }
+        let x = x_inicio
+            + larguras[..coluna].iter().sum::<u16>()
+            + VAO_COLUNA * coluna as u16;
         let focado = i == coleta.foco;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
             Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
-            Rect::new(x_opcao, y, largura_opcao, 1),
+            Rect::new(x, y, larguras[coluna], 1),
         );
-        if focado && x_opcao > area.x + 1 {
+        if focado && x > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
-                Rect::new(x_opcao - 2, y, 1, 1),
+                Rect::new(x - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::RegistrarLancamento(i), Rect::new(area.x, y, area.width, 1)));
+        /* O retângulo cobre o marcador e o rótulo daquele item: o clique na
+           coluna registra o lançamento dela, sem alcançar a vizinha. */
+        let x_alvo = x.saturating_sub(2).max(area.x);
+        acoes.push((
+            Acao::RegistrarLancamento(i),
+            Rect::new(x_alvo, y, x + larguras[coluna] - x_alvo, 1),
+        ));
     }
 
     /* Mapa do bit, em `--dim`: o que cada lançamento registra. */
@@ -600,7 +626,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         Fonte::Moeda => "cara = 0  ·  coroa = 1",
         Fonte::Automatico => "",
     };
-    let y = topo + opcoes.len() as u16 + 1;
+    let y = topo + linhas as u16 + 1;
     if !mapa.is_empty() && y < area.y + area.height {
         let largura = Line::from(mapa).width() as u16;
         f.render_widget(

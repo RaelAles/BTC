@@ -38,9 +38,10 @@ Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`
 Moeda e dado abrem a coleta: cada escolha registra um bit, o contador
 `LANÇAMENTOS  n / 256` e a barra de 32 células (uma por byte) mostram o
 andamento, `backspace` desfaz o último bit e `Esc` volta à fonte (os bits
-pendentes caem). Aos 256 lançamentos a frase nasce na lista BIP39 escolhida,
-como no automático. `↑↓`/`Tab` movem o foco, `Enter` ou o clique registram e,
-no dado, `1`–`6` também registram direto.
+pendentes caem). A moeda fica numa coluna (`cara`/`coroa`); o dado, em duas
+(1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase nasce na
+lista BIP39 escolhida, como no automático. `↑↓`/`Tab` movem o foco, `Enter` ou
+o clique registram e, no dado, `1`–`6` também registram direto.
 
 `Restaurar` abre a importação das 24 palavras.
 `Esc` e `q` saem.
