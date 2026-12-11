@@ -7,9 +7,9 @@
 //! Cofre aplica na importação.
 
 use bip39::{Language, Mnemonic};
-use bitcoin::bip32::Xpriv;
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
+use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::Secp256k1;
 use bitcoin::NetworkKind;
 use cofre_tui::contas;
@@ -56,21 +56,62 @@ fn analise_e_assinatura_batem_com_o_cofre() {
     for (nome, caso) in v["casos"].as_object().expect("casos") {
         let psbt = bytes(&caso["psbt"]);
         let esperado = &caso["analise"];
-        let a = psbt::analisar(&psbt, &c).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
+        let a =
+            psbt::analisar(&psbt, &c).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
 
-        assert_eq!(a.fee.to_string(), esperado["fee"].as_str().unwrap(), "{nome}: taxa");
-        assert_eq!(a.vsize, esperado["vsize"].as_u64().unwrap(), "{nome}: vsize");
-        assert_eq!(a.txid.to_string(), esperado["txid"].as_str().unwrap(), "{nome}: txid");
-        assert_eq!(a.txid_estimado, esperado["txidEstimado"].as_bool().unwrap(), "{nome}: txid estimado");
-        assert_eq!(a.ja_assinado, esperado["jaAssinado"].as_bool().unwrap(), "{nome}: já assinado");
+        assert_eq!(
+            a.fee.to_string(),
+            esperado["fee"].as_str().unwrap(),
+            "{nome}: taxa"
+        );
+        assert_eq!(
+            a.vsize,
+            esperado["vsize"].as_u64().unwrap(),
+            "{nome}: vsize"
+        );
+        assert_eq!(
+            a.txid.to_string(),
+            esperado["txid"].as_str().unwrap(),
+            "{nome}: txid"
+        );
+        assert_eq!(
+            a.txid_estimado,
+            esperado["txidEstimado"].as_bool().unwrap(),
+            "{nome}: txid estimado"
+        );
+        assert_eq!(
+            a.ja_assinado,
+            esperado["jaAssinado"].as_bool().unwrap(),
+            "{nome}: já assinado"
+        );
 
         let entradas = esperado["entradas"].as_array().expect("entradas");
-        assert_eq!(a.entradas.len(), entradas.len(), "{nome}: número de entradas");
+        assert_eq!(
+            a.entradas.len(),
+            entradas.len(),
+            "{nome}: número de entradas"
+        );
         for (i, e) in entradas.iter().enumerate() {
-            assert_eq!(a.entradas[i].tipo, tipo(e["tipo"].as_str().unwrap()), "{nome}: tipo da entrada {i}");
-            assert_eq!(a.entradas[i].path.as_deref(), Some(e["path"].as_str().unwrap()), "{nome}: caminho da entrada {i}");
-            assert_eq!(a.entradas[i].valor.to_string(), e["valor"].as_str().unwrap(), "{nome}: valor da entrada {i}");
-            assert_eq!(a.entradas[i].endereco, e["endereco"].as_str().unwrap(), "{nome}: endereço da entrada {i}");
+            assert_eq!(
+                a.entradas[i].tipo,
+                tipo(e["tipo"].as_str().unwrap()),
+                "{nome}: tipo da entrada {i}"
+            );
+            assert_eq!(
+                a.entradas[i].path.as_deref(),
+                Some(e["path"].as_str().unwrap()),
+                "{nome}: caminho da entrada {i}"
+            );
+            assert_eq!(
+                a.entradas[i].valor.to_string(),
+                e["valor"].as_str().unwrap(),
+                "{nome}: valor da entrada {i}"
+            );
+            assert_eq!(
+                a.entradas[i].endereco,
+                e["endereco"].as_str().unwrap(),
+                "{nome}: endereço da entrada {i}"
+            );
         }
 
         let saidas = esperado["saidas"].as_array().expect("saídas");
@@ -83,8 +124,16 @@ fn analise_e_assinatura_batem_com_o_cofre() {
                 outro => panic!("destino inesperado: {outro}"),
             };
             assert_eq!(a.saidas[i].destino, destino, "{nome}: destino da saída {i}");
-            assert_eq!(a.saidas[i].valor.to_string(), s["valor"].as_str().unwrap(), "{nome}: valor da saída {i}");
-            assert_eq!(a.saidas[i].endereco, s["endereco"].as_str().unwrap(), "{nome}: endereço da saída {i}");
+            assert_eq!(
+                a.saidas[i].valor.to_string(),
+                s["valor"].as_str().unwrap(),
+                "{nome}: valor da saída {i}"
+            );
+            assert_eq!(
+                a.saidas[i].endereco,
+                s["endereco"].as_str().unwrap(),
+                "{nome}: endereço da saída {i}"
+            );
             assert_eq!(
                 a.saidas[i].path.as_deref().unwrap_or(""),
                 s["path"].as_str().unwrap(),
@@ -93,7 +142,7 @@ fn analise_e_assinatura_batem_com_o_cofre() {
         }
 
         /* Aux fixo de 32 bytes zerados, o mesmo do vetor: ECDSA já é
-           determinístico e o Taproot fecha a paridade. */
+        determinístico e o Taproot fecha a paridade. */
         let assinado = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
             .unwrap_or_else(|e| panic!("{nome}: assinatura recusada: {e}"));
         let esperado = &caso["assinado"];
@@ -102,10 +151,26 @@ fn analise_e_assinatura_batem_com_o_cofre() {
             esperado["psbtBase64"].as_str().unwrap(),
             "{nome}: PSBT assinado byte a byte"
         );
-        assert_eq!(assinado.tx_hex, esperado["txHex"].as_str().unwrap(), "{nome}: hex da transação");
-        assert_eq!(assinado.txid.to_string(), esperado["txid"].as_str().unwrap(), "{nome}: txid assinado");
-        assert_eq!(assinado.vsize, esperado["vsize"].as_u64().unwrap(), "{nome}: vsize assinado");
-        assert_eq!(assinado.fee.to_string(), esperado["fee"].as_str().unwrap(), "{nome}: taxa assinada");
+        assert_eq!(
+            assinado.tx_hex,
+            esperado["txHex"].as_str().unwrap(),
+            "{nome}: hex da transação"
+        );
+        assert_eq!(
+            assinado.txid.to_string(),
+            esperado["txid"].as_str().unwrap(),
+            "{nome}: txid assinado"
+        );
+        assert_eq!(
+            assinado.vsize,
+            esperado["vsize"].as_u64().unwrap(),
+            "{nome}: vsize assinado"
+        );
+        assert_eq!(
+            assinado.fee.to_string(),
+            esperado["fee"].as_str().unwrap(),
+            "{nome}: taxa assinada"
+        );
     }
 }
 
@@ -154,20 +219,23 @@ fn as_recusas_do_cofre_valem_no_tui() {
         let esperado = caso["erro"].as_str();
         match esperado {
             Some(erro) => {
-                let obtido = psbt::analisar(&psbt, &c)
-                    .err()
-                    .unwrap_or_else(|| panic!("{nome}: o TUI aceitou o que o Cofre recusa ({erro})"));
+                let obtido = psbt::analisar(&psbt, &c).err().unwrap_or_else(|| {
+                    panic!("{nome}: o TUI aceitou o que o Cofre recusa ({erro})")
+                });
                 /* A mensagem é a mesma nos dois lados (o Cofre escreve "cofre",
-                   o TUI, "Cofre"): a comparação é de texto inteiro, sem
-                   liberar por palavra-chave — uma recusa por outro motivo não
-                   passa por engano. */
+                o TUI, "Cofre"): a comparação é de texto inteiro, sem
+                liberar por palavra-chave — uma recusa por outro motivo não
+                passa por engano. */
                 assert_eq!(
                     obtido.to_lowercase(),
                     erro.to_lowercase(),
                     "{nome}: recusa diferente"
                 );
                 /* O que não analisa também não assina. */
-                assert!(psbt::assinar(&psbt, &c, &mut || [0u8; 32]).is_err(), "{nome}: assinou o que recusou");
+                assert!(
+                    psbt::assinar(&psbt, &c, &mut || [0u8; 32]).is_err(),
+                    "{nome}: assinou o que recusou"
+                );
             }
             None => {
                 let a = psbt::analisar(&psbt, &c)
@@ -176,7 +244,10 @@ fn as_recusas_do_cofre_valem_no_tui() {
                 let erro = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
                     .err()
                     .expect("PSBT já assinado não pode ser assinado de novo");
-                assert!(erro.contains("já tem assinatura"), "{nome}: erro de assinatura: {erro}");
+                assert!(
+                    erro.contains("já tem assinatura"),
+                    "{nome}: erro de assinatura: {erro}"
+                );
             }
         }
     }
