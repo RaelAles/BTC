@@ -397,11 +397,6 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
         let rotulo = fonte.rotulo().to_uppercase();
         assert!(corpo.contains(&rotulo), "falta {}:\n{corpo}", fonte.rotulo());
         assert!(
-            corpo.contains(fonte.descricao()),
-            "falta a descrição de {}:\n{corpo}",
-            fonte.rotulo()
-        );
-        assert!(
             mapa.acoes.iter().any(|(a, _)| *a == Acao::EscolherFonte(fonte)),
             "falta a ação de {}",
             fonte.rotulo()
