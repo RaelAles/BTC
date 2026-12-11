@@ -292,14 +292,29 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
         assert_eq!(r.y, c0.y + i as u16, "desce linha a linha");
     }
 
-    /* O português (a primeira opção) fica centralizado no card. */
-    let x = coluna_do_rotulo(&terminal, c0, "PORTUGUÊS").expect("rótulo português");
-    let esquerda = (x - c0.x) as i32;
-    let direita =
-        (c0.x + c0.width - (x + "PORTUGUÊS".chars().count() as u16)) as i32;
+    /* Todos os nomes começam na mesma coluna (FRANÇAIS não pula) e o bloco
+       todo fica centralizado no card. */
+    let inicio: Vec<u16> = ui::IDIOMAS
+        .iter()
+        .map(|(lang, nome)| {
+            let r = retangulo(*lang).expect("idioma da lista");
+            coluna_do_rotulo(&terminal, r, &nome.to_uppercase()).expect("rótulo na linha")
+        })
+        .collect();
+    assert!(
+        inicio.iter().all(|x| *x == inicio[0]),
+        "nomes desalinhados: {inicio:?}"
+    );
+    let largura_bloco = ui::IDIOMAS
+        .iter()
+        .map(|(_, nome)| ratatui::text::Line::from(nome.to_uppercase()).width() as u16)
+        .max()
+        .expect("idiomas");
+    let esquerda = (inicio[0] - ui::RESPIRO_H) as i32;
+    let direita = (LARGURA - ui::RESPIRO_H - (inicio[0] + largura_bloco)) as i32;
     assert!(
         (esquerda - direita).abs() <= 1,
-        "idioma fora do centro: esquerda={esquerda} direita={direita}"
+        "bloco fora do centro: esquerda={esquerda} direita={direita}"
     );
 
     /* O voltar também fica centralizado, com o atalho ao lado. */
