@@ -534,7 +534,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("DADO"), "título da tela:\n{corpo}");
-    assert!(corpo.contains("1 2 3 = 0"), "mapa do dado:\n{corpo}");
+    assert!(!corpo.contains("1 2 3 = 0"), "sem mapa do bit no centro:\n{corpo}");
     let registrar: Vec<usize> = mapa
         .acoes
         .iter()
@@ -577,7 +577,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     );
 
     /* ◄► transitam entre as colunas: o foco sai do 3 e para no 6, e o
-       rodapé anuncia a navegação lateral. */
+       rodapé anuncia a navegação pelas setas. */
     app.mover_coleta(2); // 3
     app.mover_coluna_coleta(1); // 6
     let (terminal, mapa) = desenhar(&app);
@@ -591,8 +591,8 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
         "o 6 recebe o foco"
     );
     assert!(
-        tudo(&terminal).contains("[ ◄ ► ] coluna"),
-        "o rodapé anuncia as colunas"
+        tudo(&terminal).contains("[ todas setas ] navegar"),
+        "o rodapé anuncia a navegação pelas setas"
     );
 
     for _ in 0..LANCAMENTOS {
@@ -609,11 +609,11 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
 }
 
 #[test]
-fn a_coleta_conta_o_mapa_na_altura_do_bloco() {
-    /* O bloco da coleta vai do contador ao mapa do bit; a linha em branco
-       entre as opções e o mapa também ocupa altura. Com o mapa contado fora,
-       o bloco descia uma linha e ficava fora do centro (e, em terminal justo,
-       o mapa caía fora da tela). */
+fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
+    /* O bloco da coleta vai do contador à última opção; a linha em branco
+       entre a barra e as opções também ocupa altura. Com uma linha a mais
+       contada, o bloco descia e ficava fora do centro (e, em terminal justo,
+       a última opção caía fora da tela). */
     let mut app = App::novo();
     app.escolher_idioma(Language::English);
     app.iniciar_coleta(Fonte::Dado);
@@ -625,16 +625,16 @@ fn a_coleta_conta_o_mapa_na_altura_do_bloco() {
         .iter()
         .position(|l| l.contains("LANÇAMENTOS"))
         .expect("contador da coleta");
-    let mapa = linhas
+    let ultima = linhas
         .iter()
-        .position(|l| l.contains("1 2 3 = 0"))
-        .expect("mapa do bit desenhado");
+        .rposition(|l| l.trim_end().ends_with('6'))
+        .expect("última opção do dado desenhada");
 
     let acima = contador;
-    let abaixo = linhas.len() - 1 - mapa;
+    let abaixo = linhas.len() - 1 - ultima;
     assert!(
         acima.abs_diff(abaixo) <= 1,
-        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo do mapa"
+        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo da última opção"
     );
 }
 
