@@ -269,7 +269,10 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         match codigo {
             KeyCode::Esc | KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Up | KeyCode::BackTab | KeyCode::Down | KeyCode::Tab => {
+            KeyCode::Up | KeyCode::BackTab => {
+                estado.foco_inicial = (estado.foco_inicial + 2) % 3;
+            }
+            KeyCode::Down | KeyCode::Tab => {
                 estado.foco_inicial = (estado.foco_inicial + 1) % 3;
             }
             KeyCode::Char('1') => executar(estado, Acao::IniciarGerar),
