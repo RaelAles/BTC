@@ -303,7 +303,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     if app.importacao.is_some() {
         vec![
             "[ ▲ ▼ ] sugestões",
-            "[ ◄ ► ] campo",
+            "[ ◄ ► ] mover",
             "[ enter ] aceitar",
             "[ esc ] voltar",
         ]
@@ -449,15 +449,23 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema)
     Rect::new(area.x, y, largura, 1)
 }
 
-/// Rótulo de ação sem o atalho ao lado: caixa alta em `--accent`.
-fn botao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, t: &Tema) -> Rect {
+/// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
+/// foco de teclado, como nos demais itens selecionáveis.
+fn botao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema) -> Rect {
     let texto = rotulo.to_uppercase();
     let largura = (texto.chars().count() as u16).min(area.width);
+    let x = area.x + area.width.saturating_sub(largura) / 2;
+    if focado && x > area.x + 1 {
+        f.render_widget(
+            Paragraph::new("►").style(Style::new().fg(t.support)),
+            Rect::new(x - 2, y, 1, 1),
+        );
+    }
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(texto, Style::new().fg(t.accent)))),
-        Rect::new(area.x, y, area.width, 1),
+        Rect::new(x, y, largura, 1),
     );
-    Rect::new(area.x, y, largura, 1)
+    Rect::new(x, y, largura, 1)
 }
 
 fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t: &Tema) {
@@ -676,6 +684,17 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
     s
 }
 
+/// Legenda do idioma a partir das listas candidatas.
+fn legenda_listas(listas: &[Language], t: &Tema) -> (String, ratatui::style::Color) {
+    if listas.len() == 1 {
+        (format!("[ idioma: {} ]", nome_idioma(listas[0])), t.dim)
+    } else if listas.len() == Language::ALL.len() {
+        ("[ idioma: ainda não definido ]".to_string(), t.warning)
+    } else {
+        (format!("[ idioma: {} listas ]", listas.len()), t.dim)
+    }
+}
+
 fn nome_idioma(lang: Language) -> &'static str {
     IDIOMAS
         .iter()
@@ -842,17 +861,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
        dez, quando ainda não há palavra anterior ou quando nada fecha. */
     let y_meta = y_contador + 1;
     let (meta, cor_meta) = match imp.campo {
-        CampoImportacao::Palavra(i) => {
-            let listas = imp.listas_anteriores(i);
-            if i == 0 {
-                ("[ idioma: todas as listas ]".to_string(), t.dim)
-            } else if listas.len() == 1 {
-                (format!("[ idioma: {} ]", nome_idioma(listas[0])), t.dim)
-            } else if listas.len() == Language::ALL.len() {
-                ("[ idioma: ainda não definido ]".to_string(), t.warning)
-            } else {
-                (format!("[ idioma: {} listas ]", listas.len()), t.dim)
-            }
+        CampoImportacao::Palavra(0) => ("[ idioma: todas as listas ]".to_string(), t.dim),
+        CampoImportacao::Palavra(i) => legenda_listas(&imp.listas_anteriores(i), t),
+        /* Nos botões, o idioma é o da frase inteira já preenchida. */
+        CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {
+            legenda_listas(&imp.listas_anteriores(PALAVRAS), t)
         }
         CampoImportacao::Passphrase => ("[ frase secreta opcional ]".to_string(), t.dim),
     };
@@ -931,9 +944,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     if visivel(y_acoes) {
         let importar = botao(
             f,
-            Rect::new(x0, y_acoes, largura_conteudo, 1),
+            area,
             y_acoes,
             "importar",
+            imp.campo == CampoImportacao::BotaoImportar,
             t,
         );
         acoes.push((Acao::ConfirmarImportacao, importar));
@@ -941,9 +955,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     if visivel(y_acoes + 1) {
         let cancelar = botao(
             f,
-            Rect::new(x0, y_acoes + 1, largura_conteudo, 1),
+            area,
             y_acoes + 1,
             "cancelar",
+            imp.campo == CampoImportacao::BotaoCancelar,
             t,
         );
         acoes.push((Acao::CancelarImportacao, cancelar));
