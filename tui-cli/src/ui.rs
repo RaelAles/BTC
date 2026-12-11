@@ -817,19 +817,22 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let y_senha = y + 1;
     let y_valor = y_senha + 1;
     let focado_senha = imp.campo == CampoImportacao::Passphrase;
+    /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►`
+       entra à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y_senha) {
-        let mut spans = Vec::new();
-        if focado_senha {
-            spans.push(Span::styled("► ", Style::new().fg(t.support)));
-        }
-        spans.push(Span::styled(
-            "frase secreta:",
-            Style::new().fg(t.accent),
-        ));
+        let rotulo = "frase secreta:";
+        let largura = Line::from(rotulo).width() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
-            Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
-            Rect::new(area.x, y_senha, area.width, 1),
+            Paragraph::new(Line::from(Span::styled(rotulo, Style::new().fg(t.accent)))),
+            Rect::new(x, y_senha, largura, 1),
         );
+        if focado_senha && x > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x - 2, y_senha, 1, 1),
+            );
+        }
         acoes.push((
             Acao::FocarImportacao(CampoImportacao::Passphrase),
             Rect::new(area.x, y_senha, area.width, 1),
@@ -837,22 +840,28 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
     if visivel(y_valor) {
         let placeholder = !focado_senha && imp.passphrase.is_empty();
-        let mut valor = if focado_senha {
-            format!("{}_", imp.passphrase)
-        } else if placeholder {
+        let mut valor = if placeholder {
             "[ vazia ]".to_string()
         } else {
             imp.passphrase.clone()
         };
-        valor = encurtar_inicio(&valor, area.width as usize);
+        /* Reserva sempre a coluna do cursor, para o valor não andar ao focar. */
+        valor = encurtar_inicio(&valor, area.width.saturating_sub(1) as usize);
+        let largura = Line::from(valor.as_str()).width() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 valor,
                 Style::new().fg(if placeholder { t.dim } else { t.fg }),
-            )))
-            .alignment(Alignment::Center),
-            Rect::new(area.x, y_valor, area.width, 1),
+            ))),
+            Rect::new(x, y_valor, largura.max(1).min(area.width), 1),
         );
+        if focado_senha && x.saturating_add(largura) < area.x + area.width {
+            f.render_widget(
+                Paragraph::new("_").style(Style::new().fg(t.fg)),
+                Rect::new(x + largura, y_valor, 1, 1),
+            );
+        }
         acoes.push((
             Acao::FocarImportacao(CampoImportacao::Passphrase),
             Rect::new(area.x, y_valor, area.width, 1),
