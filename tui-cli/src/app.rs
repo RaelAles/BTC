@@ -235,16 +235,17 @@ impl Importacao {
             CampoImportacao::Passphrase if self.pode_importar() => CampoImportacao::BotaoImportar,
             CampoImportacao::Passphrase => CampoImportacao::BotaoCancelar,
             CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
-            /* A seleção circula: depois do último botão, o primeiro campo. */
-            CampoImportacao::BotaoCancelar => CampoImportacao::Palavra(0),
+            /* Fim da seleção: em frente, fica no último botão. */
+            CampoImportacao::BotaoCancelar => CampoImportacao::BotaoCancelar,
         };
         self.atualizar_sugestoes();
     }
 
     pub fn retroceder(&mut self) {
         self.campo = match self.campo {
-            /* O caminho inverso também circula. */
-            CampoImportacao::Palavra(0) => CampoImportacao::BotaoCancelar,
+            /* O primeiro campo é o começo: voltar não salta para o botão
+            cancelar (nem reabre a lista pelo fim). */
+            CampoImportacao::Palavra(0) => CampoImportacao::Palavra(0),
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i - 1),
             CampoImportacao::Passphrase => CampoImportacao::Palavra(PALAVRAS - 1),
             CampoImportacao::BotaoImportar => CampoImportacao::Passphrase,
@@ -1566,11 +1567,11 @@ mod testes {
         app.seguinte_importacao();
         assert_eq!(
             campo(&app),
-            CampoImportacao::Palavra(0),
-            "a seleção circula"
+            CampoImportacao::BotaoCancelar,
+            "fim da seleção: em frente, fica"
         );
         app.anterior_importacao();
-        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        assert_eq!(campo(&app), CampoImportacao::Passphrase);
 
         /* Com o mnemônico completo, ele entra. */
         app.abrir_importacao();
@@ -1578,6 +1579,27 @@ mod testes {
         app.focar_importacao(CampoImportacao::Passphrase);
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoImportar);
+    }
+
+    #[test]
+    fn o_voltar_do_primeiro_campo_nao_sobe_para_o_cancelar() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        /* Tudo vazio: ← e ↑ no primeiro campo não marcam o cancelar nem
+        mandam o foco para o fim da frase. */
+        app.anterior_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "↑ fica");
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "← fica");
+
+        /* E seguir em frente do cancelar não devolve o foco à lista. */
+        app.importacao.as_mut().expect("aberta").campo = CampoImportacao::BotaoCancelar;
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "↓ fica");
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "► fica");
     }
 
     #[test]
