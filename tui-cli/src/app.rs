@@ -36,6 +36,16 @@ impl Aba {
     }
 }
 
+/// Entropia preparada que espera a escolha da lista de palavras. Os bits do
+/// campo manual ficam em `Zeroizing`; nada é gravado e nada sobrevive à
+/// geração (ou ao cancelamento).
+pub enum Pendente {
+    /// Ainda não gerada: sai do CSPRNG do sistema quando o idioma for escolhido.
+    Sistema,
+    /// Os 256 bits já conferidos do campo manual.
+    Bits(Zeroizing<[u8; 32]>),
+}
+
 /// Chave aberta nesta sessão: frase, impressão digital e as quatro contas.
 pub struct Chave {
     pub frase: Zeroizing<String>,
@@ -55,6 +65,10 @@ pub struct App {
     /// Campo de 256 bits aberto: cada caractere é '0' ou '1'.
     pub entrada_bits: Option<String>,
     pub aviso: Option<String>,
+    /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
+    pub idioma_pendente: Option<Pendente>,
+    /// Cursor da lista de idiomas. Transitório: nasce em zero a cada abertura.
+    pub foco_idioma: usize,
 }
 
 impl App {
@@ -67,6 +81,8 @@ impl App {
             revelar_xprv: false,
             entrada_bits: None,
             aviso: None,
+            idioma_pendente: None,
+            foco_idioma: 0,
         }
     }
 
@@ -82,6 +98,11 @@ impl App {
     /// Troca de aba. Fechar o campo de bits ao sair evita que ele reapareça
     /// com conteúdo velho quando a tela voltar.
     pub fn ir_para(&mut self, aba: Aba) {
+        /* A escolha de idioma é uma tela em fluxo: só Esc, o voltar ou um item
+           a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
+        if self.idioma_pendente.is_some() {
+            return;
+        }
         self.aba = aba;
         if aba != Aba::Gerar {
             self.entrada_bits = None;
@@ -95,6 +116,20 @@ impl App {
 
     pub fn cancelar_bits(&mut self) {
         self.entrada_bits = None;
+    }
+
+    /// Abre a escolha de idioma com a entropia já preparada. O cursor começa no
+    /// primeiro item e a escolha anterior não é lembrada.
+    pub fn abrir_idioma(&mut self, pendente: Pendente) {
+        self.idioma_pendente = Some(pendente);
+        self.foco_idioma = 0;
+        self.entrada_bits = None;
+        self.aviso = None;
+    }
+
+    /// Fecha a escolha sem gerar: os bits pendentes caem com o `Zeroizing`.
+    pub fn cancelar_idioma(&mut self) {
+        self.idioma_pendente = None;
     }
 
     /// Guarda os bits digitados: exatamente 256 caracteres, só '0' e '1'.
@@ -118,6 +153,7 @@ impl App {
     }
 
     pub fn guardar(&mut self, frase: Zeroizing<String>, fingerprint: String, contas: Vec<Derivada>) {
+        self.idioma_pendente = None;
         self.chave = Some(Chave { frase, fingerprint, contas });
         self.revelar_frase = false;
         self.revelar_xprv = false;
@@ -138,6 +174,27 @@ mod testes {
         assert_eq!(Aba::Assinar.proxima(), Aba::Gerar);
         assert_eq!(Aba::Gerar.anterior(), Aba::Assinar);
         assert_eq!(Aba::Assinar.indice(), 2);
+    }
+
+    #[test]
+    fn a_escolha_de_idioma_e_uma_tela_sem_memoria() {
+        let mut app = App::novo();
+        app.abrir_idioma(Pendente::Sistema);
+        assert!(app.idioma_pendente.is_some());
+
+        /* Trocar de aba por baixo da escolha perderia a entropia pendente. */
+        app.ir_para(Aba::Assinar);
+        assert_eq!(app.aba, Aba::Gerar, "a tela de idioma segura a navegação");
+
+        app.cancelar_idioma();
+        assert!(app.idioma_pendente.is_none(), "cancelar descarta a pendência");
+
+        /* A escolha anterior não é lembrada: cada abertura recomeça do zero. */
+        app.abrir_idioma(Pendente::Sistema);
+        app.foco_idioma = 7;
+        app.cancelar_idioma();
+        app.abrir_idioma(Pendente::Sistema);
+        assert_eq!(app.foco_idioma, 0, "a abertura seguinte não lembra o cursor");
     }
 
     #[test]

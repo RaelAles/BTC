@@ -9,7 +9,7 @@
 use bip39::{Language, Mnemonic};
 use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::Secp256k1;
-use cofre_tui::app::{Aba, App};
+use cofre_tui::app::{Aba, App, Pendente};
 use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
 use crossterm::event::{
@@ -32,8 +32,9 @@ USO
   cofre-tui ajuda
 
 Menu: Gerar, Chave, Assinar. Clique em um item da coluna da esquerda, ou use
-↑ ↓, Tab, 1 2 3. q sai. Na tela Chave, `r` mostra a frase e `x` as chaves
-privadas estendidas.
+↑ ↓, Tab, 1 2 3. q sai. Gerar abre a escolha da lista BIP39 (as dez oficiais,
+com setas e Enter ou clique; Esc volta); na tela Chave, `r` mostra a frase e
+`x` as chaves privadas estendidas.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
 segunda, a frase secreta (vazia quando não houver). Nada de frase por argv.
@@ -127,6 +128,27 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
 
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
+    /* A escolha de idioma é a tela: setas e Enter percorrem, Esc volta. */
+    if estado.idioma_pendente.is_some() {
+        match codigo {
+            KeyCode::Esc => estado.cancelar_idioma(),
+            KeyCode::Enter => {
+                executar(estado, Acao::EscolherIdioma(ui::IDIOMAS[estado.foco_idioma].0))
+            }
+            KeyCode::Up | KeyCode::BackTab => {
+                estado.foco_idioma =
+                    (estado.foco_idioma + ui::IDIOMAS.len() - 1) % ui::IDIOMAS.len();
+            }
+            KeyCode::Down | KeyCode::Tab => {
+                estado.foco_idioma = (estado.foco_idioma + 1) % ui::IDIOMAS.len();
+            }
+            KeyCode::Char('q') => return true,
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            _ => {}
+        }
+        return false;
+    }
+
     /* No campo de bits o teclado é do campo: só 0, 1, backspace, Enter e Esc. */
     if estado.entrada_bits.is_some() {
         match codigo {
@@ -171,31 +193,43 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
 
 fn executar(estado: &mut App, acao: Acao) {
     match acao {
-        Acao::GerarDoSistema => {
-            let bits = entropia::do_sistema();
-            match Mnemonic::from_entropy_in(Language::English, bits.as_ref()) {
-                Ok(m) => abrir_chave(estado, &m, ""),
-                Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
-            }
-        }
+        Acao::GerarDoSistema => estado.abrir_idioma(Pendente::Sistema),
         Acao::DigitarBits => estado.abrir_bits(),
         Acao::ConfirmarBits => {
-            let texto = estado.bits_digitados().unwrap_or_default().to_string();
-            match entropia::de_bits(&texto) {
-                Ok(bits) => match Mnemonic::from_entropy_in(Language::English, bits.as_ref()) {
-                    Ok(m) => abrir_chave(estado, &m, ""),
-                    Err(e) => {
-                        estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}"));
-                        estado.cancelar_bits();
-                    }
-                },
-                Err(e) => estado.aviso = Some(e),
+            /* A entropia não depende da lista de palavras: confere os 256 bits
+               primeiro e guarda em `Zeroizing` enquanto a escolha está aberta. */
+            let resultado = match estado.bits_digitados() {
+                Some(texto) => entropia::de_bits(texto),
+                None => entropia::de_bits(""),
+            };
+            match resultado {
+                Ok(bits) => estado.abrir_idioma(Pendente::Bits(bits)),
+                Err(e) => {
+                    estado.aviso = Some(e);
+                    estado.cancelar_bits();
+                }
             }
         }
         Acao::CancelarBits => estado.cancelar_bits(),
+        Acao::EscolherIdioma(lang) => gerar_com_idioma(estado, lang),
+        Acao::VoltarIdioma => estado.cancelar_idioma(),
         Acao::MostrarFrase => estado.revelar_frase = !estado.revelar_frase,
         Acao::MostrarChavesPrivadas => estado.revelar_xprv = !estado.revelar_xprv,
         Acao::Tema => estado.claro = !estado.claro,
+    }
+}
+
+/// Produz a frase na lista escolhida e deriva. A entropia pendente cai (e é
+/// zerada pelo `Zeroizing`) assim que vira `Mnemonic`: nada dela fica atrás.
+fn gerar_com_idioma(estado: &mut App, lang: Language) {
+    let bits = match estado.idioma_pendente.take() {
+        Some(Pendente::Sistema) => entropia::do_sistema(),
+        Some(Pendente::Bits(bits)) => bits,
+        None => return,
+    };
+    match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
+        Ok(m) => abrir_chave(estado, &m, ""),
+        Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
     }
 }
 
