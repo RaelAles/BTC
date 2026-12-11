@@ -343,7 +343,12 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.idioma_pendente {
         vec!["[ ▲ ▼ ] lista", "[ enter ] escolher", "[ esc ] voltar"]
     } else if app.inicial {
-        vec!["[ 1 ] gerar", "[ 2 ] restaurar", "[ esc ] sair"]
+        vec![
+            "[ ▲ ▼ ] mover",
+            "[ 1 ] gerar",
+            "[ 2 ] restaurar",
+            "[ esc ] sair",
+        ]
     } else if app.aba == Aba::Chave {
         if app.chave.is_none() {
             vec!["[ i ] importar", "[ q ] sair"]
@@ -1460,7 +1465,10 @@ mod testes {
     #[test]
     fn a_legenda_do_rodape_segue_a_tela_e_nao_corta_atalho() {
         let mut app = App::novo();
-        assert_eq!(legenda(&app, 80), "[ 1 ] gerar · [ 2 ] restaurar · [ esc ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ 1 ] gerar · [ 2 ] restaurar · [ esc ] sair"
+        );
 
         app.inicial = false;
         assert_eq!(legenda(&app, 80), "[ i ] importar · [ q ] sair");
