@@ -6,6 +6,11 @@
 //! vertical (`|`); não há grão, escala tipográfica, movimento nem foco visível
 //! por contorno — o foco é implícito, porque o terminal tem um só.
 //!
+//! Os respiros são a tradução de uma linha de texto para o `--content-pad`,
+//! para o padding das barras `.menu`/`.status` e para o vão do título, como no
+//! `cofre-btc.html` e no Portfolio: o menu ganha uma linha em branco acima do
+//! primeiro item, e o `.content` não encosta na moldura nem na régua vertical.
+//!
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
@@ -18,6 +23,13 @@ use ratatui::widgets::{Paragraph, Wrap};
 pub const LARGURA_MENU: u16 = 18;
 /// Cada item ocupa a linha do rótulo e a linha de baixo, que também é alvo.
 pub const ALTURA_ITEM: u16 = 2;
+/// Respiro vertical interno: uma linha em branco no topo e outra no fim do
+/// conteúdo (o `--content-pad`); a coluna do menu recebe a mesma linha no topo
+/// do primeiro item, como o padding de `.menu`.
+pub const RESPIRO_V: u16 = 1;
+/// Respiro lateral interno do conteúdo, em colunas (o `--content-pad` na
+/// horizontal e o padding lateral de `.menu`/`.status`).
+pub const RESPIRO_H: u16 = 2;
 /// Abaixo disto não há card: só o recado.
 pub const MINIMO: (u16, u16) = (40, 9);
 
@@ -118,10 +130,18 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     }
 
     desenhar_marca(f, conteudo, &t);
+    /* O respiro interno do `.content`: a tela não encosta na moldura nem na
+       régua vertical, como no sistema. */
+    let tela = Rect::new(
+        conteudo.x + RESPIRO_H,
+        conteudo.y + RESPIRO_V,
+        conteudo.width.saturating_sub(RESPIRO_H * 2),
+        conteudo.height.saturating_sub(RESPIRO_V * 2),
+    );
     let mut acoes = match app.aba {
-        Aba::Gerar => tela_gerar(f, app, conteudo, &t),
-        Aba::Chave => tela_chave(f, app, conteudo, &t),
-        Aba::Assinar => tela_assinar(f, conteudo, &t),
+        Aba::Gerar => tela_gerar(f, app, tela, &t),
+        Aba::Chave => tela_chave(f, app, tela, &t),
+        Aba::Assinar => tela_assinar(f, tela, &t),
     };
     acoes.extend(desenhar_status(f, app, status, &t));
 
@@ -166,9 +186,9 @@ fn desenhar_marca(f: &mut Frame, conteudo: Rect, t: &Tema) {
 fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, Rect)> {
     let interno = Rect::new(
         coluna.x + 1,
-        coluna.y + 1,
+        coluna.y + RESPIRO_V,
         coluna.width.saturating_sub(2),
-        coluna.height.saturating_sub(1),
+        coluna.height.saturating_sub(RESPIRO_V),
     );
     let abas = abas_de(interno);
     for (aba, r) in &abas {
@@ -201,20 +221,25 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
             Span::styled(esquerda, Style::new().fg(t.dim)),
             Span::styled("  ·  sem rede", Style::new().fg(t.dim)),
         ])),
-        Rect::new(status.x + 1, status.y, status.width.saturating_sub(2), 1),
+        Rect::new(
+            status.x + RESPIRO_H,
+            status.y,
+            status.width.saturating_sub(RESPIRO_H * 2),
+            1,
+        ),
     );
 
     /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
     let glifo = if app.claro { "●" } else { "○" };
-    let x = status.x + status.width.saturating_sub(3);
+    let x = status.x + status.width.saturating_sub(RESPIRO_H + 1);
     f.render_widget(
         Paragraph::new(Line::from(vec![
             Span::styled("· ", Style::new().fg(t.dim)),
             Span::styled(glifo, Style::new().fg(t.accent)),
         ])),
-        Rect::new(x, status.y, 3, 1),
+        Rect::new(x.saturating_sub(2), status.y, 3, 1),
     );
-    vec![(Acao::Tema, Rect::new(x + 2, status.y, 1, 1))]
+    vec![(Acao::Tema, Rect::new(x, status.y, 1, 1))]
 }
 
 /// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
@@ -227,9 +252,9 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema)
             Span::styled(texto, Style::new().fg(t.accent)),
             Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
         ])),
-        Rect::new(area.x + 1, y, area.width.saturating_sub(1), 1),
+        Rect::new(area.x, y, area.width, 1),
     );
-    Rect::new(area.x + 1, y, largura, 1)
+    Rect::new(area.x, y, largura, 1)
 }
 
 /// Prosa: lista com marcador `-` em `--support`, como no sistema.
@@ -254,7 +279,7 @@ fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t
         Paragraph::new(linhas)
             .wrap(Wrap { trim: false })
             .style(Style::new().fg(t.fg)),
-        Rect::new(area.x + 1, y, area.width.saturating_sub(2), disponivel),
+        Rect::new(area.x, y, area.width, disponivel),
     );
 }
 
@@ -284,7 +309,7 @@ fn tela_gerar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 
         /* .field-box: régua em cima, fio nos lados, régua embaixo, e o valor
            dentro. A caixa é o campo; o texto digitado mora nela. */
-        let caixa = Rect::new(area.x + 1, topo + 2, area.width.saturating_sub(2), 3);
+        let caixa = Rect::new(area.x, topo + 2, area.width, 3);
         regua(f, caixa, caixa.y, t);
         regua(f, caixa, caixa.y + 2, t);
         f.render_widget(
@@ -475,7 +500,7 @@ fn tela_assinar(f: &mut Frame, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
             Span::styled("[ em breve ] ", Style::new().fg(t.dim)),
             Span::styled("este binário ainda não lê PSBT e não assina.", Style::new().fg(t.dim)),
         ])),
-        Rect::new(area.x + 1, topo, area.width.saturating_sub(2), 1),
+        Rect::new(area.x, topo, area.width, 1),
     );
 
     let mut linhas = vec![Line::from("O que falta, na ordem do tui-cli/README.md:"), Line::from("")];
@@ -497,7 +522,7 @@ fn tela_assinar(f: &mut Frame, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
                 Style::new().fg(t.error).add_modifier(Modifier::BOLD),
             ),
         ])),
-        Rect::new(area.x + 1, y, area.width.saturating_sub(2), 1),
+        Rect::new(area.x, y, area.width, 1),
     );
     Vec::new()
 }
