@@ -84,6 +84,46 @@ fn normalizar(texto: &str) -> String {
     texto.to_lowercase()
 }
 
+/// Listas em que todas as palavras anteriores a `indice` cabem. Uma palavra
+/// já completa decide pelo idioma em que ela existe de fato; uma palavra ainda
+/// incompleta vale como começo. Sem nenhuma palavra anterior, são as dez
+/// listas; se nada casar, também, para o campo não ficar sem ajuda.
+fn listas_para(palavras: &[String], indice: usize) -> Vec<Language> {
+    let anteriores: Vec<String> = palavras[..indice]
+        .iter()
+        .map(|p| normalizar(p.trim()))
+        .filter(|p| !p.is_empty())
+        .collect();
+    let mut listas: Vec<Language> = Language::ALL.to_vec();
+    for palavra in &anteriores {
+        let exatas: Vec<Language> = listas
+            .iter()
+            .copied()
+            .filter(|lang| lang.find_word(palavra).is_some())
+            .collect();
+        if exatas.is_empty() {
+            /* "about" é palavra do inglês e só começo de "aboutir" no
+               francês: a palavra inteira não deve manter o francês. */
+            listas.retain(|lang| lang.words_by_prefix_iter(palavra).next().is_some());
+        } else {
+            listas = exatas;
+        }
+        if listas.is_empty() {
+            return Language::ALL.to_vec();
+        }
+    }
+    listas
+}
+
+/// `prefixo` é começo de alguma palavra de alguma lista candidata? É a regra
+/// que barra o caractere no momento em que ele é digitado.
+fn prefixo_aceito(palavras: &[String], indice: usize, prefixo: &str) -> bool {
+    !prefixo.is_empty()
+        && listas_para(palavras, indice)
+            .iter()
+            .any(|lang| lang.words_by_prefix_iter(prefixo).next().is_some())
+}
+
 impl Importacao {
     pub fn nova() -> Self {
         Importacao {
@@ -96,36 +136,8 @@ impl Importacao {
         }
     }
 
-    /// Listas em que todas as palavras anteriores a `indice` cabem. Uma
-    /// palavra já completa decide pelo idioma em que ela existe de fato; uma
-    /// palavra ainda incompleta vale como começo. Sem nenhuma palavra
-    /// anterior, são as dez listas; se nada casar, também, para o campo não
-    /// ficar sem ajuda.
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
-        let anteriores: Vec<String> = self.palavras[..indice]
-            .iter()
-            .map(|p| normalizar(p.trim()))
-            .filter(|p| !p.is_empty())
-            .collect();
-        let mut listas: Vec<Language> = Language::ALL.to_vec();
-        for palavra in &anteriores {
-            let exatas: Vec<Language> = listas
-                .iter()
-                .copied()
-                .filter(|lang| lang.find_word(palavra).is_some())
-                .collect();
-            if exatas.is_empty() {
-                /* "about" é palavra do inglês e só começo de "aboutir" no
-                   francês: a palavra inteira não deve manter o francês. */
-                listas.retain(|lang| lang.words_by_prefix_iter(palavra).next().is_some());
-            } else {
-                listas = exatas;
-            }
-            if listas.is_empty() {
-                return Language::ALL.to_vec();
-            }
-        }
-        listas
+        listas_para(&self.palavras, indice)
     }
 
     pub fn atualizar_sugestoes(&mut self) {
@@ -160,6 +172,7 @@ impl Importacao {
             CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
             _ => CampoImportacao::Passphrase,
         };
+        self.aviso = None;
         self.atualizar_sugestoes();
     }
 
@@ -169,6 +182,7 @@ impl Importacao {
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i - 1),
             CampoImportacao::Passphrase => CampoImportacao::Palavra(PALAVRAS - 1),
         };
+        self.aviso = None;
         self.atualizar_sugestoes();
     }
 
@@ -485,31 +499,49 @@ impl App {
     }
 
     pub fn digitar_importacao(&mut self, c: char) {
-        if let Some(i) = self.importacao.as_mut() {
-            match i.campo {
-                CampoImportacao::Palavra(_) if c.is_whitespace() => i.aceitar_e_avancar(),
-                CampoImportacao::Palavra(n) => {
-                    i.palavras[n].push(c);
+        let Some(i) = self.importacao.as_mut() else { return };
+        match i.campo {
+            CampoImportacao::Palavra(_) if c.is_whitespace() => i.aceitar_e_avancar(),
+            CampoImportacao::Palavra(n) => {
+                /* O caractere só entra se o campo continuar sendo começo de
+                   alguma palavra de alguma lista candidata. O que fica
+                   guardado é a forma minúscula da lista, não a tecla. */
+                let mut candidato = i.palavras[n].clone();
+                candidato.push(c);
+                let normalizado = normalizar(&candidato);
+                if prefixo_aceito(&i.palavras, n, &normalizado) {
+                    i.palavras[n].extend(c.to_lowercase());
+                    i.aviso = None;
                     i.atualizar_sugestoes();
+                } else {
+                    i.aviso = Some(format!("\"{c}\" não existe nesta lista."));
                 }
-                CampoImportacao::Passphrase => i.passphrase.push(c),
             }
+            CampoImportacao::Passphrase => i.passphrase.push(c),
         }
     }
 
-    /// Colar a frase inteira distribui as palavras a partir do campo em foco.
+    /// Colar distribui as palavras a partir do campo em foco. É tudo ou nada:
+    /// se uma palavra não couber nas listas candidatas, nada é alterado.
     pub fn colar_importacao(&mut self, texto: &str) {
         let Some(i) = self.importacao.as_mut() else { return };
         match i.campo {
             CampoImportacao::Palavra(inicio) => {
+                let mut tentativa = i.palavras.clone();
                 let mut n = inicio;
                 for palavra in texto.split_whitespace() {
                     if n >= PALAVRAS {
                         break;
                     }
-                    i.palavras[n] = palavra.to_string();
+                    let normalizada = normalizar(palavra);
+                    if !prefixo_aceito(&tentativa, n, &normalizada) {
+                        i.aviso = Some(format!("\"{palavra}\" não existe nesta lista."));
+                        return;
+                    }
+                    tentativa[n] = palavra.to_lowercase();
                     n += 1;
                 }
+                i.palavras = tentativa;
                 i.campo = if n >= PALAVRAS {
                     CampoImportacao::Passphrase
                 } else {
@@ -534,6 +566,7 @@ impl App {
                     if i.palavras[n].pop().is_none() && n > 0 {
                         i.campo = CampoImportacao::Palavra(n - 1);
                     }
+                    i.aviso = None;
                     i.atualizar_sugestoes();
                 }
                 CampoImportacao::Passphrase => {
@@ -774,19 +807,78 @@ mod testes {
     fn colar_a_frase_distribui_as_palavras_nos_campos() {
         let mut app = App::novo();
         app.abrir_importacao();
-        let frase = (1..=24)
-            .map(|n| format!("p{n:02}"))
+        let frase = std::iter::repeat_n("abandon", 23)
+            .chain(["art"])
             .collect::<Vec<_>>()
             .join(" ");
         app.colar_importacao(&frase);
         let i = app.importacao.as_ref().expect("importação");
         assert!(i.palavras.iter().all(|p| !p.is_empty()));
-        assert_eq!(i.palavras[0], "p01");
-        assert_eq!(i.palavras[23], "p24");
+        assert_eq!(i.palavras[0], "abandon");
+        assert_eq!(i.palavras[23], "art");
         assert_eq!(
             i.campo,
             CampoImportacao::Passphrase,
             "a frase secreta vem depois do último campo"
         );
+    }
+
+    #[test]
+    fn caractere_fora_das_listas_nao_entra_no_campo() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.digitar_importacao('a');
+        app.digitar_importacao('1');
+        let i = app.importacao.as_ref().expect("importação");
+        assert_eq!(i.palavras[0], "a", "o dígito não entra");
+        assert!(i.aviso.is_some(), "o caractere recusado é explicado");
+
+        app.digitar_importacao('b');
+        let i = app.importacao.as_ref().expect("importação");
+        assert_eq!(i.palavras[0], "ab");
+        assert!(i.aviso.is_none(), "a digitação válida limpa o aviso");
+    }
+
+    #[test]
+    fn maiuscula_entra_na_forma_minuscula_da_lista() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        for c in "ABACATE".chars() {
+            app.digitar_importacao(c);
+        }
+        let i = app.importacao.as_ref().expect("importação");
+        assert_eq!(i.palavras[0], "abacate");
+    }
+
+    #[test]
+    fn o_campo_so_aceita_caracteres_do_idioma_identificado() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao("abacate");
+        assert_eq!(
+            app.importacao.as_ref().expect("importação").campo,
+            CampoImportacao::Palavra(1)
+        );
+
+        /* "k" e "w" não abrem palavra nenhuma do português. */
+        app.digitar_importacao('k');
+        let i = app.importacao.as_ref().expect("importação");
+        assert!(i.palavras[1].is_empty(), "k não existe na lista portuguesa");
+        assert!(i.aviso.is_some());
+
+        /* "x" abre xadrez, xarope, ... */
+        app.digitar_importacao('x');
+        assert_eq!(app.importacao.as_ref().expect("importação").palavras[1], "x");
+    }
+
+    #[test]
+    fn colar_com_palavra_recusada_nao_altera_nada() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao("abandon 1234 art");
+        let i = app.importacao.as_ref().expect("importação");
+        assert!(i.palavras.iter().all(|p| p.is_empty()), "nada foi inserido");
+        assert!(i.aviso.is_some(), "a palavra recusada é explicada");
+        assert_eq!(i.campo, CampoImportacao::Palavra(0));
     }
 }
