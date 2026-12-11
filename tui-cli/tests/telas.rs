@@ -536,7 +536,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     for (acao, area) in &mapa.acoes {
         let esperado = match acao {
             Acao::EscolherFonte(fonte) => fonte.rotulo().to_uppercase(),
-            Acao::VoltarIdioma => "VOLTAR".to_string(),
+            Acao::VoltarFonte => "VOLTAR".to_string(),
             Acao::Tema => "○".to_string(),
             outra => panic!("ação inesperada na tela de fonte: {outra:?}"),
         };
@@ -551,8 +551,14 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     let (_, voltar) = mapa
         .acoes
         .iter()
-        .find(|(a, _)| *a == Acao::VoltarIdioma)
+        .find(|(a, _)| *a == Acao::VoltarFonte)
         .expect("voltar");
+    /* O mouse não reusa a ação do idioma: na tela de entropia o foco está no
+    idioma escolhido, e `VoltarIdioma` só zeraria a pendência (no-op). */
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarIdioma),
+        "o voltar da fonte devolve à lista de idiomas"
+    );
     let (_, dado) = mapa
         .acoes
         .iter()

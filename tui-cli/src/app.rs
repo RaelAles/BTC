@@ -85,6 +85,28 @@ pub struct Importacao {
     ultima_palavra: usize,
 }
 
+/// Situação das 24 palavras calculada de uma vez (ver `Importacao::progresso`).
+struct Progresso {
+    /// Campo por campo, a palavra já existe inteira em alguma lista candidata.
+    completa: [bool; PALAVRAS],
+    /// Primeiro campo ainda não completo: a fronteira da digitação. É o único
+    /// campo incompleto que recebe navegação.
+    fronteira: Option<usize>,
+}
+
+impl Progresso {
+    /// O campo de palavra `j` pode receber o foco: os já preenchidos e o
+    /// último não preenchido (a fronteira).
+    fn alcancavel(&self, j: usize) -> bool {
+        self.completa[j] || self.fronteira == Some(j)
+    }
+
+    /// As 24 palavras estão inteiras? Só então a frase secreta entra.
+    fn lista_completa(&self) -> bool {
+        self.fronteira.is_none()
+    }
+}
+
 /// A forma das listas do BIP39 é NFKD minúscula: normalizar aqui é o que faz
 /// "é" digitado (NFC) encontrar "e" + acento combinante da lista francesa.
 fn normalizar(texto: &str) -> String {
@@ -172,42 +194,55 @@ impl Importacao {
     /// A palavra do campo `i` está inteira e existe em alguma das listas
     /// candidatas? Prefixo (`ab`) e campo vazio não valem.
     pub fn palavra_completa(&self, i: usize) -> bool {
-        let palavra = normalizar(self.palavras[i].trim());
-        !palavra.is_empty()
-            && self
-                .listas_anteriores(i)
+        self.progresso().completa[i]
+    }
+
+    /// Situação das 24 palavras numa varredura só: as listas candidatas de um
+    /// campo são as do anterior filtradas pela palavra dele, então uma tecla
+    /// não refaz `listas_para` por campo.
+    fn progresso(&self) -> Progresso {
+        let mut completa = [false; PALAVRAS];
+        let mut listas: Vec<Language> = Language::ALL.to_vec();
+        /* Uma palavra fora de todas as listas candidatas faz `listas_para`
+        devolver as dez listas de novo; daí em diante todo campo consulta
+        todas. */
+        let mut todas = false;
+        for i in 0..PALAVRAS {
+            let palavra = normalizar(self.palavras[i].trim());
+            let candidatas: &[Language] = if todas { Language::ALL } else { &listas };
+            completa[i] = !palavra.is_empty()
+                && candidatas
+                    .iter()
+                    .any(|lang| lang.find_word(&palavra).is_some());
+            /* Campo vazio não estreita as listas, como em `listas_para`. */
+            if palavra.is_empty() || todas {
+                continue;
+            }
+            let exatas: Vec<Language> = listas
                 .iter()
-                .any(|lang| lang.find_word(&palavra).is_some())
-    }
-
-    /// Primeiro campo de palavra ainda não completo: a fronteira da
-    /// digitação. É o único campo incompleto que recebe navegação.
-    fn primeiro_incompleto(&self) -> Option<usize> {
-        (0..PALAVRAS).find(|i| !self.palavra_completa(*i))
-    }
-
-    /// As 24 palavras estão inteiras? Só então a frase secreta entra.
-    fn lista_completa(&self) -> bool {
-        self.primeiro_incompleto().is_none()
-    }
-
-    /// O campo tem um prefixo que ainda não é palavra da lista?
-    fn palavra_parcial(&self, i: usize) -> bool {
-        !self.palavras[i].trim().is_empty() && !self.palavra_completa(i)
-    }
-
-    /// O campo de palavra `j` pode receber o foco: os já preenchidos e o
-    /// último não preenchido (a fronteira).
-    fn palavra_alcancavel(&self, j: usize) -> bool {
-        self.palavra_completa(j) || self.primeiro_incompleto() == Some(j)
+                .copied()
+                .filter(|lang| lang.find_word(&palavra).is_some())
+                .collect();
+            if exatas.is_empty() {
+                listas.retain(|lang| lang.words_by_prefix_iter(&palavra).next().is_some());
+                todas = listas.is_empty();
+            } else {
+                listas = exatas;
+            }
+        }
+        Progresso {
+            fronteira: (0..PALAVRAS).find(|i| !completa[*i]),
+            completa,
+        }
     }
 
     /// Alvos do clique: as palavras alcançáveis e, com a lista inteira, a
     /// frase secreta.
     fn pode_focar(&self, campo: CampoImportacao) -> bool {
+        let progresso = self.progresso();
         match campo {
-            CampoImportacao::Palavra(j) => self.palavra_alcancavel(j),
-            CampoImportacao::Passphrase => self.lista_completa(),
+            CampoImportacao::Palavra(j) => progresso.alcancavel(j),
+            CampoImportacao::Passphrase => progresso.lista_completa(),
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => true,
         }
     }
@@ -215,8 +250,8 @@ impl Importacao {
     /// Primeira opção do menu abaixo das sugestões: a frase secreta só existe
     /// com as 24 palavras completas; sem ela, o cancelar. O importar só entra
     /// depois da frase secreta e quando a frase fecha.
-    fn opcao_abaixo(&self) -> CampoImportacao {
-        if self.lista_completa() {
+    fn opcao_abaixo(&self, progresso: &Progresso) -> CampoImportacao {
+        if progresso.lista_completa() {
             CampoImportacao::Passphrase
         } else {
             CampoImportacao::BotaoCancelar
@@ -264,12 +299,11 @@ impl Importacao {
     /// preenchida). Na palavra incompleta, sai para o cancelar; depois da
     /// 24ª, desce para as opções do menu (como ↓ no fim das sugestões).
     pub fn avancar(&mut self) {
+        let progresso = self.progresso();
         self.campo = match self.campo {
-            CampoImportacao::Palavra(i) if !self.palavra_completa(i) => {
-                CampoImportacao::BotaoCancelar
-            }
-            CampoImportacao::Palavra(i) if i == PALAVRAS - 1 => self.opcao_abaixo(),
-            CampoImportacao::Palavra(i) if self.palavra_alcancavel(i + 1) => {
+            CampoImportacao::Palavra(i) if !progresso.completa[i] => CampoImportacao::BotaoCancelar,
+            CampoImportacao::Palavra(i) if i == PALAVRAS - 1 => self.opcao_abaixo(&progresso),
+            CampoImportacao::Palavra(i) if progresso.alcancavel(i + 1) => {
                 CampoImportacao::Palavra(i + 1)
             }
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i),
@@ -284,12 +318,17 @@ impl Importacao {
     /// incompleto, fica (não deixa palavra inválida para trás); na primeira
     /// palavra, vai ao cancelar. Nas opções do menu, volta à última palavra.
     pub fn retroceder(&mut self) {
+        let progresso = self.progresso();
         self.campo = match self.campo {
-            CampoImportacao::Palavra(i) if self.palavra_parcial(i) => CampoImportacao::Palavra(i),
+            CampoImportacao::Palavra(i)
+                if !self.palavras[i].trim().is_empty() && !progresso.completa[i] =>
+            {
+                CampoImportacao::Palavra(i)
+            }
             CampoImportacao::Palavra(0) => CampoImportacao::BotaoCancelar,
             CampoImportacao::Palavra(i) => (0..i)
                 .rev()
-                .find(|j| self.palavra_alcancavel(*j))
+                .find(|j| progresso.alcancavel(*j))
                 .map_or(CampoImportacao::Palavra(i), CampoImportacao::Palavra),
             CampoImportacao::Passphrase
             | CampoImportacao::BotaoImportar
@@ -302,11 +341,12 @@ impl Importacao {
     /// desce às opções do menu: frase secreta (lista completa) → importar
     /// (frase válida) → cancelar. Com a palavra incompleta, fica na lista.
     pub fn seguinte(&mut self) {
+        let progresso = self.progresso();
         if let CampoImportacao::Palavra(i) = self.campo {
             if self.destaque + 1 < self.sugestoes.len() {
                 self.destaque += 1;
-            } else if self.palavra_completa(i) {
-                self.campo = self.opcao_abaixo();
+            } else if progresso.completa[i] {
+                self.campo = self.opcao_abaixo(&progresso);
                 self.atualizar_sugestoes();
             }
             return;
@@ -331,11 +371,14 @@ impl Importacao {
             }
             return;
         }
+        let progresso = self.progresso();
         let anterior = match self.campo {
             CampoImportacao::BotaoCancelar if self.pode_importar() => {
                 CampoImportacao::BotaoImportar
             }
-            CampoImportacao::BotaoCancelar if self.lista_completa() => CampoImportacao::Passphrase,
+            CampoImportacao::BotaoCancelar if progresso.lista_completa() => {
+                CampoImportacao::Passphrase
+            }
             CampoImportacao::BotaoCancelar => return,
             CampoImportacao::BotaoImportar => CampoImportacao::Passphrase,
             CampoImportacao::Passphrase => return,
@@ -345,13 +388,15 @@ impl Importacao {
         self.atualizar_sugestoes();
     }
 
-    /// Fixa a sugestão em destaque no campo e vai para o próximo. Sem
-    /// sugestão, só avança se a palavra já estiver inteira (a validação
-    /// final fica na confirmação).
+    /// Fixa a sugestão em destaque no campo e vai para o próximo. Campo vazio
+    /// não aceita sugestão: Enter/espaço só avançam, sem gravar palavra que o
+    /// operador não escolheu.
     pub fn aceitar_e_avancar(&mut self) {
         if let CampoImportacao::Palavra(i) = self.campo {
-            if let Some(palavra) = self.sugestoes.get(self.destaque) {
-                self.palavras[i] = (*palavra).to_string();
+            if !self.palavras[i].trim().is_empty() {
+                if let Some(palavra) = self.sugestoes.get(self.destaque) {
+                    self.palavras[i] = (*palavra).to_string();
+                }
             }
         }
         self.avancar();
@@ -1006,14 +1051,21 @@ impl App {
                     n += 1;
                 }
                 i.palavras = tentativa;
+                let progresso = i.progresso();
                 /* A frase secreta só entra com as 24 palavras inteiras; se o
                 que foi colado tem prefixo, o foco fica na primeira que falta. */
                 i.campo = if n < PALAVRAS {
                     CampoImportacao::Palavra(n)
-                } else if i.lista_completa() {
+                } else if progresso.lista_completa() {
                     CampoImportacao::Passphrase
                 } else {
-                    CampoImportacao::Palavra(i.primeiro_incompleto().unwrap_or(inicio))
+                    CampoImportacao::Palavra(progresso.fronteira.unwrap_or(inicio))
+                };
+                /* O ◄/► das opções do menu volta à palavra que estava em foco:
+                a frase secreta, alcançada com a lista inteira, volta à 24ª. */
+                i.ultima_palavra = match i.campo {
+                    CampoImportacao::Palavra(n) => n,
+                    _ => PALAVRAS - 1,
                 };
                 i.atualizar_sugestoes();
             }
@@ -1695,6 +1747,54 @@ mod testes {
             campo(&app),
             CampoImportacao::Passphrase,
             "da 24ª para as opções"
+        );
+    }
+
+    #[test]
+    fn enter_em_campo_vazio_nao_grava_palavra() {
+        /* Campo vazio tem sugestões (as dez listas), mas Enter não escolhe
+        nenhuma: a frase não pode ganhar palavra que o operador não apertou. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+        let primeira = |app: &App| app.importacao.as_ref().expect("aberta").palavras[0].clone();
+
+        app.enter_importacao();
+        assert_eq!(primeira(&app), "", "Enter no campo vazio não grava");
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "só avança");
+
+        app.cancelar_importacao();
+        app.abrir_importacao();
+        app.digitar_importacao(' ');
+        assert_eq!(primeira(&app), "", "espaço no campo vazio não grava");
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "só avança");
+
+        /* Com prefixo digitado, Enter continua aceitando a sugestão. */
+        app.cancelar_importacao();
+        app.abrir_importacao();
+        for c in "aband".chars() {
+            app.digitar_importacao(c);
+        }
+        app.enter_importacao();
+        assert!(
+            app.importacao.as_ref().expect("aberta").palavra_completa(0),
+            "o prefixo vira a palavra da lista"
+        );
+    }
+
+    #[test]
+    fn depois_de_colar_a_frase_as_setas_voltam_a_ultima_palavra() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        app.colar_importacao(&frase_valida());
+        assert_eq!(campo(&app), CampoImportacao::Passphrase);
+        app.retroceder_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(PALAVRAS - 1),
+            "◄ da frase secreta volta à 24ª, não à primeira"
         );
     }
 

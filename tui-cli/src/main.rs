@@ -346,8 +346,14 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::Sair => estado.sair = true,
         Acao::EscolherIdioma(lang) => estado.escolher_idioma(lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),
+        Acao::VoltarFonte => estado.voltar_idioma(),
         Acao::EscolherFonte(fonte) => escolher_fonte(estado, fonte),
-        Acao::RegistrarLancamento(indice) => registrar_lancamento(estado, indice),
+        Acao::RegistrarLancamento(indice) => {
+            /* O foco acompanha o clique: o Enter seguinte registra a face que o
+            operador apertou, não a que estava sob o ►. */
+            estado.focar_lancamento(indice);
+            registrar_lancamento(estado, indice);
+        }
         Acao::CancelarColeta => estado.cancelar_coleta(),
         Acao::ImportarFrase => estado.abrir_importacao(),
         Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
