@@ -1221,6 +1221,24 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
 }
 
 #[test]
+fn o_painel_de_sugestoes_aparece_sem_nada_digitado() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(
+        corpo.contains("abandon"),
+        "a lista do inglês já está visível"
+    );
+    assert!(
+        mapa.acoes
+            .iter()
+            .any(|(a, _)| matches!(a, Acao::EscolherSugestao(_))),
+        "as sugestões são clicáveis sem digitar"
+    );
+}
+
+#[test]
 fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
     let mut app = App::novo();
     app.abrir_importacao();

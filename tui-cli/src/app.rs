@@ -6,6 +6,7 @@ use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
 use bip39::Language;
 use std::borrow::Cow;
+use std::collections::HashSet;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -73,8 +74,9 @@ pub struct Importacao {
     pub campo: CampoImportacao,
     pub passphrase: String,
     /// Sugestões do campo em foco, na ordem oficial de cada lista, sem
-    /// repetição; a palavra digitada inteira vem primeiro. Vazio nas
-    /// frases secreta e nos campos sem texto.
+    /// repetição; a palavra digitada inteira vem primeiro. No campo vazio
+    /// entram todas as palavras das listas candidatas. Vazio nas frases
+    /// secreta e nos botões.
     pub sugestoes: Vec<&'static str>,
     /// Sugestão em destaque (Enter aceita esta).
     pub destaque: usize,
@@ -130,13 +132,16 @@ fn prefixo_aceito(palavras: &[String], indice: usize, prefixo: &str) -> bool {
 
 impl Importacao {
     pub fn nova() -> Self {
-        Importacao {
+        let mut importacao = Importacao {
             palavras: std::array::from_fn(|_| String::new()),
             campo: CampoImportacao::Palavra(0),
             passphrase: String::new(),
             sugestoes: Vec::new(),
             destaque: 0,
-        }
+        };
+        /* O campo já nasce com a lista das palavras candidatas à vista. */
+        importacao.atualizar_sugestoes();
+        importacao
     }
 
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
@@ -165,20 +170,21 @@ impl Importacao {
             CampoImportacao::Palavra(i) => {
                 let prefixo = normalizar(self.palavras[i].trim());
                 let mut saida: Vec<&'static str> = Vec::new();
-                if !prefixo.is_empty() {
-                    for lang in self.listas_anteriores(i) {
-                        for palavra in lang.words_by_prefix_iter(&prefixo) {
-                            if !saida.contains(&palavra) {
-                                saida.push(palavra);
-                            }
+                /* Sem prefixo a lista não fica vazia: entram todas as
+                palavras candidatas (na primeira, as dez listas). */
+                let mut vistos: HashSet<&'static str> = HashSet::new();
+                for lang in self.listas_anteriores(i) {
+                    for palavra in lang.words_by_prefix_iter(&prefixo) {
+                        if vistos.insert(palavra) {
+                            saida.push(palavra);
                         }
                     }
-                    /* A palavra já completa fica no topo: Enter a confirma
-                    sem trocá-la pela primeira da lista. */
-                    if let Some(pos) = saida.iter().position(|p| *p == prefixo) {
-                        let exata = saida.remove(pos);
-                        saida.insert(0, exata);
-                    }
+                }
+                /* A palavra já completa fica no topo: Enter a confirma
+                sem trocá-la pela primeira da lista. */
+                if let Some(pos) = saida.iter().position(|p| *p == prefixo) {
+                    let exata = saida.remove(pos);
+                    saida.insert(0, exata);
                 }
                 saida
             }
@@ -1306,6 +1312,27 @@ mod testes {
         app.voltar_idioma();
         assert!(app.idioma_pendente);
         assert!(app.idioma_escolhido.is_none());
+    }
+
+    #[test]
+    fn o_campo_vazio_ja_mostra_as_palavras_candidatas() {
+        let mut i = Importacao::nova();
+        i.atualizar_sugestoes();
+        assert!(!i.sugestoes.is_empty(), "a lista aparece sem nada digitado");
+        assert!(i.sugestoes.contains(&"abandon"), "palavra do inglês");
+        assert!(i.sugestoes.contains(&"abacate"), "palavra do português");
+
+        /* Depois de uma palavra, o campo vazio mostra só o idioma dela. */
+        i.palavras[0] = "abacate".to_string();
+        i.campo = CampoImportacao::Palavra(1);
+        i.atualizar_sugestoes();
+        assert_eq!(i.sugestoes.len(), 2048, "a lista inteira do português");
+        assert!(
+            i.sugestoes
+                .iter()
+                .all(|p| Language::Portuguese.find_word(p).is_some()),
+            "nenhuma sugestão de fora do português"
+        );
     }
 
     #[test]
