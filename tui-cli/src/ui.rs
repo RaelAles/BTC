@@ -340,8 +340,8 @@ fn desenhar_menu(
 fn atalhos(app: &App) -> Vec<&'static str> {
     if app.importacao.is_some() {
         vec![
-            "[ ▲ ▼ ] campo ou cancelar",
-            "[ ◄ ► ] mover",
+            "[ ▲ ▼ ] sugestões",
+            "[ ◄ ► ] palavras",
             "[ enter ] aceitar",
             "[ esc ] voltar",
         ]
@@ -1037,10 +1037,10 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
 /// primeira palavra consulta as dez. Enter aceita a
-/// sugestão em destaque e avança; na frase secreta, Enter confirma. Para frente
-/// o foco só sai da palavra com ela inteira; com a palavra vazia ou só prefixo,
-/// Tab/↓ alternam entre o campo e o `cancelar`, e a frase secreta só entra com
-/// as 24 palavras completas.
+/// sugestão em destaque e avança; na frase secreta, Enter confirma. ↑/↓
+/// percorrem as sugestões e, no fim delas, as opções do menu (frase secreta →
+/// importar → cancelar); ◄/► andam entre as palavras preenchidas e a última
+/// não preenchida.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
