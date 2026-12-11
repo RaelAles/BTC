@@ -44,7 +44,8 @@ a frase secreta opcional (que entra no PBKDF2), com o rótulo e o valor em
 linhas separadas; depois de outra linha em branco, vêm o contador e o idioma.
 As faixas ficam centralizadas, o número de cada palavra e o rótulo da frase
 secreta usam a cor dos botões, e o valor digitado usa a mesma cor das palavras
-da lista. O bloco todo —
+da lista. O foco não desloca o rótulo nem o valor: o `►` e o cursor aparecem
+nas laterais, sem mudar a posição centralizada. O bloco todo —
 grade, frase secreta, legendas, sugestões (até oito linhas) e botões — fica
 centralizado verticalmente entre o título e a marca, com margens iguais. Os
 botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
@@ -158,7 +159,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 57 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 58 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
