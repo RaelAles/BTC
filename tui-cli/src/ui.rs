@@ -714,8 +714,8 @@ fn nome_idioma(lang: Language) -> &'static str {
 }
 
 /// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
-/// ordem da frase), a frase secreta logo abaixo, o contador e o idioma
-/// centralizados, e um painel de sugestões embaixo. O bloco todo é centralizado
+/// ordem da frase), a frase secreta logo abaixo, o idioma centralizado e um
+/// painel de sugestões embaixo. O bloco todo é centralizado
 /// verticalmente e o painel reserva até oito linhas, para a tela não pular
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem; a primeira palavra consulta as dez. Enter aceita a
@@ -764,7 +764,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         + 1 /* respiro */
         + 2 /* frase secreta: rótulo e valor */
         + 1 /* respiro */
-        + 2 /* legendas */
+        + 1 /* legenda do idioma */
         + 2 /* botões, um abaixo do outro */;
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
@@ -868,24 +868,9 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         ));
     }
 
-    /* Contador e idioma, centralizados uma linha abaixo do valor. */
-    let y_contador = y_valor + 2;
-    let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
-    if visivel(y_contador) {
-        let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
-                Style::new().fg(cor),
-            )))
-            .alignment(Alignment::Center),
-            Rect::new(area.x, y_contador, area.width, 1),
-        );
-    }
-
     /* O idioma vem das palavras anteriores: uma só lista, quando ela fecha; as
        dez, quando ainda não há palavra anterior ou quando nada fecha. */
-    let y_meta = y_contador + 1;
+    let y_meta = y_valor + 2;
     let (meta, cor_meta) = match imp.campo {
         CampoImportacao::Palavra(0) => ("[ idioma: todas as listas ]".to_string(), t.dim),
         CampoImportacao::Palavra(i) => legenda_listas(&imp.listas_anteriores(i), t),
