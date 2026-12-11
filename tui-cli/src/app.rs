@@ -655,6 +655,16 @@ impl App {
         self.idioma_escolhido = Some(coleta.idioma);
     }
 
+    /// Põe o foco na opção `indice` da coleta, sem registrar nada. Dígito fora
+    /// da grade (9 no dado, 3 na moeda) não mexe no foco.
+    pub fn focar_lancamento(&mut self, indice: usize) {
+        if let Some(coleta) = self.coleta.as_mut() {
+            if coleta.fonte.bit(indice).is_some() {
+                coleta.foco = indice;
+            }
+        }
+    }
+
     pub fn registrar_lancamento(&mut self, indice: usize) {
         if let Some(coleta) = self.coleta.as_mut() {
             coleta.registrar(indice);
@@ -1187,6 +1197,27 @@ mod testes {
         assert!(m.no_voltar(), "↓ da coroa vai ao voltar");
         m.mover(1);
         assert_eq!(m.foco, 0, "↓ do voltar volta ao cara");
+    }
+
+    #[test]
+    fn o_atalho_da_coleta_deixa_a_seta_na_face_apertada() {
+        let mut app = App::novo();
+        app.escolher_idioma(Language::English);
+        app.iniciar_coleta(Fonte::Dado);
+
+        app.focar_lancamento(4);
+        app.registrar_lancamento(4);
+        let coleta = app.coleta.as_ref().expect("coleta");
+        assert_eq!(coleta.foco, 4, "a seta vai para o 5");
+        assert_eq!(coleta.n, 1, "e o bit dele entra");
+        assert!(!coleta.no_voltar());
+
+        /* Dígito fora da grade não mexe no foco nem registra. */
+        app.focar_lancamento(8);
+        app.registrar_lancamento(8);
+        let coleta = app.coleta.as_ref().expect("coleta");
+        assert_eq!(coleta.foco, 4, "o 9 não tem face para focar");
+        assert_eq!(coleta.n, 1);
     }
 
     #[test]

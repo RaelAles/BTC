@@ -195,7 +195,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
-       bit, backspace desfaz e Esc volta à fonte. Aos 256 a frase nasce. */
+       bit (o dígito também deixa a seta na face apertada), backspace desfaz e
+       Esc volta à fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
@@ -216,6 +217,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Char(digito) => {
                 if let Some(n) = digito.to_digit(10) {
                     if n >= 1 {
+                        /* A seta vai para a face apertada, além do bit. */
+                        estado.focar_lancamento(n as usize - 1);
                         registrar_lancamento(estado, n as usize - 1);
                     }
                 }
