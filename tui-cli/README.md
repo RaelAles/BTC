@@ -19,7 +19,11 @@ Coluna da esquerda, clicável com o mouse, e equivalente no teclado:
 
 Dentro das telas: `Enter` gera com o CSPRNG, `b` abre o campo de 256 bits
 (só `0` e `1`, 256 deles), `r` mostra a frase, `x` mostra as `xprv`, `t` troca
-o tema, `q` sai.
+o tema, `q` sai. Os dois caminhos de geração abrem a tela de idioma: as dez
+listas oficiais do BIP39, no próprio idioma e em ordem alfabética. Setas e
+`Enter` percorrem, o clique escolhe e `Esc` volta sem gerar. A escolha não é
+lembrada: cada geração pergunta de novo, e os bits pendentes são zerados ao
+serem usados ou descartados.
 
 Duas consequências do terminal que valem saber:
 
@@ -53,6 +57,7 @@ Transportado do CSS para o terminal:
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
+| `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
 | botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
@@ -60,7 +65,7 @@ a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
 movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
 foco só) e link de salto.
 
-Três adaptações, e o motivo:
+Quatro adaptações, e o motivo:
 
 1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
    produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
@@ -70,6 +75,10 @@ Três adaptações, e o motivo:
 3. **escuro é o padrão** (VG-FND-04). O tema do sistema é lido de `COLORFGBG`
    quando existe; `NO_COLOR` desliga a cor e mantém a moldura. O claro só entra
    por escolha da sessão, como no sistema.
+4. **tela de idioma sem memória** — o sistema lembra o idioma só na sessão e
+   marca o item em vigor; aqui nada é lembrado, porque o idioma muda a frase de
+   24 palavras e a derivação. O `►` que no menu marca o item em vigor vira o
+   foco do teclado na lista, e a escolha termina quando a tela fecha.
 
 ## Como testar
 
@@ -78,7 +87,7 @@ Os testes são os mesmos vetores oficiais que o `npm test` roda contra o Cofre
 
 ```bash
 cd tui-cli
-cargo test --locked          # 29 testes: vetores oficiais, telas, tokens, clique e entropia
+cargo test --locked          # 31 testes: vetores oficiais, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre o menu (Gerar / Chave / Assinar)
 ```
 
