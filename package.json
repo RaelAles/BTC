@@ -10,6 +10,7 @@
     "build": "node scripts/build-assets.mjs",
     "check:assets": "node scripts/build-assets.mjs --check",
     "check:core": "node scripts/check-core-concordance.mjs",
+    "check:tui": "node scripts/check-tui-parity.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "predeploy": "npm run build",
