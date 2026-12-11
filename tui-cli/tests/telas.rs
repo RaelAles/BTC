@@ -678,6 +678,52 @@ fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
 }
 
 #[test]
+fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    let linhas: Vec<&str> = corpo.lines().collect();
+    let topo = linhas
+        .iter()
+        .position(|l| l.contains("►01"))
+        .expect("o primeiro campo aparece");
+
+    /* A numeração desce: 1..8 na primeira coluna, 9..16 na segunda, 17..24 na
+       terceira, em vez de 1 2 3 na horizontal. */
+    assert!(linhas[topo].contains("09"), "9 abre a segunda coluna");
+    assert!(linhas[topo].contains("17"), "17 abre a terceira coluna");
+    assert!(linhas[topo + 7].contains("08"), "8 fecha a primeira coluna");
+    assert!(linhas[topo + 7].contains("16"), "16 fecha a segunda coluna");
+    assert!(linhas[topo + 7].contains("24"), "24 fecha a terceira coluna");
+
+    /* Os retângulos clicáveis dizem onde cada campo está: as três colunas
+       partem do mesmo topo, descem uma linha por palavra e o bloco tem as
+       mesmas margens dos dois lados. */
+    let campo = |i: usize| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| match a {
+                Acao::FocarImportacao(CampoImportacao::Palavra(n)) if *n == i => Some(*r),
+                _ => None,
+            })
+            .expect("campo clicável")
+    };
+    let (c0, c1, c8, c16) = (campo(0), campo(1), campo(8), campo(16));
+    assert_eq!(c0.y, c8.y, "9 começa no topo da segunda coluna");
+    assert_eq!(c8.y, c16.y, "17 começa no topo da terceira coluna");
+    assert_eq!(c1.y, c0.y + 1, "2 desce na primeira coluna");
+    assert_eq!(c8.x - c0.x, c16.x - c8.x, "as colunas têm o mesmo passo");
+    let area = corpo_do_card();
+    let esquerda = c0.x - area.x;
+    let direita = area.x + area.width - (c16.x + c16.width);
+    assert!(
+        esquerda.abs_diff(direita) <= 1,
+        "grade centralizada: {esquerda} à esquerda, {direita} à direita"
+    );
+}
+
+#[test]
 fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     let dir = pasta_temporaria("seletor");
     fs::create_dir_all(dir.join("sub")).expect("subpasta");
