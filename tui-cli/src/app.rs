@@ -673,11 +673,15 @@ impl Seletor {
 }
 
 pub struct App {
-    /// Primeira tela: `gerar` e `restaurar`, centralizados, e `sair` uma linha
-    /// abaixo. Nada é gravado; a escolha vive só na memória desta sessão.
+    /// Primeira tela: `gerar`, `restaurar` e `sobre`, centralizados, e `sair`
+    /// uma linha abaixo. Nada é gravado; a escolha vive só na memória desta
+    /// sessão.
     pub inicial: bool,
-    /// Item em foco na tela inicial: 0 = gerar, 1 = restaurar, 2 = sair.
+    /// Item em foco na tela inicial: 0 = gerar, 1 = restaurar, 2 = sobre,
+    /// 3 = sair.
     pub foco_inicial: usize,
+    /// A tela `Sobre` está aberta sobre a tela inicial.
+    pub sobre: bool,
     /// Pedido de saída vindo de um item do menu (`sair`).
     pub sair: bool,
     pub aba: Aba,
@@ -723,6 +727,7 @@ impl App {
         App {
             inicial: true,
             foco_inicial: 0,
+            sobre: false,
             sair: false,
             aba: Aba::Chave,
             claro: ambiente.claro,
@@ -771,6 +776,17 @@ impl App {
         }
         self.inicial = false;
         self.aba = aba;
+    }
+
+    /// Abre a explicação do que é a ferramenta. Nada é lido nem gravado.
+    pub fn abrir_sobre(&mut self) {
+        self.sobre = true;
+        self.aviso = None;
+    }
+
+    /// Fecha a explicação e devolve a tela inicial, com o foco onde estava.
+    pub fn fechar_sobre(&mut self) {
+        self.sobre = false;
     }
 
     /// Abre a escolha de idioma. O cursor começa no primeiro item e a escolha
