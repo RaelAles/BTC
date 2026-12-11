@@ -41,7 +41,7 @@ Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
 (1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
 a frase secreta opcional (que entra no PBKDF2), com o rótulo e o valor em
-linhas separadas; depois de outra linha em branco, vêm o contador e o idioma.
+linhas separadas; depois de outra linha em branco, vem a legenda do idioma.
 As faixas ficam centralizadas, o número de cada palavra e o rótulo da frase
 secreta usam a cor dos botões, e o valor digitado usa a mesma cor das palavras
 da lista. O foco não desloca o rótulo nem o valor: o `►` e o cursor aparecem
