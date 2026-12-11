@@ -2,6 +2,7 @@
 //! núcleo (`entropia` e `contas`) e guardam o resultado para a tela.
 
 use crate::contas::Derivada;
+use crate::tema::{self, Tema};
 use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -44,6 +45,8 @@ pub struct Chave {
 
 pub struct App {
     pub aba: Aba,
+    /// Tema do sistema no arranque; a escolha do rodapé vale para a sessão.
+    pub claro: bool,
     pub chave: Option<Chave>,
     /// A frase só aparece depois de um gesto explícito (`r`).
     pub revelar_frase: bool,
@@ -58,11 +61,21 @@ impl App {
     pub fn novo() -> Self {
         App {
             aba: Aba::Gerar,
+            claro: tema::do_ambiente().claro,
             chave: None,
             revelar_frase: false,
             revelar_xprv: false,
             entrada_bits: None,
             aviso: None,
+        }
+    }
+
+    /// Tokens em vigor. O claro só entra por escolha explícita na sessão.
+    pub fn tema(&self) -> Tema {
+        if self.claro {
+            tema::claro()
+        } else {
+            tema::escuro()
         }
     }
 
