@@ -449,6 +449,17 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema)
     Rect::new(area.x, y, largura, 1)
 }
 
+/// Rótulo de ação sem o atalho ao lado: caixa alta em `--accent`.
+fn botao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, t: &Tema) -> Rect {
+    let texto = rotulo.to_uppercase();
+    let largura = (texto.chars().count() as u16).min(area.width);
+    f.render_widget(
+        Paragraph::new(Line::from(Span::styled(texto, Style::new().fg(t.accent)))),
+        Rect::new(area.x, y, area.width, 1),
+    );
+    Rect::new(area.x, y, largura, 1)
+}
+
 fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t: &Tema) {
     if altura == 0 || y >= area.y + area.height {
         return;
@@ -726,7 +737,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         + 1 /* frase secreta */
         + 1 /* respiro */
         + 2 /* legendas */
-        + 1 /* botões */
+        + 2 /* botões, um abaixo do outro */
         + u16::from(tem_erro);
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
@@ -918,35 +929,28 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
 
     if visivel(y_acoes) {
-        let botao = acao(
+        let importar = botao(
             f,
             Rect::new(x0, y_acoes, largura_conteudo, 1),
             y_acoes,
             "importar",
-            "enter",
             t,
         );
-        acoes.push((Acao::ConfirmarImportacao, botao));
-        /* Largura do rótulo com o atalho, para o cancelar não encostar. */
-        let desloc = ("importar".len() + 2 + "[ enter ]".len() + 3) as u16;
-        let botao = acao(
+        acoes.push((Acao::ConfirmarImportacao, importar));
+    }
+    if visivel(y_acoes + 1) {
+        let cancelar = botao(
             f,
-            Rect::new(
-                x0.saturating_add(desloc),
-                y_acoes,
-                largura_conteudo.saturating_sub(desloc),
-                1,
-            ),
-            y_acoes,
+            Rect::new(x0, y_acoes + 1, largura_conteudo, 1),
+            y_acoes + 1,
             "cancelar",
-            "esc",
             t,
         );
-        acoes.push((Acao::CancelarImportacao, botao));
+        acoes.push((Acao::CancelarImportacao, cancelar));
     }
 
     if let Some(aviso) = &imp.aviso {
-        let y_erro = y_acoes + 1;
+        let y_erro = y_acoes + 2;
         if visivel(y_erro) {
             f.render_widget(
                 Paragraph::new(Line::from(vec![
