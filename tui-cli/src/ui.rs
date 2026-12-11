@@ -722,9 +722,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
             let x = x0 + (i / linhas as usize) as u16 * passo;
             let largura = coluna;
             let focado = imp.campo == CampoImportacao::Palavra(i);
-            let (cor_num, marcador) = if focado { (t.support, "►") } else { (t.dim, " ") };
-            let prefixo = format!("{marcador}{:02} ", i + 1);
-            let disponivel = (largura as usize).saturating_sub(prefixo.chars().count());
+            let (cor_marca, marcador) = if focado { (t.support, "►") } else { (t.dim, " ") };
+            let numero = format!("{:02} ", i + 1);
+            /* O número usa a cor dos botões; só o ► do foco muda. */
+            let disponivel = (largura as usize)
+                .saturating_sub(marcador.chars().count() + numero.chars().count());
             let mut texto = imp.palavras[i].clone();
             if focado {
                 texto.push('_');
@@ -739,7 +741,8 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
             };
             f.render_widget(
                 Paragraph::new(Line::from(vec![
-                    Span::styled(prefixo, Style::new().fg(cor_num)),
+                    Span::styled(marcador.to_string(), Style::new().fg(cor_marca)),
+                    Span::styled(numero, Style::new().fg(t.accent)),
                     Span::styled(texto, Style::new().fg(cor)),
                 ])),
                 Rect::new(x, linha, largura, 1),
@@ -752,36 +755,37 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
     y += linhas;
 
-    /* Frase secreta logo abaixo da grade, centralizada como as legendas. */
-    let y_senha = y;
+    /* Uma linha em branco separa a grade da frase secreta e a frase secreta
+       das legendas; as três faixas ficam centralizadas. */
+    let y_senha = y + 1;
     let focado_senha = imp.campo == CampoImportacao::Passphrase;
     if visivel(y_senha) {
-        let prefixo = if focado_senha {
-            "► frase secreta: "
-        } else {
-            "frase secreta: "
-        };
+        let mut spans = Vec::new();
+        let mut largura_prefixo = 0usize;
+        if focado_senha {
+            spans.push(Span::styled("► ", Style::new().fg(t.support)));
+            largura_prefixo += 2;
+        }
+        let rotulo = "frase secreta: ";
+        spans.push(Span::styled(rotulo, Style::new().fg(t.accent)));
+        largura_prefixo += rotulo.chars().count();
+
+        let placeholder = !focado_senha && imp.passphrase.is_empty();
         let mut valor = if focado_senha {
             format!("{}_", imp.passphrase)
-        } else if imp.passphrase.is_empty() {
+        } else if placeholder {
             "[ vazia ]".to_string()
         } else {
             imp.passphrase.clone()
         };
-        let disponivel = (area.width as usize).saturating_sub(prefixo.chars().count());
+        let disponivel = (area.width as usize).saturating_sub(largura_prefixo);
         valor = encurtar_inicio(&valor, disponivel.max(1));
+        spans.push(Span::styled(
+            valor,
+            Style::new().fg(if placeholder { t.dim } else { t.accent }),
+        ));
         f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(
-                    prefixo,
-                    Style::new().fg(if focado_senha { t.support } else { t.dim }),
-                ),
-                Span::styled(
-                    valor,
-                    Style::new().fg(if focado_senha { t.fg } else { t.dim }),
-                ),
-            ]))
-            .alignment(Alignment::Center),
+            Paragraph::new(Line::from(spans)).alignment(Alignment::Center),
             Rect::new(area.x, y_senha, area.width, 1),
         );
         acoes.push((
@@ -790,8 +794,8 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         ));
     }
 
-    /* Contador e idioma, centralizados abaixo da frase secreta. */
-    let y_contador = y_senha + 1;
+    /* Contador e idioma, centralizados uma linha abaixo da frase secreta. */
+    let y_contador = y_senha + 2;
     let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
     if visivel(y_contador) {
         let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
@@ -807,7 +811,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
 
     /* O idioma vem das palavras anteriores: uma só lista, quando ela fecha; as
        dez, quando ainda não há palavra anterior ou quando nada fecha. */
-    let y_meta = y_senha + 2;
+    let y_meta = y_contador + 1;
     let (meta, cor_meta) = match imp.campo {
         CampoImportacao::Palavra(i) => {
             let listas = imp.listas_anteriores(i);
