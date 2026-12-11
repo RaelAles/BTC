@@ -11,28 +11,36 @@ de nenhum caminho de publicação.
 
 ## Menu
 
-Coluna da esquerda, clicável com o mouse, e equivalente no teclado:
+A abertura é amnésica: nada é lido nem gravado no sistema. A primeira tela
+traz só duas opções, centralizadas no card:
 
 | Item | Mouse | Teclado |
 | --- | --- | --- |
-| Gerar | clique | `1`, `↑↓`, `Tab` |
-| Chave | clique | `2` |
-| Assinar | clique | `3` |
+| Gerar | clique | `1`, `↑↓`, `Tab`, `Enter` |
+| Restaurar | clique | `2`, `↑↓`, `Tab`, `Enter` |
 
-Dentro das telas: `Enter` gera com o CSPRNG, `b` abre o campo de 256 bits
-(só `0` e `1`, 256 deles), `r` mostra a frase, `x` mostra as `xprv`, `t` troca
-o tema, `q` sai. Os dois caminhos de geração abrem a tela de idioma: as dez
-listas oficiais do BIP39, no próprio idioma e em ordem alfabética. Setas e
-`Enter` percorrem, o clique escolhe e `Esc` volta sem gerar. A escolha não é
-lembrada: cada geração pergunta de novo, e os bits pendentes são zerados ao
-serem usados ou descartados.
+`Gerar` abre a escolha da lista BIP39 (as dez oficiais, no próprio idioma e em
+ordem alfabética) e gera com o CSPRNG do sistema. Setas e `Enter` percorrem, o
+clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada: cada geração
+pergunta de novo. `Restaurar` abre a importação das 24 palavras. `Esc` e `q`
+saem.
+
+Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
+
+| Item | Mouse | Teclado |
+| --- | --- | --- |
+| Chave | clique | `1`, `↑↓`, `Tab` |
+| Assinar | clique | `2` |
+| Sair | clique | `3`, `q`, `Esc` |
+
+Dentro das telas: `r` mostra a frase, `x` mostra as `xprv`, `t` troca o tema.
 
 Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras (a lista
 do BIP39 sai da própria frase) e a frase secreta opcional, que entra no PBKDF2.
 A importação usa um campo com as 24 palavras — não 24 campos com sugestões como
 o Cofre — e a validação é a mesma: a frase tem de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
-grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. O menu
+grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. A coluna
 da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
 
 Quatro consequências do terminal que valem saber:
@@ -120,8 +128,8 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 36 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
-cargo run --locked           # abre o menu (Gerar / Chave / Assinar)
+cargo test --locked          # 35 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo run --locked           # abre na tela gerar / restaurar
 ```
 
 Para ver a derivação de uma frase (a frase vem da entrada padrão; nada de
@@ -254,9 +262,9 @@ operação, sem rede. O que muda:
 2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas, só com
    `bitcoin`/`libsecp256k1`; critérios 1 e 3 verdes (`cargo test --locked` e
    `npm run check:tui`).
-   ✅ **Casca da interface** (antecipada): menu clicável, telas Gerar e Chave
-   funcionando sobre o núcleo. O desenho é conferido no buffer
-   (`tests/telas.rs`), inclusive a posição de cada botão clicável.
+   ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
+   clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
+   no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
 3. ✅ **Leitura de PSBT v0 e revisão**: valor, destino, troco, taxa, vsize,
    locktime, sequência e as recusas do `analyzePsbt`, com `tests/psbt.rs`
    comparando com os vetores do Cofre.

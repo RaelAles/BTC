@@ -52,12 +52,14 @@ pub const IDIOMAS: [(Language, &str); 10] = [
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
-    GerarDoSistema,
-    DigitarBits,
-    ConfirmarBits,
-    CancelarBits,
+    /// Tela inicial: abre a escolha de idioma e gera com o CSPRNG.
+    IniciarGerar,
+    /// Tela inicial: abre a importação das 24 palavras.
+    IniciarRestaurar,
     MostrarFrase,
     MostrarChavesPrivadas,
+    /// Encerra a sessão; nada é gravado.
+    Sair,
     Tema,
     /// Item da lista de idiomas escolhido: gera com aquela palavra BIP39.
     EscolherIdioma(Language),
@@ -143,47 +145,62 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     regua(f, area, area.y + area.height - 3, &t);
     regua(f, area, area.y + area.height - 1, &t);
 
+    /* A tela inicial não tem coluna de menu: as duas opções ficam no centro
+       do card, empilhadas, e o clique acerta o rótulo. */
     let corpo = Rect::new(area.x, area.y + 1, area.width, area.height - 4);
-    let coluna = Rect::new(corpo.x, corpo.y, LARGURA_MENU, corpo.height);
-    let conteudo = Rect::new(
-        corpo.x + LARGURA_MENU,
-        corpo.y,
-        corpo.width - LARGURA_MENU,
-        corpo.height,
-    );
     let status = Rect::new(area.x, area.y + area.height - 2, area.width, 1);
 
-    let abas = desenhar_menu(f, app, coluna, &t);
-    if corpo.height > 0 {
-        for y in corpo.y..corpo.y + corpo.height {
-            f.render_widget(
-                Paragraph::new("|").style(Style::new().fg(t.line)),
-                Rect::new(coluna.x + coluna.width - 1, y, 1, 1),
-            );
-        }
-    }
-
-    desenhar_marca(f, conteudo, &t);
-    /* O respiro interno do `.content`: a tela não encosta na moldura nem na
-       régua vertical, como no sistema. */
-    let tela = Rect::new(
-        conteudo.x + RESPIRO_H,
-        conteudo.y + RESPIRO_V,
-        conteudo.width.saturating_sub(RESPIRO_H * 2),
-        conteudo.height.saturating_sub(RESPIRO_V * 2),
-    );
-    let mut acoes = if app.importacao.is_some() {
-        tela_importar(f, app, tela, &t)
-    } else if app.seletor.is_some() {
-        tela_arquivo(f, app, tela, &t)
-    } else if app.idioma_pendente.is_some() {
-        tela_idioma(f, app, tela, &t)
+    let (marca, tela, abas, mut acoes) = if app.inicial {
+        let corpo = Rect::new(
+            corpo.x + RESPIRO_H,
+            corpo.y + RESPIRO_V,
+            corpo.width.saturating_sub(RESPIRO_H * 2),
+            corpo.height.saturating_sub(RESPIRO_V * 2),
+        );
+        (corpo, corpo, Vec::new(), Vec::new())
     } else {
-        match app.aba {
-            Aba::Gerar => tela_gerar(f, app, tela, &t),
+        let coluna = Rect::new(corpo.x, corpo.y, LARGURA_MENU, corpo.height);
+        let conteudo = Rect::new(
+            corpo.x + LARGURA_MENU,
+            corpo.y,
+            corpo.width.saturating_sub(LARGURA_MENU),
+            corpo.height,
+        );
+        let (abas, sair) = desenhar_menu(f, app, coluna, &t);
+        if corpo.height > 0 {
+            for y in corpo.y..corpo.y + corpo.height {
+                f.render_widget(
+                    Paragraph::new("|").style(Style::new().fg(t.line)),
+                    Rect::new(coluna.x + coluna.width - 1, y, 1, 1),
+                );
+            }
+        }
+        /* O respiro interno do `.content`: a tela não encosta na moldura nem na
+           régua vertical, como no sistema. */
+        let tela = Rect::new(
+            conteudo.x + RESPIRO_H,
+            conteudo.y + RESPIRO_V,
+            conteudo.width.saturating_sub(RESPIRO_H * 2),
+            conteudo.height.saturating_sub(RESPIRO_V * 2),
+        );
+        let acoes = sair.into_iter().collect();
+        (conteudo, tela, abas, acoes)
+    };
+    desenhar_marca(f, marca, &t);
+
+    if app.importacao.is_some() {
+        acoes.extend(tela_importar(f, app, tela, &t));
+    } else if app.seletor.is_some() {
+        acoes.extend(tela_arquivo(f, app, tela, &t));
+    } else if app.idioma_pendente {
+        acoes.extend(tela_idioma(f, app, tela, &t));
+    } else if app.inicial {
+        acoes.extend(tela_inicial(f, app, tela, &t));
+    } else {
+        acoes.extend(match app.aba {
             Aba::Chave => tela_chave(f, app, tela, &t),
             Aba::Assinar => tela_assinar(f, app, tela, &t),
-        }
+        });
     };
     acoes.extend(desenhar_status(f, app, status, &t));
 
@@ -225,7 +242,12 @@ fn desenhar_marca(f: &mut Frame, conteudo: Rect, t: &Tema) {
     }
 }
 
-fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, Rect)> {
+fn desenhar_menu(
+    f: &mut Frame,
+    app: &App,
+    coluna: Rect,
+    t: &Tema,
+) -> (Vec<(Aba, Rect)>, Option<(Acao, Rect)>) {
     let interno = Rect::new(
         coluna.x + 1,
         coluna.y + RESPIRO_V,
@@ -235,9 +257,7 @@ fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, 
     let abas = abas_de(interno);
     /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
        tela nova é quem responde, como a tela de idiomas do sistema. */
-    let modal = app.idioma_pendente.is_some()
-        || app.importacao.is_some()
-        || app.seletor.is_some();
+    let modal = app.idioma_pendente || app.importacao.is_some() || app.seletor.is_some();
     for (aba, r) in &abas {
         let atual = !modal && *aba == app.aba;
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
@@ -253,10 +273,22 @@ fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, 
             Rect::new(r.x, r.y, r.width, 1),
         );
     }
-    if modal {
-        Vec::new()
+    /* `sair` fecha a lista, na mesma coluna e no mesmo passo dos itens. Não é
+       uma aba: só o clique, `3`, `q` ou `Esc` o acionam. */
+    let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
+    let sair = if !modal && y < interno.y + interno.height {
+        f.render_widget(
+            Paragraph::new(Line::from("  SAIR")).style(Style::new().fg(t.accent)),
+            Rect::new(interno.x, y, interno.width, 1),
+        );
+        Some((Acao::Sair, Rect::new(interno.x, y, interno.width, 1)))
     } else {
-        abas
+        None
+    };
+    if modal {
+        (Vec::new(), None)
+    } else {
+        (abas, sair)
     }
 }
 
@@ -354,19 +386,6 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema)
     Rect::new(area.x, y, largura, 1)
 }
 
-/// Prosa: lista com marcador `-` em `--support`, como no sistema.
-fn lista(linhas: &[&str], t: &Tema) -> Vec<Line<'static>> {
-    linhas
-        .iter()
-        .map(|texto| {
-            Line::from(vec![
-                Span::styled("- ", Style::new().fg(t.support)),
-                Span::styled(texto.to_string(), Style::new().fg(t.fg)),
-            ])
-        })
-        .collect()
-}
-
 fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t: &Tema) {
     if altura == 0 || y >= area.y + area.height {
         return;
@@ -384,95 +403,43 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
     Line::from(Span::styled(texto, Style::new().fg(t.dim)))
 }
 
-/* ------------------------------------------------------------------- gerar */
+/* ---------------------------------------------------------------- inicial */
 
-fn tela_gerar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
-    titulo(f, area, "Gerar", t);
+/// Primeira tela: só `gerar` e `restaurar`, empilhados no centro do card.
+/// Nada é lido nem gravado: o estado nasce vazio a cada execução.
+fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    let itens = [("gerar", Acao::IniciarGerar), ("restaurar", Acao::IniciarRestaurar)];
     let mut acoes = Vec::new();
-    let topo = area.y + 3;
-
-    if let Some(bits) = app.bits_digitados() {
-        escrever(
-            f,
-            area,
-            topo,
-            1,
-            vec![metadado(
-                "256 bits, só 0 e 1. Enter confirma, Esc cancela.".to_string(),
-                t,
-            )],
-            t,
-        );
-
-        /* .field-box: régua em cima, fio nos lados, régua embaixo, e o valor
-           dentro. A caixa é o campo; o texto digitado mora nela. */
-        let caixa = Rect::new(area.x, topo + 2, area.width, 3);
-        regua(f, caixa, caixa.y, t);
-        regua(f, caixa, caixa.y + 2, t);
-        f.render_widget(
-            Paragraph::new("|").style(Style::new().fg(t.accent)),
-            Rect::new(caixa.x, caixa.y + 1, 1, 1),
-        );
-        f.render_widget(
-            Paragraph::new("|").style(Style::new().fg(t.accent)),
-            Rect::new(caixa.x + caixa.width - 1, caixa.y + 1, 1, 1),
-        );
-
-        let mut mostrados = String::new();
-        for (i, c) in bits.chars().enumerate() {
-            if i > 0 && i % 8 == 0 {
-                mostrados.push(' ');
-            }
-            mostrados.push(c);
+    let topo = area.y + area.height.saturating_sub(itens.len() as u16) / 2;
+    for (i, (rotulo, acao)) in itens.iter().enumerate() {
+        let y = topo + i as u16;
+        if y >= area.y + area.height {
+            break;
         }
+        let (cor, marcador) = if i == app.foco_inicial {
+            (t.support, Some("►"))
+        } else {
+            (t.accent, None)
+        };
+        /* O rótulo é centrado sozinho; o marcador fica na coluna à esquerda,
+           para as duas opções partilharem o mesmo eixo. */
+        let texto = rotulo.to_uppercase();
+        let largura = texto.chars().count() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(mostrados, Style::new().fg(t.fg)),
-                Span::styled("_", Style::new().fg(t.accent)),
-            ])),
-            Rect::new(caixa.x + 2, caixa.y + 1, caixa.width.saturating_sub(3), 1),
+            Paragraph::new(texto).style(Style::new().fg(cor)),
+            Rect::new(x, y, largura, 1),
         );
-
-        /* Contador: --warning no limite, --dim no resto. */
-        let cor = if bits.len() >= 256 { t.warning } else { t.dim };
-        f.render_widget(
-            Paragraph::new(Line::from(Span::styled(
-                format!("[ {} de 256 bits ]", bits.len()),
-                Style::new().fg(cor),
-            ))),
-            Rect::new(caixa.x, caixa.y + 3, caixa.width, 1),
-        );
-
-        let y = caixa.y + 5;
-        acoes.push((Acao::ConfirmarBits, acao(f, area, y, "confirmar", "enter", t)));
-        acoes.push((Acao::CancelarBits, acao(f, area, y + 1, "cancelar", "esc", t)));
-        return acoes;
+        if let Some(marcador) = marcador {
+            if x > area.x {
+                f.render_widget(
+                    Paragraph::new(marcador).style(Style::new().fg(t.support)),
+                    Rect::new(x - 2, y, 1, 1),
+                );
+            }
+        }
+        acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
-
-    let mut linhas = vec![Line::from("256 bits entram no BIP39 e viram a frase de 24 palavras."), Line::from("")];
-    linhas.extend(lista(&[
-        "o dado físico não depende de gerador: 1, 2 ou 3 valem 0 e 4, 5 ou 6 valem 1;",
-        "o CSPRNG do sistema serve quando você não tem 256 lançamentos.",
-    ], t));
-    let mut altura = linhas.len() as u16;
-    if let Some(aviso) = &app.aviso {
-        linhas.push(Line::from(""));
-        linhas.push(Line::from(vec![
-            Span::styled("[ erro ] ", Style::new().fg(t.error)),
-            Span::styled(aviso.clone(), Style::new().fg(t.error)),
-        ]));
-        altura += 2;
-    }
-    escrever(f, area, topo, altura, linhas, t);
-
-    /* As ações vêm logo depois do texto, como o envio do formulário no
-       sistema: nada de buraco entre a prosa e o botão. */
-    let y = topo + altura + 1;
-    acoes.push((
-        Acao::GerarDoSistema,
-        acao(f, area, y, "gerar com o CSPRNG do sistema", "enter", t),
-    ));
-    acoes.push((Acao::DigitarBits, acao(f, area, y + 1, "digitar 256 bits", "b", t)));
     acoes
 }
 
@@ -1045,12 +1012,11 @@ mod testes {
     }
 
     #[test]
-    fn os_tres_itens_ficam_empilhados_e_nao_se_sobrepoem() {
+    fn os_itens_ficam_empilhados_e_nao_se_sobrepoem() {
         let abas = abas_de(area());
-        assert_eq!(abas.len(), 3);
-        assert_eq!(abas[0].0, Aba::Gerar);
-        assert_eq!(abas[1].0, Aba::Chave);
-        assert_eq!(abas[2].0, Aba::Assinar);
+        assert_eq!(abas.len(), 2);
+        assert_eq!(abas[0].0, Aba::Chave);
+        assert_eq!(abas[1].0, Aba::Assinar);
         for par in abas.windows(2) {
             let (_, a) = par[0];
             let (_, b) = par[1];
@@ -1061,21 +1027,18 @@ mod testes {
     #[test]
     fn o_clique_cai_no_item_certo_e_fora_nao_cai_em_nada() {
         let mapa = Mapa { abas: abas_de(area()), acoes: Vec::new() };
-        let (_, gerar) = mapa.abas[0];
-        let (_, chave) = mapa.abas[1];
-        let (_, assinar) = mapa.abas[2];
-        assert_eq!(mapa.aba_em(Position::new(1, gerar.y)), Some(Aba::Gerar));
-        assert_eq!(mapa.aba_em(Position::new(1, chave.y + 1)), Some(Aba::Chave));
-        assert_eq!(mapa.aba_em(Position::new(1, assinar.y)), Some(Aba::Assinar));
-        assert_eq!(mapa.aba_em(Position::new(40, gerar.y)), None);
-        assert_eq!(mapa.aba_em(Position::new(1, chave.y + 2 + 2)), None, "fora da lista");
+        let (_, chave) = mapa.abas[0];
+        let (_, assinar) = mapa.abas[1];
+        assert_eq!(mapa.aba_em(Position::new(1, chave.y)), Some(Aba::Chave));
+        assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 1)), Some(Aba::Assinar));
+        assert_eq!(mapa.aba_em(Position::new(40, chave.y)), None);
+        assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 2 + 2)), None, "fora da lista");
     }
 
     #[test]
     fn coluna_curta_mostra_so_o_que_cabe() {
         assert_eq!(abas_de(Rect::new(0, 0, 18, 3)).len(), 1);
         assert_eq!(abas_de(Rect::new(0, 0, 18, 4)).len(), 2);
-        assert_eq!(abas_de(Rect::new(0, 0, 18, 6)).len(), 3);
         assert_eq!(abas_de(Rect::new(0, 0, 18, 0)).len(), 0);
     }
 }

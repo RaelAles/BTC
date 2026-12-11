@@ -1,15 +1,15 @@
-//! Assinador offline — fase 2: entropia, BIP39, BIP32 e as quatro contas, com
-//! um menu de terminal que já navega entre Gerar, Chave e Assinar.
+//! Assinador offline — entropia, BIP39, BIP32 e as quatro contas, com um
+//! menu de terminal que abre em duas opções (gerar / restaurar) e, depois da
+//! escolha, navega entre Chave e Assinar.
 //!
-//! `Assinar` é tela de aviso: este binário ainda **não** lê PSBT e **não**
-//! assina. O que existe é o caminho de geração de chave, conferido contra os
-//! vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e contra o
-//! Cofre (`npm run check:tui`).
+//! `Assinar` lê e assina PSBT v0. O caminho de geração de chave é conferido
+//! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
+//! contra o Cofre (`npm run check:tui`).
 
 use bip39::{Language, Mnemonic};
 use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::Secp256k1;
-use cofre_tui::app::{Aba, App, Pendente};
+use cofre_tui::app::{Aba, App};
 use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
 use crossterm::event::{
@@ -31,12 +31,15 @@ USO
   cofre-tui derivar [--passphrase <p>] [--json]      (a frase vem da entrada padrão)
   cofre-tui ajuda
 
-Menu: Gerar, Chave, Assinar. Clique em um item da coluna da esquerda, ou use
-↑ ↓, Tab, 1 2 3. q sai. Gerar abre a escolha da lista BIP39 (as dez oficiais,
-com setas e Enter ou clique; Esc volta). Na tela Chave, `i` importa as 24
-palavras (e a frase secreta opcional), `r` mostra a frase e `x` as chaves
-privadas estendidas. Na tela Assinar, `f` abre o seletor de arquivo e Enter
-assina; o PSBT assinado é gravado na mesma pasta, com `assinado-` no nome.
+Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
+da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e gera
+com o CSPRNG do sistema; Restaurar abre a importação das 24 palavras. Depois
+da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
+ou Esc saem. Na tela Chave, `i` importa as 24 palavras (e a frase secreta
+opcional), `r` mostra a frase e `x` as chaves privadas estendidas. Na tela
+Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
+gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
+a sessão é amnésica.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
 segunda, a frase secreta (vazia quando não houver). Nada de frase por argv.
@@ -119,6 +122,9 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                 if teclado(&mut estado, tecla.code, tecla.modifiers) {
                     return Ok(());
                 }
+                if estado.sair {
+                    return Ok(());
+                }
             }
             Event::Mouse(mouse) => {
                 if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
@@ -129,6 +135,9 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                     estado.ir_para(aba);
                 } else if let Some(acao) = mapa.acao_em(pos) {
                     executar(&mut estado, acao);
+                    if estado.sair {
+                        return Ok(());
+                    }
                 }
             }
             /* Colar a frase inteira é o caminho natural para restaurar uma
@@ -176,7 +185,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* A escolha de idioma é a tela: setas e Enter percorrem, Esc volta. */
-    if estado.idioma_pendente.is_some() {
+    if estado.idioma_pendente {
         match codigo {
             KeyCode::Esc => estado.cancelar_idioma(),
             KeyCode::Enter => {
@@ -196,13 +205,26 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
-    /* No campo de bits o teclado é do campo: só 0, 1, backspace, Enter e Esc. */
-    if estado.entrada_bits.is_some() {
+    /* Primeira tela: só gerar e restaurar. Setas e Tab trocam o foco; Enter
+       escolhe; Esc e `q` saem. Nada é gravado. */
+    if estado.inicial {
         match codigo {
-            KeyCode::Esc => estado.cancelar_bits(),
-            KeyCode::Enter => executar(estado, Acao::ConfirmarBits),
-            KeyCode::Backspace => estado.apagar_bit(),
-            KeyCode::Char(c) => estado.digitar_bit(c),
+            KeyCode::Esc | KeyCode::Char('q') => return true,
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Up | KeyCode::BackTab | KeyCode::Down | KeyCode::Tab => {
+                estado.foco_inicial = (estado.foco_inicial + 1) % 2;
+            }
+            KeyCode::Char('1') => executar(estado, Acao::IniciarGerar),
+            KeyCode::Char('2') => executar(estado, Acao::IniciarRestaurar),
+            KeyCode::Char('t') => estado.claro = !estado.claro,
+            KeyCode::Enter => {
+                let acao = if estado.foco_inicial == 0 {
+                    Acao::IniciarGerar
+                } else {
+                    Acao::IniciarRestaurar
+                };
+                executar(estado, acao);
+            }
             _ => {}
         }
         return false;
@@ -214,11 +236,10 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
         KeyCode::Tab | KeyCode::Right | KeyCode::Down => estado.ir_para(estado.aba.proxima()),
         KeyCode::BackTab | KeyCode::Left | KeyCode::Up => estado.ir_para(estado.aba.anterior()),
-        KeyCode::Char('1') => estado.ir_para(Aba::Gerar),
-        KeyCode::Char('2') => estado.ir_para(Aba::Chave),
-        KeyCode::Char('3') => estado.ir_para(Aba::Assinar),
+        KeyCode::Char('1') => estado.ir_para(Aba::Chave),
+        KeyCode::Char('2') => estado.ir_para(Aba::Assinar),
+        KeyCode::Char('3') => executar(estado, Acao::Sair),
         KeyCode::Enter => match estado.aba {
-            Aba::Gerar => executar(estado, Acao::GerarDoSistema),
             Aba::Assinar if estado.analise.is_some() && estado.assinado.is_none() => {
                 executar(estado, Acao::AssinarPsbt);
             }
@@ -234,7 +255,6 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 estado.revelar_xprv = !estado.revelar_xprv;
             }
         }
-        KeyCode::Char('b') if estado.aba == Aba::Gerar => estado.abrir_bits(),
         KeyCode::Char('i') if estado.aba == Aba::Chave => estado.abrir_importacao(),
         KeyCode::Char('f') if estado.aba == Aba::Assinar => estado.abrir_seletor(),
         KeyCode::Char('t') => estado.claro = !estado.claro,
@@ -245,24 +265,9 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
 
 fn executar(estado: &mut App, acao: Acao) {
     match acao {
-        Acao::GerarDoSistema => estado.abrir_idioma(Pendente::Sistema),
-        Acao::DigitarBits => estado.abrir_bits(),
-        Acao::ConfirmarBits => {
-            /* A entropia não depende da lista de palavras: confere os 256 bits
-               primeiro e guarda em `Zeroizing` enquanto a escolha está aberta. */
-            let resultado = match estado.bits_digitados() {
-                Some(texto) => entropia::de_bits(texto),
-                None => entropia::de_bits(""),
-            };
-            match resultado {
-                Ok(bits) => estado.abrir_idioma(Pendente::Bits(bits)),
-                Err(e) => {
-                    estado.aviso = Some(e);
-                    estado.cancelar_bits();
-                }
-            }
-        }
-        Acao::CancelarBits => estado.cancelar_bits(),
+        Acao::IniciarGerar => estado.abrir_idioma(),
+        Acao::IniciarRestaurar => estado.abrir_importacao(),
+        Acao::Sair => estado.sair = true,
         Acao::EscolherIdioma(lang) => gerar_com_idioma(estado, lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),
         Acao::ImportarFrase => estado.abrir_importacao(),
@@ -295,11 +300,10 @@ fn executar(estado: &mut App, acao: Acao) {
 /// Produz a frase na lista escolhida e deriva. A entropia pendente cai (e é
 /// zerada pelo `Zeroizing`) assim que vira `Mnemonic`: nada dela fica atrás.
 fn gerar_com_idioma(estado: &mut App, lang: Language) {
-    let bits = match estado.idioma_pendente.take() {
-        Some(Pendente::Sistema) => entropia::do_sistema(),
-        Some(Pendente::Bits(bits)) => bits,
-        None => return,
-    };
+    if !estado.idioma_pendente {
+        return;
+    }
+    let bits = entropia::do_sistema();
     match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
         Ok(m) => abrir_chave(estado, &m, ""),
         Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
