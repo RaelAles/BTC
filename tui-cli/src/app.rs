@@ -57,6 +57,10 @@ pub enum CampoImportacao {
     /// Índice da palavra na frase (0 a 23).
     Palavra(usize),
     Passphrase,
+    /// Ação de confirmar, alcançável pelas setas como os campos.
+    BotaoImportar,
+    /// Ação de cancelar, alcançável pelas setas como os campos.
+    BotaoCancelar,
 }
 
 /// Importação da frase de 24 palavras: um campo por palavra. O autocompletar
@@ -162,7 +166,7 @@ impl Importacao {
                 }
                 saida
             }
-            CampoImportacao::Passphrase => Vec::new(),
+            _ => Vec::new(),
         };
         self.destaque = 0;
     }
@@ -170,7 +174,11 @@ impl Importacao {
     pub fn avancar(&mut self) {
         self.campo = match self.campo {
             CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
-            _ => CampoImportacao::Passphrase,
+            CampoImportacao::Palavra(_) => CampoImportacao::Passphrase,
+            CampoImportacao::Passphrase => CampoImportacao::BotaoImportar,
+            CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
+            /* A seleção circula: depois do último botão, o primeiro campo. */
+            CampoImportacao::BotaoCancelar => CampoImportacao::Palavra(0),
         };
         self.aviso = None;
         self.atualizar_sugestoes();
@@ -178,9 +186,12 @@ impl Importacao {
 
     pub fn retroceder(&mut self) {
         self.campo = match self.campo {
-            CampoImportacao::Palavra(0) => CampoImportacao::Palavra(0),
+            /* O caminho inverso também circula. */
+            CampoImportacao::Palavra(0) => CampoImportacao::BotaoCancelar,
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i - 1),
             CampoImportacao::Passphrase => CampoImportacao::Palavra(PALAVRAS - 1),
+            CampoImportacao::BotaoImportar => CampoImportacao::Passphrase,
+            CampoImportacao::BotaoCancelar => CampoImportacao::BotaoImportar,
         };
         self.aviso = None;
         self.atualizar_sugestoes();
@@ -484,7 +495,10 @@ impl App {
                     i.aceitar_e_avancar();
                 }
             }
-            Some(CampoImportacao::Passphrase) => self.confirmar_importacao(),
+            Some(CampoImportacao::Passphrase | CampoImportacao::BotaoImportar) => {
+                self.confirmar_importacao()
+            }
+            Some(CampoImportacao::BotaoCancelar) => self.cancelar_importacao(),
             None => {}
         }
     }
@@ -518,6 +532,7 @@ impl App {
                 }
             }
             CampoImportacao::Passphrase => i.passphrase.push(c),
+            CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
     }
 
@@ -554,6 +569,7 @@ impl App {
                 i.passphrase
                     .push_str(&texto.chars().filter(|c| !c.is_control()).collect::<String>());
             }
+            CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
     }
 
@@ -572,6 +588,7 @@ impl App {
                 CampoImportacao::Passphrase => {
                     i.passphrase.pop();
                 }
+                CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
             }
         }
     }
@@ -869,6 +886,39 @@ mod testes {
         /* "x" abre xadrez, xarope, ... */
         app.digitar_importacao('x');
         assert_eq!(app.importacao.as_ref().expect("importação").palavras[1], "x");
+    }
+
+    #[test]
+    fn as_setas_alcancam_os_botoes_da_importacao() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.focar_importacao(CampoImportacao::Passphrase);
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoImportar);
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "a seleção circula");
+
+        app.anterior_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+    }
+
+    #[test]
+    fn enter_nos_botoes_confirma_ou_cancela() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+
+        app.focar_importacao(CampoImportacao::BotaoImportar);
+        app.enter_importacao();
+        let i = app.importacao.as_ref().expect("continua aberta");
+        assert!(i.aviso.is_some(), "sem palavras, importar avisa");
+
+        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        app.enter_importacao();
+        assert!(app.importacao.is_none(), "cancelar fecha a tela");
     }
 
     #[test]
