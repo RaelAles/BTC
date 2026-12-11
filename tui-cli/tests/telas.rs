@@ -317,15 +317,21 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
         "bloco fora do centro: esquerda={esquerda} direita={direita}"
     );
 
-    /* O voltar é o último item da lista: mesma coluna dos nomes, um passo
-       depois do último idioma e sem o atalho ao lado do rótulo. */
+    /* O voltar é o último item da lista, uma linha afastado dos nomes: mesma
+       coluna, um passo depois do último idioma, com a linha em branco no meio
+       e sem o atalho ao lado do rótulo. */
     let voltar = mapa
         .acoes
         .iter()
         .find_map(|(a, r)| (*a == Acao::VoltarIdioma).then_some(*r))
         .expect("voltar");
     let ultimo = retangulo(ui::IDIOMAS[ui::IDIOMAS.len() - 1].0).expect("último idioma");
-    assert_eq!(voltar.y, ultimo.y + 1, "o voltar fecha a lista");
+    assert_eq!(voltar.y, ultimo.y + 2, "uma linha em branco entre a lista e o voltar");
+    let vao = texto(
+        &terminal,
+        Rect::new(inicio[0] - 2, voltar.y - 1, largura_bloco + 2, 1),
+    );
+    assert!(vao.trim().is_empty(), "a linha entre a lista e o voltar não tem texto: {vao:?}");
     let linha = texto(&terminal, voltar);
     let x_voltar = coluna_do_rotulo(&terminal, voltar, "VOLTAR").expect("rótulo na linha");
     assert_eq!(
