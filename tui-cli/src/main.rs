@@ -33,7 +33,9 @@ USO
 
 Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
 da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e gera
-com o CSPRNG do sistema; Restaurar abre a importação das 24 palavras. Depois
+com o CSPRNG do sistema; Restaurar abre a importação das 24 palavras, um campo
+por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
+palavras anteriores cabem. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
 ou Esc saem. Na tela Chave, `i` importa as 24 palavras (e a frase secreta
 opcional), `r` mostra a frase e `x` as chaves privadas estendidas. Na tela
@@ -141,11 +143,9 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                 }
             }
             /* Colar a frase inteira é o caminho natural para restaurar uma
-               carteira; o texto entra no campo em foco. */
+               carteira; as palavras entram a partir do campo em foco. */
             Event::Paste(texto) => {
-                for c in texto.chars() {
-                    estado.digitar_importacao(c);
-                }
+                estado.colar_importacao(&texto);
             }
             _ => {}
         }
@@ -154,14 +154,16 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
 
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
-    /* Importação: o teclado é do formulário; Enter confere, Esc volta. */
+    /* Importação: o teclado é do formulário; Enter aceita a sugestão e
+       avança (confirma na frase secreta), Esc volta. */
     if estado.importacao.is_some() {
         match codigo {
             KeyCode::Esc => estado.cancelar_importacao(),
-            KeyCode::Enter => estado.confirmar_importacao(),
-            KeyCode::Tab | KeyCode::BackTab | KeyCode::Up | KeyCode::Down => {
-                estado.trocar_campo_importacao()
-            }
+            KeyCode::Enter => estado.enter_importacao(),
+            KeyCode::Tab | KeyCode::Down => estado.seguinte_importacao(),
+            KeyCode::BackTab | KeyCode::Up => estado.anterior_importacao(),
+            KeyCode::Right => estado.avancar_importacao(),
+            KeyCode::Left => estado.retroceder_importacao(),
             KeyCode::Backspace => estado.apagar_importacao(),
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Char(c) => estado.digitar_importacao(c),
@@ -277,11 +279,8 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::EscolherIdioma(lang) => gerar_com_idioma(estado, lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),
         Acao::ImportarFrase => estado.abrir_importacao(),
-        Acao::FocarImportacao(campo) => {
-            if let Some(i) = estado.importacao.as_mut() {
-                i.campo = campo;
-            }
-        }
+        Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
+        Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
         Acao::CancelarImportacao => estado.cancelar_importacao(),
         Acao::AbrirArquivo => estado.abrir_seletor(),

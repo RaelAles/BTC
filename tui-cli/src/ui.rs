@@ -14,7 +14,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao};
+use crate::app::{Aba, App, CampoImportacao, PALAVRAS};
 use crate::tema::Tema;
 use bip39::Language;
 use ratatui::prelude::*;
@@ -72,6 +72,8 @@ pub enum Acao {
     ImportarFrase,
     /// Foca um campo da importação.
     FocarImportacao(CampoImportacao),
+    /// Sugestão do autocompletar escolhida pelo clique.
+    EscolherSugestao(usize),
     ConfirmarImportacao,
     CancelarImportacao,
     /// Abre o navegador de arquivo do PSBT.
@@ -299,7 +301,12 @@ fn desenhar_menu(
 /// metadado: caixa normal, colchetes e `--dim`, como o resto do rodapé.
 fn atalhos(app: &App) -> Vec<&'static str> {
     if app.importacao.is_some() {
-        vec!["[ enter ] importar", "[ tab ] campo", "[ esc ] voltar"]
+        vec![
+            "[ ▲ ▼ ] sugestões",
+            "[ ◄ ► ] campo",
+            "[ enter ] aceitar",
+            "[ esc ] voltar",
+        ]
     } else if app.seletor.is_some() {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
     } else if app.idioma_pendente {
@@ -645,159 +652,249 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
     s
 }
 
-struct Campo<'a> {
-    rotulo: &'a str,
-    texto: &'a str,
-    foco: bool,
-    minimo: usize,
-    maximo: usize,
+fn nome_idioma(lang: Language) -> &'static str {
+    IDIOMAS
+        .iter()
+        .find(|(l, _)| *l == lang)
+        .map(|(_, nome)| *nome)
+        .unwrap_or("?")
 }
 
-/// Caixa de campo do sistema (`.field-box`): régua em cima e embaixo, fio nos
-/// lados, valor dentro. Devolve a linha seguinte ao fim da caixa.
-fn caixa_campo(f: &mut Frame, area: Rect, y: u16, campo: Campo<'_>, t: &Tema) -> u16 {
-    let (cor, marcador) = if campo.foco { (t.support, "►") } else { (t.dim, " ") };
-    f.render_widget(
-        Paragraph::new(Line::from(Span::styled(
-            format!("{marcador} {}", campo.rotulo),
-            Style::new().fg(cor),
-        ))),
-        Rect::new(area.x, y, area.width, 1),
-    );
-    let largura = area.width.saturating_sub(4).max(1) as usize;
-    let linhas = campo
-        .texto
-        .chars()
-        .count()
-        .div_ceil(largura)
-        .clamp(campo.minimo.max(1), campo.maximo.max(1))
-        .max(1) as u16;
-    let topo = y + 1;
-    regua(f, area, topo, t);
-    for i in 0..linhas {
-        for x in [area.x, area.x + area.width.saturating_sub(1)] {
-            f.render_widget(
-                Paragraph::new("|").style(Style::new().fg(if campo.foco {
-                    t.accent
-                } else {
-                    t.line
-                })),
-                Rect::new(x, topo + 1 + i, 1, 1),
-            );
-        }
-    }
-    regua(f, area, topo + linhas + 1, t);
-    let mut conteudo = campo.texto.to_string();
-    if campo.foco {
-        conteudo.push('_');
-    }
-    f.render_widget(
-        Paragraph::new(conteudo)
-            .wrap(Wrap { trim: false })
-            .style(Style::new().fg(t.fg)),
-        Rect::new(
-            area.x + 2,
-            topo + 1,
-            area.width.saturating_sub(4),
-            linhas,
-        ),
-    );
-    topo + linhas + 2
-}
-
+/// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
+/// ordem da frase), e um painel de sugestões abaixo. O painel consulta só as
+/// listas BIP39 em que as palavras anteriores cabem; a primeira palavra
+/// consulta as dez. Enter aceita a sugestão em destaque e avança; na frase
+/// secreta, Enter confirma.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
-    let topo = area.y + 3;
-    escrever(
-        f,
-        area,
-        topo,
-        2,
-        vec![
-            Line::from("As 24 palavras, na ordem. A lista do BIP39 é deduzida da própria frase."),
-            Line::from("A frase secreta é opcional; vazia, vale a passphrase vazia."),
-        ],
-        t,
-    );
     let Some(imp) = app.importacao.as_ref() else { return acoes };
+    let fim_tela = area.y + area.height;
+    let visivel = |y: u16| y >= area.y && y < fim_tela;
 
-    let mut y = topo + 3;
-    let fim = caixa_campo(
-        f,
-        area,
-        y,
-        Campo {
-            rotulo: "frase",
-            texto: &imp.frase,
-            foco: imp.campo == CampoImportacao::Frase,
-            minimo: 2,
-            maximo: 6,
-        },
-        t,
-    );
-    acoes.push((
-        Acao::FocarImportacao(CampoImportacao::Frase),
-        Rect::new(area.x, y, area.width, fim.saturating_sub(y)),
-    ));
-
-    let palavras = imp.frase.split_whitespace().count();
-    let cor = if palavras == 24 {
-        t.support
-    } else if palavras > 24 {
-        t.warning
-    } else {
-        t.dim
-    };
-    y = fim + 1;
-    escrever(
-        f,
-        area,
-        y,
-        1,
-        vec![Line::from(Span::styled(
-            format!("[ {palavras} de 24 palavras ]"),
-            Style::new().fg(cor),
-        ))],
-        t,
-    );
-
-    y += 2;
-    let fim = caixa_campo(
-        f,
-        area,
-        y,
-        Campo {
-            rotulo: "frase secreta",
-            texto: &imp.passphrase,
-            foco: imp.campo == CampoImportacao::Passphrase,
-            minimo: 1,
-            maximo: 2,
-        },
-        t,
-    );
-    acoes.push((
-        Acao::FocarImportacao(CampoImportacao::Passphrase),
-        Rect::new(area.x, y, area.width, fim.saturating_sub(y)),
-    ));
-
-    y = fim + 2;
-    if y + 1 < area.y + area.height {
-        acoes.push((Acao::ConfirmarImportacao, acao(f, area, y, "importar", "enter", t)));
-        acoes.push((Acao::CancelarImportacao, acao(f, area, y + 1, "cancelar", "esc", t)));
+    /* Grade: 1 2 3 / 4 5 6 / ... O bloco fica centralizado na largura, e cada
+       campo ocupa a coluna toda (o espaço à direita separa da coluna vizinha). */
+    const COLUNAS: usize = 3;
+    let linhas = PALAVRAS.div_ceil(COLUNAS) as u16;
+    let coluna = area.width / COLUNAS as u16;
+    let x0 = area.x + area.width.saturating_sub(coluna * COLUNAS as u16) / 2;
+    let mut y = area.y + 2;
+    if coluna > 0 {
+        for i in 0..PALAVRAS {
+            let linha = y + (i / COLUNAS) as u16;
+            if !visivel(linha) {
+                break;
+            }
+            let x = x0 + (i % COLUNAS) as u16 * coluna;
+            let largura = coluna.saturating_sub(1);
+            let focado = imp.campo == CampoImportacao::Palavra(i);
+            let (cor_num, marcador) = if focado { (t.support, "►") } else { (t.dim, " ") };
+            let prefixo = format!("{marcador}{:02} ", i + 1);
+            let disponivel = (largura as usize).saturating_sub(prefixo.chars().count());
+            let mut texto = imp.palavras[i].clone();
+            if focado {
+                texto.push('_');
+            }
+            let texto = encurtar_inicio(&texto, disponivel.max(1));
+            let cor = if focado {
+                t.fg
+            } else if imp.palavras[i].trim().is_empty() {
+                t.dim
+            } else {
+                t.fg
+            };
+            f.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled(prefixo, Style::new().fg(cor_num)),
+                    Span::styled(texto, Style::new().fg(cor)),
+                ])),
+                Rect::new(x, linha, largura, 1),
+            );
+            acoes.push((
+                Acao::FocarImportacao(CampoImportacao::Palavra(i)),
+                Rect::new(x, linha, largura, 1),
+            ));
+        }
     }
-    if let Some(aviso) = &imp.aviso {
-        escrever(
+    y += linhas;
+
+    let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
+    if visivel(y) {
+        let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
+                Style::new().fg(cor),
+            ))),
+            Rect::new(x0, y, area.x + area.width - x0, 1),
+        );
+    }
+
+    /* O idioma vem das palavras anteriores: uma só lista, quando ela fecha; as
+       dez, quando ainda não há palavra anterior ou quando nada fecha. */
+    let (meta, cor_meta) = match imp.campo {
+        CampoImportacao::Palavra(i) => {
+            let listas = imp.listas_anteriores(i);
+            if i == 0 {
+                ("[ idioma: todas as listas ]".to_string(), t.dim)
+            } else if listas.len() == 1 {
+                (format!("[ idioma: {} ]", nome_idioma(listas[0])), t.dim)
+            } else if listas.len() == Language::ALL.len() {
+                ("[ idioma: ainda não definido ]".to_string(), t.warning)
+            } else {
+                (format!("[ idioma: {} listas ]", listas.len()), t.dim)
+            }
+        }
+        CampoImportacao::Passphrase => ("[ frase secreta opcional ]".to_string(), t.dim),
+    };
+    if visivel(y + 1) {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(meta, Style::new().fg(cor_meta)))),
+            Rect::new(x0, y + 1, area.x + area.width - x0, 1),
+        );
+    }
+
+    /* Rodapé ancorado no fim, deixando a última linha livre para a marca:
+       frase secreta, ações e erro. O que sobra entre a meta e a frase secreta
+       é o painel de sugestões. */
+    let tem_erro = imp.aviso.is_some();
+    let y_acoes = fim_tela.saturating_sub(2 + u16::from(tem_erro));
+    let y_senha = y_acoes.saturating_sub(1);
+    let inicio_sug = (y + 2).min(y_senha);
+    let altura_sug = y_senha.saturating_sub(inicio_sug);
+    let largura_conteudo = area.x + area.width - x0;
+
+    if let CampoImportacao::Palavra(indice) = imp.campo {
+        if altura_sug > 0 {
+            if imp.sugestoes.is_empty() {
+                let vazio = imp.palavras[indice].trim().is_empty();
+                f.render_widget(
+                    Paragraph::new(Line::from(Span::styled(
+                        if vazio {
+                            "[ digite para ver sugestões ]"
+                        } else {
+                            "[ sem sugestões ]"
+                        },
+                        Style::new().fg(if vazio { t.dim } else { t.warning }),
+                    ))),
+                    Rect::new(x0, inicio_sug, largura_conteudo, 1),
+                );
+            } else {
+                let total = imp.sugestoes.len();
+                let altura = altura_sug as usize;
+                let (inicio, visiveis) = if total <= altura {
+                    (0, total)
+                } else {
+                    let visiveis = altura.saturating_sub(1).max(1);
+                    let inicio = imp
+                        .destaque
+                        .saturating_sub(visiveis - 1)
+                        .min(total.saturating_sub(visiveis));
+                    (inicio, visiveis)
+                };
+                let fim = (inicio + visiveis).min(total);
+                for (pos, alvo) in (inicio..fim).enumerate() {
+                    let ly = inicio_sug + pos as u16;
+                    let focado = alvo == imp.destaque;
+                    let (cor, marcador) = if focado { (t.support, "►") } else { (t.accent, " ") };
+                    f.render_widget(
+                        Paragraph::new(Line::from(vec![
+                            Span::styled(format!("{marcador} "), Style::new().fg(cor)),
+                            Span::styled(imp.sugestoes[alvo], Style::new().fg(cor)),
+                        ])),
+                        Rect::new(x0, ly, largura_conteudo, 1),
+                    );
+                    acoes.push((
+                        Acao::EscolherSugestao(alvo),
+                        Rect::new(x0, ly, largura_conteudo, 1),
+                    ));
+                }
+                if fim < total {
+                    let ly = inicio_sug + (fim - inicio) as u16;
+                    if ly < y_senha {
+                        f.render_widget(
+                            Paragraph::new(Line::from(Span::styled(
+                                format!("[ +{} sugestões ]", total - fim),
+                                Style::new().fg(t.dim),
+                            ))),
+                            Rect::new(x0, ly, largura_conteudo, 1),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    if visivel(y_senha) {
+        let focado = imp.campo == CampoImportacao::Passphrase;
+        let prefixo = format!("{} frase secreta: ", if focado { "►" } else { " " });
+        let mut valor = if focado {
+            format!("{}_", imp.passphrase)
+        } else if imp.passphrase.is_empty() {
+            "[ vazia ]".to_string()
+        } else {
+            imp.passphrase.clone()
+        };
+        let disponivel = (largura_conteudo as usize).saturating_sub(prefixo.chars().count());
+        valor = encurtar_inicio(&valor, disponivel.max(1));
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(
+                    prefixo,
+                    Style::new().fg(if focado { t.support } else { t.dim }),
+                ),
+                Span::styled(
+                    valor,
+                    Style::new().fg(if focado { t.fg } else { t.dim }),
+                ),
+            ])),
+            Rect::new(x0, y_senha, largura_conteudo, 1),
+        );
+        acoes.push((
+            Acao::FocarImportacao(CampoImportacao::Passphrase),
+            Rect::new(x0, y_senha, largura_conteudo, 1),
+        ));
+    }
+
+    if visivel(y_acoes) {
+        let botao = acao(
             f,
-            area,
-            y + 2,
-            1,
-            vec![Line::from(vec![
-                Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                Span::styled(aviso.clone(), Style::new().fg(t.error)),
-            ])],
+            Rect::new(x0, y_acoes, largura_conteudo, 1),
+            y_acoes,
+            "importar",
+            "enter",
             t,
         );
+        acoes.push((Acao::ConfirmarImportacao, botao));
+        /* Largura do rótulo com o atalho, para o cancelar não encostar. */
+        let desloc = ("importar".len() + 2 + "[ enter ]".len() + 3) as u16;
+        let botao = acao(
+            f,
+            Rect::new(
+                x0.saturating_add(desloc),
+                y_acoes,
+                largura_conteudo.saturating_sub(desloc),
+                1,
+            ),
+            y_acoes,
+            "cancelar",
+            "esc",
+            t,
+        );
+        acoes.push((Acao::CancelarImportacao, botao));
+    }
+
+    if let Some(aviso) = &imp.aviso {
+        let y_erro = y_acoes + 1;
+        if visivel(y_erro) {
+            f.render_widget(
+                Paragraph::new(Line::from(vec![
+                    Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                    Span::styled(aviso.clone(), Style::new().fg(t.error)),
+                ])),
+                Rect::new(x0, y_erro, largura_conteudo, 1),
+            );
+        }
     }
     acoes
 }
