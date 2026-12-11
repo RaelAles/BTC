@@ -258,12 +258,23 @@ impl Importacao {
     }
 
     /// Próximo item da lista de sugestões; no fim dela, o próximo campo — se
-    /// a palavra estiver inteira.
+    /// a palavra estiver inteira. Com a palavra vazia ou só prefixo, o fim da
+    /// lista (ou a primeira tecla, no campo vazio) leva direto aos botões,
+    /// sem pular os campos de palavra; assim o `cancelar` continua alcançável.
     pub fn seguinte(&mut self) {
-        if matches!(self.campo, CampoImportacao::Palavra(_))
-            && self.destaque + 1 < self.sugestoes.len()
-        {
+        let digitou = match self.campo {
+            CampoImportacao::Palavra(i) => !self.palavras[i].trim().is_empty(),
+            _ => false,
+        };
+        if digitou && self.destaque + 1 < self.sugestoes.len() {
             self.destaque += 1;
+        } else if !self.pode_avancar() {
+            self.campo = if self.pode_importar() {
+                CampoImportacao::BotaoImportar
+            } else {
+                CampoImportacao::BotaoCancelar
+            };
+            self.atualizar_sugestoes();
         } else {
             self.avancar();
         }
@@ -1600,6 +1611,49 @@ mod testes {
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "↓ fica");
         app.avancar_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "► fica");
+    }
+
+    #[test]
+    fn o_cancelar_continua_alcancavel_pela_seta() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        /* Campo vazio: ↓/Tab não percorre a lista inteira, cai no cancelar. */
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.enter_importacao();
+        assert!(app.importacao.is_none(), "o cancelar fecha a tela");
+
+        /* Prefixo: Tab percorre a lista filtrada e, no fim, também escapa. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.digitar_importacao('a');
+        app.digitar_importacao('b');
+        let total = app.importacao.as_ref().expect("aberta").sugestoes.len();
+        assert!(total > 1, "'ab' abre mais de uma palavra");
+        app.seguinte_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(0),
+            "com prefixo o Tab ainda anda na lista"
+        );
+        app.importacao.as_mut().expect("aberta").destaque = total - 1;
+        app.seguinte_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::BotaoCancelar,
+            "fim da lista escapa"
+        );
+
+        /* Palavra inteira: o fim da lista segue para o campo seguinte. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        for c in "abandon".chars() {
+            app.digitar_importacao(c);
+        }
+        app.seguinte_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(1));
     }
 
     #[test]

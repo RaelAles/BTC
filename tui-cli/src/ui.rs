@@ -1038,7 +1038,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
 /// primeira palavra consulta as dez. Enter aceita a
 /// sugestão em destaque e avança; na frase secreta, Enter confirma. Para frente
-/// (setas, Tab no fim da lista e clique) o foco só sai com a palavra inteira.
+/// (setas, Tab no fim da lista e clique) o foco só sai com a palavra inteira;
+/// no campo vazio ou só prefixo, esse fim da lista leva direto aos botões.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
