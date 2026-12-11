@@ -601,12 +601,12 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert!(corpo.contains("24"), "o último campo aparece");
     assert!(corpo.contains("frase secreta"), "campo da frase secreta");
     assert!(
-        !corpo.contains("de 24 palavras"),
-        "a legenda do contador saiu da tela"
+        corpo.contains("[ 0 de 24 palavras ]"),
+        "o contador começa em zero"
     );
     assert!(
-        corpo.contains("[ idioma: todas as listas ]"),
-        "a primeira palavra consulta todas as listas"
+        !corpo.contains("[ idioma:"),
+        "a legenda do idioma saiu da tela"
     );
     assert!(mapa.abas.is_empty(), "a importação é uma tela, não uma camada");
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
@@ -625,7 +625,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert!(app.chave.is_none(), "23 palavras não viram chave");
     assert!(app.importacao.is_some(), "a tela continua aberta");
     let (terminal, _) = desenhar(&app);
-    assert!(!texto(&terminal, corpo_do_card()).contains("de 24 palavras"));
+    assert!(texto(&terminal, corpo_do_card()).contains("[ 23 de 24 palavras ]"));
     app.abrir_importacao();
     app.cancelar_importacao();
 
@@ -636,7 +636,9 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
         app.digitar_importacao(c);
     }
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, corpo_do_card()).contains("TREZOR"));
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("[ 24 de 24 palavras ]"));
+    assert!(corpo.contains("TREZOR"));
     app.confirmar_importacao();
     assert!(app.importacao.is_none(), "a importação fecha ao concluir");
     assert_eq!(app.aba, Aba::Chave);
@@ -673,7 +675,7 @@ fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
             .any(|(a, _)| matches!(a, Acao::EscolherSugestao(_))),
         "as sugestões são clicáveis"
     );
-    assert!(texto(&terminal, corpo_do_card()).contains("[ idioma: todas as listas ]"));
+    assert!(!texto(&terminal, corpo_do_card()).contains("[ idioma:"));
 
     /* "abacate" só existe no português: o campo seguinte consulta só ele. */
     app.colar_importacao("abacate");
@@ -689,7 +691,7 @@ fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
         "nenhuma sugestão de fora do português"
     );
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, corpo_do_card()).contains("[ idioma: português ]"));
+    assert!(!texto(&terminal, corpo_do_card()).contains("[ idioma:"));
 }
 
 #[test]
@@ -739,7 +741,7 @@ fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
 }
 
 #[test]
-fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
+fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     let mut app = App::novo();
     app.abrir_importacao();
     let (terminal, _) = desenhar(&app);
@@ -752,21 +754,21 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
             .unwrap_or_else(|| panic!("legenda ausente: {alvo}"))
     };
 
-    /* Rótulo a uma linha da grade; valor na linha de baixo; idioma depois. */
+    /* Rótulo a uma linha da grade; valor na linha de baixo; contador depois. */
     let senha = pos("frase secreta:");
     let valor = pos("[ vazia ]");
-    let idioma = pos("[ idioma: todas as listas ]");
+    let contador = pos("[ 0 de 24 palavras ]");
     assert!(linhas[senha - 1].trim().is_empty(), "linha em branco depois da grade");
     assert_eq!(valor, senha + 1, "o valor fica na linha de baixo");
     assert!(linhas[valor + 1].trim().is_empty(), "linha em branco antes da legenda");
-    assert_eq!(idioma, valor + 2, "o idioma vem depois da linha em branco");
+    assert_eq!(contador, valor + 2, "o contador vem depois da linha em branco");
     assert!(
         !linhas[senha].contains("[ vazia ]"),
         "o valor não fica ao lado do rótulo"
     );
     assert!(
-        !corpo.contains("de 24 palavras"),
-        "a legenda do contador saiu da tela"
+        !corpo.contains("[ idioma:"),
+        "a legenda do idioma saiu da tela"
     );
     assert!(
         !corpo.contains("[ digite para ver sugestões ]"),
@@ -777,7 +779,7 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
     for alvo in [
         "frase secreta:",
         "[ vazia ]",
-        "[ idioma: todas as listas ]",
+        "[ 0 de 24 palavras ]",
     ] {
         let linha = linhas[pos(alvo)];
         let esquerda = linha.len() - linha.trim_start().len();
