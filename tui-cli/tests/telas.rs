@@ -724,6 +724,47 @@ fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
 }
 
 #[test]
+fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    let linhas: Vec<&str> = corpo.lines().collect();
+    let pos = |alvo: &str| {
+        linhas
+            .iter()
+            .position(|l| l.contains(alvo))
+            .unwrap_or_else(|| panic!("legenda ausente: {alvo}"))
+    };
+
+    /* Frase secreta logo abaixo da grade; contador e idioma logo abaixo dela. */
+    let senha = pos("frase secreta:");
+    let contador = pos("[ 0 de 24 palavras ]");
+    let idioma = pos("[ idioma: todas as listas ]");
+    assert_eq!(contador, senha + 1, "o contador vem depois da frase secreta");
+    assert_eq!(idioma, contador + 1, "o idioma vem depois do contador");
+    assert!(
+        !corpo.contains("[ digite para ver sugestões ]"),
+        "a legenda de ajuda saiu da tela"
+    );
+
+    /* Margens iguais dos dois lados: centralizado. */
+    for alvo in [
+        "frase secreta:",
+        "[ 0 de 24 palavras ]",
+        "[ idioma: todas as listas ]",
+    ] {
+        let linha = linhas[pos(alvo)];
+        let esquerda = linha.len() - linha.trim_start().len();
+        let direita = linha.len() - linha.trim_end().len();
+        assert!(
+            esquerda.abs_diff(direita) <= 1,
+            "{alvo} centralizado: {esquerda} à esquerda, {direita} à direita"
+        );
+    }
+}
+
+#[test]
 fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     let dir = pasta_temporaria("seletor");
     fs::create_dir_all(dir.join("sub")).expect("subpasta");
