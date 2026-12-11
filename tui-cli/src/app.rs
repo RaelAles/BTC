@@ -96,26 +96,34 @@ impl Importacao {
         }
     }
 
-    /// Listas em que todas as palavras anteriores a `indice` cabem (como
-    /// palavra inteira ou como começo). Sem nenhuma palavra anterior, são as
-    /// dez listas; se nada casar, também, para o campo não ficar sem ajuda.
+    /// Listas em que todas as palavras anteriores a `indice` cabem. Uma
+    /// palavra já completa decide pelo idioma em que ela existe de fato; uma
+    /// palavra ainda incompleta vale como começo. Sem nenhuma palavra
+    /// anterior, são as dez listas; se nada casar, também, para o campo não
+    /// ficar sem ajuda.
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
         let anteriores: Vec<String> = self.palavras[..indice]
             .iter()
             .map(|p| normalizar(p.trim()))
             .filter(|p| !p.is_empty())
             .collect();
-        let mut listas: Vec<Language> = Language::ALL
-            .iter()
-            .copied()
-            .filter(|lang| {
-                anteriores
-                    .iter()
-                    .all(|p| lang.words_by_prefix_iter(p).next().is_some())
-            })
-            .collect();
-        if listas.is_empty() {
-            listas.extend_from_slice(Language::ALL);
+        let mut listas: Vec<Language> = Language::ALL.to_vec();
+        for palavra in &anteriores {
+            let exatas: Vec<Language> = listas
+                .iter()
+                .copied()
+                .filter(|lang| lang.find_word(palavra).is_some())
+                .collect();
+            if exatas.is_empty() {
+                /* "about" é palavra do inglês e só começo de "aboutir" no
+                   francês: a palavra inteira não deve manter o francês. */
+                listas.retain(|lang| lang.words_by_prefix_iter(palavra).next().is_some());
+            } else {
+                listas = exatas;
+            }
+            if listas.is_empty() {
+                return Language::ALL.to_vec();
+            }
         }
         listas
     }
@@ -739,6 +747,15 @@ mod testes {
             "nenhuma sugestão de fora do português"
         );
         assert!(!i.sugestoes.contains(&"abandon"), "o inglês não entra");
+    }
+
+    #[test]
+    fn a_palavra_inteira_decide_pela_lista_exata() {
+        let mut i = Importacao::nova();
+        /* "about" é palavra do inglês; no francês só existe "aboutir". A
+           palavra inteira não pode manter o francês como candidato. */
+        i.palavras[0] = "about".to_string();
+        assert_eq!(i.listas_anteriores(1), vec![Language::English]);
     }
 
     #[test]
