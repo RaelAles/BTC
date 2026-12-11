@@ -228,8 +228,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
-    /* Escolha da fonte de entropia: setas e Tab percorrem, Enter escolhe,
-       Esc volta à lista de idiomas. */
+    /* Escolha da fonte de entropia: setas e Tab percorrem (o último item é o
+       voltar), Enter escolhe, Esc volta à lista de idiomas. */
     if estado.idioma_escolhido.is_some() {
         match codigo {
             KeyCode::Esc => estado.voltar_idioma(),
@@ -240,7 +240,11 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Char('2') => escolher_fonte(estado, Fonte::Moeda),
             KeyCode::Char('3') => escolher_fonte(estado, Fonte::Dado),
             KeyCode::Enter => {
-                escolher_fonte(estado, Fonte::TODAS[estado.foco_fonte]);
+                if estado.fonte_no_voltar() {
+                    estado.voltar_idioma();
+                } else {
+                    escolher_fonte(estado, Fonte::TODAS[estado.foco_fonte]);
+                }
             }
             _ => {}
         }

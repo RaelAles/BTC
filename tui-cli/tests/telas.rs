@@ -433,6 +433,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("ENTROPIA"), "título da tela:\n{corpo}");
+    assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
     assert!(mapa.abas.is_empty(), "sem menu por baixo da fonte");
     for fonte in Fonte::TODAS {
         let rotulo = fonte.rotulo().to_uppercase();
@@ -448,6 +449,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     for (acao, area) in &mapa.acoes {
         let esperado = match acao {
             Acao::EscolherFonte(fonte) => fonte.rotulo().to_uppercase(),
+            Acao::VoltarIdioma => "VOLTAR".to_string(),
             Acao::Tema => "○".to_string(),
             outra => panic!("ação inesperada na tela de fonte: {outra:?}"),
         };
@@ -456,6 +458,25 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
             "o retângulo de {acao:?} não tem {esperado:?}"
         );
     }
+
+    /* O voltar fecha a tela: uma linha em branco depois do dado, na coluna das
+       fontes e em caixa alta. */
+    let (_, voltar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::VoltarIdioma)
+        .expect("voltar");
+    let (_, dado) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::EscolherFonte(Fonte::Dado))
+        .expect("dado");
+    assert_eq!(voltar.y, dado.y + 2, "uma linha em branco antes do voltar");
+    let x_voltar = coluna_do_rotulo(&terminal, Rect::new(0, voltar.y, LARGURA, 1), "VOLTAR")
+        .expect("rótulo do voltar");
+    let x_dado = coluna_do_rotulo(&terminal, Rect::new(0, dado.y, LARGURA, 1), "DADO")
+        .expect("rótulo do dado");
+    assert_eq!(x_voltar, x_dado, "o voltar alinha com a coluna das fontes");
 
     /* O clique na linha do dado escolhe aquela fonte. */
     let (_, linha) = mapa

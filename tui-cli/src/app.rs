@@ -529,7 +529,8 @@ pub struct App {
     pub foco_idioma: usize,
     /// Idioma já escolhido: a tela de fonte de entropia está aberta.
     pub idioma_escolhido: Option<Language>,
-    /// Item em foco na tela de fonte (automático, moeda, dado).
+    /// Item em foco na tela de fonte: 0 = automático, 1 = moeda, 2 = dado e,
+    /// no fim da lista, o voltar.
     pub foco_fonte: usize,
     /// Coleta manual dos 256 bits aberta (tela no fluxo).
     pub coleta: Option<Coleta>,
@@ -634,10 +635,16 @@ impl App {
         self.idioma_pendente = true;
     }
 
-    /// Move o foco na tela de fonte, circulando.
+    /// Move o foco na tela de fonte, circulando. O último item é o voltar,
+    /// uma posição depois das fontes.
     pub fn mover_fonte(&mut self, delta: isize) {
-        let total = Fonte::TODAS.len() as isize;
+        let total = Fonte::TODAS.len() as isize + 1;
         self.foco_fonte = (self.foco_fonte as isize + delta).rem_euclid(total) as usize;
+    }
+
+    /// O foco da tela de fonte está no item `voltar` (Enter volta ao idioma).
+    pub fn fonte_no_voltar(&self) -> bool {
+        self.foco_fonte >= Fonte::TODAS.len()
     }
 
     /// Abre a coleta manual na fonte escolhida, com o idioma já escolhido.
@@ -1096,7 +1103,11 @@ mod testes {
         app.mover_fonte(-1);
         assert_eq!(app.foco_fonte, 0);
         app.mover_fonte(-1);
-        assert_eq!(app.foco_fonte, Fonte::TODAS.len() - 1, "o foco circula");
+        assert_eq!(app.foco_fonte, Fonte::TODAS.len(), "↑ do automático vai ao voltar");
+        assert!(app.fonte_no_voltar());
+        app.mover_fonte(1);
+        assert_eq!(app.foco_fonte, 0, "↓ do voltar volta ao automático");
+        assert!(!app.fonte_no_voltar());
 
         app.iniciar_coleta(Fonte::Moeda);
         let coleta = app.coleta.as_ref().expect("coleta");
