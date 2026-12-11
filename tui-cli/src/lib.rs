@@ -4,4 +4,5 @@
 pub mod app;
 pub mod contas;
 pub mod entropia;
+pub mod tema;
 pub mod ui;

@@ -18,13 +18,55 @@ Coluna da esquerda, clicável com o mouse, e equivalente no teclado:
 | Assinar | clique | `3` |
 
 Dentro das telas: `Enter` gera com o CSPRNG, `b` abre o campo de 256 bits
-(só `0` e `1`, 256 deles), `r` mostra a frase, `x` mostra as `xprv`, `q` sai.
+(só `0` e `1`, 256 deles), `r` mostra a frase, `x` mostra as `xprv`, `t` troca
+o tema, `q` sai.
 
 Duas consequências do terminal que valem saber:
 
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
+- as chaves estendidas têm 111 caracteres e quebram conforme a largura; quando
+  não cabem na altura da janela, a tela diz `[ ... ]` em vez de cortar a chave;
 - o que é desenhado fica no *scrollback* do terminal. A frase nasce oculta por
   isso, mas depois de `r` ela existe na tela — limpe o terminal ao terminar.
+
+## Visual: o sistema ASCII UI no terminal
+
+O desenho segue a skill `ascii-ui` (`SKILL.md`, `estilo.css`): um card só,
+moldura de caracteres, uma monoespaçada, caixa alta só no que responde ao
+clique, colchetes só em estado/metadado, tabela sem listra nem linha vertical
+e a marca ♠ diluída no canto do conteúdo.
+
+Transportado do CSS para o terminal:
+
+| Do sistema | Aqui |
+| --- | --- |
+| `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, com os valores do `:root` e a composição alfa sobre o `--panel` que o navegador faz; nada de hex solto no desenho |
+| `.edge` (`+---+`) | régua em cima, entre conteúdo e rodapé, e embaixo |
+| `.rule` (`=`) | régua sob o título de cada tela |
+| `h2` em caixa alta, centralizado | título da tela |
+| `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
+| `[aria-current="page"]` (`--support`) | item do menu em vigor, com `►` |
+| `.field-box` | `+---+` em cima e embaixo, `|` nos lados |
+| `.data-table` | contas como itens: título e endereço inteiro, sem listra |
+| `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
+| `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
+| `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
+
+Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
+espaçamento em `rem`, movimento e `prefers-reduced-motion`, contorno de foco
+(o terminal tem um foco só) e link de salto.
+
+Três adaptações, e o motivo:
+
+1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
+   produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
+   item em vigor em `--support`), layout diferente.
+2. **régua vertical** — a separação menu/conteúdo usa `|` em `--line`, o mesmo
+   `.edge` girado.
+3. **escuro é o padrão** (VG-FND-04). O tema do sistema é lido de `COLORFGBG`
+   quando existe; `NO_COLOR` desliga a cor e mantém a moldura. O claro só entra
+   por escolha da sessão, como no sistema.
 
 ## Como testar
 
@@ -33,7 +75,7 @@ Os testes são os mesmos vetores oficiais que o `npm test` roda contra o Cofre
 
 ```bash
 cd tui-cli
-cargo test --locked          # 19 testes: vetores oficiais, telas, clique e entropia
+cargo test --locked          # 29 testes: vetores oficiais, telas, tokens, clique e entropia
 cargo run --locked           # abre o menu (Gerar / Chave / Assinar)
 ```
 

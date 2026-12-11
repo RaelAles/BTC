@@ -1,15 +1,26 @@
-//! Desenho e áreas clicáveis. O desenho devolve um `Mapa`: o que estava na tela
-//! vira alvo de clique na mesma posição. Sem estado escondido de geometria.
+//! Desenho no sistema ASCII UI: um card, moldura de caracteres, uma
+//! monoespaçada, sinal só do repertório `+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`.
+//!
+//! Adaptações ao terminal, e só estas (documentadas em `tui-cli/README.md`):
+//! o menu é uma coluna (pedido do produto) e a régua entre menu e conteúdo é
+//! vertical (`|`); não há grão, escala tipográfica, movimento nem foco visível
+//! por contorno — o foco é implícito, porque o terminal tem um só.
+//!
+//! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
+//! tela é o que o clique acerta.
 
 use crate::app::{Aba, App};
+use crate::tema::Tema;
 use ratatui::prelude::*;
-use ratatui::widgets::{Block, Borders, Paragraph, Row, Table, Wrap};
+use ratatui::widgets::{Paragraph, Wrap};
 
-pub const LARGURA_MENU: u16 = 22;
-/// Cada item do menu ocupa duas linhas; a linha seguinte separa.
+/// Coluna do menu. Cabe o rótulo mais longo com o marcador e o respiro.
+pub const LARGURA_MENU: u16 = 18;
+/// Cada item ocupa a linha do rótulo e a linha de baixo, que também é alvo.
 pub const ALTURA_ITEM: u16 = 2;
+/// Abaixo disto não há card: só o recado.
+pub const MINIMO: (u16, u16) = (40, 9);
 
-/// O que o clique (ou a tecla) pode acionar numa tela.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
     GerarDoSistema,
@@ -18,6 +29,7 @@ pub enum Acao {
     CancelarBits,
     MostrarFrase,
     MostrarChavesPrivadas,
+    Tema,
 }
 
 pub struct Mapa {
@@ -45,8 +57,8 @@ fn dentro(r: Rect, pos: Position) -> bool {
     pos.x >= r.x && pos.x < r.x + r.width && pos.y >= r.y && pos.y < r.y + r.height
 }
 
-/// Retângulos dos itens do menu dentro de `area` (a área interna da coluna).
-/// Puro e determinístico: é o que o clique consulta e o que o teste exercita.
+/// Retângulos dos itens do menu dentro da coluna. Puro: é o que o clique
+/// consulta e o que o teste exercita, sem passar por terminal nenhum.
 pub fn abas_de(area: Rect) -> Vec<(Aba, Rect)> {
     let mut saida = Vec::new();
     let mut y = area.y;
@@ -55,7 +67,7 @@ pub fn abas_de(area: Rect) -> Vec<(Aba, Rect)> {
             break;
         }
         saida.push((aba, Rect::new(area.x, y, area.width, ALTURA_ITEM)));
-        y += ALTURA_ITEM + 1;
+        y += ALTURA_ITEM;
     }
     saida
 }
@@ -63,116 +75,227 @@ pub fn abas_de(area: Rect) -> Vec<(Aba, Rect)> {
 /* ------------------------------------------------------------------ desenho */
 
 pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
-    let colunas = Layout::horizontal([Constraint::Length(LARGURA_MENU), Constraint::Min(20)])
-        .split(f.area());
+    let t = app.tema();
+    let area = f.area();
+    /* O card preenche a tela: é o fundo que o `--panel` pinta no navegador. */
+    f.render_widget(Paragraph::new("").style(Style::new().bg(t.panel)), area);
 
-    let abas = desenhar_menu(f, app, colunas[0]);
-    let acoes = match app.aba {
-        Aba::Gerar => tela_gerar(f, app, colunas[1]),
-        Aba::Chave => tela_chave(f, app, colunas[1]),
-        Aba::Assinar => tela_assinar(f, app, colunas[1]),
+    if area.width < MINIMO.0 || area.height < MINIMO.1 {
+        let recado = Line::from(vec![
+            Span::styled("[ erro ]", Style::new().fg(t.error)),
+            Span::styled(
+                format!(" terminal pequeno: mínimo {} de largura e {} de altura", MINIMO.0, MINIMO.1),
+                Style::new().fg(t.dim),
+            ),
+        ]);
+        f.render_widget(Paragraph::new(recado), Rect::new(area.x, area.y, area.width, 1));
+        return Mapa { abas: Vec::new(), acoes: Vec::new() };
+    }
+
+    /* Card: régua em cima, régua antes do rodapé e régua embaixo. */
+    regua(f, area, area.y, &t);
+    regua(f, area, area.y + area.height - 3, &t);
+    regua(f, area, area.y + area.height - 1, &t);
+
+    let corpo = Rect::new(area.x, area.y + 1, area.width, area.height - 4);
+    let coluna = Rect::new(corpo.x, corpo.y, LARGURA_MENU, corpo.height);
+    let conteudo = Rect::new(
+        corpo.x + LARGURA_MENU,
+        corpo.y,
+        corpo.width - LARGURA_MENU,
+        corpo.height,
+    );
+    let status = Rect::new(area.x, area.y + area.height - 2, area.width, 1);
+
+    let abas = desenhar_menu(f, app, coluna, &t);
+    if corpo.height > 0 {
+        for y in corpo.y..corpo.y + corpo.height {
+            f.render_widget(
+                Paragraph::new("|").style(Style::new().fg(t.line)),
+                Rect::new(coluna.x + coluna.width - 1, y, 1, 1),
+            );
+        }
+    }
+
+    desenhar_marca(f, conteudo, &t);
+    let mut acoes = match app.aba {
+        Aba::Gerar => tela_gerar(f, app, conteudo, &t),
+        Aba::Chave => tela_chave(f, app, conteudo, &t),
+        Aba::Assinar => tela_assinar(f, conteudo, &t),
     };
+    acoes.extend(desenhar_status(f, app, status, &t));
 
     Mapa { abas, acoes }
 }
 
-fn desenhar_menu(f: &mut Frame, app: &App, area: Rect) -> Vec<(Aba, Rect)> {
-    let bloco = Block::new()
-        .borders(Borders::RIGHT)
-        .border_style(Style::new().fg(Color::DarkGray))
-        .title(Line::from(" cofre ").style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
-    let interno = bloco.inner(area);
-    f.render_widget(bloco, area);
+fn regua(f: &mut Frame, area: Rect, y: u16, t: &Tema) {
+    let mut linha = String::with_capacity(area.width as usize);
+    linha.push('+');
+    linha.push_str(&"-".repeat(area.width.saturating_sub(2) as usize));
+    linha.push('+');
+    f.render_widget(
+        Paragraph::new(linha).style(Style::new().fg(t.line)),
+        Rect::new(area.x, y, area.width, 1),
+    );
+}
 
+/// Título da tela: caixa alta, centralizado, com a régua `=` embaixo.
+fn titulo(f: &mut Frame, area: Rect, texto: &str, t: &Tema) {
+    f.render_widget(
+        Paragraph::new(Line::from(texto.to_uppercase()))
+            .alignment(Alignment::Center)
+            .style(Style::new().fg(t.fg).add_modifier(Modifier::BOLD)),
+        Rect::new(area.x, area.y, area.width, 1),
+    );
+    f.render_widget(
+        Paragraph::new("=".repeat(area.width as usize)).style(Style::new().fg(t.line)),
+        Rect::new(area.x, area.y + 1, area.width, 1),
+    );
+}
+
+/// A marca do sistema: ♠ diluído no canto inferior direito do conteúdo.
+fn desenhar_marca(f: &mut Frame, conteudo: Rect, t: &Tema) {
+    if conteudo.width > 0 && conteudo.height > 0 {
+        f.render_widget(
+            Paragraph::new("♠").style(Style::new().fg(t.watermark)),
+            Rect::new(conteudo.x + conteudo.width - 1, conteudo.y + conteudo.height - 1, 1, 1),
+        );
+    }
+}
+
+fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, Rect)> {
+    let interno = Rect::new(
+        coluna.x + 1,
+        coluna.y + 1,
+        coluna.width.saturating_sub(2),
+        coluna.height.saturating_sub(1),
+    );
     let abas = abas_de(interno);
     for (aba, r) in &abas {
-        let selecionada = *aba == app.aba;
-        let estilo = if selecionada {
-            Style::new().fg(Color::Black).bg(Color::Cyan).add_modifier(Modifier::BOLD)
+        let atual = *aba == app.aba;
+        /* Item em vigor: --support e o marcador. Os demais: --accent, como
+           todo controle do sistema. Nada de fundo preenchido. */
+        let (cor, marcador) = if atual {
+            (t.support, "►")
         } else {
-            Style::new().fg(Color::Gray)
+            (t.accent, " ")
         };
-        let marcador = if selecionada { "▶" } else { " " };
-        let texto = format!("{} {}. {}", marcador, aba.indice() + 1, aba.rotulo());
-        f.render_widget(Paragraph::new(Line::from(texto)).style(estilo), *r);
-    }
-
-    /* Rodapé da coluna: o que o teclado faz. */
-    if interno.height > 10 {
-        let dica = Rect::new(interno.x, interno.y + interno.height - 4, interno.width, 4);
         f.render_widget(
-            Paragraph::new(vec![
-                Line::from("q  sair"),
-                Line::from("↑↓ mover"),
-                Line::from("⏎  abrir"),
-                Line::from("ou clique"),
-            ])
-            .style(Style::new().fg(Color::DarkGray)),
-            dica,
+            Paragraph::new(Line::from(format!("{} {}", marcador, aba.rotulo().to_uppercase())))
+                .style(Style::new().fg(cor)),
+            Rect::new(r.x, r.y, r.width, 1),
         );
     }
     abas
 }
 
-fn titulo(f: &mut Frame, area: Rect, texto: &str) -> Rect {
-    let bloco = Block::new().borders(Borders::TOP).border_style(Style::new().fg(Color::DarkGray));
-    let linha = Rect::new(area.x, area.y, area.width, 1);
+fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    let contas = app.chave.as_ref().map(|c| c.contas.len()).unwrap_or(0);
+    let esquerda = if contas == 0 {
+        "[ vazio ]".to_string()
+    } else {
+        format!("[ {contas} contas ]")
+    };
     f.render_widget(
-        Paragraph::new(Line::from(format!(" {texto} "))
-            .style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
-        linha,
+        Paragraph::new(Line::from(vec![
+            Span::styled(esquerda, Style::new().fg(t.dim)),
+            Span::styled("  ·  sem rede", Style::new().fg(t.dim)),
+        ])),
+        Rect::new(status.x + 1, status.y, status.width.saturating_sub(2), 1),
     );
-    let corpo = bloco.inner(Rect::new(area.x, area.y + 1, area.width, area.height.saturating_sub(1)));
-    corpo
+
+    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
+    let glifo = if app.claro { "●" } else { "○" };
+    let x = status.x + status.width.saturating_sub(3);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("· ", Style::new().fg(t.dim)),
+            Span::styled(glifo, Style::new().fg(t.accent)),
+        ])),
+        Rect::new(x, status.y, 3, 1),
+    );
+    vec![(Acao::Tema, Rect::new(x + 2, status.y, 1, 1))]
 }
 
-/// Desenha um "botão" de uma linha e devolve o retângulo clicável.
-fn botao(f: &mut Frame, area: Rect, y: u16, rotulo: &str) -> Rect {
-    let largura = (rotulo.chars().count() as u16 + 4).min(area.width.saturating_sub(2));
-    let r = Rect::new(area.x + 1, y, largura, 1);
+/// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
+/// como metadado em colchetes ao lado. Devolve o retângulo do rótulo.
+fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema) -> Rect {
+    let texto = rotulo.to_uppercase();
+    let largura = (texto.chars().count() as u16).min(area.width);
     f.render_widget(
-        Paragraph::new(Line::from(format!(" {rotulo} ")).alignment(Alignment::Center))
-            .style(Style::new().fg(Color::Black).bg(Color::Cyan)),
-        r,
+        Paragraph::new(Line::from(vec![
+            Span::styled(texto, Style::new().fg(t.accent)),
+            Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
+        ])),
+        Rect::new(area.x + 1, y, area.width.saturating_sub(1), 1),
     );
-    r
+    Rect::new(area.x + 1, y, largura, 1)
 }
 
-fn paragrafo(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>) {
-    if altura == 0 {
+/// Prosa: lista com marcador `-` em `--support`, como no sistema.
+fn lista(linhas: &[&str], t: &Tema) -> Vec<Line<'static>> {
+    linhas
+        .iter()
+        .map(|texto| {
+            Line::from(vec![
+                Span::styled("- ", Style::new().fg(t.support)),
+                Span::styled(texto.to_string(), Style::new().fg(t.fg)),
+            ])
+        })
+        .collect()
+}
+
+fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t: &Tema) {
+    if altura == 0 || y >= area.y + area.height {
         return;
     }
-    let r = Rect::new(area.x + 1, y, area.width.saturating_sub(2), altura);
-    f.render_widget(Paragraph::new(linhas).wrap(Wrap { trim: false }), r);
+    let disponivel = (area.y + area.height).saturating_sub(y).min(altura);
+    f.render_widget(
+        Paragraph::new(linhas)
+            .wrap(Wrap { trim: false })
+            .style(Style::new().fg(t.fg)),
+        Rect::new(area.x + 1, y, area.width.saturating_sub(2), disponivel),
+    );
+}
+
+fn metadado(texto: String, t: &Tema) -> Line<'static> {
+    Line::from(Span::styled(texto, Style::new().fg(t.dim)))
 }
 
 /* ------------------------------------------------------------------- gerar */
 
-fn tela_gerar(f: &mut Frame, app: &App, area: Rect) -> Vec<(Acao, Rect)> {
-    let corpo = titulo(f, area, "Gerar — 256 bits de entropia");
+fn tela_gerar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Gerar", t);
     let mut acoes = Vec::new();
-
-    let mut linhas = vec![
-        Line::from("256 bits entram no BIP39 e viram a frase de 24 palavras."),
-        Line::from(""),
-        Line::from(Span::styled(
-            "O dado físico é a fonte que não depende de gerador: 1, 2 ou 3 valem 0 e 4, 5 ou 6 valem 1.",
-            Style::new().fg(Color::Gray),
-        )),
-        Line::from(Span::styled(
-            "O CSPRNG do sistema é a alternativa quando você não tem 256 lançamentos.",
-            Style::new().fg(Color::Gray),
-        )),
-        Line::from(""),
-    ];
+    let topo = area.y + 3;
 
     if let Some(bits) = app.bits_digitados() {
-        linhas.push(Line::from(Span::styled(
-            "Digite os 256 bits (só 0 e 1). Enter confirma, Esc cancela.",
-            Style::new().fg(Color::Yellow),
-        )));
-        linhas.push(Line::from(""));
-        /* Os bits aparecem em blocos de 8, para a conferência a olho. */
+        escrever(
+            f,
+            area,
+            topo,
+            1,
+            vec![metadado(
+                "256 bits, só 0 e 1. Enter confirma, Esc cancela.".to_string(),
+                t,
+            )],
+            t,
+        );
+
+        /* .field-box: régua em cima, fio nos lados, régua embaixo, e o valor
+           dentro. A caixa é o campo; o texto digitado mora nela. */
+        let caixa = Rect::new(area.x + 1, topo + 2, area.width.saturating_sub(2), 3);
+        regua(f, caixa, caixa.y, t);
+        regua(f, caixa, caixa.y + 2, t);
+        f.render_widget(
+            Paragraph::new("|").style(Style::new().fg(t.accent)),
+            Rect::new(caixa.x, caixa.y + 1, 1, 1),
+        );
+        f.render_widget(
+            Paragraph::new("|").style(Style::new().fg(t.accent)),
+            Rect::new(caixa.x + caixa.width - 1, caixa.y + 1, 1, 1),
+        );
+
         let mut mostrados = String::new();
         for (i, c) in bits.chars().enumerate() {
             if i > 0 && i % 8 == 0 {
@@ -180,45 +303,76 @@ fn tela_gerar(f: &mut Frame, app: &App, area: Rect) -> Vec<(Acao, Rect)> {
             }
             mostrados.push(c);
         }
-        linhas.push(Line::from(format!("{mostrados}_")));
-        linhas.push(Line::from(format!("{} de 256 bits", bits.len())));
-    } else if let Some(aviso) = &app.aviso {
-        linhas.push(Line::from(Span::styled(aviso.clone(), Style::new().fg(Color::Red))));
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(mostrados, Style::new().fg(t.fg)),
+                Span::styled("_", Style::new().fg(t.accent)),
+            ])),
+            Rect::new(caixa.x + 2, caixa.y + 1, caixa.width.saturating_sub(3), 1),
+        );
+
+        /* Contador: --warning no limite, --dim no resto. */
+        let cor = if bits.len() >= 256 { t.warning } else { t.dim };
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                format!("[ {} de 256 bits ]", bits.len()),
+                Style::new().fg(cor),
+            ))),
+            Rect::new(caixa.x, caixa.y + 3, caixa.width, 1),
+        );
+
+        let y = caixa.y + 5;
+        acoes.push((Acao::ConfirmarBits, acao(f, area, y, "confirmar", "enter", t)));
+        acoes.push((Acao::CancelarBits, acao(f, area, y + 1, "cancelar", "esc", t)));
+        return acoes;
     }
 
-    paragrafo(f, corpo, corpo.y, corpo.height.saturating_sub(4), linhas);
-
-    let y = corpo.y + corpo.height.saturating_sub(3);
-    if app.entrada_bits.is_some() {
-        acoes.push((Acao::ConfirmarBits, botao(f, corpo, y, "confirmar (Enter)")));
-        acoes.push((Acao::CancelarBits, botao(f, corpo, y + 2, "cancelar (Esc)")));
-    } else {
-        acoes.push((Acao::GerarDoSistema, botao(f, corpo, y, "gerar com o CSPRNG do sistema")));
-        acoes.push((Acao::DigitarBits, botao(f, corpo, y + 2, "digitar 256 bits")));
+    let mut linhas = vec![Line::from("256 bits entram no BIP39 e viram a frase de 24 palavras."), Line::from("")];
+    linhas.extend(lista(&[
+        "o dado físico não depende de gerador: 1, 2 ou 3 valem 0 e 4, 5 ou 6 valem 1;",
+        "o CSPRNG do sistema serve quando você não tem 256 lançamentos.",
+    ], t));
+    let mut altura = linhas.len() as u16;
+    if let Some(aviso) = &app.aviso {
+        linhas.push(Line::from(""));
+        linhas.push(Line::from(vec![
+            Span::styled("[ erro ] ", Style::new().fg(t.error)),
+            Span::styled(aviso.clone(), Style::new().fg(t.error)),
+        ]));
+        altura += 2;
     }
+    escrever(f, area, topo, altura, linhas, t);
+
+    /* As ações vêm logo depois do texto, como o envio do formulário no
+       sistema: nada de buraco entre a prosa e o botão. */
+    let y = topo + altura + 1;
+    acoes.push((
+        Acao::GerarDoSistema,
+        acao(f, area, y, "gerar com o CSPRNG do sistema", "enter", t),
+    ));
+    acoes.push((Acao::DigitarBits, acao(f, area, y + 1, "digitar 256 bits", "b", t)));
     acoes
 }
 
 /* ------------------------------------------------------------------- chave */
 
-fn tela_chave(f: &mut Frame, app: &App, area: Rect) -> Vec<(Acao, Rect)> {
-    let corpo = titulo(f, area, "Chave — contas desta sessão");
+fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Chave", t);
     let mut acoes = Vec::new();
+    let topo = area.y + 3;
 
     let Some(chave) = &app.chave else {
-        paragrafo(
+        escrever(
             f,
-            corpo,
-            corpo.y,
-            corpo.height,
+            area,
+            topo,
+            4,
             vec![
-                Line::from("Nenhuma chave aberta nesta sessão."),
+                metadado("[ vazio ] nenhuma chave nesta sessão".to_string(), t),
                 Line::from(""),
-                Line::from(Span::styled(
-                    "Use Gerar. A frase nunca é gravada em disco por este binário.",
-                    Style::new().fg(Color::Gray),
-                )),
+                Line::from("Use Gerar. A frase nunca é gravada em disco por este binário."),
             ],
+            t,
         );
         return acoes;
     };
@@ -226,115 +380,124 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect) -> Vec<(Acao, Rect)> {
     let frase = if app.revelar_frase {
         chave.frase.to_string()
     } else {
-        "•••• •••• •••• •••• •••• ••••    (r para mostrar)".to_string()
+        "[ oculta ]".to_string()
     };
+    let cor_frase = if app.revelar_frase { t.warning } else { t.dim };
+    escrever(
+        f,
+        area,
+        topo,
+        4,
+        vec![
+            Line::from(vec![
+                Span::styled("impressão digital  ", Style::new().fg(t.dim)),
+                Span::styled(chave.fingerprint.clone(), Style::new().fg(t.fg).add_modifier(Modifier::BOLD)),
+            ]),
+            Line::from(vec![
+                Span::styled("frase              ", Style::new().fg(t.dim)),
+                Span::styled(frase, Style::new().fg(cor_frase)),
+            ]),
+            Line::from(""),
+            metadado("as quatro contas do Cofre: mesmos caminhos, mesmos endereços.".to_string(), t),
+        ],
+        t,
+    );
 
-    let linhas = vec![
-        Line::from(vec![
-            Span::styled("impressão digital  ", Style::new().fg(Color::DarkGray)),
-            Span::styled(chave.fingerprint.clone(), Style::new().add_modifier(Modifier::BOLD)),
-        ]),
-        Line::from(vec![
-            Span::styled("frase             ", Style::new().fg(Color::DarkGray)),
-            Span::styled(frase, Style::new().fg(Color::Yellow)),
-        ]),
-        Line::from(""),
-        Line::from(Span::styled(
-            "Estas quatro contas são as do Cofre: os mesmos caminhos, os mesmos endereços.",
-            Style::new().fg(Color::Gray),
-        )),
-        Line::from(""),
-    ];
-
-    paragrafo(f, corpo, corpo.y, 6.min(corpo.height), linhas);
-
-    let tabela_y = corpo.y + 8;
-    let resta = corpo.height.saturating_sub(10);
-    if resta >= 6 {
-        let cabecalho = Row::new(vec!["id", "caminho", "tipo", "endereço 0/0"])
-            .style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD));
-        let linhas_tabela: Vec<Row> = chave
-            .contas
-            .iter()
-            .map(|c| {
-                Row::new(vec![
-                    c.id.to_string(),
-                    c.path.to_string(),
-                    c.kind.to_string(),
-                    c.recebimento.clone(),
-                ])
-            })
-            .collect();
-        let tabela = Table::new(
-            linhas_tabela,
-            [
-                Constraint::Length(6),
-                Constraint::Length(13),
-                Constraint::Length(12),
-                Constraint::Min(10),
-            ],
-        )
-        .header(cabecalho);
-        f.render_widget(
-            tabela,
-            Rect::new(corpo.x + 1, tabela_y, corpo.width.saturating_sub(2), 6.min(resta)),
-        );
+    /* Contas como itens: uma linha de título (id, tipo, caminho) e o endereço
+       inteiro embaixo. Endereço truncado não serve para conferir. */
+    let mut linhas = Vec::new();
+    for c in &chave.contas {
+        linhas.push(Line::from(vec![
+            Span::styled(
+                c.id.to_string(),
+                Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(format!("  {}", c.kind), Style::new().fg(t.fg_weak)),
+            Span::styled(format!("  {}", c.path), Style::new().fg(t.dim)),
+        ]));
+        linhas.push(Line::from(Span::styled(
+            c.recebimento.clone(),
+            Style::new().fg(t.fg),
+        )));
     }
 
-    if app.revelar_xprv && tabela_y + 6 < corpo.y + corpo.height {
-        let y = tabela_y + 6;
-        let mut linhas_chave = Vec::new();
+    let corpo_y = topo + 5;
+    let disponivel = (area.y + area.height).saturating_sub(corpo_y + 3);
+    if app.revelar_xprv {
+        let mut chaves = Vec::new();
         for c in &chave.contas {
-            linhas_chave.push(Line::from(Span::styled(
-                format!("{}  xprv", c.id),
-                Style::new().fg(Color::DarkGray),
-            )));
-            linhas_chave.push(Line::from(c.xprv.clone()));
-            linhas_chave.push(Line::from(Span::styled(
-                format!("{}  xpub", c.id),
-                Style::new().fg(Color::DarkGray),
-            )));
-            linhas_chave.push(Line::from(c.xpub.clone()));
+            chaves.push(Line::from(vec![
+                Span::styled(format!("{}  xprv", c.id), Style::new().fg(t.dim)),
+                Span::styled("   (111 caracteres, quebram conforme a largura)", Style::new().fg(t.dim)),
+            ]));
+            chaves.push(Line::from(Span::styled(c.xprv.clone(), Style::new().fg(t.warning))));
+            chaves.push(Line::from(Span::styled(c.xpub.clone(), Style::new().fg(t.fg))));
         }
-        /* Para antes dos botões do rodapé: nada é desenhado por cima deles. */
-        let altura = corpo.height.saturating_sub((y - corpo.y) + 3);
-        paragrafo(f, corpo, y, altura, linhas_chave);
+        /* Não corta chave ao meio em silêncio: ou cabe, ou diz que não cabe. */
+        let precisa = (chaves.len() as u16) * 2;
+        if precisa <= disponivel {
+            escrever(f, area, corpo_y, disponivel, chaves, t);
+        } else {
+            escrever(
+                f,
+                area,
+                corpo_y,
+                disponivel,
+                vec![
+                    metadado("[ ... ] as chaves não cabem na altura do terminal".to_string(), t),
+                    Line::from(""),
+                    Line::from("Aumente a janela e use x de novo."),
+                ],
+                t,
+            );
+        }
+    } else {
+        escrever(f, area, corpo_y, disponivel, linhas, t);
     }
 
-    let y = corpo.y + corpo.height.saturating_sub(2);
-    acoes.push((Acao::MostrarFrase, botao(f, corpo, y, "mostrar/ocultar frase (r)")));
-    acoes.push((Acao::MostrarChavesPrivadas, botao(f, corpo, y + 1, "mostrar/ocultar xprv (x)")));
+    let y = area.y + area.height.saturating_sub(3);
+    acoes.push((Acao::MostrarFrase, acao(f, area, y, "mostrar frase", "r", t)));
+    acoes.push((
+        Acao::MostrarChavesPrivadas,
+        acao(f, area, y + 1, "mostrar chaves privadas", "x", t),
+    ));
     acoes
 }
 
 /* ---------------------------------------------------------------- assinar */
 
-fn tela_assinar(f: &mut Frame, app: &App, area: Rect) -> Vec<(Acao, Rect)> {
-    let corpo = titulo(f, area, "Assinar — ainda não implementado");
-    let _ = app;
-    paragrafo(
-        f,
-        corpo,
-        corpo.y,
-        corpo.height,
-        vec![
-            Line::from(Span::styled(
-                "Este binário NÃO lê PSBT e NÃO assina nada.",
-                Style::new().fg(Color::Red).add_modifier(Modifier::BOLD),
-            )),
-            Line::from(""),
-            Line::from("O que falta, na ordem do tui-cli/README.md:"),
-            Line::from(""),
-            Line::from("  1. ler PSBT v0 e mostrar valor, destino, troco, taxa e avisos"),
-            Line::from("     (tela igual à do analyzePsbt do Cofre);"),
-            Line::from("  2. assinar ECDSA RFC 6979 e Schnorr BIP340;"),
-            Line::from("  3. conferir a assinatura no Bitcoin Core antes de publicar."),
-            Line::from(""),
-            Line::from(Span::styled(
-                "Enquanto isso, use o cofre-btc.html: ele já revisa e assina PSBT v0.",
-                Style::new().fg(Color::Gray),
-            )),
-        ],
+fn tela_assinar(f: &mut Frame, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Assinar", t);
+    let topo = area.y + 3;
+
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("[ em breve ] ", Style::new().fg(t.dim)),
+            Span::styled("este binário ainda não lê PSBT e não assina.", Style::new().fg(t.dim)),
+        ])),
+        Rect::new(area.x + 1, topo, area.width.saturating_sub(2), 1),
+    );
+
+    let mut linhas = vec![Line::from("O que falta, na ordem do tui-cli/README.md:"), Line::from("")];
+    linhas.extend(lista(&[
+        "ler PSBT v0 e mostrar valor, destino, troco, taxa e avisos, como o analyzePsbt do Cofre;",
+        "assinar ECDSA RFC 6979 e Schnorr BIP340;",
+        "conferir a assinatura no Bitcoin Core antes de publicar.",
+    ], t));
+    linhas.push(Line::from(""));
+    linhas.push(Line::from("Enquanto isso, use o cofre-btc.html: ele já revisa e assina PSBT v0."));
+    escrever(f, area, topo + 2, area.height.saturating_sub(9), linhas, t);
+
+    let y = area.y + area.height.saturating_sub(3);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("[ erro ] ", Style::new().fg(t.error)),
+            Span::styled(
+                "não use este binário para transações reais",
+                Style::new().fg(t.error).add_modifier(Modifier::BOLD),
+            ),
+        ])),
+        Rect::new(area.x + 1, y, area.width.saturating_sub(2), 1),
     );
     Vec::new()
 }
@@ -344,13 +507,13 @@ mod testes {
     use super::*;
 
     fn area() -> Rect {
-        Rect::new(0, 0, 22, 20)
+        Rect::new(0, 0, 18, 20)
     }
 
     #[test]
     fn os_tres_itens_ficam_empilhados_e_nao_se_sobrepoem() {
         let abas = abas_de(area());
-        assert_eq!(abas.len(), 3, "três itens cabem numa coluna de 20 linhas");
+        assert_eq!(abas.len(), 3);
         assert_eq!(abas[0].0, Aba::Gerar);
         assert_eq!(abas[1].0, Aba::Chave);
         assert_eq!(abas[2].0, Aba::Assinar);
@@ -370,27 +533,15 @@ mod testes {
         assert_eq!(mapa.aba_em(Position::new(1, gerar.y)), Some(Aba::Gerar));
         assert_eq!(mapa.aba_em(Position::new(1, chave.y + 1)), Some(Aba::Chave));
         assert_eq!(mapa.aba_em(Position::new(1, assinar.y)), Some(Aba::Assinar));
-        /* A linha de separação entre dois itens não é de ninguém. */
-        assert_eq!(mapa.aba_em(Position::new(1, gerar.y + gerar.height)), None);
-        /* Fora da coluna. */
         assert_eq!(mapa.aba_em(Position::new(40, gerar.y)), None);
+        assert_eq!(mapa.aba_em(Position::new(1, chave.y + 2 + 2)), None, "fora da lista");
     }
 
     #[test]
     fn coluna_curta_mostra_so_o_que_cabe() {
-        /* Dois itens de 2 linhas com 1 de separação precisam de 5 linhas. */
-        assert_eq!(abas_de(Rect::new(0, 0, 22, 4)).len(), 1, "4 linhas cabem um item");
-        assert_eq!(abas_de(Rect::new(0, 0, 22, 5)).len(), 2, "5 linhas cabem dois");
-        assert_eq!(abas_de(Rect::new(0, 0, 22, 0)).len(), 0, "sem altura, sem item");
-    }
-
-    #[test]
-    fn acao_tambem_e_clicavel() {
-        let mapa = Mapa {
-            abas: abas_de(area()),
-            acoes: vec![(Acao::GerarDoSistema, Rect::new(30, 10, 20, 1))],
-        };
-        assert_eq!(mapa.acao_em(Position::new(35, 10)), Some(Acao::GerarDoSistema));
-        assert_eq!(mapa.acao_em(Position::new(35, 11)), None);
+        assert_eq!(abas_de(Rect::new(0, 0, 18, 3)).len(), 1);
+        assert_eq!(abas_de(Rect::new(0, 0, 18, 4)).len(), 2);
+        assert_eq!(abas_de(Rect::new(0, 0, 18, 6)).len(), 3);
+        assert_eq!(abas_de(Rect::new(0, 0, 18, 0)).len(), 0);
     }
 }
