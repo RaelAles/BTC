@@ -267,10 +267,11 @@ ECDSA inputs remain deterministic. The same rule is enforced inside
 **Threat model.** Cofre is not a hardware wallet: the intended use is an
 isolated or trusted machine, with the tab open only during the operation. The
 secp256k1 arithmetic is written without value-dependent branching — scalar
-multiplication has 264 fixed iterations with the bit entering only as a
-selection factor, addition is the same in every case (exceptions come out of an
-arithmetic select) and modular inversion uses a public exponent instead of the
-extended Euclidean algorithm — but the runtime does not promise constant time:
+multiplication runs 66 fixed 4-bit windows (264 doublings and 66 additions)
+with the window entering only as an arithmetic selection over a precomputed
+table, addition is the same in every case (exceptions come out of an arithmetic
+select) and modular inversion uses a public exponent instead of the extended
+Euclidean algorithm — but the runtime does not promise constant time:
 `BigInt` spends value-dependent time inside the engine, the JIT may rewrite
 loops and the garbage collector may pause. PSBT analysis derives keys from the
 account public key (`ckdPub`); the private key is opened only when signing, for
@@ -280,7 +281,7 @@ the buffers it controls and drops the references, without promising to
 overwrite everything.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `210d394c0ee4d2aff931b84b02073e93283ae89e935f6d3c3cadd22ca63e6d56` —
+file is `a284a06abc9d27937d94517c256af4a6eb3f472d2def04c8e73fb8e7ba3711bc` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this

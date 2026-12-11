@@ -366,18 +366,22 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 }
 
 /// Legenda que cabe na largura: o item seguinte só entra se couber inteiro,
-/// para nenhum atalho aparecer cortado ao meio.
+/// para nenhum atalho aparecer cortado ao meio. A medida é a da tela (colunas),
+/// a mesma de `Line::width()`: `▲` e `►` ocupam uma coluna cada, não três.
 fn legenda(app: &App, largura: u16) -> String {
     let mut saida = String::new();
+    let mut usado = 0usize;
     for item in atalhos(app) {
-        let extra = if saida.is_empty() { item.len() } else { item.len() + 3 };
-        if saida.len() + extra > largura as usize {
+        let largura_item = Line::from(item).width();
+        let extra = if saida.is_empty() { largura_item } else { largura_item + 3 };
+        if usado + extra > largura as usize {
             break;
         }
         if !saida.is_empty() {
             saida.push_str(" · ");
         }
         saida.push_str(item);
+        usado += extra;
     }
     saida
 }
@@ -539,8 +543,9 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         Fonte::Dado => "1 2 3 = 0  ·  4 5 6 = 1",
         Fonte::Moeda | Fonte::Automatico => "",
     };
-    /* Contador, barra, uma linha em branco, as opções e o mapa do bit. */
-    let altura_bloco = 3 + linhas as u16 + u16::from(!mapa.is_empty());
+    /* Contador, barra, uma linha em branco, as opções e, no dado, a linha em
+       branco com o mapa do bit embaixo. */
+    let altura_bloco = 3 + linhas as u16 + if mapa.is_empty() { 0 } else { 2 };
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
@@ -950,6 +955,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let passo = coluna + vao;
     let largura_grade = COLUNAS as u16 * coluna + (COLUNAS as u16 - 1) * vao;
     let x0 = area.x + area.width.saturating_sub(largura_grade) / 2;
+    /* O `►` do foco (e o espaço dele) só entra quando a coluna da palavra
+       comporta. Num terminal estreito a grade aparece sem marcador — o foco
+       continua na cor do texto — em vez de sumir com os 24 campos. */
+    let com_marca = coluna > PREFIXO;
 
     /* Centralização vertical: o bloco todo (grade, frase secreta, legendas,
        sugestões até oito linhas e botões) fica entre a régua do título e a
@@ -966,45 +975,51 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
     let mut y = area.y + 2 + altura_util.saturating_sub(altura_bloco) / 2;
-    if coluna > PREFIXO {
-        for i in 0..PALAVRAS {
-            let linha = y + (i % linhas as usize) as u16;
-            if !visivel(linha) {
-                break;
-            }
-            let x = x0 + (i / linhas as usize) as u16 * passo;
-            let largura = coluna;
-            let focado = imp.campo == CampoImportacao::Palavra(i);
-            let (cor_marca, marcador) = if focado { (t.support, "►") } else { (t.dim, " ") };
-            let numero = format!("{:02} ", i + 1);
-            /* O número usa a cor dos botões; só o ► do foco muda. */
-            let disponivel = (largura as usize)
-                .saturating_sub(marcador.chars().count() + numero.chars().count());
-            let mut texto = imp.palavras[i].clone();
-            if focado {
-                texto.push('_');
-            }
-            let texto = encurtar_inicio(&texto, disponivel.max(1));
-            let cor = if focado {
-                t.fg
-            } else if imp.palavras[i].trim().is_empty() {
-                t.dim
-            } else {
-                t.fg
-            };
-            f.render_widget(
-                Paragraph::new(Line::from(vec![
-                    Span::styled(marcador.to_string(), Style::new().fg(cor_marca)),
-                    Span::styled(numero, Style::new().fg(t.accent)),
-                    Span::styled(texto, Style::new().fg(cor)),
-                ])),
-                Rect::new(x, linha, largura, 1),
-            );
-            acoes.push((
-                Acao::FocarImportacao(CampoImportacao::Palavra(i)),
-                Rect::new(x, linha, largura, 1),
-            ));
+    for i in 0..PALAVRAS {
+        let linha = y + (i % linhas as usize) as u16;
+        if !visivel(linha) {
+            break;
         }
+        let x = x0 + (i / linhas as usize) as u16 * passo;
+        let largura = coluna;
+        let focado = imp.campo == CampoImportacao::Palavra(i);
+        /* Com espaço para a marca, toda linha reserva a coluna dela (o `►`
+           do foco ou um espaço): as palavras ficam alinhadas. */
+        let (cor_marca, marcador) = if !com_marca {
+            (t.dim, "")
+        } else if focado {
+            (t.support, "►")
+        } else {
+            (t.dim, " ")
+        };
+        let numero = format!("{:02} ", i + 1);
+        /* O número usa a cor dos botões; só o ► do foco muda. */
+        let disponivel = (largura as usize)
+            .saturating_sub(marcador.chars().count() + numero.chars().count());
+        let mut texto = imp.palavras[i].clone();
+        if focado {
+            texto.push('_');
+        }
+        let texto = encurtar_inicio(&texto, disponivel.max(1));
+        let cor = if focado {
+            t.fg
+        } else if imp.palavras[i].trim().is_empty() {
+            t.dim
+        } else {
+            t.fg
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(marcador.to_string(), Style::new().fg(cor_marca)),
+                Span::styled(numero, Style::new().fg(t.accent)),
+                Span::styled(texto, Style::new().fg(cor)),
+            ])),
+            Rect::new(x, linha, largura, 1),
+        );
+        acoes.push((
+            Acao::FocarImportacao(CampoImportacao::Palavra(i)),
+            Rect::new(x, linha, largura, 1),
+        ));
     }
     y += linhas;
 

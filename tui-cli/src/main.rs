@@ -27,9 +27,13 @@ cofre-tui — assinador offline (menu)
 
 USO
   cofre-tui [menu]                                   (sem argumento abre o menu)
-  cofre-tui gerar   [--idioma <nome>] [--entropia <256 bits>] [--hex <64 hex>] [--passphrase <p>] [--json]
-  cofre-tui derivar [--passphrase <p>] [--json]      (a frase vem da entrada padrão)
+  cofre-tui gerar   [--idioma <nome>] [--entropia <256 bits>] [--hex <64 hex>] [--json]
+  cofre-tui derivar [--json]                         (frase e frase secreta da entrada padrão)
   cofre-tui ajuda
+
+A frase secreta do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
+existe só para o teste de paridade, porque argv é público (`ps`, histórico do
+shell).
 
 Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
 da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
@@ -418,6 +422,20 @@ fn valor<'a>(args: &'a [String], nome: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
+/// Frase secreta do keygen em `gerar`. O caminho normal é a variável de
+/// ambiente; `--passphrase` continua atendendo o teste de paridade, mas fica
+/// visível em `ps` e no histórico do shell, então não é o caminho documentado.
+fn frase_secreta(args: &[String]) -> Result<String, String> {
+    if let Some(p) = valor(args, "--passphrase") {
+        return Ok(p.to_string());
+    }
+    match std::env::var("COFRE_PASSPHRASE") {
+        Ok(p) => Ok(p),
+        Err(std::env::VarError::NotPresent) => Ok(String::new()),
+        Err(e) => Err(format!("COFRE_PASSPHRASE ilegível: {e}")),
+    }
+}
+
 fn tem(args: &[String], nome: &str) -> bool {
     args.iter().any(|a| a == nome)
 }
@@ -442,7 +460,10 @@ fn idioma(nome: &str) -> Result<Language, String> {
 
 fn gerar(args: &[String]) -> i32 {
     let json = tem(args, "--json");
-    let passphrase = valor(args, "--passphrase").unwrap_or("");
+    let passphrase = match frase_secreta(args) {
+        Ok(p) => p,
+        Err(msg) => return erro(&msg),
+    };
 
     let bits = if let Some(bits) = valor(args, "--entropia") {
         match entropia::de_bits(bits) {
@@ -470,7 +491,7 @@ fn gerar(args: &[String]) -> i32 {
         Ok(m) => m,
         Err(e) => return erro(&format!("entropia recusada pelo BIP39: {e}")),
     };
-    imprimir(&mnemonic, passphrase, json)
+    imprimir(&mnemonic, &passphrase, json)
 }
 
 fn derivar(args: &[String]) -> i32 {
@@ -487,7 +508,7 @@ fn derivar(args: &[String]) -> i32 {
     }
     let passphrase = match (passphrase_no_argv, da_entrada) {
         (Some(p), _) => p.to_string(),
-        (None, Some(p)) => p.trim_end_matches('\n').to_string(),
+        (None, Some(p)) => p.trim_end_matches(['\r', '\n']).to_string(),
         (None, None) => String::new(),
     };
 

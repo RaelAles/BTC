@@ -109,6 +109,40 @@ fn analise_e_assinatura_batem_com_o_cofre() {
     }
 }
 
+/// PSBT finalizado não tem estimativa: a revisão mostra o vsize real, o mesmo
+/// que a assinatura do Cofre devolveu, e a taxa por vB sai desse número. Com a
+/// taxa calculada sobre a estimativa, o resumo misturava os dois.
+#[test]
+fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
+    let v = vetores();
+    let c = carteira(&v);
+    let mut conferidos = 0;
+    for (nome, caso) in v["casos"].as_object().expect("casos") {
+        let assinado = &caso["assinado"];
+        let real = assinado["vsize"].as_u64().expect("vsize assinado");
+        let psbt = bytes(&assinado["psbtBase64"]);
+        let a = psbt::analisar(&psbt, &c)
+            .unwrap_or_else(|e| panic!("{nome}: análise do assinado recusada: {e}"));
+        assert!(a.ja_assinado, "{nome}: o assinado está marcado");
+        assert!(!a.vsize_estimado, "{nome}: finalizado não é estimativa");
+        assert_eq!(a.vsize, real, "{nome}: vsize real do PSBT finalizado");
+        let feerate = a.fee as f64 / real as f64;
+        assert!(
+            (a.feerate - feerate).abs() < 1e-9,
+            "{nome}: taxa/vB sobre o vsize real ({} != {feerate})",
+            a.feerate
+        );
+        /* A marca de taxa alta segue a mesma taxa. */
+        assert_eq!(
+            a.fee_nota.is_some(),
+            feerate > 500.0,
+            "{nome}: a marca de taxa alta sai da taxa em vigor"
+        );
+        conferidos += 1;
+    }
+    assert_eq!(conferidos, v["casos"].as_object().expect("casos").len());
+}
+
 #[test]
 fn as_recusas_do_cofre_valem_no_tui() {
     let v = vetores();
@@ -123,10 +157,14 @@ fn as_recusas_do_cofre_valem_no_tui() {
                 let obtido = psbt::analisar(&psbt, &c)
                     .err()
                     .unwrap_or_else(|| panic!("{nome}: o TUI aceitou o que o Cofre recusa ({erro})"));
-                assert!(
-                    obtido.to_lowercase().contains(&erro.to_lowercase())
-                        || (nome == "sighash_tr" && obtido.contains("SIGHASH")),
-                    "{nome}: recusa diferente\n  Cofre: {erro}\n  TUI:   {obtido}"
+                /* A mensagem é a mesma nos dois lados (o Cofre escreve "cofre",
+                   o TUI, "Cofre"): a comparação é de texto inteiro, sem
+                   liberar por palavra-chave — uma recusa por outro motivo não
+                   passa por engano. */
+                assert_eq!(
+                    obtido.to_lowercase(),
+                    erro.to_lowercase(),
+                    "{nome}: recusa diferente"
                 );
                 /* O que não analisa também não assina. */
                 assert!(psbt::assinar(&psbt, &c, &mut || [0u8; 32]).is_err(), "{nome}: assinou o que recusou");

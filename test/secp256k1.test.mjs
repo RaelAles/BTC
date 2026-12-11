@@ -106,8 +106,10 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
 
 /* ---------------- análise watch-only: sem escalar privado ----------------- */
 /* A conta entra só com chave pública e chain code; o nó privado é uma isca
-   (d = 0) e a raiz privada explode se for lida. Se a análise passasse por
-   qualquer um dos dois, este teste falharia. */
+   e a raiz privada explode se for lida. Se a análise passasse por qualquer um
+   dos dois, este teste falharia. A assinatura é exercitada com duas iscas:
+   escalar inexistente (d = 0) e escalar de outra origem (d = 1), cada uma com
+   a mensagem que prova o caminho de recusa. */
 {
   const hd = await BTC.deriveHD('1'.repeat(256), '');
   const bip84 = hd.accounts.bip84;
@@ -127,31 +129,47 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
     outputs: [{ value: 39000n, script: BTC.scriptForKind('p2wpkh', BTC.pointFromD(7n)) }]
   }).bytes;
 
-  const publico = {
-    fingerprint: hd.fingerprint,
-    /* sem master: a análise não pode derivar caminho privado */
-    master: new Proxy({}, { get() { throw new Error('análise leu a chave mestre privada'); } }),
-    accounts: {}
-  };
-  for (const id of Object.keys(hd.accounts)) {
-    const acc = hd.accounts[id];
-    publico.accounts[id] = {
-      id: acc.id, kind: acc.kind, path: acc.path,
-      xpub: acc.xpub, pub: acc.pub,
-      node: { d: 0n, chain: acc.node.chain, depth: acc.node.depth }
+  /* Carteira só com a parte pública das contas. `d` é o escalar da isca: 0n
+     (nó sem chave) e 1n (chave válida, mas de outra origem) cobrem os dois
+     caminhos de recusa da assinatura. A raiz privada explode se for lida. */
+  const soPublico = (d) => {
+    const publico = {
+      fingerprint: hd.fingerprint,
+      /* sem master: a análise não pode derivar caminho privado */
+      master: new Proxy({}, { get() { throw new Error('análise leu a chave mestre privada'); } }),
+      accounts: {}
     };
-  }
+    for (const id of Object.keys(hd.accounts)) {
+      const acc = hd.accounts[id];
+      publico.accounts[id] = {
+        id: acc.id, kind: acc.kind, path: acc.path,
+        xpub: acc.xpub, pub: acc.pub,
+        node: { d, chain: acc.node.chain, depth: acc.node.depth }
+      };
+    }
+    return publico;
+  };
 
   for (const [nome, core] of [['btc-core.js', BTC], ['cofre-btc.html', C]]) {
-    const a = await core.analyzePsbt(psbt, publico);
+    const a = await core.analyzePsbt(psbt, soPublico(0n));
     assert.equal(a.alreadySigned, false);
     assert.equal(a.inputs.length, 1);
     assert.equal(a.inputs[0].key.accountId, 'bip84', nome + ': conta identificada pela chave pública');
     assert.equal(a.inputs[0].key.d, undefined, nome + ': a análise não carrega escalar');
     assert.equal(a.inputs[0].address, BTC.addressFor('p2wpkh', { x: BTC.pointFromD(cabeca).x, y: BTC.pointFromD(cabeca).y }));
-    /* assinar continua exigindo a chave privada de verdade */
-    await assert.rejects(core.signPsbt(psbt, publico, new Uint8Array(32)), /não corresponde|conta|fora do intervalo/,
-      nome + ': sem chave privada não assina');
+
+    /* Isca 1: nó sem escalar (d = 0). A derivação privada não tem chave
+       válida para abrir, e a assinatura para aí. */
+    await assert.rejects(core.signPsbt(psbt, soPublico(0n), new Uint8Array(32)),
+      /chave privada fora do intervalo/,
+      nome + ': conta sem escalar não assina');
+
+    /* Isca 2: escalar válido (d = 1), cadeia e índice válidos. A derivação
+       funciona e produz uma chave que não é a do script: a recusa só pode vir
+       da conferência contra a chave pública do PSBT. */
+    await assert.rejects(core.signPsbt(psbt, soPublico(1n), new Uint8Array(32)),
+      /não corresponde à chave pública/,
+      nome + ': chave derivada de outra origem não assina');
   }
   /* com a chave completa, a mesma análise e a assinatura funcionam */
   const cheio = await C.analyzePsbt(psbt, hd);
