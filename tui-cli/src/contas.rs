@@ -4,12 +4,14 @@
 //! `cofre-btc.html` (HD_ACCOUNTS). Qualquer mudança aqui tem de manter
 //! `scripts/check-tui-parity.mjs` verde.
 
+use bip39::Mnemonic;
 use bitcoin::base58;
 use bitcoin::hashes::Hash as _;
 use bitcoin::bip32::{ChildNumber, Xpriv, Xpub};
 use bitcoin::key::CompressedPublicKey;
 use bitcoin::secp256k1::{Secp256k1, Signing, Verification};
 use bitcoin::{Address, KnownHrp, NetworkKind};
+use zeroize::Zeroizing;
 
 /// Uma conta do Cofre: caminho, tipo de endereço e versão das chaves
 /// estendidas. As versões zpub/ypub/uprv vêm dos BIPs 49/84 e são o que o
@@ -112,6 +114,22 @@ pub fn derivar<C: Signing + Verification>(secp: &Secp256k1<C>, mestre: &Xpriv) -
             }
         })
         .collect()
+}
+
+/// Frase + frase secreta viram a chave mestra e as quatro contas. A entrada
+/// pode estar em qualquer uma das dez listas do BIP39; a lista é deduzida da
+/// própria frase, como no Cofre.
+pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
+    let lang = Mnemonic::language_of(frase)
+        .map_err(|e| format!("frase não reconhecida em nenhuma lista do BIP39: {e}"))?;
+    let mnemonic =
+        Mnemonic::parse_in(lang, frase).map_err(|e| format!("frase inválida: {e}"))?;
+    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
+    let secp = Secp256k1::new();
+    let mestre = Xpriv::new_master(NetworkKind::Main, seed.as_ref())
+        .map_err(|e| format!("BIP32 recusou a seed: {e}"))?;
+    let fingerprint = impressao_digital(&secp, &mestre);
+    Ok((fingerprint, derivar(&secp, &mestre)))
 }
 
 /// Impressão digital da mestra: os 4 primeiros bytes do hash160 da pública.
