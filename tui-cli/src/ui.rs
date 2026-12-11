@@ -374,7 +374,6 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             "[ 1 ] automático",
             "[ 2 ] moeda",
             "[ 3 ] dado",
-            "[ enter ] escolher",
             "[ esc ] voltar",
         ]
     } else if app.idioma_pendente {
