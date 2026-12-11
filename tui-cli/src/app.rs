@@ -107,7 +107,7 @@ fn listas_para(palavras: &[String], indice: usize) -> Vec<Language> {
             .collect();
         if exatas.is_empty() {
             /* "about" é palavra do inglês e só começo de "aboutir" no
-               francês: a palavra inteira não deve manter o francês. */
+            francês: a palavra inteira não deve manter o francês. */
             listas.retain(|lang| lang.words_by_prefix_iter(palavra).next().is_some());
         } else {
             listas = exatas;
@@ -174,7 +174,7 @@ impl Importacao {
                         }
                     }
                     /* A palavra já completa fica no topo: Enter a confirma
-                       sem trocá-la pela primeira da lista. */
+                    sem trocá-la pela primeira da lista. */
                     if let Some(pos) = saida.iter().position(|p| *p == prefixo) {
                         let exata = saida.remove(pos);
                         saida.insert(0, exata);
@@ -192,9 +192,7 @@ impl Importacao {
             CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
             CampoImportacao::Palavra(_) => CampoImportacao::Passphrase,
             /* O importar só entra na seleção quando está ativo. */
-            CampoImportacao::Passphrase if self.pode_importar() => {
-                CampoImportacao::BotaoImportar
-            }
+            CampoImportacao::Passphrase if self.pode_importar() => CampoImportacao::BotaoImportar,
             CampoImportacao::Passphrase => CampoImportacao::BotaoCancelar,
             CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
             /* A seleção circula: depois do último botão, o primeiro campo. */
@@ -328,7 +326,13 @@ pub struct Coleta {
 
 impl Coleta {
     pub fn nova(idioma: Language, fonte: Fonte) -> Self {
-        Coleta { idioma, fonte, bits: Zeroizing::new([0u8; 32]), n: 0, foco: 0 }
+        Coleta {
+            idioma,
+            fonte,
+            bits: Zeroizing::new([0u8; 32]),
+            n: 0,
+            foco: 0,
+        }
     }
 
     pub fn opcoes(&self) -> &'static [&'static str] {
@@ -367,7 +371,9 @@ impl Coleta {
     /// Registra o lançamento `indice`. Fora da faixa ou com os 256 bits
     /// completos, nada muda e devolve `false`.
     pub fn registrar(&mut self, indice: usize) -> bool {
-        let Some(bit) = self.fonte.bit(indice) else { return false };
+        let Some(bit) = self.fonte.bit(indice) else {
+            return false;
+        };
         if self.n >= LANCAMENTOS {
             return false;
         }
@@ -434,7 +440,12 @@ pub struct Seletor {
 
 impl Seletor {
     pub fn novo(dir: PathBuf) -> Self {
-        let mut s = Seletor { dir, entradas: Vec::new(), cursor: 0, erro: None };
+        let mut s = Seletor {
+            dir,
+            entradas: Vec::new(),
+            cursor: 0,
+            erro: None,
+        };
         s.recarregar();
         s
     }
@@ -492,7 +503,9 @@ impl Seletor {
 
     /// Entra na pasta selecionada. Devolve `true` quando era pasta.
     pub fn entrar(&mut self) -> bool {
-        let Some(e) = self.selecionada() else { return false };
+        let Some(e) = self.selecionada() else {
+            return false;
+        };
         if !e.dir {
             return false;
         }
@@ -591,7 +604,7 @@ impl App {
     /// Troca de aba; sair da tela inicial é o que entra no menu.
     pub fn ir_para(&mut self, aba: Aba) {
         /* A escolha de idioma é uma tela em fluxo: só Esc, o voltar ou um item
-           a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
+        a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
         if self.idioma_pendente
             || self.idioma_escolhido.is_some()
             || self.coleta.is_some()
@@ -649,7 +662,9 @@ impl App {
 
     /// Abre a coleta manual na fonte escolhida, com o idioma já escolhido.
     pub fn iniciar_coleta(&mut self, fonte: Fonte) {
-        let Some(idioma) = self.idioma_escolhido else { return };
+        let Some(idioma) = self.idioma_escolhido else {
+            return;
+        };
         self.idioma_escolhido = None;
         self.coleta = Some(Coleta::nova(idioma, fonte));
         self.aviso = None;
@@ -657,7 +672,9 @@ impl App {
 
     /// Volta da coleta para a fonte, descartando os bits já lançados.
     pub fn cancelar_coleta(&mut self) {
-        let Some(coleta) = self.coleta.take() else { return };
+        let Some(coleta) = self.coleta.take() else {
+            return;
+        };
         self.foco_fonte = coleta.fonte.indice();
         self.idioma_escolhido = Some(coleta.idioma);
     }
@@ -727,7 +744,12 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.psbt_caminho = None;
-        self.chave = Some(Chave { frase, passphrase, fingerprint, contas });
+        self.chave = Some(Chave {
+            frase,
+            passphrase,
+            fingerprint,
+            contas,
+        });
         self.revelar_frase = false;
         self.revelar_xprv = false;
         self.aviso = None;
@@ -821,13 +843,15 @@ impl App {
     }
 
     pub fn digitar_importacao(&mut self, c: char) {
-        let Some(i) = self.importacao.as_mut() else { return };
+        let Some(i) = self.importacao.as_mut() else {
+            return;
+        };
         match i.campo {
             CampoImportacao::Palavra(_) if c.is_whitespace() => i.aceitar_e_avancar(),
             CampoImportacao::Palavra(n) => {
                 /* O caractere só entra se o campo continuar sendo começo de
-                   alguma palavra de alguma lista candidata. O que fica
-                   guardado é a forma minúscula da lista, não a tecla. */
+                alguma palavra de alguma lista candidata. O que fica
+                guardado é a forma minúscula da lista, não a tecla. */
                 let mut candidato = i.palavras[n].clone();
                 candidato.push(c);
                 let normalizado = normalizar(&candidato);
@@ -845,7 +869,9 @@ impl App {
     /// Colar distribui as palavras a partir do campo em foco. É tudo ou nada:
     /// se uma palavra não couber nas listas candidatas, nada é alterado.
     pub fn colar_importacao(&mut self, texto: &str) {
-        let Some(i) = self.importacao.as_mut() else { return };
+        let Some(i) = self.importacao.as_mut() else {
+            return;
+        };
         match i.campo {
             CampoImportacao::Palavra(inicio) => {
                 let mut tentativa = i.palavras.clone();
@@ -870,8 +896,12 @@ impl App {
                 i.atualizar_sugestoes();
             }
             CampoImportacao::Passphrase => {
-                i.passphrase
-                    .push_str(&texto.chars().filter(|c| !c.is_control()).collect::<String>());
+                i.passphrase.push_str(
+                    &texto
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .collect::<String>(),
+                );
             }
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
@@ -882,7 +912,7 @@ impl App {
             match i.campo {
                 CampoImportacao::Palavra(n) => {
                     /* Campo vazio: o Backspace volta para o campo anterior, em
-                       vez de apagar uma palavra já confirmada. */
+                    vez de apagar uma palavra já confirmada. */
                     if i.palavras[n].pop().is_none() && n > 0 {
                         i.campo = CampoImportacao::Palavra(n - 1);
                     }
@@ -946,7 +976,9 @@ impl App {
     /// Abre a pasta ou lê o arquivo selecionado. Devolve o erro para a própria
     /// tela do seletor, para o operador escolher outro arquivo.
     pub fn escolher_no_seletor(&mut self) {
-        let Some(s) = self.seletor.as_mut() else { return };
+        let Some(s) = self.seletor.as_mut() else {
+            return;
+        };
         if s.entrar() {
             return;
         }
@@ -963,11 +995,13 @@ impl App {
     }
 
     pub fn abrir_psbt(&mut self, caminho: &Path) -> Result<(), String> {
-        let meta = fs::metadata(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
+        let meta =
+            fs::metadata(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
         if meta.len() > 4 * 1024 * 1024 {
             return Err("arquivo grande demais; escolha um PSBT de até 4 MiB.".into());
         }
-        let dados = fs::read(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
+        let dados =
+            fs::read(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
         let bytes = psbt::decodificar_arquivo(&dados)?;
         let carteira = self.carteira()?;
         let analise = psbt::analisar(&bytes, &carteira)?;
@@ -1081,7 +1115,10 @@ mod testes {
         app.foco_idioma = 7;
         app.cancelar_idioma();
         app.abrir_idioma();
-        assert_eq!(app.foco_idioma, 0, "a abertura seguinte não lembra o cursor");
+        assert_eq!(
+            app.foco_idioma, 0,
+            "a abertura seguinte não lembra o cursor"
+        );
     }
 
     #[test]
@@ -1103,7 +1140,11 @@ mod testes {
         app.mover_fonte(-1);
         assert_eq!(app.foco_fonte, 0);
         app.mover_fonte(-1);
-        assert_eq!(app.foco_fonte, Fonte::TODAS.len(), "↑ do automático vai ao voltar");
+        assert_eq!(
+            app.foco_fonte,
+            Fonte::TODAS.len(),
+            "↑ do automático vai ao voltar"
+        );
         assert!(app.fonte_no_voltar());
         app.mover_fonte(1);
         assert_eq!(app.foco_fonte, 0, "↓ do voltar volta ao automático");
@@ -1125,7 +1166,7 @@ mod testes {
         assert_eq!(Fonte::Moeda.bit(2), None, "moeda tem dois lançamentos");
 
         /* Oito coroas enchem o primeiro byte; o nono bit abre o segundo, no
-           bit mais significativo, como em `entropia::de_bits`. */
+        bit mais significativo, como em `entropia::de_bits`. */
         for _ in 0..8 {
             assert!(c.registrar(1));
         }
@@ -1173,7 +1214,7 @@ mod testes {
         assert_eq!(c.linhas(), 3);
 
         /* ↓ percorre a lista na ordem da grade (1 2 3, 4 5 6) e, depois da
-           última face, para no voltar; do voltar volta ao 1. */
+        última face, para no voltar; do voltar volta ao 1. */
         for esperado in 1..=6 {
             c.mover(1);
             assert_eq!(c.foco, esperado, "↓ segue a ordem da grade");
@@ -1256,7 +1297,11 @@ mod testes {
         app.cancelar_coleta();
         assert!(app.coleta.is_none(), "os bits pendentes caem");
         assert_eq!(app.idioma_escolhido, Some(Language::English));
-        assert_eq!(app.foco_fonte, Fonte::Dado.indice(), "o foco fica na fonte escolhida");
+        assert_eq!(
+            app.foco_fonte,
+            Fonte::Dado.indice(),
+            "o foco fica na fonte escolhida"
+        );
 
         app.voltar_idioma();
         assert!(app.idioma_pendente);
@@ -1299,7 +1344,7 @@ mod testes {
     fn a_palavra_inteira_decide_pela_lista_exata() {
         let mut i = Importacao::nova();
         /* "about" é palavra do inglês; no francês só existe "aboutir". A
-           palavra inteira não pode manter o francês como candidato. */
+        palavra inteira não pode manter o francês como candidato. */
         i.palavras[0] = "about".to_string();
         assert_eq!(i.listas_anteriores(1), vec![Language::English]);
     }
@@ -1375,7 +1420,10 @@ mod testes {
 
         /* "x" abre xadrez, xarope, ... */
         app.digitar_importacao('x');
-        assert_eq!(app.importacao.as_ref().expect("importação").palavras[1], "x");
+        assert_eq!(
+            app.importacao.as_ref().expect("importação").palavras[1],
+            "x"
+        );
     }
 
     #[test]
@@ -1389,7 +1437,11 @@ mod testes {
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.seguinte_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Palavra(0), "a seleção circula");
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(0),
+            "a seleção circula"
+        );
         app.anterior_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
 

@@ -6,8 +6,8 @@
 
 use bip39::Mnemonic;
 use bitcoin::base58;
-use bitcoin::hashes::Hash as _;
 use bitcoin::bip32::{ChildNumber, Xpriv, Xpub};
+use bitcoin::hashes::Hash as _;
 use bitcoin::key::CompressedPublicKey;
 use bitcoin::secp256k1::{Secp256k1, Signing, Verification};
 use bitcoin::{Address, KnownHrp, NetworkKind};
@@ -30,10 +30,46 @@ pub struct Conta {
 }
 
 pub const CONTAS: [Conta; 4] = [
-    Conta { id: "bip86", path: "m/86'/0'/0'", kind: "p2tr", versao_xprv: 0x0488_ade4, versao_xpub: 0x0488_b21e, proposito: 86, moeda: 0, indice_conta: 0 },
-    Conta { id: "bip84", path: "m/84'/0'/0'", kind: "p2wpkh", versao_xprv: 0x04b2_430c, versao_xpub: 0x04b2_4746, proposito: 84, moeda: 0, indice_conta: 0 },
-    Conta { id: "bip49", path: "m/49'/0'/0'", kind: "p2sh-p2wpkh", versao_xprv: 0x049d_7878, versao_xpub: 0x049d_7cb2, proposito: 49, moeda: 0, indice_conta: 0 },
-    Conta { id: "bip44", path: "m/44'/0'/0'", kind: "p2pkh", versao_xprv: 0x0488_ade4, versao_xpub: 0x0488_b21e, proposito: 44, moeda: 0, indice_conta: 0 },
+    Conta {
+        id: "bip86",
+        path: "m/86'/0'/0'",
+        kind: "p2tr",
+        versao_xprv: 0x0488_ade4,
+        versao_xpub: 0x0488_b21e,
+        proposito: 86,
+        moeda: 0,
+        indice_conta: 0,
+    },
+    Conta {
+        id: "bip84",
+        path: "m/84'/0'/0'",
+        kind: "p2wpkh",
+        versao_xprv: 0x04b2_430c,
+        versao_xpub: 0x04b2_4746,
+        proposito: 84,
+        moeda: 0,
+        indice_conta: 0,
+    },
+    Conta {
+        id: "bip49",
+        path: "m/49'/0'/0'",
+        kind: "p2sh-p2wpkh",
+        versao_xprv: 0x049d_7878,
+        versao_xpub: 0x049d_7cb2,
+        proposito: 49,
+        moeda: 0,
+        indice_conta: 0,
+    },
+    Conta {
+        id: "bip44",
+        path: "m/44'/0'/0'",
+        kind: "p2pkh",
+        versao_xprv: 0x0488_ade4,
+        versao_xpub: 0x0488_b21e,
+        proposito: 44,
+        moeda: 0,
+        indice_conta: 0,
+    },
 ];
 
 /// Endereço e chaves de uma conta já derivada.
@@ -122,8 +158,7 @@ pub fn derivar<C: Signing + Verification>(secp: &Secp256k1<C>, mestre: &Xpriv) -
 pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
     let lang = Mnemonic::language_of(frase)
         .map_err(|e| format!("frase não reconhecida em nenhuma lista do BIP39: {e}"))?;
-    let mnemonic =
-        Mnemonic::parse_in(lang, frase).map_err(|e| format!("frase inválida: {e}"))?;
+    let mnemonic = Mnemonic::parse_in(lang, frase).map_err(|e| format!("frase inválida: {e}"))?;
     let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
     let secp = Secp256k1::new();
     let mestre = Xpriv::new_master(NetworkKind::Main, seed.as_ref())

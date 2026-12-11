@@ -1,9 +1,9 @@
 /* Vetores oficiais dos BIPs contra o núcleo do TUI.
 
-   Lê o mesmo test/vectors/official-bip.json que o test/official-bip.test.mjs
-   usa: uma fonte de verdade, dois códigos independentes conferidos contra ela.
-   Nenhum valor aqui foi calculado por este projeto nem por biblioteca — são os
-   números publicados nos BIPs 39, 49, 84 e 86. */
+Lê o mesmo test/vectors/official-bip.json que o test/official-bip.test.mjs
+usa: uma fonte de verdade, dois códigos independentes conferidos contra ela.
+Nenhum valor aqui foi calculado por este projeto nem por biblioteca — são os
+números publicados nos BIPs 39, 49, 84 e 86. */
 
 use bip39::{Language, Mnemonic};
 use bitcoin::base58;
@@ -35,7 +35,9 @@ fn versao(v: &Value, campo: &str) -> u32 {
 }
 
 fn texto<'a>(v: &'a Value, campo: &str) -> &'a str {
-    v[campo].as_str().unwrap_or_else(|| panic!("campo {campo} ausente"))
+    v[campo]
+        .as_str()
+        .unwrap_or_else(|| panic!("campo {campo} ausente"))
 }
 
 fn idioma(nome: &str) -> Language {
@@ -86,7 +88,10 @@ fn o_json_oficial_tem_as_quatro_contas_e_os_tres_casos_do_bip39() {
         .collect();
     assert_eq!(ids, ["bip86", "bip84", "bip49", "bip44"]);
     assert_eq!(v["bip39"].as_array().expect("seção bip39").len(), 3);
-    assert!(v["fonte"]["transcricao"].is_string(), "o JSON registra a fonte");
+    assert!(
+        v["fonte"]["transcricao"].is_string(),
+        "o JSON registra a fonte"
+    );
 }
 
 #[test]
@@ -102,8 +107,16 @@ fn as_quatro_contas_do_tui_seguem_os_bips() {
             .unwrap_or_else(|| panic!("conta {id} ausente"));
         assert_eq!(conta.path, texto(esperada, "path"), "caminho de {id}");
         assert_eq!(conta.kind, texto(esperada, "kind"), "tipo de {id}");
-        assert_eq!(conta.versao_xprv, versao(esperada, "versaoXprv"), "versão xprv de {id}");
-        assert_eq!(conta.versao_xpub, versao(esperada, "versaoXpub"), "versão xpub de {id}");
+        assert_eq!(
+            conta.versao_xprv,
+            versao(esperada, "versaoXprv"),
+            "versão xprv de {id}"
+        );
+        assert_eq!(
+            conta.versao_xpub,
+            versao(esperada, "versaoXpub"),
+            "versão xpub de {id}"
+        );
     }
 }
 
@@ -164,7 +177,9 @@ fn conferir_bip(v: &Value, seccao: &str) {
     let kind = texto(caso, "kind");
     for alvo in caso["enderecos"].as_array().expect("endereços") {
         let completo = format!("{}/{}", texto(caso, "path"), &texto(alvo, "caminho")[2..]);
-        let no = m.derive_priv(&secp, &caminho(&completo)).expect("derivação");
+        let no = m
+            .derive_priv(&secp, &caminho(&completo))
+            .expect("derivação");
         let pk = pk_do_no(&no);
         let endereco = contas::endereco(kind, &secp, &pk).to_string();
         assert_eq!(
@@ -175,7 +190,11 @@ fn conferir_bip(v: &Value, seccao: &str) {
         );
         if alvo.get("internalKey").is_some() {
             let xonly = pk.0.x_only_public_key().0;
-            assert_eq!(hex(&xonly.serialize()), texto(alvo, "internalKey"), "internal key");
+            assert_eq!(
+                hex(&xonly.serialize()),
+                texto(alvo, "internalKey"),
+                "internal key"
+            );
             let (saida, _paridade) = xonly.tap_tweak(&secp, None);
             assert_eq!(
                 hex(&saida.to_x_only_public_key().serialize()),
@@ -232,8 +251,14 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
         "bip49: upub da conta"
     );
 
-    let completo = format!("{}/{}", texto(caso, "path"), &texto(caso, "caminhoFilho")[2..]);
-    let no = m.derive_priv(&secp, &caminho(&completo)).expect("derivação");
+    let completo = format!(
+        "{}/{}",
+        texto(caso, "path"),
+        &texto(caso, "caminhoFilho")[2..]
+    );
+    let no = m
+        .derive_priv(&secp, &caminho(&completo))
+        .expect("derivação");
     let pk = pk_do_no(&no);
     let pub_comprimida = pk.0.serialize();
     assert_eq!(hex(&pub_comprimida), texto(caso, "pub"), "pubkey do filho");
@@ -243,10 +268,18 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
 
     let mut redeem = vec![0x00, 0x14];
     redeem.extend_from_slice(&keyhash);
-    assert_eq!(hex(&redeem), texto(caso, "redeemScript"), "script de resgate");
+    assert_eq!(
+        hex(&redeem),
+        texto(caso, "redeemScript"),
+        "script de resgate"
+    );
 
     let hash_redeem = Hash160::hash(&redeem).to_byte_array();
-    assert_eq!(hex(&hash_redeem), texto(caso, "hashDoRedeem"), "hash160 do resgate");
+    assert_eq!(
+        hex(&hash_redeem),
+        texto(caso, "hashDoRedeem"),
+        "hash160 do resgate"
+    );
 
     let mut com_prefixo = vec![0xc4];
     com_prefixo.extend_from_slice(&hash_redeem);
@@ -265,10 +298,16 @@ fn entropia_de_bits_e_de_hex_concordam() {
     let de_hex = cofre_tui::entropia::de_hex(&"ff".repeat(32)).expect("hex válido");
     assert_eq!(&de_bits[..], &de_hex[..], "mesmos bytes pelas duas rotas");
 
-    assert!(cofre_tui::entropia::de_bits("0101").is_err(), "recusa menos de 256 bits");
+    assert!(
+        cofre_tui::entropia::de_bits("0101").is_err(),
+        "recusa menos de 256 bits"
+    );
     assert!(
         cofre_tui::entropia::de_bits(&"2".repeat(256)).is_err(),
         "recusa bit diferente de 0 e 1"
     );
-    assert!(cofre_tui::entropia::de_hex("ff").is_err(), "recusa hex curto");
+    assert!(
+        cofre_tui::entropia::de_hex("ff").is_err(),
+        "recusa hex curto"
+    );
 }
