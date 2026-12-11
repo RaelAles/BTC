@@ -685,6 +685,49 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
 }
 
 #[test]
+fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
+    /* Idioma, entropia e coleta usam a mesma largura de referência: o primeiro
+       item de cada uma começa na mesma coluna, então o menu não pula de uma
+       tela para outra. */
+    let coluna = |app: &App, alvo: Acao, rotulo: &str| {
+        let (terminal, mapa) = desenhar(app);
+        let linha = mapa
+            .acoes
+            .iter()
+            .find_map(|(a, r)| (*a == alvo).then_some(*r))
+            .unwrap_or_else(|| panic!("item ausente: {alvo:?}"));
+        coluna_do_rotulo(&terminal, linha, rotulo).unwrap_or_else(|| panic!("rótulo {rotulo}"))
+    };
+
+    let mut idioma = App::novo();
+    idioma.abrir_idioma();
+    let x_idioma = coluna(&idioma, Acao::EscolherIdioma(Language::Portuguese), "PORTUGUÊS");
+
+    let mut entropia = App::novo();
+    entropia.abrir_idioma();
+    entropia.escolher_idioma(Language::English);
+    let x_entropia = coluna(&entropia, Acao::EscolherFonte(Fonte::Automatico), "AUTOMÁTICO");
+
+    let mut moeda = App::novo();
+    moeda.escolher_idioma(Language::English);
+    moeda.iniciar_coleta(Fonte::Moeda);
+    let x_moeda = coluna(&moeda, Acao::RegistrarLancamento(0), "CARA");
+    /* O voltar da moeda é mais largo que COROA e ainda assim entra na coluna
+       do bloco: ele também não pode pular para a direita. */
+    let x_voltar = coluna(&moeda, Acao::CancelarColeta, "VOLTAR");
+
+    let mut dado = App::novo();
+    dado.escolher_idioma(Language::English);
+    dado.iniciar_coleta(Fonte::Dado);
+    let x_dado = coluna(&dado, Acao::RegistrarLancamento(0), "1");
+
+    assert_eq!(x_idioma, x_entropia, "o menu não pula do idioma para a entropia");
+    assert_eq!(x_idioma, x_moeda, "a coleta mantém a coluna das telas anteriores");
+    assert_eq!(x_moeda, x_dado, "a moeda e o dado começam na mesma coluna");
+    assert_eq!(x_voltar, x_moeda, "o voltar da moeda fica na coluna das opções");
+}
+
+#[test]
 fn a_coleta_usa_a_mesma_ordem_de_bits_do_nucleo() {
     let mut c = Coleta::nova(Language::English, Fonte::Moeda);
     c.registrar(1); // coroa = 1
