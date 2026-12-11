@@ -14,7 +14,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao, Fonte, PALAVRAS, LANCAMENTOS};
+use crate::app::{Aba, App, CampoImportacao, Fonte, LANCAMENTOS, PALAVRAS};
 use crate::tema::Tema;
 use bip39::Language;
 use ratatui::prelude::*;
@@ -91,6 +91,12 @@ pub enum Acao {
     AssinarPsbt,
 }
 
+/// Retângulo clicável de um item do menu: a aba e a área que responde a ela.
+pub type AlvoAba = (Aba, Rect);
+
+/// Retângulo clicável de uma ação da tela.
+pub type AlvoAcao = (Acao, Rect);
+
 pub struct Mapa {
     pub abas: Vec<(Aba, Rect)>,
     pub acoes: Vec<(Acao, Rect)>,
@@ -118,7 +124,7 @@ fn dentro(r: Rect, pos: Position) -> bool {
 
 /// Retângulos dos itens do menu dentro da coluna. Puro: é o que o clique
 /// consulta e o que o teste exercita, sem passar por terminal nenhum.
-pub fn abas_de(area: Rect) -> Vec<(Aba, Rect)> {
+pub fn abas_de(area: Rect) -> Vec<AlvoAba> {
     let mut saida = Vec::new();
     let mut y = area.y;
     for aba in Aba::TODAS {
@@ -143,12 +149,21 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         let recado = Line::from(vec![
             Span::styled("[ erro ]", Style::new().fg(t.error)),
             Span::styled(
-                format!(" terminal pequeno: mínimo {} de largura e {} de altura", MINIMO.0, MINIMO.1),
+                format!(
+                    " terminal pequeno: mínimo {} de largura e {} de altura",
+                    MINIMO.0, MINIMO.1
+                ),
                 Style::new().fg(t.dim),
             ),
         ]);
-        f.render_widget(Paragraph::new(recado), Rect::new(area.x, area.y, area.width, 1));
-        return Mapa { abas: Vec::new(), acoes: Vec::new() };
+        f.render_widget(
+            Paragraph::new(recado),
+            Rect::new(area.x, area.y, area.width, 1),
+        );
+        return Mapa {
+            abas: Vec::new(),
+            acoes: Vec::new(),
+        };
     }
 
     /* Card: régua em cima, régua antes do rodapé e régua embaixo. */
@@ -157,7 +172,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     regua(f, area, area.y + area.height - 1, &t);
 
     /* A tela inicial não tem coluna de menu: as duas opções ficam no centro
-       do card, empilhadas, e o clique acerta o rótulo. */
+    do card, empilhadas, e o clique acerta o rótulo. */
     let corpo = Rect::new(area.x, area.y + 1, area.width, area.height - 4);
     let status = Rect::new(area.x, area.y + area.height - 2, area.width, 1);
 
@@ -187,7 +202,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
             }
         }
         /* O respiro interno do `.content`: a tela não encosta na moldura nem na
-           régua vertical, como no sistema. */
+        régua vertical, como no sistema. */
         let tela = Rect::new(
             conteudo.x + RESPIRO_H,
             conteudo.y + RESPIRO_V,
@@ -252,7 +267,12 @@ fn desenhar_marca(f: &mut Frame, conteudo: Rect, t: &Tema) {
     if conteudo.width > 0 && conteudo.height > 0 {
         f.render_widget(
             Paragraph::new("♠").style(Style::new().fg(t.watermark)),
-            Rect::new(conteudo.x + conteudo.width - 1, conteudo.y + conteudo.height - 1, 1, 1),
+            Rect::new(
+                conteudo.x + conteudo.width - 1,
+                conteudo.y + conteudo.height - 1,
+                1,
+                1,
+            ),
         );
     }
 }
@@ -262,7 +282,7 @@ fn desenhar_menu(
     app: &App,
     coluna: Rect,
     t: &Tema,
-) -> (Vec<(Aba, Rect)>, Option<(Acao, Rect)>) {
+) -> (Vec<AlvoAba>, Option<AlvoAcao>) {
     let interno = Rect::new(
         coluna.x + 1,
         coluna.y + RESPIRO_V,
@@ -271,7 +291,7 @@ fn desenhar_menu(
     );
     let abas = abas_de(interno);
     /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
-       tela nova é quem responde, como a tela de idiomas do sistema. */
+    tela nova é quem responde, como a tela de idiomas do sistema. */
     let modal = app.idioma_pendente
         || app.idioma_escolhido.is_some()
         || app.coleta.is_some()
@@ -280,20 +300,24 @@ fn desenhar_menu(
     for (aba, r) in &abas {
         let atual = !modal && *aba == app.aba;
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
-           todo controle do sistema. Nada de fundo preenchido. */
+        todo controle do sistema. Nada de fundo preenchido. */
         let (cor, marcador) = if atual {
             (t.support, "►")
         } else {
             (t.accent, " ")
         };
         f.render_widget(
-            Paragraph::new(Line::from(format!("{} {}", marcador, aba.rotulo().to_uppercase())))
-                .style(Style::new().fg(cor)),
+            Paragraph::new(Line::from(format!(
+                "{} {}",
+                marcador,
+                aba.rotulo().to_uppercase()
+            )))
+            .style(Style::new().fg(cor)),
             Rect::new(r.x, r.y, r.width, 1),
         );
     }
     /* `sair` fecha a lista, na mesma coluna e no mesmo passo dos itens. Não é
-       uma aba: só o clique, `3`, `q` ou `Esc` o acionam. */
+    uma aba: só o clique, `3`, `q` ou `Esc` o acionam. */
     let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
     let sair = if !modal && y < interno.y + interno.height {
         f.render_widget(
@@ -378,7 +402,11 @@ fn legenda(app: &App, largura: u16) -> String {
     let mut usado = 0usize;
     for item in atalhos(app) {
         let largura_item = Line::from(item).width();
-        let extra = if saida.is_empty() { largura_item } else { largura_item + 3 };
+        let extra = if saida.is_empty() {
+            largura_item
+        } else {
+            largura_item + 3
+        };
         if usado + extra > largura as usize {
             break;
         }
@@ -393,7 +421,7 @@ fn legenda(app: &App, largura: u16) -> String {
 
 /// Rodapé esquerdo: a legenda dos atalhos da tela, no lugar da contagem de
 /// contas. A coluna do tema fica livre à direita.
-fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let largura = status.width.saturating_sub(RESPIRO_H * 2 + 2);
     f.render_widget(
         Paragraph::new(Line::from(legenda(app, largura))).style(Style::new().fg(t.dim)),
@@ -447,20 +475,20 @@ fn coluna_do_fluxo(area: Rect) -> u16 {
 /// e é o último item dela, uma linha em branco
 /// depois dos nomes: setas, Tab, Enter e clique o alcançam como a um idioma. O
 /// ► marca o foco de teclado, como no menu; a escolha anterior não é lembrada.
-fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
 
     /* Título e régua ocupam as duas primeiras linhas; o bloco (a lista, a
-       linha em branco e o voltar) é centralizado no que sobra. */
+    linha em branco e o voltar) é centralizado no que sobra. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let altura_bloco = ITENS_IDIOMA as u16 + 1;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     /* Largura do bloco: a de referência do fluxo, a mesma da entropia e da
-       coleta (o voltar cabe nela). O bloco inteiro é centralizado e os itens
-       começam todos na mesma coluna. */
+    coleta (o voltar cabe nela). O bloco inteiro é centralizado e os itens
+    começam todos na mesma coluna. */
     let largura_bloco = largura_bloco_fluxo();
     let x_bloco = coluna_do_fluxo(area);
 
@@ -481,12 +509,15 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
                 Rect::new(x_bloco - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::EscolherIdioma(*lang), Rect::new(area.x, y, area.width, 1)));
+        acoes.push((
+            Acao::EscolherIdioma(*lang),
+            Rect::new(area.x, y, area.width, 1),
+        ));
     }
 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique
-       no vazio (ou na barra de status, que tem o próprio botão). Uma linha em
-       branco separa o último nome do voltar. */
+    no vazio (ou na barra de status, que tem o próprio botão). Uma linha em
+    branco separa o último nome do voltar. */
     let y = bloco + IDIOMAS.len() as u16 + 1;
     if y < area.y + area.height {
         let focado = app.foco_idioma == IDIOMAS.len();
@@ -513,7 +544,7 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
 /// numa coluna só, com o rótulo em caixa alta; os rótulos começam todos na
 /// mesma coluna. O voltar fecha a tela e volta à lista de idiomas: uma linha
 /// em branco depois da última fonte, como nas demais telas.
-fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Entropia", t);
     let mut acoes = Vec::new();
 
@@ -543,12 +574,15 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
                 Rect::new(x_bloco - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::EscolherFonte(*fonte), Rect::new(area.x, y, area.width, 1)));
+        acoes.push((
+            Acao::EscolherFonte(*fonte),
+            Rect::new(area.x, y, area.width, 1),
+        ));
     }
 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique no
-       vazio (ou na barra de status, que tem o próprio botão). Uma linha em
-       branco separa a última fonte do voltar. */
+    vazio (ou na barra de status, que tem o próprio botão). Uma linha em
+    branco separa a última fonte do voltar. */
     let y = bloco + Fonte::TODAS.len() as u16 + 1;
     if y < area.y + area.height {
         let focado = app.fonte_no_voltar();
@@ -575,8 +609,10 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 /// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Cada escolha registra um bit;
 /// aos 256 a frase nasce. O voltar fecha a tela e vem uma linha em branco
 /// depois da última opção, na coluna da esquerda, como no idioma.
-fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
-    let Some(coleta) = &app.coleta else { return Vec::new() };
+fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    let Some(coleta) = &app.coleta else {
+        return Vec::new();
+    };
     titulo(f, area, coleta.fonte.rotulo(), t);
     let mut acoes = Vec::new();
 
@@ -586,7 +622,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     /* Contador, barra, uma linha em branco, as opções, outra linha em branco
-       e o voltar. */
+    e o voltar. */
     let altura_bloco = 3 + linhas as u16 + 2;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
@@ -630,7 +666,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     }
 
     /* Largura de cada coluna: o maior rótulo dela (COROA, na moeda). As opções
-       descem pela coluna (1 2 3) e só então passam para a seguinte (4 5 6). */
+    descem pela coluna (1 2 3) e só então passam para a seguinte (4 5 6). */
     let larguras: Vec<u16> = (0..colunas)
         .map(|c| {
             let de = c * linhas;
@@ -645,7 +681,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     /* Vão entre colunas: o marcador de uma não encosta no rótulo da outra. */
     const VAO_COLUNA: u16 = 4;
     /* A grade começa na coluna de referência do fluxo, a mesma do idioma e da
-       entropia: a coluna do menu não pula de uma tela para outra. */
+    entropia: a coluna do menu não pula de uma tela para outra. */
     let x_inicio = coluna_do_fluxo(area);
     let topo = bloco + 3;
     for (i, rotulo) in opcoes.iter().enumerate() {
@@ -654,9 +690,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         if y >= area.y + area.height {
             continue;
         }
-        let x = x_inicio
-            + larguras[..coluna].iter().sum::<u16>()
-            + VAO_COLUNA * coluna as u16;
+        let x = x_inicio + larguras[..coluna].iter().sum::<u16>() + VAO_COLUNA * coluna as u16;
         let focado = i == coleta.foco;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -670,7 +704,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
             );
         }
         /* O retângulo cobre o marcador e o rótulo daquele item: o clique na
-           coluna registra o lançamento dela, sem alcançar a vizinha. */
+        coluna registra o lançamento dela, sem alcançar a vizinha. */
         let x_alvo = x.saturating_sub(2).max(area.x);
         acoes.push((
             Acao::RegistrarLancamento(i),
@@ -679,8 +713,8 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     }
 
     /* O voltar fecha a tela: uma linha em branco depois da última opção, na
-       coluna da esquerda da grade, em caixa alta e sem atalho ao lado. Não age
-       se não couber: retângulo fora da tela viraria clique no vazio. */
+    coluna da esquerda da grade, em caixa alta e sem atalho ao lado. Não age
+    se não couber: retângulo fora da tela viraria clique no vazio. */
     let y = topo + linhas as u16 + 1;
     if y < area.y + area.height {
         let focado = coleta.no_voltar();
@@ -764,10 +798,11 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
 
 /* ---------------------------------------------------------------- inicial */
 
-/// Primeira tela: `gerar` e `restaurar`, empilhados no centro do card, e
-/// `sair` uma linha abaixo. Nada é lido nem gravado: o estado nasce vazio a
-/// cada execução.
-fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+/// Primeira tela: `gerar` e `restaurar`, empilhados na coluna de referência
+/// do fluxo, e `sair` uma linha abaixo. É a mesma coluna do idioma, da entropia
+/// e da coleta, então o menu não pula de uma tela para outra. Nada é lido nem
+/// gravado: o estado nasce vazio a cada execução.
+fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Cofre BTC", t);
     let itens = [
         ("gerar", Acao::IniciarGerar),
@@ -776,14 +811,22 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
     ];
     let mut acoes = Vec::new();
     /* Título e régua ocupam as duas primeiras linhas; o bloco é centralizado
-       no que sobra, como no da tela de idiomas. A linha em branco antes do
-       `sair` separa a saída das duas ações do cofre. */
+    no que sobra, como no da tela de idiomas. A linha em branco antes do
+    `sair` separa a saída das duas ações do cofre. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let linhas = itens.len() as u16 + 1;
     let topo = inicio + disponivel.saturating_sub(linhas) / 2;
+    /* Os itens alinham à esquerda na coluna de referência do fluxo, como os
+    nomes do idioma e as fontes: rótulos de tamanhos diferentes não pulam de
+    coluna. O `►` do foco fica na coluna à esquerda do rótulo. */
+    let x = coluna_do_fluxo(area);
     for (i, (rotulo, acao)) in itens.iter().enumerate() {
-        let linha = if i + 1 == itens.len() { i as u16 + 1 } else { i as u16 };
+        let linha = if i + 1 == itens.len() {
+            i as u16 + 1
+        } else {
+            i as u16
+        };
         let y = topo + linha;
         if y >= area.y + area.height {
             break;
@@ -793,17 +836,14 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
         } else {
             (t.accent, None)
         };
-        /* O rótulo é centrado sozinho; o marcador fica na coluna à esquerda
-           do rótulo. */
         let texto = rotulo.to_uppercase();
         let largura = texto.chars().count() as u16;
-        let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
             Paragraph::new(texto).style(Style::new().fg(cor)),
             Rect::new(x, y, largura, 1),
         );
         if let Some(marcador) = marcador {
-            if x > area.x {
+            if x >= area.x + 2 {
                 f.render_widget(
                     Paragraph::new(marcador).style(Style::new().fg(t.support)),
                     Rect::new(x - 2, y, 1, 1),
@@ -817,7 +857,7 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
 
 /* ------------------------------------------------------------------- chave */
 
-fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Chave", t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
@@ -856,20 +896,26 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
         vec![
             Line::from(vec![
                 Span::styled("impressão digital  ", Style::new().fg(t.dim)),
-                Span::styled(chave.fingerprint.clone(), Style::new().fg(t.fg).add_modifier(Modifier::BOLD)),
+                Span::styled(
+                    chave.fingerprint.clone(),
+                    Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
+                ),
             ]),
             Line::from(vec![
                 Span::styled("frase              ", Style::new().fg(t.dim)),
                 Span::styled(frase, Style::new().fg(cor_frase)),
             ]),
             Line::from(""),
-            metadado("as quatro contas do Cofre: mesmos caminhos, mesmos endereços.".to_string(), t),
+            metadado(
+                "as quatro contas do Cofre: mesmos caminhos, mesmos endereços.".to_string(),
+                t,
+            ),
         ],
         t,
     );
 
     /* Contas como itens: uma linha de título (id, tipo, caminho) e o endereço
-       inteiro embaixo. Endereço truncado não serve para conferir. */
+    inteiro embaixo. Endereço truncado não serve para conferir. */
     let mut linhas = Vec::new();
     for c in &chave.contas {
         linhas.push(Line::from(vec![
@@ -893,10 +939,19 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
         for c in &chave.contas {
             chaves.push(Line::from(vec![
                 Span::styled(format!("{}  xprv", c.id), Style::new().fg(t.dim)),
-                Span::styled("   (111 caracteres, quebram conforme a largura)", Style::new().fg(t.dim)),
+                Span::styled(
+                    "   (111 caracteres, quebram conforme a largura)",
+                    Style::new().fg(t.dim),
+                ),
             ]));
-            chaves.push(Line::from(Span::styled(c.xprv.clone(), Style::new().fg(t.warning))));
-            chaves.push(Line::from(Span::styled(c.xpub.clone(), Style::new().fg(t.fg))));
+            chaves.push(Line::from(Span::styled(
+                c.xprv.clone(),
+                Style::new().fg(t.warning),
+            )));
+            chaves.push(Line::from(Span::styled(
+                c.xpub.clone(),
+                Style::new().fg(t.fg),
+            )));
         }
         /* Não corta chave ao meio em silêncio: ou cabe, ou diz que não cabe. */
         let precisa = (chaves.len() as u16) * 2;
@@ -909,7 +964,10 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
                 corpo_y,
                 disponivel,
                 vec![
-                    metadado("[ ... ] as chaves não cabem na altura do terminal".to_string(), t),
+                    metadado(
+                        "[ ... ] as chaves não cabem na altura do terminal".to_string(),
+                        t,
+                    ),
                     Line::from(""),
                     Line::from("Aumente a janela e use x de novo."),
                 ],
@@ -925,7 +983,10 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
         Acao::ImportarFrase,
         acao(f, area, y.saturating_sub(1), "importar 24 palavras", "i", t),
     ));
-    acoes.push((Acao::MostrarFrase, acao(f, area, y, "mostrar frase", "r", t)));
+    acoes.push((
+        Acao::MostrarFrase,
+        acao(f, area, y, "mostrar frase", "r", t),
+    ));
     acoes.push((
         Acao::MostrarChavesPrivadas,
         acao(f, area, y + 1, "mostrar chaves privadas", "x", t),
@@ -976,16 +1037,18 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem; a primeira palavra consulta as dez. Enter aceita a
 /// sugestão em destaque e avança; na frase secreta, Enter confirma.
-fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
     let mut acoes = Vec::new();
-    let Some(imp) = app.importacao.as_ref() else { return acoes };
+    let Some(imp) = app.importacao.as_ref() else {
+        return acoes;
+    };
     let fim_tela = area.y + area.height;
     let visivel = |y: u16| y >= area.y && y < fim_tela;
 
     /* Grade compacta: 1..8 descem a primeira coluna, 9..16 a segunda e
-       17..24 a terceira. O bloco tem só o vão entre colunas e é centralizado;
-       as palavras não ficam espalhadas pela largura toda. */
+    17..24 a terceira. O bloco tem só o vão entre colunas e é centralizado;
+    as palavras não ficam espalhadas pela largura toda. */
     const COLUNAS: usize = 3;
     const PREFIXO: u16 = 4; // "►01 "
     const TEXTO_IDEAL: u16 = 12;
@@ -996,28 +1059,27 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         (PREFIXO + TEXTO_IDEAL, VAO_IDEAL)
     } else {
         /* Terminal estreito: encolhe o vão e a área do texto, sem cortar
-           colunas. */
+        colunas. */
         let vao = if area.width >= COLUNAS as u16 * (PREFIXO + 4) + 2 {
             1
         } else {
             0
         };
-        let coluna =
-            area.width.saturating_sub((COLUNAS as u16 - 1) * vao) / COLUNAS as u16;
+        let coluna = area.width.saturating_sub((COLUNAS as u16 - 1) * vao) / COLUNAS as u16;
         (coluna.max(1), vao)
     };
     let passo = coluna + vao;
     let largura_grade = COLUNAS as u16 * coluna + (COLUNAS as u16 - 1) * vao;
     let x0 = area.x + area.width.saturating_sub(largura_grade) / 2;
     /* O `►` do foco (e o espaço dele) só entra quando a coluna da palavra
-       comporta. Num terminal estreito a grade aparece sem marcador — o foco
-       continua na cor do texto — em vez de sumir com os 24 campos. */
+    comporta. Num terminal estreito a grade aparece sem marcador — o foco
+    continua na cor do texto — em vez de sumir com os 24 campos. */
     let com_marca = coluna > PREFIXO;
 
     /* Centralização vertical: o bloco todo (grade, frase secreta, legendas,
-       sugestões até oito linhas e botões) fica entre a régua do título e a
-       linha da marca, com margens iguais. O painel tem altura fixa para a
-       tela não pular enquanto se digita. */
+    sugestões até oito linhas e botões) fica entre a régua do título e a
+    linha da marca, com margens iguais. O painel tem altura fixa para a
+    tela não pular enquanto se digita. */
     const MAX_SUGESTOES: u16 = 8;
     let altura_util = area.height.saturating_sub(3);
     let fixo = linhas
@@ -1038,7 +1100,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         let largura = coluna;
         let focado = imp.campo == CampoImportacao::Palavra(i);
         /* Com espaço para a marca, toda linha reserva a coluna dela (o `►`
-           do foco ou um espaço): as palavras ficam alinhadas. */
+        do foco ou um espaço): as palavras ficam alinhadas. */
         let (cor_marca, marcador) = if !com_marca {
             (t.dim, "")
         } else if focado {
@@ -1048,8 +1110,8 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
         };
         let numero = format!("{:02} ", i + 1);
         /* O número usa a cor dos botões; só o ► do foco muda. */
-        let disponivel = (largura as usize)
-            .saturating_sub(marcador.chars().count() + numero.chars().count());
+        let disponivel =
+            (largura as usize).saturating_sub(marcador.chars().count() + numero.chars().count());
         let mut texto = imp.palavras[i].clone();
         if focado {
             texto.push('_');
@@ -1078,13 +1140,13 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     y += linhas;
 
     /* Uma linha em branco separa a grade da frase secreta; o rótulo e o
-       valor ficam em linhas separadas, centralizados. O valor usa a mesma cor
-       das palavras da lista. */
+    valor ficam em linhas separadas, centralizados. O valor usa a mesma cor
+    das palavras da lista. */
     let y_senha = y + 1;
     let y_valor = y_senha + 1;
     let focado_senha = imp.campo == CampoImportacao::Passphrase;
     /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►`
-       entra à esquerda dele e o cursor é desenhado depois do valor. */
+    entra à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y_senha) {
         let rotulo = "frase secreta:";
         let largura = Line::from(rotulo).width() as u16;
@@ -1138,7 +1200,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let y_contador = y_valor + 2;
     let preenchidas = imp.palavras.iter().filter(|p| !p.trim().is_empty()).count();
     if visivel(y_contador) {
-        let cor = if preenchidas == PALAVRAS { t.support } else { t.dim };
+        let cor = if preenchidas == PALAVRAS {
+            t.support
+        } else {
+            t.dim
+        };
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
@@ -1150,7 +1216,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     }
 
     /* O painel de sugestões tem a altura reservada acima; os botões vêm
-       logo depois dele. */
+    logo depois dele. */
     let inicio_sug = y_contador + 1;
     let y_acoes = inicio_sug + altura_sug;
     let largura_conteudo = largura_grade.max(1);
@@ -1184,7 +1250,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
                 for (pos, alvo) in (inicio..fim).enumerate() {
                     let ly = inicio_sug + pos as u16;
                     let focado = alvo == imp.destaque;
-                    let (cor, marcador) = if focado { (t.support, "►") } else { (t.accent, " ") };
+                    let (cor, marcador) = if focado {
+                        (t.support, "►")
+                    } else {
+                        (t.accent, " ")
+                    };
                     f.render_widget(
                         Paragraph::new(Line::from(vec![
                             Span::styled(format!("{marcador} "), Style::new().fg(cor)),
@@ -1246,11 +1316,13 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
 
 /* ---------------------------------------------------------------- arquivo */
 
-fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Arquivo", t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
-    let Some(sel) = app.seletor.as_ref() else { return acoes };
+    let Some(sel) = app.seletor.as_ref() else {
+        return acoes;
+    };
 
     escrever(
         f,
@@ -1274,7 +1346,13 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
         0
     };
 
-    for (i, e) in sel.entradas.iter().enumerate().skip(inicio).take(disponivel) {
+    for (i, e) in sel
+        .entradas
+        .iter()
+        .enumerate()
+        .skip(inicio)
+        .take(disponivel)
+    {
         let y = inicio_lista + (i - inicio) as u16;
         let (cor, marcador) = if i == sel.cursor {
             (t.support, "►")
@@ -1298,7 +1376,10 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
             area,
             inicio_lista,
             1,
-            vec![metadado("[ vazio ] nenhum arquivo nesta pasta".to_string(), t)],
+            vec![metadado(
+                "[ vazio ] nenhum arquivo nesta pasta".to_string(),
+                t,
+            )],
             t,
         );
     }
@@ -1321,17 +1402,23 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
             area,
             y_hint,
             1,
-            vec![metadado("setas e Enter escolhem; Esc volta.".to_string(), t)],
+            vec![metadado(
+                "setas e Enter escolhem; Esc volta.".to_string(),
+                t,
+            )],
             t,
         );
     }
-    acoes.push((Acao::FecharSeletor, acao(f, area, y_voltar, "voltar", "esc", t)));
+    acoes.push((
+        Acao::FecharSeletor,
+        acao(f, area, y_voltar, "voltar", "esc", t),
+    ));
     acoes
 }
 
 /* ---------------------------------------------------------------- assinar */
 
-fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Assinar", t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
@@ -1360,12 +1447,15 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
     }
 
     /* Depois de assinar: o resumo é o da transação final e o arquivo está na
-       pasta do PSBT importado. */
+    pasta do PSBT importado. */
     if let Some(a) = &app.assinado {
         let mut linhas = vec![
             Line::from(vec![
                 Span::styled("[ ok ] ", Style::new().fg(t.support)),
-                Span::styled("PSBT assinado; arquivo gravado.", Style::new().fg(t.support)),
+                Span::styled(
+                    "PSBT assinado; arquivo gravado.",
+                    Style::new().fg(t.support),
+                ),
             ]),
             Line::from(""),
         ];
@@ -1374,7 +1464,11 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
         linhas.push(linha_rotulo("vsize", format!("{} vB", a.vsize), t));
-        linhas.push(linha_rotulo("taxa", format!("{} sat ({})", a.fee, btc(a.fee)), t));
+        linhas.push(linha_rotulo(
+            "taxa",
+            format!("{} sat ({})", a.fee, btc(a.fee)),
+            t,
+        ));
         escrever(f, area, topo, y_acoes.saturating_sub(topo), linhas, t);
         acoes.push((
             Acao::AbrirArquivo,
@@ -1428,7 +1522,10 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
             ),
         ];
         if let Some(nota) = a.fee_nota {
-            taxa.push(Span::styled(format!("  [ {nota} ]"), Style::new().fg(t.warning)));
+            taxa.push(Span::styled(
+                format!("  [ {nota} ]"),
+                Style::new().fg(t.warning),
+            ));
         }
         linhas.push(Line::from(taxa));
         linhas.push(linha_rotulo(
@@ -1471,7 +1568,10 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
         escrever(f, area, topo, y_acoes.saturating_sub(topo + 1), linhas, t);
 
         if !a.ja_assinado {
-            acoes.push((Acao::AssinarPsbt, acao(f, area, y_acoes, "assinar", "enter", t)));
+            acoes.push((
+                Acao::AssinarPsbt,
+                acao(f, area, y_acoes, "assinar", "enter", t),
+            ));
             acoes.push((
                 Acao::AbrirArquivo,
                 acao(f, area, y_acoes + 1, "escolher outro arquivo", "f", t),
@@ -1529,13 +1629,23 @@ mod testes {
 
     #[test]
     fn o_clique_cai_no_item_certo_e_fora_nao_cai_em_nada() {
-        let mapa = Mapa { abas: abas_de(area()), acoes: Vec::new() };
+        let mapa = Mapa {
+            abas: abas_de(area()),
+            acoes: Vec::new(),
+        };
         let (_, chave) = mapa.abas[0];
         let (_, assinar) = mapa.abas[1];
         assert_eq!(mapa.aba_em(Position::new(1, chave.y)), Some(Aba::Chave));
-        assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 1)), Some(Aba::Assinar));
+        assert_eq!(
+            mapa.aba_em(Position::new(1, assinar.y + 1)),
+            Some(Aba::Assinar)
+        );
         assert_eq!(mapa.aba_em(Position::new(40, chave.y)), None);
-        assert_eq!(mapa.aba_em(Position::new(1, assinar.y + 2 + 2)), None, "fora da lista");
+        assert_eq!(
+            mapa.aba_em(Position::new(1, assinar.y + 2 + 2)),
+            None,
+            "fora da lista"
+        );
     }
 
     #[test]

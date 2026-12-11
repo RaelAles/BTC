@@ -1,23 +1,23 @@
 /* Telas conferidas no buffer, não no terminal.
 
-   `TestBackend` desenha num buffer de memória: dá para afirmar o que a tela
-   mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
-   botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
-   são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
+`TestBackend` desenha num buffer de memória: dá para afirmar o que a tela
+mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
+botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
+são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
+use bip39::Language;
 use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, LANCAMENTOS};
 use cofre_tui::contas::Derivada;
-use cofre_tui::{contas, entropia, tema};
 use cofre_tui::ui::{self, Acao};
-use bip39::Language;
-use serde_json::Value;
-use std::fs;
-use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use cofre_tui::{contas, entropia, tema};
 use ratatui::backend::TestBackend;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 use ratatui::Terminal;
+use serde_json::Value;
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 use zeroize::Zeroizing;
 
 const LARGURA: u16 = 100;
@@ -60,8 +60,11 @@ fn texto(terminal: &Terminal<TestBackend>, area: Rect) -> String {
 fn coluna_do_rotulo(terminal: &Terminal<TestBackend>, area: Rect, rotulo: &str) -> Option<u16> {
     let alvo = rotulo.chars().next()?;
     let buf = terminal.backend().buffer();
-    (area.x..area.x + area.width)
-        .find(|x| buf.cell(Position::new(*x, area.y)).and_then(|c| c.symbol().chars().next()) == Some(alvo))
+    (area.x..area.x + area.width).find(|x| {
+        buf.cell(Position::new(*x, area.y))
+            .and_then(|c| c.symbol().chars().next())
+            == Some(alvo)
+    })
 }
 
 fn tudo(terminal: &Terminal<TestBackend>) -> String {
@@ -101,7 +104,8 @@ fn fundo_da_celula(terminal: &Terminal<TestBackend>, pos: Position) -> Color {
 }
 
 fn chave_de_teste() -> Chave {
-    let conta = |id: &'static str, path: &'static str, kind: &'static str, endereco: &str| Derivada {
+    let conta = |id: &'static str, path: &'static str, kind: &'static str, endereco: &str| {
+        Derivada {
         id,
         path,
         kind,
@@ -109,6 +113,7 @@ fn chave_de_teste() -> Chave {
         xpub: "zpub6rFR7y4Q2AijBEqTUquhVz398htDFrtymD9xYYfG1m4wAcvPhXNfE3EfH1r1ADqtfSdVCToUG868RvUUkgDKf31mGDtKsAYz2oz2AGutZYs".to_string(),
         recebimento: endereco.to_string(),
         troco: endereco.to_string(),
+    }
     };
     Chave {
         frase: Zeroizing::new(
@@ -147,16 +152,28 @@ fn a_moldura_e_ascii_e_os_sinais_sao_os_do_sistema() {
 
     for c in tela.chars() {
         let u = c as u32;
-        assert!(!(0x2500..=0x257F).contains(&u), "moldura Unicode: {c:?} U+{u:04X}");
+        assert!(
+            !(0x2500..=0x257F).contains(&u),
+            "moldura Unicode: {c:?} U+{u:04X}"
+        );
         assert!(!(0x1F000..=0x1FAFF).contains(&u), "emoji: {c:?} U+{u:04X}");
         if (0x2190..=0x27BF).contains(&u) {
-            assert!(SINAIS.contains(c), "sinal fora do repertório: {c:?} U+{u:04X}");
+            assert!(
+                SINAIS.contains(c),
+                "sinal fora do repertório: {c:?} U+{u:04X}"
+            );
         }
     }
 
     /* O card: régua em cima, régua antes do rodapé, régua embaixo. */
-    assert!(tela.lines().next().unwrap_or("").starts_with('+'), "régua no topo");
-    assert!(tela.lines().next().unwrap_or("").ends_with('+'), "régua fechada");
+    assert!(
+        tela.lines().next().unwrap_or("").starts_with('+'),
+        "régua no topo"
+    );
+    assert!(
+        tela.lines().next().unwrap_or("").ends_with('+'),
+        "régua fechada"
+    );
     assert!(tela.contains('|'), "régua vertical entre menu e conteúdo");
     assert!(tela.contains("=="), "régua = sob o título da tela");
     assert!(tela.contains('♠'), "a marca do sistema está no card");
@@ -171,14 +188,26 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
     for rotulo in ["CHAVE", "ASSINAR", "SAIR"] {
         assert!(coluna.contains(rotulo), "menu sem {rotulo}:\n{coluna}");
     }
-    assert!(!coluna.contains("GERAR"), "a opção gerar sai do menu depois da escolha");
+    assert!(
+        !coluna.contains("GERAR"),
+        "a opção gerar sai do menu depois da escolha"
+    );
     assert_eq!(mapa.abas.len(), 2);
 
     let (_, area_chave) = mapa.abas[0];
     let (_, area_assinar) = mapa.abas[1];
-    assert!(texto(&terminal, area_chave).contains('►'), "Chave é o item em vigor");
-    assert!(!texto(&terminal, area_assinar).contains('►'), "Assinar não é");
-    assert_eq!(mapa.aba_em(Position::new(2, area_assinar.y)), Some(Aba::Assinar));
+    assert!(
+        texto(&terminal, area_chave).contains('►'),
+        "Chave é o item em vigor"
+    );
+    assert!(
+        !texto(&terminal, area_assinar).contains('►'),
+        "Assinar não é"
+    );
+    assert_eq!(
+        mapa.aba_em(Position::new(2, area_assinar.y)),
+        Some(Aba::Assinar)
+    );
 
     let sair = mapa
         .acoes
@@ -186,14 +215,17 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
         .find_map(|(a, r)| (*a == Acao::Sair).then_some(*r))
         .expect("item sair");
     assert!(texto(&terminal, sair).contains("SAIR"));
-    assert_eq!(mapa.acao_em(Position::new(sair.x + 3, sair.y)), Some(Acao::Sair));
+    assert_eq!(
+        mapa.acao_em(Position::new(sair.x + 3, sair.y)),
+        Some(Acao::Sair)
+    );
 }
 
 #[test]
 fn a_cor_segue_o_papel_do_token() {
     let mut app = App::novo();
     /* O tema do arranque vem do ambiente (`COLORFGBG`); o teste fixa o escuro
-       para não depender do terminal que roda a suíte. */
+    para não depender do terminal que roda a suíte. */
     app.claro = false;
     com_chave(&mut app);
     let (terminal, mapa) = desenhar(&app);
@@ -201,9 +233,15 @@ fn a_cor_segue_o_papel_do_token() {
 
     /* Item em vigor em --support; os demais em --accent (VG-BOT-01). */
     let (_, atual) = mapa.abas[0];
-    assert_eq!(cor_da_celula(&terminal, Position::new(atual.x + 2, atual.y)), t.support);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(atual.x + 2, atual.y)),
+        t.support
+    );
     let (_, outro) = mapa.abas[1];
-    assert_eq!(cor_da_celula(&terminal, Position::new(outro.x + 2, outro.y)), t.accent);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(outro.x + 2, outro.y)),
+        t.accent
+    );
 
     /* A régua é --line: decorativa, nunca --fg. */
     let linha_regua = texto(&terminal, Rect::new(0, 0, LARGURA, 1));
@@ -215,8 +253,8 @@ fn a_cor_segue_o_papel_do_token() {
 #[test]
 fn sem_cor_a_moldura_fica_e_o_terminal_pinta() {
     /* `NO_COLOR` (o estado que o `App::novo()` guarda do ambiente): os papéis
-       viram a cor do terminal e a moldura continua desenhada. A leitura da
-       variável em si é testada em `tema::do_ambiente`. */
+    viram a cor do terminal e a moldura continua desenhada. A leitura da
+    variável em si é testada em `tema::do_ambiente`. */
     let mut app = App::novo();
     app.claro = false;
     app.sem_cor = true;
@@ -238,7 +276,11 @@ fn sem_cor_a_moldura_fica_e_o_terminal_pinta() {
     );
     let regua = texto(&terminal, Rect::new(0, 0, LARGURA, 1));
     assert!(regua.starts_with('+'), "a régua continua: {regua:?}");
-    assert_eq!(cor_da_celula(&terminal, Position::new(5, 0)), t.line, "régua em --line");
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(5, 0)),
+        t.line,
+        "régua em --line"
+    );
 
     /* A troca de tema da sessão não devolve a cor. */
     app.claro = true;
@@ -263,7 +305,10 @@ fn o_tema_troca_por_gesto_e_o_rodape_mostra_o_estado() {
         .find(|(a, _)| *a == Acao::Tema)
         .map(|(_, r)| *r)
         .expect("botão de tema");
-    assert_eq!(mapa.acao_em(Position::new(botao.x, botao.y)), Some(Acao::Tema));
+    assert_eq!(
+        mapa.acao_em(Position::new(botao.x, botao.y)),
+        Some(Acao::Tema)
+    );
 
     app.claro = true;
     let (terminal, _) = desenhar(&app);
@@ -278,12 +323,16 @@ fn o_tema_troca_por_gesto_e_o_rodape_mostra_o_estado() {
 #[test]
 fn terminal_pequeno_avisa_em_vez_de_desenhar_quebrado() {
     let mut terminal = Terminal::new(TestBackend::new(30, 6)).expect("terminal");
-    terminal.draw(|f| {
-        ui::desenhar(f, &App::novo());
-    })
-    .expect("desenho");
+    terminal
+        .draw(|f| {
+            ui::desenhar(f, &App::novo());
+        })
+        .expect("desenho");
     let tela = texto(&terminal, Rect::new(0, 0, 30, 6));
-    assert!(tela.contains("[ erro ]"), "aviso de terminal pequeno:\n{tela}");
+    assert!(
+        tela.contains("[ erro ]"),
+        "aviso de terminal pequeno:\n{tela}"
+    );
 }
 
 /* ------------------------------------------------------------------- telas */
@@ -295,7 +344,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     /* Os nomes não latinos são largos: o buffer de teste põe um espaço de
-       célula em cada glifo de duas colunas. A conferência ignora o respiro. */
+    célula em cada glifo de duas colunas. A conferência ignora o respiro. */
     let sem_respiro = corpo.replace(' ', "");
     for (_, nome) in ui::IDIOMAS {
         assert!(
@@ -306,21 +355,37 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     assert!(corpo.contains("IDIOMA"), "título da tela em caixa alta");
 
     /* A tela de idioma é uma tela no fluxo: a abertura fica sem menu. */
-    assert!(mapa.abas.is_empty(), "o menu não responde por baixo da escolha");
+    assert!(
+        mapa.abas.is_empty(),
+        "o menu não responde por baixo da escolha"
+    );
 
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     for (lang, _) in ui::IDIOMAS {
-        assert!(acoes.contains(&Acao::EscolherIdioma(lang)), "falta a ação de {lang:?}");
+        assert!(
+            acoes.contains(&Acao::EscolherIdioma(lang)),
+            "falta a ação de {lang:?}"
+        );
     }
     assert_eq!(
-        acoes.iter().filter(|a| matches!(a, Acao::EscolherIdioma(_))).count(),
+        acoes
+            .iter()
+            .filter(|a| matches!(a, Acao::EscolherIdioma(_)))
+            .count(),
         10,
         "as dez listas oficiais estão na tela"
     );
-    assert_eq!(acoes.iter().filter(|a| **a == Acao::VoltarIdioma).count(), 1);
+    assert_eq!(
+        acoes.iter().filter(|a| **a == Acao::VoltarIdioma).count(),
+        1
+    );
 
     /* O português abre a lista, e as dez ficam numa coluna só. */
-    assert_eq!(ui::IDIOMAS[0].1, "português", "português é a primeira opção");
+    assert_eq!(
+        ui::IDIOMAS[0].1,
+        "português",
+        "português é a primeira opção"
+    );
     let retangulo = |lang| {
         mapa.acoes
             .iter()
@@ -335,7 +400,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     }
 
     /* Todos os nomes começam na mesma coluna (FRANÇAIS não pula) e o bloco
-       todo fica centralizado no card. */
+    todo fica centralizado no card. */
     let inicio: Vec<u16> = ui::IDIOMAS
         .iter()
         .map(|(lang, nome)| {
@@ -360,20 +425,27 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     );
 
     /* O voltar é o último item da lista, uma linha afastado dos nomes: mesma
-       coluna, um passo depois do último idioma, com a linha em branco no meio
-       e sem o atalho ao lado do rótulo. */
+    coluna, um passo depois do último idioma, com a linha em branco no meio
+    e sem o atalho ao lado do rótulo. */
     let voltar = mapa
         .acoes
         .iter()
         .find_map(|(a, r)| (*a == Acao::VoltarIdioma).then_some(*r))
         .expect("voltar");
     let ultimo = retangulo(ui::IDIOMAS[ui::IDIOMAS.len() - 1].0).expect("último idioma");
-    assert_eq!(voltar.y, ultimo.y + 2, "uma linha em branco entre a lista e o voltar");
+    assert_eq!(
+        voltar.y,
+        ultimo.y + 2,
+        "uma linha em branco entre a lista e o voltar"
+    );
     let vao = texto(
         &terminal,
         Rect::new(inicio[0] - 2, voltar.y - 1, largura_bloco + 2, 1),
     );
-    assert!(vao.trim().is_empty(), "a linha entre a lista e o voltar não tem texto: {vao:?}");
+    assert!(
+        vao.trim().is_empty(),
+        "a linha entre a lista e o voltar não tem texto: {vao:?}"
+    );
     let linha = texto(&terminal, voltar);
     let x_voltar = coluna_do_rotulo(&terminal, voltar, "VOLTAR").expect("rótulo na linha");
     assert_eq!(
@@ -381,7 +453,10 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
         inicio[ui::IDIOMAS.len() - 1],
         "o voltar entra na mesma coluna dos nomes"
     );
-    assert!(!linha.contains("[ esc ]"), "sem atalho ao lado do voltar: {linha:?}");
+    assert!(
+        !linha.contains("[ esc ]"),
+        "sem atalho ao lado do voltar: {linha:?}"
+    );
 
     /* Cada retângulo clicável está sobre o próprio rótulo. */
     for (acao, area) in &mapa.acoes {
@@ -415,10 +490,16 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     /* A tela também é ASCII: nada de moldura Unicode ou emoji. */
     for c in tudo(&terminal).chars() {
         let u = c as u32;
-        assert!(!(0x2500..=0x257F).contains(&u), "moldura Unicode: {c:?} U+{u:04X}");
+        assert!(
+            !(0x2500..=0x257F).contains(&u),
+            "moldura Unicode: {c:?} U+{u:04X}"
+        );
         assert!(!(0x1F000..=0x1FAFF).contains(&u), "emoji: {c:?} U+{u:04X}");
         if (0x2190..=0x27BF).contains(&u) {
-            assert!(SINAIS.contains(c), "sinal fora do repertório: {c:?} U+{u:04X}");
+            assert!(
+                SINAIS.contains(c),
+                "sinal fora do repertório: {c:?} U+{u:04X}"
+            );
         }
     }
 }
@@ -437,9 +518,15 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     assert!(mapa.abas.is_empty(), "sem menu por baixo da fonte");
     for fonte in Fonte::TODAS {
         let rotulo = fonte.rotulo().to_uppercase();
-        assert!(corpo.contains(&rotulo), "falta {}:\n{corpo}", fonte.rotulo());
         assert!(
-            mapa.acoes.iter().any(|(a, _)| *a == Acao::EscolherFonte(fonte)),
+            corpo.contains(&rotulo),
+            "falta {}:\n{corpo}",
+            fonte.rotulo()
+        );
+        assert!(
+            mapa.acoes
+                .iter()
+                .any(|(a, _)| *a == Acao::EscolherFonte(fonte)),
             "falta a ação de {}",
             fonte.rotulo()
         );
@@ -460,7 +547,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     }
 
     /* O voltar fecha a tela: uma linha em branco depois do dado, na coluna das
-       fontes e em caixa alta. */
+    fontes e em caixa alta. */
     let (_, voltar) = mapa
         .acoes
         .iter()
@@ -492,10 +579,16 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     /* A tela também é ASCII: nada de moldura Unicode ou emoji. */
     for c in tudo(&terminal).chars() {
         let u = c as u32;
-        assert!(!(0x2500..=0x257F).contains(&u), "moldura Unicode: {c:?} U+{u:04X}");
+        assert!(
+            !(0x2500..=0x257F).contains(&u),
+            "moldura Unicode: {c:?} U+{u:04X}"
+        );
         assert!(!(0x1F000..=0x1FAFF).contains(&u), "emoji: {c:?} U+{u:04X}");
         if (0x2190..=0x27BF).contains(&u) {
-            assert!(SINAIS.contains(c), "sinal fora do repertório: {c:?} U+{u:04X}");
+            assert!(
+                SINAIS.contains(c),
+                "sinal fora do repertório: {c:?} U+{u:04X}"
+            );
         }
     }
 }
@@ -510,9 +603,15 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("MOEDA"), "título da tela:\n{corpo}");
-    assert!(corpo.contains("CARA") && corpo.contains("COROA"), "as duas faces:\n{corpo}");
+    assert!(
+        corpo.contains("CARA") && corpo.contains("COROA"),
+        "as duas faces:\n{corpo}"
+    );
     assert!(corpo.contains("000 / 256"), "contador zerado:\n{corpo}");
-    assert!(!corpo.contains("cara = 0"), "a moeda não tem mapa do bit:\n{corpo}");
+    assert!(
+        !corpo.contains("cara = 0"),
+        "a moeda não tem mapa do bit:\n{corpo}"
+    );
     assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
     assert!(
         mapa.acoes.iter().any(|(a, _)| *a == Acao::CancelarColeta),
@@ -530,7 +629,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     assert_eq!(registrar, vec![0, 1], "cara e coroa são as duas opções");
 
     /* O voltar desce uma linha em branco depois de COROA e fica na coluna das
-       opções, em caixa alta e sem atalho ao lado. */
+    opções, em caixa alta e sem atalho ao lado. */
     let (_, voltar) = mapa
         .acoes
         .iter()
@@ -566,7 +665,10 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("008 / 256"), "contador andou:\n{corpo}");
-    assert!(corpo.contains("[=-"), "a barra anda a cada oito bits:\n{corpo}");
+    assert!(
+        corpo.contains("[=-"),
+        "a barra anda a cada oito bits:\n{corpo}"
+    );
 }
 
 #[test]
@@ -579,7 +681,10 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("DADO"), "título da tela:\n{corpo}");
-    assert!(!corpo.contains("1 2 3 = 0"), "sem mapa do bit no centro:\n{corpo}");
+    assert!(
+        !corpo.contains("1 2 3 = 0"),
+        "sem mapa do bit no centro:\n{corpo}"
+    );
     assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
     let registrar: Vec<usize> = mapa
         .acoes
@@ -592,7 +697,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     assert_eq!(registrar, vec![0, 1, 2, 3, 4, 5], "as seis faces");
 
     /* Duas colunas: 1 2 3 descem na primeira e 4 5 6 na segunda, alinhadas
-       no topo; cada clique cai só no número da própria coluna. */
+    no topo; cada clique cai só no número da própria coluna. */
     let retangulo = |i: usize| {
         mapa.acoes
             .iter()
@@ -608,7 +713,10 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
         segunda.iter().all(|r| r.x == segunda[0].x),
         "4 5 6 na mesma coluna: {segunda:?}"
     );
-    assert!(segunda[0].x > primeira[0].x, "a segunda coluna fica à direita");
+    assert!(
+        segunda[0].x > primeira[0].x,
+        "a segunda coluna fica à direita"
+    );
     assert_eq!(primeira[1].y, primeira[0].y + 1, "desce linha a linha");
     assert_eq!(segunda[0].y, primeira[0].y, "as colunas alinham no topo");
     assert_eq!(
@@ -623,7 +731,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     );
 
     /* ◄► transitam entre as colunas: o foco sai do 3 e para no 6, e o
-       rodapé anuncia a navegação pelas setas. */
+    rodapé anuncia a navegação pelas setas. */
     app.mover_coleta(2); // 3
     app.mover_coluna_coleta(1); // 6
     let (terminal, mapa) = desenhar(&app);
@@ -647,7 +755,11 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     assert!(app.coleta_completa());
     let coleta = app.tomar_coleta().expect("coleta completa");
     assert_eq!(coleta.idioma, Language::Portuguese);
-    assert_eq!(&coleta.bits[..], &[0xFFu8; 32][..], "só o 5, que registra 1");
+    assert_eq!(
+        &coleta.bits[..],
+        &[0xFFu8; 32][..],
+        "só o 5, que registra 1"
+    );
     /* 256 bits fecham uma frase BIP39 de 24 palavras. */
     let frase = bip39::Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref())
         .expect("entropia de 256 bits");
@@ -657,9 +769,9 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
 #[test]
 fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
     /* O bloco da coleta vai do contador ao voltar; as linhas em branco entre
-       a barra e as opções e entre elas e o voltar também ocupam altura. Com
-       uma linha a mais contada, o bloco descia e ficava fora do centro (e, em
-       terminal justo, o voltar caía fora da tela). */
+    a barra e as opções e entre elas e o voltar também ocupam altura. Com
+    uma linha a mais contada, o bloco descia e ficava fora do centro (e, em
+    terminal justo, o voltar caía fora da tela). */
     let mut app = App::novo();
     app.escolher_idioma(Language::English);
     app.iniciar_coleta(Fonte::Dado);
@@ -687,8 +799,8 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
 #[test]
 fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     /* Idioma, entropia e coleta usam a mesma largura de referência: o primeiro
-       item de cada uma começa na mesma coluna, então o menu não pula de uma
-       tela para outra. */
+    item de cada uma começa na mesma coluna, então o menu não pula de uma
+    tela para outra. */
     let coluna = |app: &App, alvo: Acao, rotulo: &str| {
         let (terminal, mapa) = desenhar(app);
         let linha = mapa
@@ -699,21 +811,31 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
         coluna_do_rotulo(&terminal, linha, rotulo).unwrap_or_else(|| panic!("rótulo {rotulo}"))
     };
 
+    let x_inicial = coluna(&App::novo(), Acao::IniciarGerar, "GERAR");
+
     let mut idioma = App::novo();
     idioma.abrir_idioma();
-    let x_idioma = coluna(&idioma, Acao::EscolherIdioma(Language::Portuguese), "PORTUGUÊS");
+    let x_idioma = coluna(
+        &idioma,
+        Acao::EscolherIdioma(Language::Portuguese),
+        "PORTUGUÊS",
+    );
 
     let mut entropia = App::novo();
     entropia.abrir_idioma();
     entropia.escolher_idioma(Language::English);
-    let x_entropia = coluna(&entropia, Acao::EscolherFonte(Fonte::Automatico), "AUTOMÁTICO");
+    let x_entropia = coluna(
+        &entropia,
+        Acao::EscolherFonte(Fonte::Automatico),
+        "AUTOMÁTICO",
+    );
 
     let mut moeda = App::novo();
     moeda.escolher_idioma(Language::English);
     moeda.iniciar_coleta(Fonte::Moeda);
     let x_moeda = coluna(&moeda, Acao::RegistrarLancamento(0), "CARA");
     /* O voltar da moeda é mais largo que COROA e ainda assim entra na coluna
-       do bloco: ele também não pode pular para a direita. */
+    do bloco: ele também não pode pular para a direita. */
     let x_voltar = coluna(&moeda, Acao::CancelarColeta, "VOLTAR");
 
     let mut dado = App::novo();
@@ -721,10 +843,23 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     dado.iniciar_coleta(Fonte::Dado);
     let x_dado = coluna(&dado, Acao::RegistrarLancamento(0), "1");
 
-    assert_eq!(x_idioma, x_entropia, "o menu não pula do idioma para a entropia");
-    assert_eq!(x_idioma, x_moeda, "a coleta mantém a coluna das telas anteriores");
+    assert_eq!(
+        x_inicial, x_idioma,
+        "a abertura usa a mesma coluna da tela de idioma"
+    );
+    assert_eq!(
+        x_idioma, x_entropia,
+        "o menu não pula do idioma para a entropia"
+    );
+    assert_eq!(
+        x_idioma, x_moeda,
+        "a coleta mantém a coluna das telas anteriores"
+    );
     assert_eq!(x_moeda, x_dado, "a moeda e o dado começam na mesma coluna");
-    assert_eq!(x_voltar, x_moeda, "o voltar da moeda fica na coluna das opções");
+    assert_eq!(
+        x_voltar, x_moeda,
+        "o voltar da moeda fica na coluna das opções"
+    );
 }
 
 #[test]
@@ -735,42 +870,54 @@ fn a_coleta_usa_a_mesma_ordem_de_bits_do_nucleo() {
         c.registrar(0); // cara = 0
     }
     let esperado = entropia::de_bits(&format!("1{}", "0".repeat(255))).expect("256 bits");
-    assert_eq!(&c.bits[..], &esperado[..], "primeiro lançamento no bit mais significativo");
+    assert_eq!(
+        &c.bits[..],
+        &esperado[..],
+        "primeiro lançamento no bit mais significativo"
+    );
 }
 
 #[test]
-fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
+fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
     let (terminal, mapa) = desenhar(&App::novo());
     let tela = texto(&terminal, corpo_do_card());
     assert!(tela.contains("GERAR"), "opção gerar:\n{tela}");
     assert!(tela.contains("RESTAURAR"), "opção restaurar:\n{tela}");
-    assert!(!tela.contains("CHAVE"), "o menu lateral só aparece depois da escolha");
-    assert!(!tela.contains("ASSINAR"), "o menu lateral só aparece depois da escolha");
+    assert!(
+        !tela.contains("CHAVE"),
+        "o menu lateral só aparece depois da escolha"
+    );
+    assert!(
+        !tela.contains("ASSINAR"),
+        "o menu lateral só aparece depois da escolha"
+    );
     assert!(mapa.abas.is_empty(), "a abertura não tem coluna de menu");
 
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     assert!(acoes.contains(&Acao::IniciarGerar));
     assert!(acoes.contains(&Acao::IniciarRestaurar));
 
-    /* As duas opções ficam no centro horizontal: sobra o mesmo tanto dos dois
-       lados (o marcador ocupa a coluna da esquerda). */
+    /* As três opções alinham à esquerda na coluna de referência do fluxo, como
+    os itens das telas seguintes: rótulos de tamanhos diferentes não pulam de
+    coluna. */
+    let mut colunas = Vec::new();
     for (acao, area) in &mapa.acoes {
-        if !matches!(acao, Acao::IniciarGerar | Acao::IniciarRestaurar) {
-            continue;
-        }
         let rotulo = match acao {
             Acao::IniciarGerar => "GERAR",
             Acao::IniciarRestaurar => "RESTAURAR",
-            _ => unreachable!(),
+            Acao::Sair => "SAIR",
+            _ => continue,
         };
-        let x = coluna_do_rotulo(&terminal, *area, rotulo).expect("rótulo na linha");
-        let esquerda = (x - area.x) as i32;
-        let direita = (area.x + area.width - (x + rotulo.len() as u16)) as i32;
-        assert!(
-            (esquerda - direita).abs() <= 1,
-            "opção fora do centro: esquerda={esquerda} direita={direita}"
+        colunas.push(
+            coluna_do_rotulo(&terminal, *area, rotulo)
+                .unwrap_or_else(|| panic!("rótulo {rotulo} na linha")),
         );
     }
+    assert_eq!(colunas.len(), 3, "as três opções da abertura");
+    assert!(
+        colunas.iter().all(|x| *x == colunas[0]),
+        "opções desalinhadas: {colunas:?}"
+    );
 
     /* O foco nasce em gerar. */
     let (_, gerar) = mapa
@@ -778,7 +925,10 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
         .iter()
         .find(|(a, _)| *a == Acao::IniciarGerar)
         .expect("opção gerar");
-    assert!(texto(&terminal, *gerar).contains('►'), "gerar começa em foco");
+    assert!(
+        texto(&terminal, *gerar).contains('►'),
+        "gerar começa em foco"
+    );
 
     /* `sair` fecha o bloco uma linha abaixo de restaurar. */
     assert!(tela.contains("SAIR"), "opção sair:\n{tela}");
@@ -792,7 +942,11 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
         .iter()
         .find(|(a, _)| *a == Acao::Sair)
         .expect("opção sair");
-    assert_eq!(sair.y, restaurar.y + 2, "sair fica uma linha em branco abaixo");
+    assert_eq!(
+        sair.y,
+        restaurar.y + 2,
+        "sair fica uma linha em branco abaixo"
+    );
 }
 
 #[test]
@@ -801,7 +955,10 @@ fn chave_vazia_usa_o_estado_vazio_do_sistema() {
     app.ir_para(Aba::Chave);
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("[ vazio ] nenhuma chave nesta sessão"), "estado vazio:\n{corpo}");
+    assert!(
+        corpo.contains("[ vazio ] nenhuma chave nesta sessão"),
+        "estado vazio:\n{corpo}"
+    );
 }
 
 #[test]
@@ -812,27 +969,48 @@ fn a_frase_nasce_oculta_e_so_aparece_com_gesto() {
 
     let (terminal, _) = desenhar(&app);
     let oculta = texto(&terminal, conteudo());
-    assert!(!oculta.contains("abandon"), "a frase vazou sem gesto:\n{oculta}");
+    assert!(
+        !oculta.contains("abandon"),
+        "a frase vazou sem gesto:\n{oculta}"
+    );
     assert!(!oculta.contains("zprv"), "a xprv vazou sem gesto");
     assert!(oculta.contains("73c5da0a"), "a impressão digital aparece");
-    assert!(oculta.contains("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"), "os endereços aparecem");
-    assert!(oculta.contains("[ oculta ]"), "a frase é metadado, não texto");
+    assert!(
+        oculta.contains("bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
+        "os endereços aparecem"
+    );
+    assert!(
+        oculta.contains("[ oculta ]"),
+        "a frase é metadado, não texto"
+    );
 
     app.revelar_frase = true;
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, conteudo()).contains("abandon"), "com o gesto, a frase aparece");
+    assert!(
+        texto(&terminal, conteudo()).contains("abandon"),
+        "com o gesto, a frase aparece"
+    );
 
     /* As chaves privadas não cabem em 30 linhas: o sistema diz isso em vez de
-       cortar a chave ao meio. */
+    cortar a chave ao meio. */
     app.revelar_xprv = true;
     let (terminal, _) = desenhar(&app);
     let curto = texto(&terminal, conteudo());
-    assert!(curto.contains("[ ... ] as chaves não cabem"), "avisa em vez de cortar:\n{curto}");
+    assert!(
+        curto.contains("[ ... ] as chaves não cabem"),
+        "avisa em vez de cortar:\n{curto}"
+    );
     assert!(!curto.contains("zprv"), "não mostra chave pela metade");
 
     let (terminal, _) = desenhar_em(&app, LARGURA, 48);
-    let alto = texto(&terminal, Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 48 - 4));
-    assert!(alto.contains("zprv"), "na janela alta, a xprv aparece inteira");
+    let alto = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 48 - 4),
+    );
+    assert!(
+        alto.contains("zprv"),
+        "na janela alta, a xprv aparece inteira"
+    );
     assert!(alto.contains("zpub"), "e a xpub também");
 }
 
@@ -864,22 +1042,34 @@ fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
     app.ir_para(Aba::Assinar);
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("[ erro ]"), "sem chave é impedimento, não ação");
-    assert!(corpo.contains("gere ou importe a chave"), "diz o que falta:\n{corpo}");
-    assert!(!corpo.contains("ESCOLHER ARQUIVO"), "não oferece arquivo sem chave");
+    assert!(
+        corpo.contains("[ erro ]"),
+        "sem chave é impedimento, não ação"
+    );
+    assert!(
+        corpo.contains("gere ou importe a chave"),
+        "diz o que falta:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains("ESCOLHER ARQUIVO"),
+        "não oferece arquivo sem chave"
+    );
 
     com_chave(&mut app);
     app.ir_para(Aba::Assinar);
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("ESCOLHER ARQUIVO"), "com chave, oferece o arquivo:\n{corpo}");
+    assert!(
+        corpo.contains("ESCOLHER ARQUIVO"),
+        "com chave, oferece o arquivo:\n{corpo}"
+    );
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
 }
 
 #[test]
 fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
     /* A regra: se o desenho devolveu o retângulo como clicável, é ali que o
-       rótulo foi impresso. Sem isso, o clique acerta o vazio. */
+    rótulo foi impresso. Sem isso, o clique acerta o vazio. */
     let mut app = App::novo();
     let (terminal, mapa) = desenhar(&app);
     assert!(!mapa.acoes.is_empty());
@@ -929,10 +1119,8 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .expect("relógio")
         .as_nanos();
-    let dir = std::env::temp_dir().join(format!(
-        "cofre-tui-{}-{nome}-{carimbo}",
-        std::process::id()
-    ));
+    let dir =
+        std::env::temp_dir().join(format!("cofre-tui-{}-{nome}-{carimbo}", std::process::id()));
     fs::create_dir_all(&dir).expect("pasta temporária");
     dir
 }
@@ -980,7 +1168,10 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
         !corpo.contains("[ idioma:"),
         "a legenda do idioma saiu da tela"
     );
-    assert!(mapa.abas.is_empty(), "a importação é uma tela, não uma camada");
+    assert!(
+        mapa.abas.is_empty(),
+        "a importação é uma tela, não uma camada"
+    );
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Palavra(0))));
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Passphrase)));
@@ -991,7 +1182,11 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert!(acoes.contains(&Acao::CancelarImportacao));
 
     /* 23 palavras não liberam o importar; a tela continua aberta. */
-    let vinte_tres = frase.split_whitespace().take(23).collect::<Vec<_>>().join(" ");
+    let vinte_tres = frase
+        .split_whitespace()
+        .take(23)
+        .collect::<Vec<_>>()
+        .join(" ");
     app.colar_importacao(&vinte_tres);
     app.confirmar_importacao();
     assert!(app.chave.is_none(), "23 palavras não viram chave");
@@ -1017,7 +1212,10 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let chave = app.chave.as_ref().expect("chave importada");
     assert_eq!(chave.passphrase.as_str(), "TREZOR");
     let (esperado, _) = contas::derivar_frase(frase, "TREZOR").expect("derivação de conferência");
-    assert_eq!(chave.fingerprint, esperado, "a frase secreta entra na derivação");
+    assert_eq!(
+        chave.fingerprint, esperado,
+        "a frase secreta entra na derivação"
+    );
     let (terminal, _) = desenhar(&app);
     assert!(texto(&terminal, conteudo()).contains("as quatro contas do Cofre"));
 }
@@ -1077,16 +1275,19 @@ fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
         .expect("o primeiro campo aparece");
 
     /* A numeração desce: 1..8 na primeira coluna, 9..16 na segunda, 17..24 na
-       terceira, em vez de 1 2 3 na horizontal. */
+    terceira, em vez de 1 2 3 na horizontal. */
     assert!(linhas[topo].contains("09"), "9 abre a segunda coluna");
     assert!(linhas[topo].contains("17"), "17 abre a terceira coluna");
     assert!(linhas[topo + 7].contains("08"), "8 fecha a primeira coluna");
     assert!(linhas[topo + 7].contains("16"), "16 fecha a segunda coluna");
-    assert!(linhas[topo + 7].contains("24"), "24 fecha a terceira coluna");
+    assert!(
+        linhas[topo + 7].contains("24"),
+        "24 fecha a terceira coluna"
+    );
 
     /* Os retângulos clicáveis dizem onde cada campo está: as três colunas
-       partem do mesmo topo, descem uma linha por palavra e o bloco tem as
-       mesmas margens dos dois lados. */
+    partem do mesmo topo, descem uma linha por palavra e o bloco tem as
+    mesmas margens dos dois lados. */
     let campo = |i: usize| {
         mapa.acoes
             .iter()
@@ -1128,10 +1329,20 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     let senha = pos("frase secreta:");
     let valor = pos("[ vazia ]");
     let contador = pos("[ 0 de 24 palavras ]");
-    assert!(linhas[senha - 1].trim().is_empty(), "linha em branco depois da grade");
+    assert!(
+        linhas[senha - 1].trim().is_empty(),
+        "linha em branco depois da grade"
+    );
     assert_eq!(valor, senha + 1, "o valor fica na linha de baixo");
-    assert!(linhas[valor + 1].trim().is_empty(), "linha em branco antes da legenda");
-    assert_eq!(contador, valor + 2, "o contador vem depois da linha em branco");
+    assert!(
+        linhas[valor + 1].trim().is_empty(),
+        "linha em branco antes da legenda"
+    );
+    assert_eq!(
+        contador,
+        valor + 2,
+        "o contador vem depois da linha em branco"
+    );
     assert!(
         !linhas[senha].contains("[ vazia ]"),
         "o valor não fica ao lado do rótulo"
@@ -1146,11 +1357,7 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     );
 
     /* Margens iguais dos dois lados: centralizado. */
-    for alvo in [
-        "frase secreta:",
-        "[ vazia ]",
-        "[ 0 de 24 palavras ]",
-    ] {
+    for alvo in ["frase secreta:", "[ vazia ]", "[ 0 de 24 palavras ]"] {
         let linha = linhas[pos(alvo)];
         let esquerda = linha.len() - linha.trim_start().len();
         let direita = linha.len() - linha.trim_end().len();
@@ -1340,10 +1547,7 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
         .find(|l| l.contains("frase secreta:"))
         .expect("rótulo");
     let x_rotulo = coluna(linha_rotulo, "frase secreta:");
-    let linha_valor = linhas
-        .iter()
-        .find(|l| l.contains("TREZOR"))
-        .expect("valor");
+    let linha_valor = linhas.iter().find(|l| l.contains("TREZOR")).expect("valor");
     let x_valor = coluna(linha_valor, "TREZOR");
     assert!(!linha_valor.contains("TREZOR_"), "sem cursor fora do foco");
 
@@ -1361,15 +1565,8 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
         x_rotulo,
         "o rótulo fica fixo"
     );
-    let linha_valor = linhas
-        .iter()
-        .find(|l| l.contains("TREZOR"))
-        .expect("valor");
-    assert_eq!(
-        coluna(linha_valor, "TREZOR"),
-        x_valor,
-        "o valor fica fixo"
-    );
+    let linha_valor = linhas.iter().find(|l| l.contains("TREZOR")).expect("valor");
+    assert_eq!(coluna(linha_valor, "TREZOR"), x_valor, "o valor fica fixo");
     assert!(linha_valor.contains("TREZOR_"), "cursor depois do valor");
 }
 
@@ -1403,17 +1600,11 @@ fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
     let linha_valor = texto(&terminal, valor);
     assert!(linha_valor.contains("TREZOR_"), "valor na linha de baixo");
     let desloc = linha_valor.len() - linha_valor.trim_start().len();
-    let cor_valor = cor_da_celula(
-        &terminal,
-        Position::new(valor.x + desloc as u16, valor.y),
-    );
+    let cor_valor = cor_da_celula(&terminal, Position::new(valor.x + desloc as u16, valor.y));
 
     /* Mesma cor do texto das palavras da grade. */
     let primeiro = retangulo(Acao::FocarImportacao(CampoImportacao::Palavra(0)));
-    let cor_palavra = cor_da_celula(
-        &terminal,
-        Position::new(primeiro.x + 4, primeiro.y),
-    );
+    let cor_palavra = cor_da_celula(&terminal, Position::new(primeiro.x + 4, primeiro.y));
     assert_eq!(cor_valor, cor_palavra, "valor = cor das palavras da lista");
     assert_ne!(cor_valor, t.accent, "o valor não é a cor dos botões");
 }
@@ -1501,7 +1692,10 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     assert!(corpo.contains("a.psbt"), "arquivo listado");
     assert!(corpo.contains("VOLTAR"), "ação de voltar");
     assert!(mapa.abas.is_empty(), "o seletor segura a navegação");
-    assert!(mapa.acoes.iter().any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
+    assert!(mapa
+        .acoes
+        .iter()
+        .any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::FecharSeletor));
 
     app.mover_seletor(1);
@@ -1514,7 +1708,10 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
             _ => None,
         })
         .expect("segunda entrada");
-    assert!(texto(&terminal, foco).contains('►'), "o foco aparece na linha");
+    assert!(
+        texto(&terminal, foco).contains('►'),
+        "o foco aparece na linha"
+    );
     let sem_foco = mapa
         .acoes
         .iter()
@@ -1523,7 +1720,10 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
             _ => None,
         })
         .expect("primeira entrada");
-    assert!(!texto(&terminal, sem_foco).contains('►'), "só uma linha tem o marcador");
+    assert!(
+        !texto(&terminal, sem_foco).contains('►'),
+        "só uma linha tem o marcador"
+    );
     app.fechar_seletor();
     assert!(app.seletor.is_none());
     fs::remove_dir_all(dir).expect("limpeza");
@@ -1547,7 +1747,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("[ externo ]"), "destino externo marcado");
     assert!(corpo.contains("taxa"), "taxa revisada");
     assert!(corpo.contains("vsize"), "vsize revisado");
-    assert!(corpo.contains("sequência"), "a sequência autorizada aparece");
+    assert!(
+        corpo.contains("sequência"),
+        "a sequência autorizada aparece"
+    );
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt));
 
     app.assinar_psbt().expect("assinatura");
@@ -1559,7 +1762,9 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     let gravado = fs::read_to_string(assinado_em).expect("arquivo assinado");
     assert_eq!(
         gravado.trim(),
-        caso["assinado"]["psbtBase64"].as_str().expect("base64 do Cofre"),
+        caso["assinado"]["psbtBase64"]
+            .as_str()
+            .expect("base64 do Cofre"),
         "o arquivo gravado é o PSBT assinado do Cofre"
     );
 
@@ -1569,7 +1774,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("PSBT assinado"), "diz o que aconteceu");
     assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
-    assert!(!mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt), "não assina duas vezes");
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
+        "não assina duas vezes"
+    );
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
@@ -1588,17 +1796,26 @@ fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
     let gravado = fs::read_to_string(&destino).expect("arquivo assinado");
 
     /* Segunda rodada, como o operador faria depois de conferir: o
-       `assinado-` já existe e o arquivo anterior não pode sumir. */
+    `assinado-` já existe e o arquivo anterior não pode sumir. */
     let mut segundo = app_com_frase(&v);
     segundo.abrir_psbt(&arquivo).expect("análise de novo");
     let erro = segundo.assinar_psbt().expect_err("não sobrescreve");
-    assert!(erro.contains("já existe"), "aviso de destino ocupado: {erro}");
+    assert!(
+        erro.contains("já existe"),
+        "aviso de destino ocupado: {erro}"
+    );
     assert!(
         erro.contains("assinado-teste.psbt"),
         "o aviso diz qual arquivo está no caminho: {erro}"
     );
-    assert_eq!(fs::read_to_string(&destino).expect("assinado preservado"), gravado);
-    assert!(segundo.assinado.is_none(), "nada assinado na segunda rodada");
+    assert_eq!(
+        fs::read_to_string(&destino).expect("assinado preservado"),
+        gravado
+    );
+    assert!(
+        segundo.assinado.is_none(),
+        "nada assinado na segunda rodada"
+    );
 
     fs::remove_dir_all(dir).expect("limpeza");
 }

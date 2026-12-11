@@ -13,8 +13,8 @@ use cofre_tui::app::{Aba, App, Fonte};
 use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
 use crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste,
-    EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
+    Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
 use crossterm::execute;
 use ratatui::DefaultTerminal;
@@ -82,7 +82,7 @@ fn main() {
 
 fn menu() -> i32 {
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
-       recado e o caminho de quem só quer a linha de comando. */
+    recado e o caminho de quem só quer a linha de comando. */
     let mut terminal = match ratatui::try_init() {
         Ok(t) => t,
         Err(e) => {
@@ -91,17 +91,9 @@ fn menu() -> i32 {
             return 2;
         }
     };
-    let _ = execute!(
-        io::stdout(),
-        EnableMouseCapture,
-        EnableBracketedPaste
-    );
+    let _ = execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste);
     let resultado = laco(&mut terminal);
-    let _ = execute!(
-        io::stdout(),
-        DisableMouseCapture,
-        DisableBracketedPaste
-    );
+    let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
     ratatui::restore();
     match resultado {
         Ok(()) => 0,
@@ -114,7 +106,10 @@ fn menu() -> i32 {
 
 fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
     let mut estado = App::novo();
-    let mut mapa = Mapa { abas: Vec::new(), acoes: Vec::new() };
+    let mut mapa = Mapa {
+        abas: Vec::new(),
+        acoes: Vec::new(),
+    };
 
     loop {
         terminal.draw(|f| {
@@ -151,7 +146,7 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                 }
             }
             /* Colar a frase inteira é o caminho natural para restaurar uma
-               carteira; as palavras entram a partir do campo em foco. */
+            carteira; as palavras entram a partir do campo em foco. */
             Event::Paste(texto) => {
                 estado.colar_importacao(&texto);
             }
@@ -163,7 +158,7 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
-       avança (confirma na frase secreta), Esc volta. */
+    avança (confirma na frase secreta), Esc volta. */
     if estado.importacao.is_some() {
         match codigo {
             KeyCode::Esc => estado.cancelar_importacao(),
@@ -195,8 +190,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
-       bit (o dígito também deixa a seta na face apertada), backspace desfaz e
-       Esc volta à fonte. Aos 256 a frase nasce. */
+    bit (o dígito também deixa a seta na face apertada), backspace desfaz e
+    Esc volta à fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
@@ -229,7 +224,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* Escolha da fonte de entropia: setas e Tab percorrem (o último item é o
-       voltar), Enter escolhe, Esc volta à lista de idiomas. */
+    voltar), Enter escolhe, Esc volta à lista de idiomas. */
     if estado.idioma_escolhido.is_some() {
         match codigo {
             KeyCode::Esc => estado.voltar_idioma(),
@@ -252,7 +247,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* A escolha de idioma é a tela: setas e Enter percorrem a lista, voltar
-       incluso; Esc volta. */
+    incluso; Esc volta. */
     if estado.idioma_pendente {
         match codigo {
             KeyCode::Esc => estado.cancelar_idioma(),
@@ -265,8 +260,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 }
             }
             KeyCode::Up | KeyCode::BackTab => {
-                estado.foco_idioma =
-                    (estado.foco_idioma + ui::ITENS_IDIOMA - 1) % ui::ITENS_IDIOMA;
+                estado.foco_idioma = (estado.foco_idioma + ui::ITENS_IDIOMA - 1) % ui::ITENS_IDIOMA;
             }
             KeyCode::Down | KeyCode::Tab => {
                 estado.foco_idioma = (estado.foco_idioma + 1) % ui::ITENS_IDIOMA;
@@ -279,7 +273,7 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     /* Primeira tela: gerar, restaurar e sair. Setas e Tab trocam o foco;
-       Enter escolhe; Esc e `q` saem. Nada é gravado. */
+    Enter escolhe; Esc e `q` saem. Nada é gravado. */
     if estado.inicial {
         match codigo {
             KeyCode::Esc | KeyCode::Char('q') => return true,
@@ -383,7 +377,7 @@ fn executar(estado: &mut App, acao: Acao) {
 /// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos.
 fn escolher_fonte(estado: &mut App, fonte: Fonte) {
     /* O foco acompanha a escolha: ao voltar da coleta, a fonte em vigor
-       continua marcada na tela anterior. */
+    continua marcada na tela anterior. */
     estado.foco_fonte = fonte.indice();
     match fonte {
         Fonte::Automatico => gerar_automatico(estado),
@@ -402,7 +396,9 @@ fn registrar_lancamento(estado: &mut App, indice: usize) {
 /// Produz a frase no idioma escolhido com o CSPRNG do sistema. A entropia
 /// pendente cai (e é zerada pelo `Zeroizing`) assim que vira `Mnemonic`.
 fn gerar_automatico(estado: &mut App) {
-    let Some(lang) = estado.idioma_escolhido else { return };
+    let Some(lang) = estado.idioma_escolhido else {
+        return;
+    };
     let bits = entropia::do_sistema();
     match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
         Ok(m) => abrir_chave(estado, &m, ""),
@@ -413,7 +409,9 @@ fn gerar_automatico(estado: &mut App) {
 /// Os 256 lançamentos completos viram frase: a coleta sai do estado (e os
 /// bits são zerados ao fim) e a chave é derivada no idioma escolhido.
 fn concluir_coleta(estado: &mut App) {
-    let Some(coleta) = estado.tomar_coleta() else { return };
+    let Some(coleta) = estado.tomar_coleta() else {
+        return;
+    };
     match Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref()) {
         Ok(m) => abrir_chave(estado, &m, ""),
         Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
@@ -535,7 +533,11 @@ fn derivar(args: &[String]) -> i32 {
 
     let lang = match Mnemonic::language_of(frase) {
         Ok(l) => l,
-        Err(e) => return erro(&format!("frase não reconhecida em nenhuma lista do BIP39: {e}")),
+        Err(e) => {
+            return erro(&format!(
+                "frase não reconhecida em nenhuma lista do BIP39: {e}"
+            ))
+        }
     };
     let mnemonic = match Mnemonic::parse_in(lang, frase) {
         Ok(m) => m,

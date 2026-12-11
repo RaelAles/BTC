@@ -182,8 +182,10 @@ mod testes {
     fn todos_os_papeis_tem_tons_diferentes() {
         for t in [escuro(), claro()] {
             /* Os papéis que o CSS separa não podem colapsar num tom só: seria
-               cor solta, não token. */
-            let papeis = [t.fg, t.dim, t.fg_weak, t.line, t.sep, t.accent, t.support, t.error];
+            cor solta, não token. */
+            let papeis = [
+                t.fg, t.dim, t.fg_weak, t.line, t.sep, t.accent, t.support, t.error,
+            ];
             for (i, a) in papeis.iter().enumerate() {
                 for b in &papeis[i + 1..] {
                     assert_ne!(a, b, "dois papéis com o mesmo tom: {a:?}");
@@ -203,7 +205,7 @@ mod testes {
     #[test]
     fn o_fundo_do_terminal_decide_o_tema_do_arranque() {
         /* `COLORFGBG` é "fg;bg": fundo 7–15 é claro. Sem a variável (ou com
-           valor que não é número), vale o escuro. */
+        valor que não é número), vale o escuro. */
         assert_eq!(do_colorfgbg(None), escuro());
         assert_eq!(do_colorfgbg(Some("15;0")), escuro());
         assert_eq!(do_colorfgbg(Some("0;15")), claro());
@@ -214,7 +216,7 @@ mod testes {
     #[test]
     fn a_marca_e_o_acento_diluido() {
         /* --watermark é --accent a 10% sobre o card: perto do fundo, nunca
-           igual ao acento cheio. */
+        igual ao acento cheio. */
         let t = escuro();
         assert_ne!(t.watermark, t.accent);
         assert_ne!(t.watermark, t.panel);
