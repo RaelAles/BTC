@@ -341,7 +341,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.idioma_escolhido.is_some() {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
     } else if app.idioma_pendente {
-        vec!["[ ▲ ▼ ] lista", "[ enter ] escolher", "[ esc ] voltar"]
+        vec!["[ ▲ ▼ ] lista", "[ esc ] voltar"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
