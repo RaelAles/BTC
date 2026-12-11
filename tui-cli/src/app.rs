@@ -178,7 +178,7 @@ pub struct App {
     pub aviso: Option<String>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
     pub idioma_pendente: bool,
-    /// Cursor da lista de idiomas. Transitório: nasce em zero a cada abertura.
+    /// Cursor da tela de idioma: os dez nomes e, no fim, o voltar.
     pub foco_idioma: usize,
     /// Importação de frase aberta (tela no fluxo).
     pub importacao: Option<Importacao>,

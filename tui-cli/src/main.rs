@@ -184,19 +184,25 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
-    /* A escolha de idioma é a tela: setas e Enter percorrem, Esc volta. */
+    /* A escolha de idioma é a tela: setas e Enter percorrem a lista, voltar
+       incluso; Esc volta. */
     if estado.idioma_pendente {
         match codigo {
             KeyCode::Esc => estado.cancelar_idioma(),
             KeyCode::Enter => {
-                executar(estado, Acao::EscolherIdioma(ui::IDIOMAS[estado.foco_idioma].0))
+                if estado.foco_idioma == ui::IDIOMAS.len() {
+                    estado.cancelar_idioma();
+                } else {
+                    let lang = ui::IDIOMAS[estado.foco_idioma].0;
+                    executar(estado, Acao::EscolherIdioma(lang));
+                }
             }
             KeyCode::Up | KeyCode::BackTab => {
                 estado.foco_idioma =
-                    (estado.foco_idioma + ui::IDIOMAS.len() - 1) % ui::IDIOMAS.len();
+                    (estado.foco_idioma + ui::ITENS_IDIOMA - 1) % ui::ITENS_IDIOMA;
             }
             KeyCode::Down | KeyCode::Tab => {
-                estado.foco_idioma = (estado.foco_idioma + 1) % ui::IDIOMAS.len();
+                estado.foco_idioma = (estado.foco_idioma + 1) % ui::ITENS_IDIOMA;
             }
             KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,

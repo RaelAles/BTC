@@ -317,23 +317,23 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
         "bloco fora do centro: esquerda={esquerda} direita={direita}"
     );
 
-    /* O voltar também fica centralizado, com o atalho ao lado. */
+    /* O voltar é o último item da lista: mesma coluna dos nomes, um passo
+       depois do último idioma e sem o atalho ao lado do rótulo. */
     let voltar = mapa
         .acoes
         .iter()
         .find_map(|(a, r)| (*a == Acao::VoltarIdioma).then_some(*r))
         .expect("voltar");
-    let linha = texto(
-        &terminal,
-        Rect::new(ui::RESPIRO_H, voltar.y, LARGURA - ui::RESPIRO_H * 2, 1),
+    let ultimo = retangulo(ui::IDIOMAS[ui::IDIOMAS.len() - 1].0).expect("último idioma");
+    assert_eq!(voltar.y, ultimo.y + 1, "o voltar fecha a lista");
+    let linha = texto(&terminal, voltar);
+    let x_voltar = coluna_do_rotulo(&terminal, voltar, "VOLTAR").expect("rótulo na linha");
+    assert_eq!(
+        x_voltar,
+        inicio[ui::IDIOMAS.len() - 1],
+        "o voltar entra na mesma coluna dos nomes"
     );
-    let rotulo = linha.trim();
-    let inicio = linha.find(rotulo).expect("voltar na linha") as i32;
-    let fim = inicio + rotulo.chars().count() as i32;
-    assert!(
-        (inicio - (linha.chars().count() as i32 - fim)).abs() <= 1,
-        "voltar fora do centro: {linha:?}"
-    );
+    assert!(!linha.contains("[ esc ]"), "sem atalho ao lado do voltar: {linha:?}");
 
     /* Cada retângulo clicável está sobre o próprio rótulo. */
     for (acao, area) in &mapa.acoes {

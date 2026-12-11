@@ -50,6 +50,9 @@ pub const IDIOMAS: [(Language, &str); 10] = [
     (Language::Korean, "한국어"),
 ];
 
+/// Itens da tela de idioma: os dez nomes e o voltar, que fecha a lista.
+pub const ITENS_IDIOMA: usize = IDIOMAS.len() + 1;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
     /// Tela inicial: abre a escolha de idioma e gera com o CSPRNG.
@@ -358,8 +361,9 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
 /// nomes ficam no próprio idioma, em caixa alta porque são ação, numa coluna
 /// só. O bloco tem a largura do maior nome, fica centralizado no card e alinha
 /// todos os nomes à esquerda: nomes de tamanhos diferentes não pulam de
-/// coluna. O voltar fecha a lista, também centralizado. O ► marca o foco de
-/// teclado, como no menu; a escolha anterior não é lembrada.
+/// coluna. O voltar fecha a lista e é o último item dela, no mesmo passo dos
+/// nomes: setas, Tab, Enter e clique o alcançam como a um idioma. O ► marca o
+/// foco de teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
@@ -368,15 +372,16 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
        no que sobra. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let bloco = inicio + disponivel.saturating_sub(IDIOMAS.len() as u16) / 2;
+    let bloco = inicio + disponivel.saturating_sub(ITENS_IDIOMA as u16) / 2;
 
-    /* Largura do bloco: o maior nome. O bloco inteiro é centralizado e os
-       nomes começam todos na mesma coluna. */
+    /* Largura do bloco: o maior nome (o voltar cabe nele). O bloco inteiro é
+       centralizado e os itens começam todos na mesma coluna. */
     let largura_bloco = IDIOMAS
         .iter()
         .map(|(_, nome)| Line::from(nome.to_uppercase()).width() as u16)
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max("VOLTAR".len() as u16);
     let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
 
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
@@ -401,23 +406,21 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique
        no vazio (ou na barra de status, que tem o próprio botão). */
-    let fim = bloco + IDIOMAS.len() as u16;
-    if fim + 1 < area.y + area.height {
-        let rotulo = "VOLTAR";
-        let atalho = "  [ esc ]";
-        let largura = Line::from(format!("{rotulo}{atalho}")).width() as u16;
-        let x = area.x + area.width.saturating_sub(largura) / 2;
+    let y = bloco + IDIOMAS.len() as u16;
+    if y < area.y + area.height {
+        let focado = app.foco_idioma == IDIOMAS.len();
+        let cor = if focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(Line::from(vec![
-                Span::styled(rotulo, Style::new().fg(t.accent)),
-                Span::styled(atalho, Style::new().fg(t.dim)),
-            ])),
-            Rect::new(x, fim + 1, largura, 1),
+            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Rect::new(x_bloco, y, largura_bloco, 1),
         );
-        acoes.push((
-            Acao::VoltarIdioma,
-            Rect::new(x, fim + 1, rotulo.chars().count() as u16, 1),
-        ));
+        if focado && x_bloco > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_bloco - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::VoltarIdioma, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
 }
