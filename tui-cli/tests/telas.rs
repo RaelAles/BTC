@@ -297,7 +297,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
         assert_eq!(r.y, c5.y + i as u16, "coluna 2 desce linha a linha");
     }
 
-    /* Português (a primeira opção) fica centralizado na sua coluna. */
+    /* O português (a primeira opção) fica centralizado na sua coluna. */
     let x = coluna_do_rotulo(&terminal, c0, "PORTUGUÊS").expect("rótulo português");
     let esquerda = (x - c0.x) as i32;
     let direita =
@@ -305,6 +305,32 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     assert!(
         (esquerda - direita).abs() <= 1,
         "idioma fora do centro da coluna: esquerda={esquerda} direita={direita}"
+    );
+
+    /* O bloco das duas colunas é um conjunto compacto centrado no card. */
+    let esquerda = (c0.x - ui::RESPIRO_H) as i32;
+    let direita = (LARGURA - ui::RESPIRO_H - (c5.x + c5.width)) as i32;
+    assert!(
+        (esquerda - direita).abs() <= 1,
+        "bloco fora do centro: esquerda={esquerda} direita={direita}"
+    );
+
+    /* O voltar também fica centralizado, com o atalho ao lado. */
+    let voltar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::VoltarIdioma).then_some(*r))
+        .expect("voltar");
+    let linha = texto(
+        &terminal,
+        Rect::new(ui::RESPIRO_H, voltar.y, LARGURA - ui::RESPIRO_H * 2, 1),
+    );
+    let rotulo = linha.trim();
+    let inicio = linha.find(rotulo).expect("voltar na linha") as i32;
+    let fim = inicio + rotulo.chars().count() as i32;
+    assert!(
+        (inicio - (linha.chars().count() as i32 - fim)).abs() <= 1,
+        "voltar fora do centro: {linha:?}"
     );
 
     /* Cada retângulo clicável está sobre o próprio rótulo. */
