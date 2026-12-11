@@ -509,6 +509,37 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
         .collect();
     assert_eq!(registrar, vec![0, 1, 2, 3, 4, 5], "as seis faces");
 
+    /* Duas colunas: 1 2 3 descem na primeira e 4 5 6 na segunda, alinhadas
+       no topo; cada clique cai só no número da própria coluna. */
+    let retangulo = |i: usize| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| (*a == Acao::RegistrarLancamento(i)).then_some(*r))
+    };
+    let primeira: Vec<Rect> = (0..3).map(|i| retangulo(i).expect("1 a 3")).collect();
+    let segunda: Vec<Rect> = (3..6).map(|i| retangulo(i).expect("4 a 6")).collect();
+    assert!(
+        primeira.iter().all(|r| r.x == primeira[0].x),
+        "1 2 3 na mesma coluna: {primeira:?}"
+    );
+    assert!(
+        segunda.iter().all(|r| r.x == segunda[0].x),
+        "4 5 6 na mesma coluna: {segunda:?}"
+    );
+    assert!(segunda[0].x > primeira[0].x, "a segunda coluna fica à direita");
+    assert_eq!(primeira[1].y, primeira[0].y + 1, "desce linha a linha");
+    assert_eq!(segunda[0].y, primeira[0].y, "as colunas alinham no topo");
+    assert_eq!(
+        mapa.acao_em(Position::new(primeira[2].x + 2, primeira[2].y)),
+        Some(Acao::RegistrarLancamento(2)),
+        "o clique em 3 registra 3"
+    );
+    assert_eq!(
+        mapa.acao_em(Position::new(segunda[2].x + 2, segunda[2].y)),
+        Some(Acao::RegistrarLancamento(5)),
+        "o clique em 6 registra 6"
+    );
+
     for _ in 0..LANCAMENTOS {
         app.registrar_lancamento(5);
     }
