@@ -173,12 +173,12 @@ fn conferir_bip(v: &Value, seccao: &str) {
             "{seccao}: endereço {}",
             texto(alvo, "caminho")
         );
-        if let Some(interno) = alvo.get("internalKey") {
+        if alvo.get("internalKey").is_some() {
             let xonly = pk.0.x_only_public_key().0;
             assert_eq!(hex(&xonly.serialize()), texto(alvo, "internalKey"), "internal key");
             let (saida, _paridade) = xonly.tap_tweak(&secp, None);
             assert_eq!(
-                hex(&saida.to_inner().serialize()),
+                hex(&saida.to_x_only_public_key().serialize()),
                 texto(alvo, "outputKey"),
                 "output key do Taproot"
             );
