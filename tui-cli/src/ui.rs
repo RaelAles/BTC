@@ -487,21 +487,24 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
 /// A fonte de entropia, depois do idioma: `automático` usa o CSPRNG do
 /// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos. Os itens ficam
 /// numa coluna só, com o rótulo em caixa alta; os rótulos começam todos na
-/// mesma coluna. Esc volta à lista de idiomas.
+/// mesma coluna. O voltar fecha a tela e volta à lista de idiomas: uma linha
+/// em branco depois da última fonte, como nas demais telas.
 fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Entropia", t);
     let mut acoes = Vec::new();
 
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let altura_bloco = Fonte::TODAS.len() as u16;
+    /* As fontes, a linha em branco e o voltar. */
+    let altura_bloco = Fonte::TODAS.len() as u16 + 2;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     let largura_bloco = Fonte::TODAS
         .iter()
         .map(|fonte| Line::from(fonte.rotulo().to_uppercase()).width() as u16)
         .max()
-        .unwrap_or(0);
+        .unwrap_or(0)
+        .max("VOLTAR".len() as u16);
     let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
 
     for (i, fonte) in Fonte::TODAS.iter().enumerate() {
@@ -522,6 +525,26 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
             );
         }
         acoes.push((Acao::EscolherFonte(*fonte), Rect::new(area.x, y, area.width, 1)));
+    }
+
+    /* O voltar não age se não couber: retângulo fora da tela viraria clique no
+       vazio (ou na barra de status, que tem o próprio botão). Uma linha em
+       branco separa a última fonte do voltar. */
+    let y = bloco + Fonte::TODAS.len() as u16 + 1;
+    if y < area.y + area.height {
+        let focado = app.fonte_no_voltar();
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Rect::new(x_bloco, y, largura_bloco, 1),
+        );
+        if focado && x_bloco > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_bloco - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::VoltarIdioma, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
 }
