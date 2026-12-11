@@ -328,8 +328,11 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         } else {
             itens.push("[ 1 2 ] registrar");
         }
+        itens.extend(["[ ▲ ▼ ] mover"]);
+        if coleta.fonte == Fonte::Dado {
+            itens.push("[ ◄ ► ] coluna");
+        }
         itens.extend([
-            "[ ▲ ▼ ] mover",
             "[ enter ] registrar",
             "[ backspace ] desfazer",
             "[ esc ] voltar",
@@ -514,18 +517,16 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 
 /// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento,
 /// com o `►` do foco e o mapa do bit em `--dim` embaixo. A moeda fica numa
-/// coluna (cara/coroa); o dado, em duas (1 2 3 / 4 5 6). Cada escolha registra
-/// um bit; aos 256 a frase nasce.
+/// coluna (cara/coroa); o dado, em duas (1 2 3 / 4 5 6), e `◄►` transita entre
+/// elas. Cada escolha registra um bit; aos 256 a frase nasce.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     let Some(coleta) = &app.coleta else { return Vec::new() };
     titulo(f, area, coleta.fonte.rotulo(), t);
     let mut acoes = Vec::new();
 
     let opcoes = coleta.opcoes();
-    /* O dado vai em duas colunas (1 2 3 na primeira, 4 5 6 na segunda); a
-       moeda, numa coluna só. */
-    let colunas = if coleta.fonte == Fonte::Dado { 2 } else { 1 };
-    let linhas = opcoes.len().div_ceil(colunas);
+    let colunas = coleta.colunas();
+    let linhas = coleta.linhas();
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     /* Contador, barra, uma linha em branco, as opções e o mapa do bit. */
