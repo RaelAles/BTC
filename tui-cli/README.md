@@ -19,11 +19,12 @@ traz só duas opções, centralizadas no card:
 | Gerar | clique | `1`, `↑↓`, `Tab`, `Enter` |
 | Restaurar | clique | `2`, `↑↓`, `Tab`, `Enter` |
 
-`Gerar` abre a escolha da lista BIP39 (as dez oficiais, no próprio idioma e em
-ordem alfabética) e gera com o CSPRNG do sistema. Setas e `Enter` percorrem, o
-clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada: cada geração
-pergunta de novo. `Restaurar` abre a importação das 24 palavras. `Esc` e `q`
-saem.
+`Gerar` abre a escolha da lista BIP39: as dez oficiais, no próprio idioma, com
+português na primeira posição e as demais em ordem alfabética. As opções ficam
+em duas colunas de cinco, centralizadas no card. `↑↓`/`Tab` percorrem a ordem,
+`←→` pulam entre as colunas, `Enter` escolhe, o clique escolhe e `Esc` volta
+sem gerar. A escolha não é lembrada: cada geração pergunta de novo. `Restaurar`
+abre a importação das 24 palavras. `Esc` e `q` saem.
 
 Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 

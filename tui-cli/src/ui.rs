@@ -34,21 +34,24 @@ pub const RESPIRO_H: u16 = 2;
 /// Abaixo disto não há card: só o recado.
 pub const MINIMO: (u16, u16) = (40, 9);
 
-/// As dez listas oficiais do BIP39, no próprio idioma e em ordem alfabética
-/// pelo nome exibido (os nomes não latinos vêm no fim). É a única lista: a
-/// tela e o teclado leem daqui.
+/// As dez listas oficiais do BIP39, no próprio idioma. O português abre a
+/// lista; as outras seguem em ordem alfabética pelo nome exibido (os nomes não
+/// latinos vêm no fim). É a única lista: a tela e o teclado leem daqui.
 pub const IDIOMAS: [(Language, &str); 10] = [
+    (Language::Portuguese, "português"),
     (Language::Czech, "čeština"),
     (Language::English, "english"),
     (Language::Spanish, "español"),
     (Language::French, "français"),
     (Language::Italian, "italiano"),
-    (Language::Portuguese, "português"),
     (Language::Japanese, "日本語"),
     (Language::SimplifiedChinese, "简体中文"),
     (Language::TraditionalChinese, "繁體中文"),
     (Language::Korean, "한국어"),
 ];
+
+/// Quantas listas cabem em cada coluna da tela de idioma.
+pub const LINHAS_IDIOMA: usize = 5;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
@@ -325,8 +328,9 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
 /* ------------------------------------------------------------------ idioma */
 
 /// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
-/// nomes ficam no próprio idioma, em caixa alta porque são ação. O ► marca o
-/// foco de teclado, como no menu; a escolha anterior não é lembrada.
+/// nomes ficam no próprio idioma, em caixa alta porque são ação, em duas
+/// colunas de cinco, centralizados no card. O ► marca o foco de teclado, como
+/// no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
@@ -343,29 +347,50 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         t,
     );
 
-    let mut y = topo + 2;
+    /* Título, régua, vão e dica ocupam as quatro primeiras linhas; o bloco de
+       cinco linhas é centralizado no que sobra. */
+    let inicio = area.y + 5;
+    let disponivel = area.height.saturating_sub(5);
+    let bloco = inicio + disponivel.saturating_sub(LINHAS_IDIOMA as u16) / 2;
+    let largura_esq = area.width / 2;
+
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
+        let linha = (i % LINHAS_IDIOMA) as u16;
+        let y = bloco + linha;
         if y >= area.y + area.height {
-            break;
+            continue;
         }
-        let (cor, marcador) = if i == app.foco_idioma {
-            (t.support, "►")
+        let (x, largura) = if i < LINHAS_IDIOMA {
+            (area.x, largura_esq)
         } else {
-            (t.accent, " ")
+            (area.x + largura_esq, area.width - largura_esq)
         };
+        let rect = Rect::new(x, y, largura, 1);
+        let focado = i == app.foco_idioma;
+        let cor = if focado { t.support } else { t.accent };
+        let texto = nome.to_uppercase();
+        let largura_texto = Line::from(texto.clone()).width() as u16;
+        let x_texto = x + largura.saturating_sub(largura_texto) / 2;
         f.render_widget(
-            Paragraph::new(Line::from(format!("{} {}", marcador, nome.to_uppercase())))
+            Paragraph::new(texto)
+                .alignment(Alignment::Center)
                 .style(Style::new().fg(cor)),
-            Rect::new(area.x, y, area.width, 1),
+            rect,
         );
-        acoes.push((Acao::EscolherIdioma(*lang), Rect::new(area.x, y, area.width, 1)));
-        y += 1;
+        if focado && x_texto > x {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_texto - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::EscolherIdioma(*lang), rect));
     }
 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique
        no vazio (ou na barra de status, que tem o próprio botão). */
-    if y + 1 < area.y + area.height {
-        let voltar = acao(f, area, y + 1, "voltar", "esc", t);
+    let fim = bloco + LINHAS_IDIOMA as u16;
+    if fim + 1 < area.y + area.height {
+        let voltar = acao(f, area, fim + 1, "voltar", "esc", t);
         acoes.push((Acao::VoltarIdioma, voltar));
     }
     acoes
