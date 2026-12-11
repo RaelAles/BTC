@@ -1035,7 +1035,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// sugestões embaixo. O bloco todo é centralizado
 /// verticalmente e o painel reserva até oito linhas, para a tela não pular
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
-/// anteriores cabem; a primeira palavra consulta as dez. Enter aceita a
+/// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
+/// primeira palavra consulta as dez. Enter aceita a
 /// sugestão em destaque e avança; na frase secreta, Enter confirma.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Importar", t);
