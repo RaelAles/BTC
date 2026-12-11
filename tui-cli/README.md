@@ -21,7 +21,8 @@ traz só duas opções, centralizadas no card:
 
 `Gerar` abre a escolha da lista BIP39: as dez oficiais, no próprio idioma, com
 português na primeira posição e as demais em ordem alfabética. As opções ficam
-numa coluna só, centralizadas no card. `↑↓`/`Tab` percorrem a ordem, `Enter`
+numa coluna só: o bloco é centralizado no card e os nomes alinham à esquerda
+dentro dele, então nomes de tamanhos diferentes não pulam de coluna. `↑↓`/`Tab` percorrem a ordem, `Enter`
 escolhe, o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo. `Restaurar` abre a importação das 24 palavras.
 `Esc` e `q` saem.
