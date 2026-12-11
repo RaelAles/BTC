@@ -985,6 +985,14 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
         texto(&terminal, *voltar).contains("VOLTAR"),
         "o rodapé do bloco é o voltar"
     );
+    assert!(
+        texto(
+            &terminal,
+            Rect::new(voltar.x.saturating_sub(2), voltar.y, voltar.width + 2, 1)
+        )
+        .contains('►'),
+        "o voltar é selecionável: entra em foco, como os demais botões"
+    );
     assert_eq!(
         mapa.acao_em(Position::new(voltar.x + 2, voltar.y)),
         Some(Acao::FecharSobre),
@@ -996,6 +1004,31 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
         tela.contains("nada fica para trás"),
         "o texto não é cortado:\n{tela}"
     );
+
+    /* Centralizado como o bloco das telas de fluxo: a coluna de leitura fica
+    com margens iguais nos dois lados, e as linhas alinham à esquerda dentro
+    dela (não começam na borda do card). */
+    let mut recuos = Vec::new();
+    for linha in tela.lines() {
+        if linha.trim().is_empty() {
+            continue;
+        }
+        if linha.contains("Assinador offline")
+            || linha.contains("endereços.")
+            || linha.contains("para trás")
+        {
+            recuos.push((linha.len() - linha.trim_start().len()) as u16);
+        }
+    }
+    assert!(
+        !recuos.is_empty(),
+        "linhas do texto não encontradas:\n{tela}"
+    );
+    assert!(
+        recuos.iter().all(|r| *r == recuos[0]),
+        "a coluna do texto não tem borda reta: {recuos:?}\n{tela}"
+    );
+    assert!(recuos[0] > 2, "o texto não está centralizado:\n{tela}");
 
     app.fechar_sobre();
     assert!(!app.sobre, "o voltar devolve à tela inicial");
