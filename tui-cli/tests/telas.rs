@@ -1030,6 +1030,28 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
     );
     assert!(recuos[0] > 2, "o texto não está centralizado:\n{tela}");
 
+    /* Centralizado na vertical: o bloco (texto, a linha em branco e o voltar)
+    fica entre a régua do título e o fim do conteúdo com margens iguais, como
+    na tela de idioma. */
+    let area = Rect::new(
+        ui::RESPIRO_H,
+        1 + ui::RESPIRO_V,
+        LARGURA - ui::RESPIRO_H * 2,
+        (ALTURA - 4) - ui::RESPIRO_V * 2,
+    );
+    let primeira = tela
+        .lines()
+        .position(|l| l.contains("Assinador offline"))
+        .expect("primeira linha do texto") as u16
+        /* `tela` começa na linha 1 do card (a régua do topo é a 0). */
+        + 1;
+    let acima = primeira - (area.y + 2);
+    let abaixo = (area.y + area.height - 1) - voltar.y;
+    assert!(
+        acima.abs_diff(abaixo) <= 1,
+        "bloco centralizado: {acima} linhas acima, {abaixo} abaixo"
+    );
+
     app.fechar_sobre();
     assert!(!app.sobre, "o voltar devolve à tela inicial");
 }
