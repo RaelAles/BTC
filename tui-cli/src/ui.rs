@@ -410,13 +410,41 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
     vec![(Acao::Tema, Rect::new(x, status.y, 1, 1))]
 }
 
+/* ------------------------------------------------- blocos do fluxo (menu) */
+
+/// Largura de referência dos blocos das telas do fluxo (idioma, entropia e
+/// coleta): o maior rótulo que qualquer uma delas mostra, o voltar incluído.
+/// O bloco é centralizado com essa largura em todas, então a coluna do menu
+/// não pula de uma tela para outra; os itens alinham à esquerda dentro dele.
+fn largura_bloco_fluxo() -> u16 {
+    let idiomas = IDIOMAS.iter().map(|(_, nome)| *nome);
+    let fontes = Fonte::TODAS.iter().map(|fonte| fonte.rotulo());
+    let lancamentos = Fonte::TODAS
+        .iter()
+        .flat_map(|fonte| fonte.opcoes().iter().copied());
+    idiomas
+        .chain(fontes)
+        .chain(lancamentos)
+        .chain(["VOLTAR"])
+        .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Coluna em que o bloco das telas do fluxo começa: a mesma em todas, porque a
+/// largura de referência também é.
+fn coluna_do_fluxo(area: Rect) -> u16 {
+    area.x + area.width.saturating_sub(largura_bloco_fluxo()).div_ceil(2)
+}
+
 /* ------------------------------------------------------------------ idioma */
 
 /// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
 /// nomes ficam no próprio idioma, em caixa alta porque são ação, numa coluna
-/// só. O bloco tem a largura do maior nome, fica centralizado no card e alinha
-/// todos os nomes à esquerda: nomes de tamanhos diferentes não pulam de
-/// coluna. O voltar fecha a lista e é o último item dela, uma linha em branco
+/// só. O bloco tem a largura de referência do fluxo, fica centralizado no card
+/// e alinha todos os nomes à esquerda: nomes de tamanhos diferentes não pulam
+/// de coluna, nem a coluna pula de uma tela para outra. O voltar fecha a lista
+/// e é o último item dela, uma linha em branco
 /// depois dos nomes: setas, Tab, Enter e clique o alcançam como a um idioma. O
 /// ► marca o foco de teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
@@ -430,15 +458,11 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     let altura_bloco = ITENS_IDIOMA as u16 + 1;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
-    /* Largura do bloco: o maior nome (o voltar cabe nele). O bloco inteiro é
-       centralizado e os itens começam todos na mesma coluna. */
-    let largura_bloco = IDIOMAS
-        .iter()
-        .map(|(_, nome)| Line::from(nome.to_uppercase()).width() as u16)
-        .max()
-        .unwrap_or(0)
-        .max("VOLTAR".len() as u16);
-    let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
+    /* Largura do bloco: a de referência do fluxo, a mesma da entropia e da
+       coleta (o voltar cabe nela). O bloco inteiro é centralizado e os itens
+       começam todos na mesma coluna. */
+    let largura_bloco = largura_bloco_fluxo();
+    let x_bloco = coluna_do_fluxo(area);
 
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
         let y = bloco + i as u16;
@@ -499,13 +523,8 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
     let altura_bloco = Fonte::TODAS.len() as u16 + 2;
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
-    let largura_bloco = Fonte::TODAS
-        .iter()
-        .map(|fonte| Line::from(fonte.rotulo().to_uppercase()).width() as u16)
-        .max()
-        .unwrap_or(0)
-        .max("VOLTAR".len() as u16);
-    let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
+    let largura_bloco = largura_bloco_fluxo();
+    let x_bloco = coluna_do_fluxo(area);
 
     for (i, fonte) in Fonte::TODAS.iter().enumerate() {
         let y = bloco + i as u16;
@@ -625,9 +644,9 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         .collect();
     /* Vão entre colunas: o marcador de uma não encosta no rótulo da outra. */
     const VAO_COLUNA: u16 = 4;
-    let largura_total: u16 =
-        larguras.iter().sum::<u16>() + VAO_COLUNA * (colunas as u16 - 1);
-    let x_inicio = area.x + area.width.saturating_sub(largura_total).div_ceil(2);
+    /* A grade começa na coluna de referência do fluxo, a mesma do idioma e da
+       entropia: a coluna do menu não pula de uma tela para outra. */
+    let x_inicio = coluna_do_fluxo(area);
     let topo = bloco + 3;
     for (i, rotulo) in opcoes.iter().enumerate() {
         let coluna = i / linhas;
