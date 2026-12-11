@@ -706,19 +706,27 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
 
 /* ---------------------------------------------------------------- inicial */
 
-/// Primeira tela: só `gerar` e `restaurar`, empilhados no centro do card.
-/// Nada é lido nem gravado: o estado nasce vazio a cada execução.
+/// Primeira tela: `gerar` e `restaurar`, empilhados no centro do card, e
+/// `sair` uma linha abaixo. Nada é lido nem gravado: o estado nasce vazio a
+/// cada execução.
 fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Cofre BTC", t);
-    let itens = [("gerar", Acao::IniciarGerar), ("restaurar", Acao::IniciarRestaurar)];
+    let itens = [
+        ("gerar", Acao::IniciarGerar),
+        ("restaurar", Acao::IniciarRestaurar),
+        ("sair", Acao::Sair),
+    ];
     let mut acoes = Vec::new();
-    /* Título e régua ocupam as duas primeiras linhas; as duas opções são
-       centralizadas no que sobra, como no bloco da tela de idiomas. */
+    /* Título e régua ocupam as duas primeiras linhas; o bloco é centralizado
+       no que sobra, como no da tela de idiomas. A linha em branco antes do
+       `sair` separa a saída das duas ações do cofre. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let topo = inicio + disponivel.saturating_sub(itens.len() as u16) / 2;
+    let linhas = itens.len() as u16 + 1;
+    let topo = inicio + disponivel.saturating_sub(linhas) / 2;
     for (i, (rotulo, acao)) in itens.iter().enumerate() {
-        let y = topo + i as u16;
+        let linha = if i + 1 == itens.len() { i as u16 + 1 } else { i as u16 };
+        let y = topo + linha;
         if y >= area.y + area.height {
             break;
         }
@@ -727,8 +735,8 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Re
         } else {
             (t.accent, None)
         };
-        /* O rótulo é centrado sozinho; o marcador fica na coluna à esquerda,
-           para as duas opções partilharem o mesmo eixo. */
+        /* O rótulo é centrado sozinho; o marcador fica na coluna à esquerda
+           do rótulo. */
         let texto = rotulo.to_uppercase();
         let largura = texto.chars().count() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
