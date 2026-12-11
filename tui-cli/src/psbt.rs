@@ -128,7 +128,9 @@ pub struct Saida {
     pub index: usize,
     pub valor: u64,
     pub script: ScriptBuf,
-    pub tipo: Tipo,
+    /// Tipo do contrato do Cofre; `None` para script fora dele (P2WSH,
+    /// witness de outra versão, não padronizado).
+    pub tipo: Option<Tipo>,
     pub endereco: String,
     pub destino: Destino,
     pub origem_declarada: bool,
@@ -382,18 +384,18 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         let out = &psbt.unsigned_tx.output[j];
         let map = &psbt.outputs[j];
         let tipo_saida = classe_do_script(&out.script_pubkey);
+        let tipo = tipo_saida.tipo();
         let origem_declarada = !map.bip32_derivation.is_empty()
             || !map.tap_key_origins.is_empty();
 
-        let (destino, path) = match tipo_saida {
-            Classe::Outro | Classe::Witness => (Destino::Outro, None),
-            _ => {
-                let chave = if matches!(tipo_saida, Classe::P2tr) {
+        let (destino, path) = match tipo {
+            Some(tipo) => {
+                let chave = if tipo == Tipo::P2tr {
                     procura(
                         carteira,
                         &mut mestre,
                         map.tap_key_origins_map(),
-                        Tipo::P2tr,
+                        tipo,
                         &out.script_pubkey,
                         &secp,
                     )?
@@ -402,7 +404,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
                         carteira,
                         &mut mestre,
                         map.bip32_map(),
-                        tipo_saida.tipo(),
+                        tipo,
                         &out.script_pubkey,
                         &secp,
                     )?
@@ -415,6 +417,13 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
                     None => (Destino::Externo, None),
                 }
             }
+            /* P2WSH também não tem tipo no contrato, mas o Cofre não o trata
+               como script não padronizado: não acha chave e a saída fica
+               externa. A busca com tipo errado só poderia casar por engano, e
+               o script confere antes de qualquer chave — por isso a saída não
+               passa pela varredura. */
+            None if matches!(tipo_saida, Classe::P2wsh) => (Destino::Externo, None),
+            None => (Destino::Outro, None),
         };
 
         total_out = total_out
@@ -425,7 +434,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             valor: out.value.to_sat(),
             endereco: endereco_do_script(&out.script_pubkey),
             script: out.script_pubkey.clone(),
-            tipo: tipo_saida.tipo(),
+            tipo,
             destino,
             origem_declarada,
             path,
@@ -460,13 +469,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
     if fee == 0 {
         return Err("PSBT com taxa zero: a rede pode recusar a transação.".into());
     }
-    let vsize_estimado = estimar_vsize(&entradas, &saidas);
-    let feerate = if vsize_estimado > 0 {
-        fee as f64 / vsize_estimado as f64
-    } else {
-        0.0
-    };
-    let fee_nota = if feerate > 500.0 { Some("acima de 500 sat/vB") } else { None };
+    let vsize = estimar_vsize(&entradas, &saidas);
 
     let sequencias = {
         let mut v: Vec<u32> = Vec::new();
@@ -493,8 +496,13 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         let tx = psbt.clone().extract_tx_unchecked_fee_rate();
         (tx.compute_txid(), tx.vsize() as u64, false)
     } else {
-        (txid_unsigned, vsize_estimado, txid_estimado_tipo)
+        (txid_unsigned, vsize, txid_estimado_tipo)
     };
+    /* Taxa por vB e a marca de taxa alta sempre sobre o vsize em vigor: com o
+       PSBT finalizado o vsize é o real, então a taxa exibida não mistura o
+       número real com o estimado. */
+    let feerate = if vsize > 0 { fee as f64 / vsize as f64 } else { 0.0 };
+    let fee_nota = if feerate > 500.0 { Some("acima de 500 sat/vB") } else { None };
     let vsize_ainda_estimado = !(ja_assinado && finalizado);
     let locktime = psbt.unsigned_tx.lock_time.to_consensus_u32();
     Ok(Analise {
@@ -601,13 +609,17 @@ enum Classe {
 }
 
 impl Classe {
-    fn tipo(self) -> Tipo {
+    /// Tipo do contrato do Cofre. Fora de p2pkh/p2sh-p2wpkh/p2wpkh/p2tr não
+    /// há tipo: P2WSH, witness de outra versão e script não padronizado não
+    /// entram no contrato do assinador, e dizer que são p2wpkh seria mentira
+    /// num campo público da análise.
+    fn tipo(self) -> Option<Tipo> {
         match self {
-            Classe::P2pkh => Tipo::P2pkh,
-            Classe::P2sh => Tipo::P2shP2wpkh,
-            Classe::P2wpkh => Tipo::P2wpkh,
-            Classe::P2tr => Tipo::P2tr,
-            Classe::P2wsh | Classe::Witness | Classe::Outro => Tipo::P2wpkh,
+            Classe::P2pkh => Some(Tipo::P2pkh),
+            Classe::P2sh => Some(Tipo::P2shP2wpkh),
+            Classe::P2wpkh => Some(Tipo::P2wpkh),
+            Classe::P2tr => Some(Tipo::P2tr),
+            Classe::P2wsh | Classe::Witness | Classe::Outro => None,
         }
     }
 }
@@ -1142,6 +1154,12 @@ fn push_script(partes: &[&[u8]]) -> ScriptBuf {
 }
 
 fn limpar_campos(map: &mut PsbtInput) {
+    /* Espelha o `FINALIZED_DROP` do Cofre: o PSBT finalizado perde a origem
+       das chaves (`bip32_derivation`, `tap_key_origins`, `tap_internal_key`)
+       junto com as assinaturas parciais. É o que o Cofre faz — o arquivo sai
+       com os campos finais e sem a dica de derivação —, por isso o segundo
+       signatário de um multisig não encontra a origem neste arquivo; ela fica
+       no PSBT original do coordenador. */
     map.partial_sigs.clear();
     map.sighash_type = None;
     map.redeem_script = None;
@@ -1217,4 +1235,24 @@ pub fn decodificar_arquivo(bytes: &[u8]) -> Result<Vec<u8>, String> {
         .decode(base64.as_bytes())
         .map_err(|_| "não foi possível decodificar o arquivo como PSBT (base64/hex inválido).")?;
     Ok(b)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn o_tipo_so_existe_para_os_scripts_do_contrato() {
+        /* `Saida.tipo` é campo público: script fora do contrato não pode sair
+           rotulado como p2wpkh (a versão anterior fazia isso com P2WSH). */
+        let mut p2wpkh = vec![0x00, 0x14];
+        p2wpkh.extend([0x11u8; 20]);
+        assert_eq!(classe_do_script(&ScriptBuf::from_bytes(p2wpkh)).tipo(), Some(Tipo::P2wpkh));
+
+        let mut p2wsh = vec![0x00, 0x20];
+        p2wsh.extend([0x11u8; 32]);
+        assert_eq!(classe_do_script(&ScriptBuf::from_bytes(p2wsh)).tipo(), None);
+
+        assert_eq!(classe_do_script(&ScriptBuf::from_bytes(vec![0x6a, 0x01, 0x02])).tipo(), None);
+    }
 }

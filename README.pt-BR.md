@@ -262,9 +262,10 @@ pelo núcleo.
 **Modelo de ameaça.** O Cofre não é uma carteira de hardware: o uso previsto é
 uma máquina isolada ou de confiança, com a aba aberta só durante a operação.
 A aritmética da secp256k1 é escrita sem ramo dependente de valor — a
-multiplicação escalar tem 264 iterações fixas com o bit entrando só como fator
-de seleção, a adição é a mesma em todos os casos (as exceções saem de uma
-seleção aritmética) e a inversão modular usa expoente público, não o Euclides
+multiplicação escalar tem 66 janelas fixas de 4 bits (264 dobras e 66 somas)
+com a janela entrando só por seleção aritmética sobre uma tabela precomputada,
+a adição é a mesma em todos os casos (as exceções saem de uma seleção
+aritmética) e a inversão modular usa expoente público, não o Euclides
 estendido —, mas o runtime não promete tempo constante: `BigInt` gasta tempo
 dependente do valor dentro da engine, o JIT pode reescrever laços e o coletor
 de lixo pode pausar. A análise de um PSBT deriva chaves da chave pública da
@@ -274,7 +275,7 @@ o script. O apagamento é o possível em JavaScript: o Cofre zera os buffers que
 controla e corta as referências, sem prometer sobrescrever tudo.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`210d394c0ee4d2aff931b84b02073e93283ae89e935f6d3c3cadd22ca63e6d56` — rode
+`a284a06abc9d27937d94517c256af4a6eb3f472d2def04c8e73fb8e7ba3711bc` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
