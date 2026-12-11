@@ -940,6 +940,64 @@ fn o_importar_fica_inativo_ate_a_frase_ficar_completa() {
 }
 
 #[test]
+fn o_foco_na_frase_secreta_nao_move_o_texto() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    app.colar_importacao(&frase_valida());
+    for c in "TREZOR".chars() {
+        app.digitar_importacao(c);
+    }
+
+    /* Coluna em caracteres (o `►` ocupa 3 bytes em UTF-8). */
+    fn coluna(linha: &str, alvo: &str) -> usize {
+        let byte = linha.find(alvo).expect("alvo na linha");
+        linha[..byte].chars().count()
+    }
+
+    /* Sem foco: rótulo e valor já estão na posição final. */
+    app.focar_importacao(CampoImportacao::Palavra(0));
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    let linhas: Vec<&str> = corpo.lines().collect();
+    let linha_rotulo = linhas
+        .iter()
+        .find(|l| l.contains("frase secreta:"))
+        .expect("rótulo");
+    let x_rotulo = coluna(linha_rotulo, "frase secreta:");
+    let linha_valor = linhas
+        .iter()
+        .find(|l| l.contains("TREZOR"))
+        .expect("valor");
+    let x_valor = coluna(linha_valor, "TREZOR");
+    assert!(!linha_valor.contains("TREZOR_"), "sem cursor fora do foco");
+
+    /* Com foco: o ► e o cursor aparecem, mas o texto não anda. */
+    app.focar_importacao(CampoImportacao::Passphrase);
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    let linhas: Vec<&str> = corpo.lines().collect();
+    let linha_rotulo = linhas
+        .iter()
+        .find(|l| l.contains("frase secreta:"))
+        .expect("rótulo");
+    assert_eq!(
+        coluna(linha_rotulo, "frase secreta:"),
+        x_rotulo,
+        "o rótulo fica fixo"
+    );
+    let linha_valor = linhas
+        .iter()
+        .find(|l| l.contains("TREZOR"))
+        .expect("valor");
+    assert_eq!(
+        coluna(linha_valor, "TREZOR"),
+        x_valor,
+        "o valor fica fixo"
+    );
+    assert!(linha_valor.contains("TREZOR_"), "cursor depois do valor");
+}
+
+#[test]
 fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
     let mut app = App::novo();
     app.claro = false;
