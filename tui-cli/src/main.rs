@@ -46,7 +46,8 @@ por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
 ou Esc saem. Na tela Chave, `i` importa as 24 palavras (e a frase secreta
-opcional), `r` mostra a frase e `x` as chaves privadas estendidas. Na tela
+opcional) e `PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários,
+hex, privadas, públicas e endereços. Na tela
 Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
@@ -338,17 +339,9 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             }
             _ => {}
         },
-        KeyCode::Char('r') => {
-            if estado.chave.is_some() {
-                estado.revelar_frase = !estado.revelar_frase;
-            }
-        }
-        KeyCode::Char('x') => {
-            if estado.chave.is_some() {
-                estado.revelar_xprv = !estado.revelar_xprv;
-            }
-        }
         KeyCode::Char('i') if estado.aba == Aba::Chave => estado.abrir_importacao(),
+        KeyCode::PageDown if estado.aba == Aba::Chave => estado.rolar_chave(10),
+        KeyCode::PageUp if estado.aba == Aba::Chave => estado.rolar_chave(-10),
         KeyCode::Char('f') if estado.aba == Aba::Assinar => estado.abrir_seletor(),
         KeyCode::Char('t') => estado.claro = !estado.claro,
         _ => {}
@@ -392,8 +385,6 @@ fn executar(estado: &mut App, acao: Acao) {
                 estado.aviso = Some(e);
             }
         }
-        Acao::MostrarFrase => estado.revelar_frase = !estado.revelar_frase,
-        Acao::MostrarChavesPrivadas => estado.revelar_xprv = !estado.revelar_xprv,
         Acao::Tema => estado.claro = !estado.claro,
     }
 }

@@ -66,8 +66,6 @@ pub enum Acao {
     Sobre,
     /// Fecha a tela `Sobre` e devolve à tela inicial.
     FecharSobre,
-    MostrarFrase,
-    MostrarChavesPrivadas,
     /// Encerra a sessão; nada é gravado.
     Sair,
     Tema,
@@ -401,7 +399,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         if app.chave.is_none() {
             vec!["[ i ] importar", "[ q ] sair"]
         } else {
-            vec!["[ i ] importar", "[ r ] frase", "[ x ] xprv", "[ q ] sair"]
+            vec!["[ i ] importar", "[ pgup/pgdn ] rolar", "[ q ] sair"]
         }
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec!["[ f ] arquivo", "[ enter ] assinar", "[ q ] sair"]
@@ -812,6 +810,30 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
     Line::from(Span::styled(texto, Style::new().fg(t.dim)))
 }
 
+/// Como `escrever`, mas mostra a partir da linha `rolagem` do texto já
+/// quebrado: é o que deixa a tela Chave rolar sem cortar chave ao meio.
+fn escrever_rolado(
+    f: &mut Frame,
+    area: Rect,
+    y: u16,
+    altura: u16,
+    linhas: Vec<Line>,
+    rolagem: u16,
+    t: &Tema,
+) {
+    if altura == 0 || y >= area.y + area.height {
+        return;
+    }
+    let disponivel = (area.y + area.height).saturating_sub(y).min(altura);
+    f.render_widget(
+        Paragraph::new(linhas)
+            .wrap(Wrap { trim: false })
+            .scroll((rolagem, 0))
+            .style(Style::new().fg(t.fg)),
+        Rect::new(area.x, y, area.width, disponivel),
+    );
+}
+
 /* ---------------------------------------------------------------- inicial */
 
 /// Primeira tela: `gerar`, `restaurar` e `sobre`, empilhados na coluna de
@@ -1007,41 +1029,50 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         return acoes;
     };
 
-    let frase = if app.revelar_frase {
-        chave.frase.to_string()
-    } else {
-        "[ oculta ]".to_string()
-    };
-    let cor_frase = if app.revelar_frase { t.warning } else { t.dim };
-    escrever(
-        f,
-        area,
-        topo,
-        4,
-        vec![
-            Line::from(vec![
-                Span::styled("impressão digital  ", Style::new().fg(t.dim)),
-                Span::styled(
-                    chave.fingerprint.clone(),
-                    Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
-                ),
-            ]),
-            Line::from(vec![
-                Span::styled("frase              ", Style::new().fg(t.dim)),
-                Span::styled(frase, Style::new().fg(cor_frase)),
-            ]),
-            Line::from(""),
-            metadado(
-                "as quatro contas do Cofre: mesmos caminhos, mesmos endereços.".to_string(),
-                t,
-            ),
-        ],
-        t,
-    );
-
+    /* Tudo o que a chave tem fica à vista: a impressão digital, a frase, a
+    entropia em binário e em hexadecimal, as chaves privadas e públicas das
+    quatro contas e os endereços. Nada aqui depende de gesto; quando o
+    conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
+    let mut linhas: Vec<Line> = Vec::new();
+    linhas.push(Line::from(vec![
+        Span::styled("impressão digital  ", Style::new().fg(t.dim)),
+        Span::styled(
+            chave.fingerprint.clone(),
+            Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
+        ),
+    ]));
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "mnemonic", t);
+    linhas.push(Line::from(Span::styled(
+        chave.frase.to_string(),
+        Style::new().fg(t.warning),
+    )));
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "binários", t);
+    linhas.push(Line::from(Span::styled(
+        bits_da_entropia(&chave.entropia),
+        Style::new().fg(t.fg),
+    )));
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "hex", t);
+    linhas.push(Line::from(Span::styled(
+        hex_da_entropia(&chave.entropia),
+        Style::new().fg(t.fg),
+    )));
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "privadas", t);
+    for c in &chave.contas {
+        linhas.push(chave_da_conta(c.id, &c.xprv, t.warning, t));
+    }
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "públicas", t);
+    for c in &chave.contas {
+        linhas.push(chave_da_conta(c.id, &c.xpub, t.fg, t));
+    }
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "endereços", t);
     /* Contas como itens: uma linha de título (id, tipo, caminho) e o endereço
     inteiro embaixo. Endereço truncado não serve para conferir. */
-    let mut linhas = Vec::new();
     for c in &chave.contas {
         linhas.push(Line::from(vec![
             Span::styled(
@@ -1057,66 +1088,100 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         )));
     }
 
-    let corpo_y = topo + 5;
-    let disponivel = (area.y + area.height).saturating_sub(corpo_y + 3);
-    if app.revelar_xprv {
-        let mut chaves = Vec::new();
-        for c in &chave.contas {
-            chaves.push(Line::from(vec![
-                Span::styled(format!("{}  xprv", c.id), Style::new().fg(t.dim)),
-                Span::styled(
-                    "   (111 caracteres, quebram conforme a largura)",
-                    Style::new().fg(t.dim),
-                ),
-            ]));
-            chaves.push(Line::from(Span::styled(
-                c.xprv.clone(),
-                Style::new().fg(t.warning),
-            )));
-            chaves.push(Line::from(Span::styled(
-                c.xpub.clone(),
-                Style::new().fg(t.fg),
-            )));
-        }
-        /* Não corta chave ao meio em silêncio: ou cabe, ou diz que não cabe. */
-        let precisa = (chaves.len() as u16) * 2;
-        if precisa <= disponivel {
-            escrever(f, area, corpo_y, disponivel, chaves, t);
-        } else {
-            escrever(
-                f,
-                area,
-                corpo_y,
-                disponivel,
-                vec![
-                    metadado(
-                        "[ ... ] as chaves não cabem na altura do terminal".to_string(),
-                        t,
-                    ),
-                    Line::from(""),
-                    Line::from("Aumente a janela e use x de novo."),
-                ],
-                t,
-            );
-        }
-    } else {
-        escrever(f, area, corpo_y, disponivel, linhas, t);
-    }
+    let y_acao = area.y + area.height.saturating_sub(4);
+    let altura = y_acao.saturating_sub(topo + 1);
+    let total = altura_envelopada(&linhas, area.width);
+    let rolagem = app.rolagem_chave.get().min(total.saturating_sub(altura));
+    app.rolagem_chave.set(rolagem);
+    escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
 
-    let y = area.y + area.height.saturating_sub(3);
     acoes.push((
         Acao::ImportarFrase,
-        acao(f, area, y.saturating_sub(1), "importar 24 palavras", "i", t),
-    ));
-    acoes.push((
-        Acao::MostrarFrase,
-        acao(f, area, y, "mostrar frase", "r", t),
-    ));
-    acoes.push((
-        Acao::MostrarChavesPrivadas,
-        acao(f, area, y + 1, "mostrar chaves privadas", "x", t),
+        acao(f, area, y_acao, "importar 24 palavras", "i", t),
     ));
     acoes
+}
+
+/// Cabeçalho de seção da tela Chave, no desenho da tela “chave” do Cofre:
+/// `##` em `--dim` e o título em `--fg-weak`.
+fn secao(linhas: &mut Vec<Line<'static>>, titulo: &str, t: &Tema) {
+    linhas.push(Line::from(vec![
+        Span::styled("## ", Style::new().fg(t.dim)),
+        Span::styled(titulo.to_string(), Style::new().fg(t.fg_weak)),
+    ]));
+}
+
+/// `bip86  <chave>`: o rótulo curto em `--dim` e a chave na cor da seção. A
+/// chave estendida quebra na largura da janela, nunca no meio de uma linha
+/// escondida.
+fn chave_da_conta(rotulo: &str, valor: &str, cor: Color, t: &Tema) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(format!("{rotulo:<6}"), Style::new().fg(t.dim)),
+        Span::styled(valor.to_string(), Style::new().fg(cor)),
+    ])
+}
+
+/// A entropia da frase em 0/1, bit mais significativo primeiro dentro de cada
+/// byte, na mesma ordem da coleta manual.
+fn bits_da_entropia(entropia: &[u8]) -> String {
+    let mut texto = String::with_capacity(entropia.len() * 8);
+    for byte in entropia {
+        for bit in (0..8).rev() {
+            texto.push(if byte >> bit & 1 == 1 { '1' } else { '0' });
+        }
+    }
+    texto
+}
+
+/// A mesma entropia em hexadecimal, dois dígitos por byte.
+fn hex_da_entropia(entropia: &[u8]) -> String {
+    entropia.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Altura que as linhas ocupam com a quebra do `Paragraph`.
+fn altura_envelopada(linhas: &[Line], largura: u16) -> u16 {
+    let largura = largura.max(1) as usize;
+    linhas.iter().fold(0u16, |total, linha| {
+        let texto: String = linha.spans.iter().map(|s| s.content.as_ref()).collect();
+        total.saturating_add(altura_do_texto(&texto, largura))
+    })
+}
+
+/// Linhas ocupadas por um texto de largura conhecida: quebra entre palavras e,
+/// quando uma palavra sozinha passa da largura, dentro dela — o mesmo que o
+/// `Wrap` do desenho faz.
+fn altura_do_texto(texto: &str, largura: usize) -> u16 {
+    let palavras: Vec<usize> = texto
+        .split_whitespace()
+        .map(|palavra| Line::from(palavra).width())
+        .collect();
+    if palavras.is_empty() {
+        return 1;
+    }
+    let mut linhas = 1usize;
+    let mut usado = 0usize;
+    for largura_palavra in palavras {
+        if largura_palavra > largura {
+            /* A palavra não cabe numa linha: ocupa linhas próprias, começando
+            numa linha nova quando já há texto na atual. */
+            if usado > 0 {
+                linhas += 1;
+            }
+            linhas += largura_palavra.div_ceil(largura) - 1;
+            usado = largura_palavra % largura;
+            if usado == 0 {
+                usado = largura;
+            }
+        } else if usado == 0 {
+            usado = largura_palavra;
+        } else if usado + 1 + largura_palavra < largura {
+            usado += 1 + largura_palavra;
+        } else {
+            linhas += 1;
+            usado = largura_palavra;
+        }
+    }
+    linhas as u16
 }
 
 /* --------------------------------------------------------------- importar */
