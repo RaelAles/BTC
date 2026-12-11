@@ -29,7 +29,8 @@ escolhe, o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
 Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
-`Enter` ou clique:
+`Enter` ou clique; abaixo das três vem `VOLTAR`, que fecha a tela e devolve à
+lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
 
 | Fonte | O que faz |
 | --- | --- |
@@ -42,9 +43,11 @@ Moeda e dado abrem a coleta: cada escolha registra um bit, o contador
 andamento, `backspace` desfaz o último bit e `Esc` volta à fonte (os bits
 pendentes caem). A moeda fica numa coluna (`cara`/`coroa`); o dado, em duas
 (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase nasce na
-lista BIP39 escolhida, como no automático. `↑↓`/`Tab` descem na coluna e
-`◄►` transitam entre as colunas (no dado); `Enter` ou o clique registram e, no
-dado, `1`–`6` também registram direto.
+lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
+ordem da grade (1…6 e, depois, o `VOLTAR`, que fecha a tela) e `◄►` transitam
+entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`, sai —
+como o clique, e no dado `1`–`6` registram direto, levando o foco à face
+apertada.
 
 `Restaurar` abre a importação das 24 palavras.
 `Esc` e `q` saem.
@@ -84,13 +87,16 @@ em português, então os campos seguintes consultam só o português). Um caract
 só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
 — dígito e letra fora dela são recusados na hora, e maiúsculas entram como
 minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
-nada: se uma palavra não couber na lista, nada é alterado. `↑`/`↓` percorrem
-as sugestões; no fim delas, com a palavra preenchida, descem para as opções do
-menu (frase secreta → importar → cancelar), e `↑` faz o inverso. `←`/`→` andam
-entre as palavras — só as preenchidas e a última não preenchida; com prefixo
-incompleto, `←` não sai; na palavra vazia/incompleta, `→` sai para o `cancelar`
-e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` aceita a sugestão
-em destaque e avança (na frase secreta, confirma). A frase secreta só é
+nada: se uma palavra não couber na lista, nada é alterado. `↑`/`↓` (e
+`Tab`/`Shift+Tab`) percorrem as sugestões; no fim delas, com a palavra
+preenchida, descem para as opções do menu (frase secreta → importar →
+cancelar), e `↑` faz o inverso. `←`/`→` andam entre as palavras — só as
+preenchidas e a última não preenchida; com prefixo incompleto, `←` não sai; na
+palavra vazia/incompleta, `→` sai para o `cancelar`
+e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` (ou espaço) aceita
+a sugestão em destaque e avança; no campo vazio os dois apenas avançam, sem
+escolher palavra alguma (a sugestão em destaque só é aceita com prefixo
+digitado), e na frase secreta `Enter` confirma. A frase secreta só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
