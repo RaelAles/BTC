@@ -876,10 +876,10 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 
 /// O que a ferramenta é, em texto de conteúdo (caixa normal, quebrado pela
 /// largura), numa coluna com a medida de leitura do sistema (72 colunas),
-/// centralizada no card como o bloco das telas de idioma e entropia; o
-/// `voltar` fica centralizado e selecionável uma linha abaixo do último
-/// parágrafo. Nada é lido nem gravado; `Esc`, `Enter` e o clique no voltar
-/// devolvem à tela inicial.
+/// centralizada na horizontal como o bloco das telas de idioma e entropia e
+/// centralizada na vertical no espaço abaixo do título; o `voltar` fica logo
+/// abaixo do texto, centralizado e selecionável. Nada é lido nem gravado;
+/// `Esc`, `Enter` e o clique no voltar devolvem à tela inicial.
 fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sobre", t);
     let mut acoes = Vec::new();
@@ -905,15 +905,23 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         }
     }
 
-    /* O voltar fecha a tela logo abaixo do texto, uma linha em branco depois
-    do último parágrafo, e é o único item selecionável: entra em foco, com o
-    `►` e o mesmo desenho dos botões da importação. Se o texto não couber
-    inteiro com o voltar, a tela diz isso em vez de cortar o parágrafo em
-    silêncio, e o voltar fica na última linha do conteúdo. */
-    let topo = area.y + 3;
+    /* Título e régua ocupam as duas primeiras linhas; o bloco (texto, a linha
+    em branco e o voltar) é centralizado no que sobra, como o do idioma e o da
+    entropia. O voltar é o único item selecionável: entra em foco, com o `►` e
+    o mesmo desenho dos botões da importação. Se o texto não couber inteiro
+    com o voltar, a tela diz isso em vez de cortar o parágrafo em silêncio, e o
+    voltar fica na última linha do conteúdo. */
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
     let fundo = area.y + area.height;
     let altura_texto = linhas.len() as u16;
-    let y_voltar = if topo + altura_texto + 2 <= fundo {
+    let altura_bloco = altura_texto + 2;
+    let topo = if altura_bloco <= disponivel {
+        inicio + disponivel.saturating_sub(altura_bloco) / 2
+    } else {
+        inicio + 1
+    };
+    let y_voltar = if altura_bloco <= disponivel {
         f.render_widget(
             Paragraph::new(linhas).style(Style::new().fg(t.fg)),
             Rect::new(x, topo, largura, altura_texto),
