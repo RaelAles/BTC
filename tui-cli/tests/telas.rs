@@ -841,6 +841,39 @@ fn botoes_da_importacao_ficam_um_abaixo_do_outro_sem_atalho() {
 }
 
 #[test]
+fn botoes_da_importacao_ficam_centralizados_e_no_foco_das_setas() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (_, mapa) = desenhar(&app);
+    let alvo = |acao: Acao| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| (*a == acao).then_some(*r))
+            .expect("ação clicável")
+    };
+    let importar = alvo(Acao::ConfirmarImportacao);
+    let cancelar = alvo(Acao::CancelarImportacao);
+    assert_eq!(
+        importar.x + importar.width / 2,
+        LARGURA / 2,
+        "IMPORTAR centralizado"
+    );
+    assert_eq!(
+        cancelar.x + cancelar.width / 2,
+        LARGURA / 2,
+        "CANCELAR centralizado"
+    );
+    assert_eq!(cancelar.y, importar.y + 1, "um abaixo do outro");
+
+    /* Ao chegar pelos botões, o ► marca o item selecionado. */
+    app.focar_importacao(CampoImportacao::BotaoImportar);
+    let (terminal, _) = desenhar(&app);
+    let linha = texto(&terminal, Rect::new(0, importar.y, LARGURA, 1));
+    assert!(linha.contains("►"), "o foco aparece: {linha:?}");
+    assert!(linha.contains("IMPORTAR"));
+}
+
+#[test]
 fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
     let mut app = App::novo();
     app.claro = false;
