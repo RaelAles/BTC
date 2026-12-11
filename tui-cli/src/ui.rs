@@ -326,8 +326,10 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
 
 /// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
 /// nomes ficam no próprio idioma, em caixa alta porque são ação, numa coluna
-/// só, centralizados no card. O voltar fecha a lista, também centralizado. O
-/// ► marca o foco de teclado, como no menu; a escolha anterior não é lembrada.
+/// só. O bloco tem a largura do maior nome, fica centralizado no card e alinha
+/// todos os nomes à esquerda: nomes de tamanhos diferentes não pulam de
+/// coluna. O voltar fecha a lista, também centralizado. O ► marca o foco de
+/// teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
@@ -338,6 +340,15 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     let disponivel = area.height.saturating_sub(2);
     let bloco = inicio + disponivel.saturating_sub(IDIOMAS.len() as u16) / 2;
 
+    /* Largura do bloco: o maior nome. O bloco inteiro é centralizado e os
+       nomes começam todos na mesma coluna. */
+    let largura_bloco = IDIOMAS
+        .iter()
+        .map(|(_, nome)| Line::from(nome.to_uppercase()).width() as u16)
+        .max()
+        .unwrap_or(0);
+    let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
+
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
         let y = bloco + i as u16;
         if y >= area.y + area.height {
@@ -345,19 +356,14 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         }
         let focado = i == app.foco_idioma;
         let cor = if focado { t.support } else { t.accent };
-        let texto = nome.to_uppercase();
-        let largura_texto = Line::from(texto.clone()).width() as u16;
-        let x_texto = area.x + area.width.saturating_sub(largura_texto) / 2;
         f.render_widget(
-            Paragraph::new(texto)
-                .alignment(Alignment::Center)
-                .style(Style::new().fg(cor)),
-            Rect::new(area.x, y, area.width, 1),
+            Paragraph::new(nome.to_uppercase()).style(Style::new().fg(cor)),
+            Rect::new(x_bloco, y, largura_bloco, 1),
         );
-        if focado && x_texto > area.x + 1 {
+        if focado && x_bloco > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
-                Rect::new(x_texto - 2, y, 1, 1),
+                Rect::new(x_bloco - 2, y, 1, 1),
             );
         }
         acoes.push((Acao::EscolherIdioma(*lang), Rect::new(area.x, y, area.width, 1)));
