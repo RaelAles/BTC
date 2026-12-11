@@ -14,6 +14,8 @@ use ratatui::style::Color;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tema {
     pub claro: bool,
+    /// Sem cor (`NO_COLOR`): o brilho e o relevo ficam com o terminal.
+    pub mono: bool,
     /// `--panel`: fundo do card.
     pub panel: Color,
     /// `--fg`: texto principal.
@@ -76,6 +78,7 @@ pub fn escuro() -> Tema {
     let alfa = |a: f32| compor(ESCURO_FG, a, ESCURO_PANEL);
     Tema {
         claro: false,
+        mono: false,
         panel,
         fg: rgb(ESCURO_FG),
         dim: alfa(0.62),
@@ -95,6 +98,7 @@ pub fn claro() -> Tema {
     let alfa = |a: f32| compor(CLARO_FG, a, CLARO_PANEL);
     Tema {
         claro: true,
+        mono: false,
         panel,
         fg: rgb(CLARO_FG),
         dim: alfa(0.739),
@@ -113,6 +117,7 @@ pub fn claro() -> Tema {
 pub fn mono() -> Tema {
     Tema {
         claro: false,
+        mono: true,
         panel: Color::Reset,
         fg: Color::Reset,
         dim: Color::DarkGray,
@@ -134,8 +139,14 @@ pub fn do_ambiente() -> Tema {
     if std::env::var_os("NO_COLOR").is_some() {
         return mono();
     }
-    let sistema_claro = std::env::var("COLORFGBG")
-        .ok()
+    do_colorfgbg(std::env::var("COLORFGBG").ok().as_deref())
+}
+
+/// A decisão sem o ambiente: `COLORFGBG` diz se o fundo do terminal é claro.
+/// Separada de `do_ambiente` para o teste não depender da ordem das variáveis
+/// do processo (os testes rodam em paralelo).
+fn do_colorfgbg(colorfgbg: Option<&str>) -> Tema {
+    let sistema_claro = colorfgbg
         .and_then(|v| v.rsplit(';').next().map(|s| s.trim().to_string()))
         .and_then(|bg| bg.parse::<u8>().ok())
         .map(|bg| (7..=15).contains(&bg))
@@ -186,6 +197,18 @@ mod testes {
         let t = mono();
         assert_eq!(t.fg, Color::Reset, "NO_COLOR usa a cor do terminal");
         assert_ne!(t.line, t.fg, "a régua ainda se distingue");
+        assert!(t.mono, "o estado sem cor acompanha o tema");
+    }
+
+    #[test]
+    fn o_fundo_do_terminal_decide_o_tema_do_arranque() {
+        /* `COLORFGBG` é "fg;bg": fundo 7–15 é claro. Sem a variável (ou com
+           valor que não é número), vale o escuro. */
+        assert_eq!(do_colorfgbg(None), escuro());
+        assert_eq!(do_colorfgbg(Some("15;0")), escuro());
+        assert_eq!(do_colorfgbg(Some("0;15")), claro());
+        assert_eq!(do_colorfgbg(Some("nada")), escuro());
+        assert!(!escuro().mono && !claro().mono, "cor ligada por padrão");
     }
 
     #[test]
