@@ -329,6 +329,15 @@ testes vive em `scripts/gen-oracle-vectors.mjs`: ele importa
 `test/vectors/oracle-core.json`; o `test/core-oracle.test.mjs` confere o
 núcleo do `src/` e o embutido no Cofre contra esse JSON sem importar nada.
 
+Os vetores oficiais ficam separados: `test/vectors/official-bip.json` guarda
+valores transcritos à mão dos BIPs (BIP39, BIP49, BIP84, BIP86) e
+`test/official-bip.test.mjs` roda as duas cópias do núcleo contra eles sem
+oráculo de terceiro no meio — é a especificação contra o código. O que nenhum
+BIP publica (conta BIP44, índice `i`, ramo de troco) é conferido pelo Bitcoin
+Core: `npm run check:core` sobe um `bitcoind` em regtest sem rede, pede os
+endereços por `deriveaddresses` e compara byte a byte. Ele não roda no
+`npm test` porque o Core é binário externo.
+
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 
 ```bash
@@ -549,6 +558,7 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `proxy-watcher.test.mjs` | Durable Object novo: só scripthashes, sem carteira. |
 | `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com os módulos Node. |
 | `core-oracle.test.mjs` | Núcleo do `src/` e núcleo embutido no Cofre contra `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, endereços, transação, os três sighashes e PSBT). |
+| `official-bip.test.mjs` | As duas cópias do núcleo contra os vetores publicados nos BIPs 39, 49, 84 e 86 (contas, endereços, internal/output key do Taproot), sem oráculo de terceiro no meio. |
 | `no-third-party.test.mjs` | Nenhum import de npm no caminho do `npm test`, versões travadas e `integrity` no lockfile, oráculo só no gerador. |
 | `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhum `<link>`/`<script>` busca fora do host, a CSP do Cofre segue literal e nenhum script publicado executa código dinâmico. |
 | `build/assets-build.test.mjs` | `public/dist` e o SRI do `index.html` em dia com as fontes. Precisa de esbuild; roda em `npm run test:build`. |

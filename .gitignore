@@ -21,3 +21,6 @@ id_ed25519
 *.tfstate
 *.tfvars
 *.kdbx
+
+# Build do assinador em terminal (Cargo)
+tui-cli/target/
