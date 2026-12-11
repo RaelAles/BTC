@@ -1280,7 +1280,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►`
     entra à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y_senha) {
-        let rotulo = "frase secreta:";
+        let rotulo = "frase secreta";
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
