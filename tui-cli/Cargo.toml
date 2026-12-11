@@ -1,17 +1,36 @@
-# Esqueleto do assinador em TUI. Sem dependência de propósito: o primeiro
-# crate só entra quando houver compilação verificada e teste que o justifique
-# (ver tui-cli/README.md, "Política de dependências"). O Cargo.lock nasce no
-# primeiro `cargo build` verificado e passa a ser commitado com `--locked`.
+# Assinador em terminal. Cada dependência está justificada em
+# tui-cli/README.md ("Política de dependências"). Versões exatas (`=`) e
+# `Cargo.lock` commitado: o build de release usa `cargo --locked`, e o lock foi
+# gerado numa compilação real (`rustc 1.100.1`), não escrito à mão.
 
 [package]
 name = "cofre-tui"
-version = "0.0.0"
+version = "0.2.0"
 edition = "2021"
 publish = false
-description = "Assinador offline de PSBT v0 (esqueleto)"
+description = "Assinador offline de PSBT v0"
 
 [dependencies]
+# BIP39: as dez listas oficiais de 2048 palavras (dados de bitcoin/bips).
+bip39 = { version = "=3.0.0", features = ["all-languages"] }
+# Tx, PSBT, BIP32, endereços e sighash: o que o Cofre implementa à mão.
+# `bitcoin` reexporta `secp256k1`, que liga no libsecp256k1 (C) — nenhuma
+# aritmética de curva é escrita aqui.
+bitcoin = "=0.32.102"
+# Entropia do CSPRNG do sistema, sem PRNG próprio.
+getrandom = "=0.4.4"
+# Zerar segredo em tipo próprio: o coletor não passa por aqui.
+zeroize = "=1.9.2"
+
+[dev-dependencies]
+# Só nos testes: lê test/vectors/official-bip.json, o mesmo arquivo que o
+# test/official-bip.test.mjs usa. Uma fonte de verdade para os dois lados.
+serde_json = "=1.0.157"
 
 [[bin]]
 name = "cofre-tui"
 path = "src/main.rs"
+
+[lib]
+name = "cofre_tui"
+path = "src/lib.rs"
