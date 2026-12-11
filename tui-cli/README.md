@@ -37,10 +37,16 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 
 Dentro das telas: `r` mostra a frase, `x` mostra as `xprv`, `t` troca o tema.
 
-Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras (a lista
-do BIP39 sai da própria frase) e a frase secreta opcional, que entra no PBKDF2.
-A importação usa um campo com as 24 palavras — não 24 campos com sugestões como
-o Cofre — e a validação é a mesma: a frase tem de fechar em uma das dez listas.
+Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
+campos, em três colunas centralizadas, e a frase secreta opcional, que entra no
+PBKDF2. Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
+começam com o texto; a primeira palavra consulta as dez listas e, a partir da
+segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
+em português, então os campos seguintes consultam só o português). `Tab`/`↓`
+percorrem as sugestões, `←`/`→` trocam de campo, `Enter` aceita a sugestão em
+destaque e avança (na frase secreta, confirma) e colar a frase inteira
+distribui as palavras pelos campos. A validação é a mesma: a frase tem de
+fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
 grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. A coluna
 da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
@@ -75,7 +81,7 @@ Transportado do CSS para o terminal:
 | `h2` em caixa alta, centralizado | título da tela |
 | `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
 | `[aria-current="page"]` (`--support`) | item do menu em vigor, com `►` |
-| `.field-box` | `+---+` em cima e embaixo, `|` nos lados; também nos campos da importação |
+| `.field-box` | `+---+` em cima e embaixo do card; na importação, as 24 palavras viram células compactas de uma linha para caberem em três colunas |
 | `.data-table` | contas como itens: título e endereço inteiro, sem listra |
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
@@ -91,7 +97,7 @@ a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
 movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
 foco só) e link de salto.
 
-Cinco adaptações, e o motivo:
+Seis adaptações, e o motivo:
 
 1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
    produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
@@ -108,6 +114,11 @@ Cinco adaptações, e o motivo:
 5. **seletor de arquivo em tela** — o Cofre usa o seletor do sistema; no
    terminal, a pasta e o arquivo viram uma tela no fluxo (menu sem marca), com
    `..`, pastas antes dos arquivos e o mesmo `►` de foco.
+6. **importação em grade** — o Cofre usa um campo com as 24 palavras; o
+   terminal mostra um campo por palavra em três colunas centralizadas, com o
+   painel de sugestões embaixo. O `►` marca o campo em foco (e a sugestão em
+   destaque), e a lista só oferece palavras das listas BIP39 compatíveis com as
+   palavras anteriores.
 
 ## Como testar
 
@@ -130,7 +141,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 35 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 41 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
