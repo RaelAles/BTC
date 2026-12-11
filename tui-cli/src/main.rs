@@ -9,7 +9,7 @@
 use bip39::{Language, Mnemonic};
 use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::Secp256k1;
-use cofre_tui::app::{Aba, App};
+use cofre_tui::app::{Aba, App, Fonte};
 use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
 use crossterm::event::{
@@ -32,8 +32,11 @@ USO
   cofre-tui ajuda
 
 Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
-da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e gera
-com o CSPRNG do sistema; Restaurar abre a importação das 24 palavras, um campo
+da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
+depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
+256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
+Na coleta, `backspace` desfaz o último bit e Esc volta à fonte.
+Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
@@ -186,6 +189,50 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
+    /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
+       bit, backspace desfaz e Esc volta à fonte. Aos 256 a frase nasce. */
+    if estado.coleta.is_some() {
+        match codigo {
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Esc => estado.cancelar_coleta(),
+            KeyCode::Backspace => estado.desfazer_lancamento(),
+            KeyCode::Enter => {
+                let foco = estado.coleta.as_ref().map(|c| c.foco).unwrap_or(0);
+                registrar_lancamento(estado, foco);
+            }
+            KeyCode::Up | KeyCode::BackTab => estado.mover_coleta(-1),
+            KeyCode::Down | KeyCode::Tab => estado.mover_coleta(1),
+            KeyCode::Char(digito) => {
+                if let Some(n) = digito.to_digit(10) {
+                    if n >= 1 {
+                        registrar_lancamento(estado, n as usize - 1);
+                    }
+                }
+            }
+            _ => {}
+        }
+        return false;
+    }
+
+    /* Escolha da fonte de entropia: setas e Tab percorrem, Enter escolhe,
+       Esc volta à lista de idiomas. */
+    if estado.idioma_escolhido.is_some() {
+        match codigo {
+            KeyCode::Esc => estado.voltar_idioma(),
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Up | KeyCode::BackTab => estado.mover_fonte(-1),
+            KeyCode::Down | KeyCode::Tab => estado.mover_fonte(1),
+            KeyCode::Char('1') => escolher_fonte(estado, Fonte::Automatico),
+            KeyCode::Char('2') => escolher_fonte(estado, Fonte::Moeda),
+            KeyCode::Char('3') => escolher_fonte(estado, Fonte::Dado),
+            KeyCode::Enter => {
+                escolher_fonte(estado, Fonte::TODAS[estado.foco_fonte]);
+            }
+            _ => {}
+        }
+        return false;
+    }
+
     /* A escolha de idioma é a tela: setas e Enter percorrem a lista, voltar
        incluso; Esc volta. */
     if estado.idioma_pendente {
@@ -276,8 +323,10 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::IniciarGerar => estado.abrir_idioma(),
         Acao::IniciarRestaurar => estado.abrir_importacao(),
         Acao::Sair => estado.sair = true,
-        Acao::EscolherIdioma(lang) => gerar_com_idioma(estado, lang),
+        Acao::EscolherIdioma(lang) => estado.escolher_idioma(lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),
+        Acao::EscolherFonte(fonte) => escolher_fonte(estado, fonte),
+        Acao::RegistrarLancamento(indice) => registrar_lancamento(estado, indice),
         Acao::ImportarFrase => estado.abrir_importacao(),
         Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
         Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
@@ -302,14 +351,39 @@ fn executar(estado: &mut App, acao: Acao) {
     }
 }
 
-/// Produz a frase na lista escolhida e deriva. A entropia pendente cai (e é
-/// zerada pelo `Zeroizing`) assim que vira `Mnemonic`: nada dela fica atrás.
-fn gerar_com_idioma(estado: &mut App, lang: Language) {
-    if !estado.idioma_pendente {
-        return;
+/// Escolhe a fonte de entropia. `automático` gera na hora com o CSPRNG do
+/// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos.
+fn escolher_fonte(estado: &mut App, fonte: Fonte) {
+    match fonte {
+        Fonte::Automatico => gerar_automatico(estado),
+        Fonte::Moeda | Fonte::Dado => estado.iniciar_coleta(fonte),
     }
+}
+
+/// Registra um lançamento e, aos 256 bits, gera a frase no idioma escolhido.
+fn registrar_lancamento(estado: &mut App, indice: usize) {
+    estado.registrar_lancamento(indice);
+    if estado.coleta_completa() {
+        concluir_coleta(estado);
+    }
+}
+
+/// Produz a frase no idioma escolhido com o CSPRNG do sistema. A entropia
+/// pendente cai (e é zerada pelo `Zeroizing`) assim que vira `Mnemonic`.
+fn gerar_automatico(estado: &mut App) {
+    let Some(lang) = estado.idioma_escolhido else { return };
     let bits = entropia::do_sistema();
     match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
+        Ok(m) => abrir_chave(estado, &m, ""),
+        Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
+    }
+}
+
+/// Os 256 lançamentos completos viram frase: a coleta sai do estado (e os
+/// bits são zerados ao fim) e a chave é derivada no idioma escolhido.
+fn concluir_coleta(estado: &mut App) {
+    let Some(coleta) = estado.tomar_coleta() else { return };
+    match Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref()) {
         Ok(m) => abrir_chave(estado, &m, ""),
         Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
     }

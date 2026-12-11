@@ -14,7 +14,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao, PALAVRAS};
+use crate::app::{Aba, App, CampoImportacao, Fonte, PALAVRAS, LANCAMENTOS};
 use crate::tema::Tema;
 use bip39::Language;
 use ratatui::prelude::*;
@@ -64,10 +64,14 @@ pub enum Acao {
     /// Encerra a sessão; nada é gravado.
     Sair,
     Tema,
-    /// Item da lista de idiomas escolhido: gera com aquela palavra BIP39.
+    /// Item da lista de idiomas escolhido: abre a fonte de entropia.
     EscolherIdioma(Language),
     /// Fecha a escolha sem gerar; os bits pendentes caem.
     VoltarIdioma,
+    /// Fonte de entropia escolhida depois do idioma.
+    EscolherFonte(Fonte),
+    /// Lançamento registrado pelo clique em moeda ou dado.
+    RegistrarLancamento(usize),
     /// Abre a importação das 24 palavras.
     ImportarFrase,
     /// Foca um campo da importação.
@@ -197,6 +201,10 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         acoes.extend(tela_importar(f, app, tela, &t));
     } else if app.seletor.is_some() {
         acoes.extend(tela_arquivo(f, app, tela, &t));
+    } else if app.coleta.is_some() {
+        acoes.extend(tela_coleta(f, app, tela, &t));
+    } else if app.idioma_escolhido.is_some() {
+        acoes.extend(tela_fonte(f, app, tela, &t));
     } else if app.idioma_pendente {
         acoes.extend(tela_idioma(f, app, tela, &t));
     } else if app.inicial {
@@ -262,7 +270,11 @@ fn desenhar_menu(
     let abas = abas_de(interno);
     /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
        tela nova é quem responde, como a tela de idiomas do sistema. */
-    let modal = app.idioma_pendente || app.importacao.is_some() || app.seletor.is_some();
+    let modal = app.idioma_pendente
+        || app.idioma_escolhido.is_some()
+        || app.coleta.is_some()
+        || app.importacao.is_some()
+        || app.seletor.is_some();
     for (aba, r) in &abas {
         let atual = !modal && *aba == app.aba;
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
@@ -308,6 +320,22 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             "[ esc ] voltar",
         ]
     } else if app.seletor.is_some() {
+        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
+    } else if let Some(coleta) = &app.coleta {
+        let mut itens = Vec::new();
+        if coleta.fonte == Fonte::Dado {
+            itens.push("[ 1-6 ] registrar");
+        } else {
+            itens.push("[ 1 2 ] registrar");
+        }
+        itens.extend([
+            "[ ▲ ▼ ] mover",
+            "[ enter ] registrar",
+            "[ backspace ] desfazer",
+            "[ esc ] voltar",
+        ]);
+        itens
+    } else if app.idioma_escolhido.is_some() {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
     } else if app.idioma_pendente {
         vec!["[ ▲ ▼ ] lista", "[ enter ] escolher", "[ esc ] voltar"]
@@ -430,6 +458,155 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
             );
         }
         acoes.push((Acao::VoltarIdioma, Rect::new(area.x, y, area.width, 1)));
+    }
+    acoes
+}
+
+/* ------------------------------------------------------------------ fonte */
+
+/// A fonte de entropia, depois do idioma: `automático` usa o CSPRNG do
+/// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos. Os itens ficam
+/// numa coluna só, com o rótulo em caixa alta e a descrição em `--dim` ao
+/// lado; os rótulos começam todos na mesma coluna. Esc volta à lista de
+/// idiomas.
+fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Entropia", t);
+    let mut acoes = Vec::new();
+
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
+    let altura_bloco = Fonte::TODAS.len() as u16;
+    let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
+
+    let largura_bloco = Fonte::TODAS
+        .iter()
+        .map(|fonte| Line::from(fonte.rotulo().to_uppercase()).width() as u16)
+        .max()
+        .unwrap_or(0);
+    let x_bloco = area.x + area.width.saturating_sub(largura_bloco).div_ceil(2);
+
+    for (i, fonte) in Fonte::TODAS.iter().enumerate() {
+        let y = bloco + i as u16;
+        if y >= area.y + area.height {
+            continue;
+        }
+        let focado = i == app.foco_fonte;
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(fonte.rotulo().to_uppercase(), Style::new().fg(cor)),
+                Span::styled(format!("  ·  {}", fonte.descricao()), Style::new().fg(t.dim)),
+            ])),
+            Rect::new(x_bloco, y, area.width.saturating_sub(x_bloco - area.x), 1),
+        );
+        if focado && x_bloco > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_bloco - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::EscolherFonte(*fonte), Rect::new(area.x, y, area.width, 1)));
+    }
+    acoes
+}
+
+/* ----------------------------------------------------------------- coleta */
+
+/// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento
+/// (cara/coroa ou 1–6) numa coluna, com o `►` do foco e o mapa do bit em
+/// `--dim` embaixo. Cada escolha registra um bit; aos 256 a frase nasce.
+fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    let Some(coleta) = &app.coleta else { return Vec::new() };
+    titulo(f, area, coleta.fonte.rotulo(), t);
+    let mut acoes = Vec::new();
+
+    let opcoes = coleta.opcoes();
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
+    /* Contador, barra, uma linha em branco, as opções e o mapa do bit. */
+    let altura_bloco = 3 + opcoes.len() as u16 + 1;
+    let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
+
+    /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
+    let contador = Line::from(vec![
+        Span::styled("LANÇAMENTOS  ", Style::new().fg(t.dim)),
+        Span::styled(
+            format!("{:03} / {LANCAMENTOS}", coleta.n),
+            Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
+        ),
+    ]);
+    let largura_contador = contador.width() as u16;
+    f.render_widget(
+        Paragraph::new(contador),
+        Rect::new(
+            area.x + area.width.saturating_sub(largura_contador) / 2,
+            bloco,
+            largura_contador,
+            1,
+        ),
+    );
+
+    /* Barra: 32 células, uma por byte de entropia (8 lançamentos cada). */
+    const CELULAS: u16 = (LANCAMENTOS / 8) as u16;
+    if area.width >= CELULAS + 2 {
+        let cheios = (coleta.n * CELULAS as usize / LANCAMENTOS) as u16;
+        let barra = format!(
+            "[{}{}]",
+            "=".repeat(cheios as usize),
+            "-".repeat((CELULAS - cheios) as usize)
+        );
+        f.render_widget(
+            Paragraph::new(barra).style(Style::new().fg(t.accent)),
+            Rect::new(
+                area.x + area.width.saturating_sub(CELULAS + 2) / 2,
+                bloco + 1,
+                CELULAS + 2,
+                1,
+            ),
+        );
+    }
+
+    /* Opções numa coluna, alinhadas pelo maior rótulo (COROA). */
+    let largura_opcao = opcoes
+        .iter()
+        .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
+        .max()
+        .unwrap_or(0);
+    let x_opcao = area.x + area.width.saturating_sub(largura_opcao).div_ceil(2);
+    let topo = bloco + 3;
+    for (i, rotulo) in opcoes.iter().enumerate() {
+        let y = topo + i as u16;
+        if y >= area.y + area.height {
+            continue;
+        }
+        let focado = i == coleta.foco;
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
+            Rect::new(x_opcao, y, largura_opcao, 1),
+        );
+        if focado && x_opcao > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_opcao - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::RegistrarLancamento(i), Rect::new(area.x, y, area.width, 1)));
+    }
+
+    /* Mapa do bit, em `--dim`: o que cada lançamento registra. */
+    let mapa = match coleta.fonte {
+        Fonte::Dado => "1 2 3 = 0  ·  4 5 6 = 1",
+        Fonte::Moeda => "cara = 0  ·  coroa = 1",
+        Fonte::Automatico => "",
+    };
+    let y = topo + opcoes.len() as u16 + 1;
+    if !mapa.is_empty() && y < area.y + area.height {
+        let largura = Line::from(mapa).width() as u16;
+        f.render_widget(
+            Paragraph::new(mapa).style(Style::new().fg(t.dim)),
+            Rect::new(area.x + area.width.saturating_sub(largura) / 2, y, largura, 1),
+        );
     }
     acoes
 }
