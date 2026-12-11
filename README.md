@@ -336,6 +336,15 @@ writes `test/vectors/oracle-core.json`; `test/core-oracle.test.mjs` checks the
 `src/` core and the one embedded in the Cofre against that JSON, importing
 nothing.
 
+The official vectors live apart: `test/vectors/official-bip.json` holds values
+transcribed by hand from the BIPs (BIP39, BIP49, BIP84, BIP86) and
+`test/official-bip.test.mjs` runs both copies of the core against them with no
+third-party oracle in between — the specification against the code. What no BIP
+publishes (the BIP44 account, index `i`, the change branch) is checked against
+Bitcoin Core: `npm run check:core` starts a networkless `bitcoind` on regtest,
+asks for the addresses with `deriveaddresses` and compares byte by byte. It is
+not part of `npm test` because Core is an external binary.
+
 For a fully offline UI with a fake Electrum and a fixed scenario:
 
 ```bash
@@ -554,6 +563,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `proxy-watcher.test.mjs` | New Durable Object: scripthashes only, no wallet. |
 | `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the Node modules. |
 | `core-oracle.test.mjs` | The `src/` core and the Cofre's embedded core against `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, addresses, transaction, the three sighashes and PSBT). |
+| `official-bip.test.mjs` | Both copies of the core against the vectors published in BIPs 39, 49, 84 and 86 (accounts, addresses, Taproot internal/output key), with no third-party oracle in between. |
 | `no-third-party.test.mjs` | No npm import on the `npm test` path, exact versions and lockfile `integrity`, oracle only in the generator. |
 | `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no `<link>`/`<script>` loads from another host, the Cofre CSP stays literal and no published script executes dynamic code. |
 | `build/assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. Needs esbuild; runs under `npm run test:build`. |
