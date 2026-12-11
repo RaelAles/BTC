@@ -565,6 +565,14 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
     dir
 }
 
+/// Mnemônico de 256 bits zero: 23 × "abandon" + "art" (inglês, válido).
+fn frase_valida() -> String {
+    std::iter::repeat_n("abandon", 23)
+        .chain(["art"])
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 fn app_com_frase(v: &Value) -> App {
     let mnemonic = v["mnemonic"].as_str().expect("frase").to_string();
     let passphrase = v["passphrase"].as_str().unwrap_or("");
@@ -601,16 +609,20 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Palavra(0))));
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Passphrase)));
-    assert!(acoes.contains(&Acao::ConfirmarImportacao));
+    assert!(
+        !acoes.contains(&Acao::ConfirmarImportacao),
+        "importar inativo com 0 palavras"
+    );
     assert!(acoes.contains(&Acao::CancelarImportacao));
 
-    /* 23 palavras não derivam nada; o aviso fica na própria tela. */
+    /* 23 palavras não liberam o importar; a tela continua aberta. */
     let vinte_tres = frase.split_whitespace().take(23).collect::<Vec<_>>().join(" ");
     app.colar_importacao(&vinte_tres);
     app.confirmar_importacao();
     assert!(app.chave.is_none(), "23 palavras não viram chave");
+    assert!(app.importacao.is_some(), "a tela continua aberta");
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, corpo_do_card()).contains("faltam 1 de 24 palavras"));
+    assert!(texto(&terminal, corpo_do_card()).contains("[ 23 de 24 palavras ]"));
     app.abrir_importacao();
     app.cancelar_importacao();
 
@@ -816,6 +828,7 @@ fn o_bloco_fica_centralizado_verticalmente_em_terminal_alto() {
 fn botoes_da_importacao_ficam_um_abaixo_do_outro_sem_atalho() {
     let mut app = App::novo();
     app.abrir_importacao();
+    app.colar_importacao(&frase_valida());
     let (terminal, mapa) = desenhar(&app);
     let alvo = |acao: Acao| {
         mapa.acoes
@@ -844,6 +857,7 @@ fn botoes_da_importacao_ficam_um_abaixo_do_outro_sem_atalho() {
 fn botoes_da_importacao_ficam_centralizados_e_no_foco_das_setas() {
     let mut app = App::novo();
     app.abrir_importacao();
+    app.colar_importacao(&frase_valida());
     let (_, mapa) = desenhar(&app);
     let alvo = |acao: Acao| {
         mapa.acoes
@@ -871,6 +885,51 @@ fn botoes_da_importacao_ficam_centralizados_e_no_foco_das_setas() {
     let linha = texto(&terminal, Rect::new(0, importar.y, LARGURA, 1));
     assert!(linha.contains("►"), "o foco aparece: {linha:?}");
     assert!(linha.contains("IMPORTAR"));
+}
+
+#[test]
+fn o_importar_fica_inativo_ate_a_frase_ficar_completa() {
+    let mut app = App::novo();
+    app.claro = false;
+    app.abrir_importacao();
+    let t = tema::escuro();
+    let (terminal, mapa) = desenhar(&app);
+    let cancelar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::CancelarImportacao).then_some(*r))
+        .expect("cancelar sempre ativo");
+    assert!(
+        !mapa
+            .acoes
+            .iter()
+            .any(|(a, _)| *a == Acao::ConfirmarImportacao),
+        "inativo não entra no mapa de cliques"
+    );
+
+    /* O rótulo inativo aparece em --dim, na linha acima do cancelar. */
+    let linha_y = cancelar.y - 1;
+    let linha = texto(&terminal, Rect::new(0, linha_y, LARGURA, 1));
+    let x = linha.find("IMPORTAR").expect("rótulo visível") as u16;
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(x, linha_y)),
+        t.dim,
+        "inativo em --dim"
+    );
+
+    /* Com o mnemônico completo, o botão fica ativo e clicável. */
+    app.colar_importacao(&frase_valida());
+    let (terminal, mapa) = desenhar(&app);
+    let importar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::ConfirmarImportacao).then_some(*r))
+        .expect("ativo entra no mapa");
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(importar.x, importar.y)),
+        t.accent,
+        "ativo em --accent"
+    );
 }
 
 #[test]
@@ -912,7 +971,7 @@ fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
         "número sem foco também é --accent"
     );
 
-    /* A mesma cor dos botões. */
+    /* A mesma cor do botão ativo (cancelar). */
     let botao = |alvo: Acao| {
         mapa.acoes
             .iter()
@@ -920,14 +979,13 @@ fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
             .map(|(_, r)| *r)
             .expect("ação clicável")
     };
-    for alvo in [Acao::ConfirmarImportacao, Acao::CancelarImportacao] {
-        let r = botao(alvo);
-        assert_eq!(
-            cor_da_celula(&terminal, Position::new(r.x, r.y)),
-            t.accent,
-            "rótulo de {alvo:?}"
-        );
-    }
+    let cancelar = botao(Acao::CancelarImportacao);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(cancelar.x, cancelar.y)),
+        t.accent,
+        "rótulo de {:?}",
+        Acao::CancelarImportacao
+    );
 
     /* O rótulo da frase secreta (e o valor digitado) seguem os botões. */
     let senha = botao(Acao::FocarImportacao(CampoImportacao::Passphrase));

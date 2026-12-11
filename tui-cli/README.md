@@ -47,7 +47,10 @@ grade, frase secreta, legendas, sugestões (até oito linhas) e botões — fica
 centralizado verticalmente entre o título e a marca, com margens iguais. Os
 botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
 entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
-e `Esc` continuam no rodapé.
+e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
+e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
+conhecidas e checksum correto. Esta tela não tem legenda de `[ erro ]`: tecla
+ou palavra recusada é simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
 começam com o texto; a primeira palavra consulta as dez listas e, a partir da
 segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
@@ -153,7 +156,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 54 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 56 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
