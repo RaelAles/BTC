@@ -329,30 +329,33 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
 
 /// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
 /// nomes ficam no próprio idioma, em caixa alta porque são ação, em duas
-/// colunas de cinco, centralizados no card. O ► marca o foco de teclado, como
-/// no menu; a escolha anterior não é lembrada.
+/// colunas de cinco. As colunas têm a largura do maior nome e formam um bloco
+/// compacto no centro do card; o voltar fecha o bloco, também centralizado. O
+/// ► marca o foco de teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
-    let topo = area.y + 3;
-    escrever(
-        f,
-        area,
-        topo,
-        1,
-        vec![metadado(
-            "gera a frase na lista escolhida; setas e Enter, ou clique.".to_string(),
-            t,
-        )],
-        t,
-    );
 
-    /* Título, régua, vão e dica ocupam as quatro primeiras linhas; o bloco de
-       cinco linhas é centralizado no que sobra. */
-    let inicio = area.y + 5;
-    let disponivel = area.height.saturating_sub(5);
+    /* Largura de cada coluna: o maior nome que ela contém. */
+    let largura_coluna = |inicio: usize| -> u16 {
+        IDIOMAS[inicio..inicio + LINHAS_IDIOMA]
+            .iter()
+            .map(|(_, nome)| Line::from(nome.to_uppercase()).width() as u16)
+            .max()
+            .unwrap_or(0)
+    };
+    let largura_1 = largura_coluna(0);
+    let largura_2 = largura_coluna(LINHAS_IDIOMA);
+    /* Vão curto entre as colunas, como o `column-gap` da grade do sistema. */
+    const VAO: u16 = 4;
+    let total = largura_1 + VAO + largura_2;
+    let x_bloco = area.x + area.width.saturating_sub(total) / 2;
+
+    /* Título e régua ocupam as duas primeiras linhas; o bloco de cinco linhas
+       é centralizado no que sobra. */
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
     let bloco = inicio + disponivel.saturating_sub(LINHAS_IDIOMA as u16) / 2;
-    let largura_esq = area.width / 2;
 
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
         let linha = (i % LINHAS_IDIOMA) as u16;
@@ -361,9 +364,9 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
             continue;
         }
         let (x, largura) = if i < LINHAS_IDIOMA {
-            (area.x, largura_esq)
+            (x_bloco, largura_1)
         } else {
-            (area.x + largura_esq, area.width - largura_esq)
+            (x_bloco + largura_1 + VAO, largura_2)
         };
         let rect = Rect::new(x, y, largura, 1);
         let focado = i == app.foco_idioma;
@@ -377,7 +380,7 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
                 .style(Style::new().fg(cor)),
             rect,
         );
-        if focado && x_texto > x {
+        if focado && x_texto > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
                 Rect::new(x_texto - 2, y, 1, 1),
@@ -390,8 +393,21 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
        no vazio (ou na barra de status, que tem o próprio botão). */
     let fim = bloco + LINHAS_IDIOMA as u16;
     if fim + 1 < area.y + area.height {
-        let voltar = acao(f, area, fim + 1, "voltar", "esc", t);
-        acoes.push((Acao::VoltarIdioma, voltar));
+        let rotulo = "VOLTAR";
+        let atalho = "  [ esc ]";
+        let largura = Line::from(format!("{rotulo}{atalho}")).width() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(rotulo, Style::new().fg(t.accent)),
+                Span::styled(atalho, Style::new().fg(t.dim)),
+            ])),
+            Rect::new(x, fim + 1, largura, 1),
+        );
+        acoes.push((
+            Acao::VoltarIdioma,
+            Rect::new(x, fim + 1, rotulo.chars().count() as u16, 1),
+        ));
     }
     acoes
 }
