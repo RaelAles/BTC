@@ -1452,7 +1452,7 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     };
 
     /* Rótulo a uma linha da grade; valor na linha de baixo; contador depois. */
-    let senha = pos("frase secreta:");
+    let senha = pos("frase secreta");
     let valor = pos("[ vazia ]");
     let contador = pos("[ 0 de 24 palavras ]");
     assert!(
@@ -1483,7 +1483,7 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     );
 
     /* Margens iguais dos dois lados: centralizado. */
-    for alvo in ["frase secreta:", "[ vazia ]", "[ 0 de 24 palavras ]"] {
+    for alvo in ["frase secreta", "[ vazia ]", "[ 0 de 24 palavras ]"] {
         let linha = linhas[pos(alvo)];
         let esquerda = linha.len() - linha.trim_start().len();
         let direita = linha.len() - linha.trim_end().len();
@@ -1670,9 +1670,9 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
     let linhas: Vec<&str> = corpo.lines().collect();
     let linha_rotulo = linhas
         .iter()
-        .find(|l| l.contains("frase secreta:"))
+        .find(|l| l.contains("frase secreta"))
         .expect("rótulo");
-    let x_rotulo = coluna(linha_rotulo, "frase secreta:");
+    let x_rotulo = coluna(linha_rotulo, "frase secreta");
     let linha_valor = linhas.iter().find(|l| l.contains("TREZOR")).expect("valor");
     let x_valor = coluna(linha_valor, "TREZOR");
     assert!(!linha_valor.contains("TREZOR_"), "sem cursor fora do foco");
@@ -1684,10 +1684,10 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
     let linhas: Vec<&str> = corpo.lines().collect();
     let linha_rotulo = linhas
         .iter()
-        .find(|l| l.contains("frase secreta:"))
+        .find(|l| l.contains("frase secreta"))
         .expect("rótulo");
     assert_eq!(
-        coluna(linha_rotulo, "frase secreta:"),
+        coluna(linha_rotulo, "frase secreta"),
         x_rotulo,
         "o rótulo fica fixo"
     );
@@ -1716,7 +1716,7 @@ fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
     };
     let rotulo = retangulo(Acao::FocarImportacao(CampoImportacao::Passphrase));
     let linha_rotulo = texto(&terminal, rotulo);
-    assert!(linha_rotulo.contains("frase secreta:"));
+    assert!(linha_rotulo.contains("frase secreta"));
     assert!(
         !linha_rotulo.contains("TREZOR"),
         "o valor não fica ao lado do rótulo"
