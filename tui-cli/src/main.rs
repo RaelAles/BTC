@@ -279,8 +279,14 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Down | KeyCode::Tab => {
                 estado.foco_inicial = (estado.foco_inicial + 1) % 3;
             }
-            KeyCode::Char('1') => executar(estado, Acao::IniciarGerar),
-            KeyCode::Char('2') => executar(estado, Acao::IniciarRestaurar),
+            KeyCode::Char('1') => {
+                estado.foco_inicial = 0;
+                executar(estado, Acao::IniciarGerar);
+            }
+            KeyCode::Char('2') => {
+                estado.foco_inicial = 1;
+                executar(estado, Acao::IniciarRestaurar);
+            }
             KeyCode::Char('t') => estado.claro = !estado.claro,
             KeyCode::Enter => {
                 let acao = match estado.foco_inicial {
@@ -364,6 +370,9 @@ fn executar(estado: &mut App, acao: Acao) {
 /// Escolhe a fonte de entropia. `automático` gera na hora com o CSPRNG do
 /// sistema; `moeda` e `dado` abrem a coleta de 256 lançamentos.
 fn escolher_fonte(estado: &mut App, fonte: Fonte) {
+    /* O foco acompanha a escolha: ao voltar da coleta, a fonte em vigor
+       continua marcada na tela anterior. */
+    estado.foco_fonte = fonte.indice();
     match fonte {
         Fonte::Automatico => gerar_automatico(estado),
         Fonte::Moeda | Fonte::Dado => estado.iniciar_coleta(fonte),
