@@ -642,13 +642,26 @@ fn btc(sats: u64) -> String {
     format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
 }
 
+/// Corta pelo início até caber em `largura` colunas de tela (não em
+/// caracteres: coreano e japonês ocupam duas colunas por sinal).
 fn encurtar_inicio(texto: &str, largura: usize) -> String {
-    let n = texto.chars().count();
-    if n <= largura || largura < 4 {
+    if largura < 4 || Line::from(texto).width() <= largura {
         return texto.to_string();
     }
     let mut s = String::from("...");
-    s.extend(texto.chars().skip(n - (largura - 3)));
+    let mut usado = 3;
+    let mut inicio = texto.chars().count();
+    let chars: Vec<char> = texto.chars().collect();
+    while inicio > 0 {
+        let c = chars[inicio - 1];
+        let w = Line::from(c.to_string()).width();
+        if usado + w > largura {
+            break;
+        }
+        usado += w;
+        inicio -= 1;
+    }
+    s.extend(&chars[inicio..]);
     s
 }
 
@@ -672,21 +685,41 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let fim_tela = area.y + area.height;
     let visivel = |y: u16| y >= area.y && y < fim_tela;
 
-    /* Grade: 1 2 3 / 4 5 6 / ... O bloco fica centralizado na largura, e cada
-       campo ocupa a coluna toda (o espaço à direita separa da coluna vizinha). */
+    /* Grade compacta: 1..8 descem a primeira coluna, 9..16 a segunda e
+       17..24 a terceira. O bloco tem só o vão entre colunas e é centralizado;
+       as palavras não ficam espalhadas pela largura toda. */
     const COLUNAS: usize = 3;
+    const PREFIXO: u16 = 4; // "►01 "
+    const TEXTO_IDEAL: u16 = 12;
+    const VAO_IDEAL: u16 = 2;
     let linhas = PALAVRAS.div_ceil(COLUNAS) as u16;
-    let coluna = area.width / COLUNAS as u16;
-    let x0 = area.x + area.width.saturating_sub(coluna * COLUNAS as u16) / 2;
+    let ideal = COLUNAS as u16 * (PREFIXO + TEXTO_IDEAL) + (COLUNAS as u16 - 1) * VAO_IDEAL;
+    let (coluna, vao) = if area.width >= ideal {
+        (PREFIXO + TEXTO_IDEAL, VAO_IDEAL)
+    } else {
+        /* Terminal estreito: encolhe o vão e a área do texto, sem cortar
+           colunas. */
+        let vao = if area.width >= COLUNAS as u16 * (PREFIXO + 4) + 2 {
+            1
+        } else {
+            0
+        };
+        let coluna =
+            area.width.saturating_sub((COLUNAS as u16 - 1) * vao) / COLUNAS as u16;
+        (coluna.max(1), vao)
+    };
+    let passo = coluna + vao;
+    let largura_grade = COLUNAS as u16 * coluna + (COLUNAS as u16 - 1) * vao;
+    let x0 = area.x + area.width.saturating_sub(largura_grade) / 2;
     let mut y = area.y + 2;
-    if coluna > 0 {
+    if coluna > PREFIXO {
         for i in 0..PALAVRAS {
-            let linha = y + (i / COLUNAS) as u16;
+            let linha = y + (i % linhas as usize) as u16;
             if !visivel(linha) {
                 break;
             }
-            let x = x0 + (i % COLUNAS) as u16 * coluna;
-            let largura = coluna.saturating_sub(1);
+            let x = x0 + (i / linhas as usize) as u16 * passo;
+            let largura = coluna;
             let focado = imp.campo == CampoImportacao::Palavra(i);
             let (cor_num, marcador) = if focado { (t.support, "►") } else { (t.dim, " ") };
             let prefixo = format!("{marcador}{:02} ", i + 1);
@@ -726,7 +759,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
                 format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
                 Style::new().fg(cor),
             ))),
-            Rect::new(x0, y, area.x + area.width - x0, 1),
+            Rect::new(x0, y, largura_grade, 1),
         );
     }
 
@@ -750,7 +783,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     if visivel(y + 1) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(meta, Style::new().fg(cor_meta)))),
-            Rect::new(x0, y + 1, area.x + area.width - x0, 1),
+            Rect::new(x0, y + 1, largura_grade, 1),
         );
     }
 
@@ -762,7 +795,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, R
     let y_senha = y_acoes.saturating_sub(1);
     let inicio_sug = (y + 2).min(y_senha);
     let altura_sug = y_senha.saturating_sub(inicio_sug);
-    let largura_conteudo = area.x + area.width - x0;
+    let largura_conteudo = largura_grade.max(1);
 
     if let CampoImportacao::Palavra(indice) = imp.campo {
         if altura_sug > 0 {
