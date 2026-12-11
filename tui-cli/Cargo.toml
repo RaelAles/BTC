@@ -1,0 +1,17 @@
+# Esqueleto do assinador em TUI. Sem dependência de propósito: o primeiro
+# crate só entra quando houver compilação verificada e teste que o justifique
+# (ver tui-cli/README.md, "Política de dependências"). O Cargo.lock nasce no
+# primeiro `cargo build` verificado e passa a ser commitado com `--locked`.
+
+[package]
+name = "cofre-tui"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "Assinador offline de PSBT v0 (esqueleto)"
+
+[dependencies]
+
+[[bin]]
+name = "cofre-tui"
+path = "src/main.rs"
