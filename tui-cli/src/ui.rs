@@ -50,9 +50,6 @@ pub const IDIOMAS: [(Language, &str); 10] = [
     (Language::Korean, "한국어"),
 ];
 
-/// Quantas listas cabem em cada coluna da tela de idioma.
-pub const LINHAS_IDIOMA: usize = 5;
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Acao {
     /// Tela inicial: abre a escolha de idioma e gera com o CSPRNG.
@@ -328,57 +325,34 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<(Aca
 /* ------------------------------------------------------------------ idioma */
 
 /// A escolha da lista de palavras: uma tela no fluxo, não uma camada. Os dez
-/// nomes ficam no próprio idioma, em caixa alta porque são ação, em duas
-/// colunas de cinco. As colunas têm a largura do maior nome e formam um bloco
-/// compacto no centro do card; o voltar fecha o bloco, também centralizado. O
+/// nomes ficam no próprio idioma, em caixa alta porque são ação, numa coluna
+/// só, centralizados no card. O voltar fecha a lista, também centralizado. O
 /// ► marca o foco de teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
 
-    /* Largura de cada coluna: o maior nome que ela contém. */
-    let largura_coluna = |inicio: usize| -> u16 {
-        IDIOMAS[inicio..inicio + LINHAS_IDIOMA]
-            .iter()
-            .map(|(_, nome)| Line::from(nome.to_uppercase()).width() as u16)
-            .max()
-            .unwrap_or(0)
-    };
-    let largura_1 = largura_coluna(0);
-    let largura_2 = largura_coluna(LINHAS_IDIOMA);
-    /* Vão curto entre as colunas, como o `column-gap` da grade do sistema. */
-    const VAO: u16 = 4;
-    let total = largura_1 + VAO + largura_2;
-    let x_bloco = area.x + area.width.saturating_sub(total) / 2;
-
-    /* Título e régua ocupam as duas primeiras linhas; o bloco de cinco linhas
-       é centralizado no que sobra. */
+    /* Título e régua ocupam as duas primeiras linhas; a lista é centralizada
+       no que sobra. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let bloco = inicio + disponivel.saturating_sub(LINHAS_IDIOMA as u16) / 2;
+    let bloco = inicio + disponivel.saturating_sub(IDIOMAS.len() as u16) / 2;
 
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
-        let linha = (i % LINHAS_IDIOMA) as u16;
-        let y = bloco + linha;
+        let y = bloco + i as u16;
         if y >= area.y + area.height {
             continue;
         }
-        let (x, largura) = if i < LINHAS_IDIOMA {
-            (x_bloco, largura_1)
-        } else {
-            (x_bloco + largura_1 + VAO, largura_2)
-        };
-        let rect = Rect::new(x, y, largura, 1);
         let focado = i == app.foco_idioma;
         let cor = if focado { t.support } else { t.accent };
         let texto = nome.to_uppercase();
         let largura_texto = Line::from(texto.clone()).width() as u16;
-        let x_texto = x + largura.saturating_sub(largura_texto) / 2;
+        let x_texto = area.x + area.width.saturating_sub(largura_texto) / 2;
         f.render_widget(
             Paragraph::new(texto)
                 .alignment(Alignment::Center)
                 .style(Style::new().fg(cor)),
-            rect,
+            Rect::new(area.x, y, area.width, 1),
         );
         if focado && x_texto > area.x + 1 {
             f.render_widget(
@@ -386,12 +360,12 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
                 Rect::new(x_texto - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::EscolherIdioma(*lang), rect));
+        acoes.push((Acao::EscolherIdioma(*lang), Rect::new(area.x, y, area.width, 1)));
     }
 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique
        no vazio (ou na barra de status, que tem o próprio botão). */
-    let fim = bloco + LINHAS_IDIOMA as u16;
+    let fim = bloco + IDIOMAS.len() as u16;
     if fim + 1 < area.y + area.height {
         let rotulo = "VOLTAR";
         let atalho = "  [ esc ]";

@@ -198,10 +198,6 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Down | KeyCode::Tab => {
                 estado.foco_idioma = (estado.foco_idioma + 1) % ui::IDIOMAS.len();
             }
-            KeyCode::Left | KeyCode::Right => {
-                estado.foco_idioma =
-                    (estado.foco_idioma + ui::LINHAS_IDIOMA) % ui::IDIOMAS.len();
-            }
             KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             _ => {}
