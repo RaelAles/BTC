@@ -347,7 +347,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             "[ esc ] voltar",
         ]
     } else if app.idioma_pendente {
-        vec!["[ ▲ ▼ ] lista", "[ esc ] voltar"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
