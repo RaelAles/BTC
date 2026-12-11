@@ -345,6 +345,16 @@ impl Coleta {
         self.opcoes().len().div_ceil(self.colunas())
     }
 
+    /// Índice do item `voltar`, uma posição depois da última opção.
+    pub fn voltar(&self) -> usize {
+        self.opcoes().len()
+    }
+
+    /// O foco está no `voltar`, não numa opção.
+    pub fn no_voltar(&self) -> bool {
+        self.foco >= self.voltar()
+    }
+
     /// Quantas opções cabem na coluna `coluna` (a última pode ser mais curta).
     fn na_coluna(&self, coluna: usize) -> usize {
         let linhas = self.linhas();
@@ -381,29 +391,20 @@ impl Coleta {
         self.n == LANCAMENTOS
     }
 
-    /// ↑/↓: a linha seguinte na mesma coluna, circulando dentro da coluna.
+    /// ↑/↓: o item seguinte da lista — as opções na ordem da grade e, no fim,
+    /// o voltar —, circulando do último ao primeiro.
     pub fn mover(&mut self, delta: isize) {
-        let linhas = self.linhas();
-        /* Fonte sem opções (automático): não há grade para percorrer. */
-        if linhas == 0 {
-            return;
-        }
-        let coluna = self.foco / linhas;
-        let nesta = self.na_coluna(coluna) as isize;
-        if nesta == 0 {
-            return;
-        }
-        let linha = (self.foco % linhas) as isize;
-        let linha = (linha + delta).rem_euclid(nesta) as usize;
-        self.foco = coluna * linhas + linha;
+        let total = self.voltar() + 1;
+        self.foco = (self.foco as isize + delta).rem_euclid(total as isize) as usize;
     }
 
     /// ←/→: a mesma linha da coluna vizinha, circulando entre as colunas. A
-    /// moeda, que tem uma coluna só, não se move.
+    /// moeda, que tem uma coluna só, não se move, e o voltar fica fora da
+    /// grade.
     pub fn mover_coluna(&mut self, delta: isize) {
         let colunas = self.colunas();
         let linhas = self.linhas();
-        if colunas <= 1 || linhas == 0 {
+        if colunas <= 1 || linhas == 0 || self.no_voltar() {
             return;
         }
         let coluna = ((self.foco / linhas) as isize + delta).rem_euclid(colunas as isize) as usize;
@@ -681,6 +682,11 @@ impl App {
 
     pub fn coleta_completa(&self) -> bool {
         self.coleta.as_ref().is_some_and(Coleta::completa)
+    }
+
+    /// O foco da coleta está no item `voltar` (Enter fecha a tela).
+    pub fn coleta_no_voltar(&self) -> bool {
+        self.coleta.as_ref().is_some_and(Coleta::no_voltar)
     }
 
     /// Retira a coleta completa para o núcleo gerar a frase. A entropia sai
@@ -1140,28 +1146,36 @@ mod testes {
     }
 
     #[test]
-    fn as_setas_percorrem_a_grade_do_dado() {
+    fn as_setas_percorrem_a_grade_do_dado_e_o_voltar() {
         let mut c = Coleta::nova(Language::English, Fonte::Dado);
         assert_eq!(c.colunas(), 2);
         assert_eq!(c.linhas(), 3);
 
-        /* ↓ desce dentro da coluna e volta ao topo dela. */
+        /* ↓ percorre a lista na ordem da grade (1 2 3, 4 5 6) e, depois da
+           última face, para no voltar; do voltar volta ao 1. */
+        for esperado in 1..=6 {
+            c.mover(1);
+            assert_eq!(c.foco, esperado, "↓ segue a ordem da grade");
+        }
+        assert!(c.no_voltar(), "depois do 6 vem o voltar");
         c.mover(1);
-        assert_eq!(c.foco, 1);
-        c.mover(1);
-        assert_eq!(c.foco, 2);
-        c.mover(1);
-        assert_eq!(c.foco, 0, "do 3 volta ao 1");
+        assert_eq!(c.foco, 0, "↓ do voltar volta ao 1");
         c.mover(-1);
-        assert_eq!(c.foco, 2, "↑ do 1 vai ao 3");
+        assert!(c.no_voltar(), "↑ do 1 vai ao voltar");
 
         /* ► passa para a mesma linha da coluna vizinha; ◄ volta. */
+        c.foco = 2;
         c.mover_coluna(1);
         assert_eq!(c.foco, 5, "do 3 para o 6");
         c.mover_coluna(1);
         assert_eq!(c.foco, 2, "do 6 circula para o 3");
         c.mover_coluna(-1);
         assert_eq!(c.foco, 5, "◄ volta para o 6");
+
+        /* O voltar está fora da grade: ◄► não saem dele. */
+        c.foco = c.voltar();
+        c.mover_coluna(1);
+        assert!(c.no_voltar(), "◄► não saem do voltar");
 
         /* A moeda tem uma coluna só: ◄► não têm para onde ir. */
         let mut m = Coleta::nova(Language::English, Fonte::Moeda);
@@ -1170,7 +1184,9 @@ mod testes {
         m.mover(1);
         assert_eq!(m.foco, 1);
         m.mover(1);
-        assert_eq!(m.foco, 0, "↓ circula entre cara e coroa");
+        assert!(m.no_voltar(), "↓ da coroa vai ao voltar");
+        m.mover(1);
+        assert_eq!(m.foco, 0, "↓ do voltar volta ao cara");
     }
 
     #[test]
