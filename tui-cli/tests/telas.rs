@@ -492,6 +492,11 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     assert!(corpo.contains("CARA") && corpo.contains("COROA"), "as duas faces:\n{corpo}");
     assert!(corpo.contains("000 / 256"), "contador zerado:\n{corpo}");
     assert!(!corpo.contains("cara = 0"), "a moeda não tem mapa do bit:\n{corpo}");
+    assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::CancelarColeta),
+        "o voltar responde ao clique"
+    );
 
     let registrar: Vec<usize> = mapa
         .acoes
@@ -502,6 +507,25 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         })
         .collect();
     assert_eq!(registrar, vec![0, 1], "cara e coroa são as duas opções");
+
+    /* O voltar desce uma linha em branco depois de COROA e fica na coluna das
+       opções, em caixa alta e sem atalho ao lado. */
+    let (_, voltar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::CancelarColeta)
+        .expect("voltar");
+    let coroa = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::RegistrarLancamento(1)).then_some(*r))
+        .expect("coroa");
+    assert_eq!(voltar.y, coroa.y + 2, "uma linha em branco antes do voltar");
+    let x_voltar = coluna_do_rotulo(&terminal, Rect::new(0, voltar.y, LARGURA, 1), "VOLTAR")
+        .expect("rótulo do voltar");
+    let x_cara = coluna_do_rotulo(&terminal, Rect::new(0, coroa.y - 1, LARGURA, 1), "CARA")
+        .expect("rótulo do cara");
+    assert_eq!(x_voltar, x_cara, "o voltar alinha com a coluna das opções");
 
     /* O clique em COROA registra o bit 1. */
     let (_, linha) = mapa
@@ -535,6 +559,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("DADO"), "título da tela:\n{corpo}");
     assert!(!corpo.contains("1 2 3 = 0"), "sem mapa do bit no centro:\n{corpo}");
+    assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
     let registrar: Vec<usize> = mapa
         .acoes
         .iter()
@@ -610,10 +635,10 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
 
 #[test]
 fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
-    /* O bloco da coleta vai do contador à última opção; a linha em branco
-       entre a barra e as opções também ocupa altura. Com uma linha a mais
-       contada, o bloco descia e ficava fora do centro (e, em terminal justo,
-       a última opção caía fora da tela). */
+    /* O bloco da coleta vai do contador ao voltar; as linhas em branco entre
+       a barra e as opções e entre elas e o voltar também ocupam altura. Com
+       uma linha a mais contada, o bloco descia e ficava fora do centro (e, em
+       terminal justo, o voltar caía fora da tela). */
     let mut app = App::novo();
     app.escolher_idioma(Language::English);
     app.iniciar_coleta(Fonte::Dado);
@@ -627,14 +652,14 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
         .expect("contador da coleta");
     let ultima = linhas
         .iter()
-        .rposition(|l| l.trim_end().ends_with('6'))
-        .expect("última opção do dado desenhada");
+        .position(|l| l.trim() == "VOLTAR")
+        .expect("voltar da coleta desenhado");
 
     let acima = contador;
     let abaixo = linhas.len() - 1 - ultima;
     assert!(
         acima.abs_diff(abaixo) <= 1,
-        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo da última opção"
+        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo do voltar"
     );
 }
 

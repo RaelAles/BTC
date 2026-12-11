@@ -202,8 +202,12 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Esc => estado.cancelar_coleta(),
             KeyCode::Backspace => estado.desfazer_lancamento(),
             KeyCode::Enter => {
-                let foco = estado.coleta.as_ref().map(|c| c.foco).unwrap_or(0);
-                registrar_lancamento(estado, foco);
+                if estado.coleta_no_voltar() {
+                    estado.cancelar_coleta();
+                } else {
+                    let foco = estado.coleta.as_ref().map(|c| c.foco).unwrap_or(0);
+                    registrar_lancamento(estado, foco);
+                }
             }
             KeyCode::Up | KeyCode::BackTab => estado.mover_coleta(-1),
             KeyCode::Down | KeyCode::Tab => estado.mover_coleta(1),
@@ -343,6 +347,7 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::VoltarIdioma => estado.cancelar_idioma(),
         Acao::EscolherFonte(fonte) => escolher_fonte(estado, fonte),
         Acao::RegistrarLancamento(indice) => registrar_lancamento(estado, indice),
+        Acao::CancelarColeta => estado.cancelar_coleta(),
         Acao::ImportarFrase => estado.abrir_importacao(),
         Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
         Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
