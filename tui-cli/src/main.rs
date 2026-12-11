@@ -1,26 +1,39 @@
-//! Assinador offline — fase 2: entropia, BIP39, BIP32 e as quatro contas.
+//! Assinador offline — fase 2: entropia, BIP39, BIP32 e as quatro contas, com
+//! um menu de terminal que já navega entre Gerar, Chave e Assinar.
 //!
-//! Ainda **não** lê PSBT e não assina nada. O que existe aqui é só o caminho de
-//! geração de chave, e ele é o que os testes de `tui-cli/tests/vetores.rs`
-//! conferem contra os vetores oficiais dos BIPs 39/49/84/86.
-//!
-//! Nenhuma frase secreta entra por argumento de linha de comando: ela ficaria no
-//! histórico do shell. `derivar` lê da entrada padrão.
+//! `Assinar` é tela de aviso: este binário ainda **não** lê PSBT e **não**
+//! assina. O que existe é o caminho de geração de chave, conferido contra os
+//! vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e contra o
+//! Cofre (`npm run check:tui`).
 
 use bip39::{Language, Mnemonic};
 use bitcoin::bip32::Xpriv;
 use bitcoin::secp256k1::Secp256k1;
+use cofre_tui::app::{Aba, App};
+use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
+    MouseButton, MouseEventKind,
+};
+use crossterm::execute;
+use ratatui::DefaultTerminal;
 use std::io::{self, BufRead, Write};
+use std::time::Duration;
 use zeroize::Zeroizing;
 
 const USO: &str = "\
-cofre-tui — assinador offline (fase 2: chave, sem PSBT)
+cofre-tui — assinador offline (menu)
 
 USO
+  cofre-tui [menu]                                   (sem argumento abre o menu)
   cofre-tui gerar   [--idioma <nome>] [--entropia <256 bits>] [--hex <64 hex>] [--passphrase <p>] [--json]
   cofre-tui derivar [--passphrase <p>] [--json]      (a frase vem da entrada padrão)
-  cofre-tui                                          (esta ajuda)
+  cofre-tui ajuda
+
+Menu: Gerar, Chave, Assinar. Clique em um item da coluna da esquerda, ou use
+↑ ↓, Tab, 1 2 3. q sai. Na tela Chave, `r` mostra a frase e `x` as chaves
+privadas estendidas.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
 segunda, a frase secreta (vazia quando não houver). Nada de frase por argv.
@@ -32,13 +45,16 @@ korean, chinese-simplified, chinese-traditional.
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let codigo = match args.first().map(String::as_str) {
+        None => menu(),
+        Some("menu") => menu(),
         Some("gerar") => gerar(&args[1..]),
         Some("derivar") => derivar(&args[1..]),
         Some("ajuda") | Some("--help") | Some("-h") => {
             print!("{USO}");
             0
         }
-        _ => {
+        Some(outro) => {
+            eprintln!("erro: subcomando desconhecido: {outro}\n");
             eprint!("{USO}");
             2
         }
@@ -46,7 +62,147 @@ fn main() {
     std::process::exit(codigo);
 }
 
-/* ------------------------------------------------------------------ flags */
+/* ------------------------------------------------------------------- menu */
+
+fn menu() -> i32 {
+    let mut terminal = ratatui::init();
+    let _ = execute!(io::stdout(), EnableMouseCapture);
+    let resultado = laco(&mut terminal);
+    let _ = execute!(io::stdout(), DisableMouseCapture);
+    ratatui::restore();
+    match resultado {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("erro: {e}");
+            1
+        }
+    }
+}
+
+fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
+    let mut estado = App::novo();
+    let mut mapa = Mapa { abas: Vec::new(), acoes: Vec::new() };
+
+    loop {
+        terminal.draw(|f| {
+            mapa = ui::desenhar(f, &estado);
+        })?;
+
+        if !event::poll(Duration::from_millis(250))? {
+            continue;
+        }
+        match event::read()? {
+            Event::Key(tecla) => {
+                if tecla.kind != KeyEventKind::Press {
+                    continue;
+                }
+                if teclado(&mut estado, tecla.code, tecla.modifiers) {
+                    return Ok(());
+                }
+            }
+            Event::Mouse(mouse) => {
+                if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
+                    continue;
+                }
+                let pos = ratatui::layout::Position::new(mouse.column, mouse.row);
+                if let Some(aba) = mapa.aba_em(pos) {
+                    estado.ir_para(aba);
+                } else if let Some(acao) = mapa.acao_em(pos) {
+                    executar(&mut estado, acao);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Devolve `true` quando o laço deve terminar.
+fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
+    /* No campo de bits o teclado é do campo: só 0, 1, backspace, Enter e Esc. */
+    if estado.entrada_bits.is_some() {
+        match codigo {
+            KeyCode::Esc => estado.cancelar_bits(),
+            KeyCode::Enter => executar(estado, Acao::ConfirmarBits),
+            KeyCode::Backspace => estado.apagar_bit(),
+            KeyCode::Char(c) => estado.digitar_bit(c),
+            _ => {}
+        }
+        return false;
+    }
+
+    match codigo {
+        KeyCode::Char('q') => return true,
+        KeyCode::Esc => return true,
+        KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+        KeyCode::Tab | KeyCode::Right | KeyCode::Down => estado.ir_para(estado.aba.proxima()),
+        KeyCode::BackTab | KeyCode::Left | KeyCode::Up => estado.ir_para(estado.aba.anterior()),
+        KeyCode::Char('1') => estado.ir_para(Aba::Gerar),
+        KeyCode::Char('2') => estado.ir_para(Aba::Chave),
+        KeyCode::Char('3') => estado.ir_para(Aba::Assinar),
+        KeyCode::Enter => match estado.aba {
+            Aba::Gerar => executar(estado, Acao::GerarDoSistema),
+            _ => {}
+        },
+        KeyCode::Char('r') => {
+            if estado.chave.is_some() {
+                estado.revelar_frase = !estado.revelar_frase;
+            }
+        }
+        KeyCode::Char('x') => {
+            if estado.chave.is_some() {
+                estado.revelar_xprv = !estado.revelar_xprv;
+            }
+        }
+        KeyCode::Char('b') if estado.aba == Aba::Gerar => estado.abrir_bits(),
+        _ => {}
+    }
+    false
+}
+
+fn executar(estado: &mut App, acao: Acao) {
+    match acao {
+        Acao::GerarDoSistema => {
+            let bits = entropia::do_sistema();
+            match Mnemonic::from_entropy_in(Language::English, bits.as_ref()) {
+                Ok(m) => abrir_chave(estado, &m, ""),
+                Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
+            }
+        }
+        Acao::DigitarBits => estado.abrir_bits(),
+        Acao::ConfirmarBits => {
+            let texto = estado.bits_digitados().unwrap_or_default().to_string();
+            match entropia::de_bits(&texto) {
+                Ok(bits) => match Mnemonic::from_entropy_in(Language::English, bits.as_ref()) {
+                    Ok(m) => abrir_chave(estado, &m, ""),
+                    Err(e) => {
+                        estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}"));
+                        estado.cancelar_bits();
+                    }
+                },
+                Err(e) => estado.aviso = Some(e),
+            }
+        }
+        Acao::CancelarBits => estado.cancelar_bits(),
+        Acao::MostrarFrase => estado.revelar_frase = !estado.revelar_frase,
+        Acao::MostrarChavesPrivadas => estado.revelar_xprv = !estado.revelar_xprv,
+    }
+}
+
+/// Deriva a chave e leva para a tela Chave.
+fn abrir_chave(estado: &mut App, mnemonic: &Mnemonic, passphrase: &str) {
+    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
+    let secp = Secp256k1::new();
+    match Xpriv::new_master(bitcoin::NetworkKind::Main, seed.as_ref()) {
+        Ok(mestre) => {
+            let fingerprint = contas::impressao_digital(&secp, &mestre);
+            let derivadas = contas::derivar(&secp, &mestre);
+            estado.guardar(Zeroizing::new(mnemonic.to_string()), fingerprint, derivadas);
+        }
+        Err(e) => estado.aviso = Some(format!("BIP32 recusou a seed: {e}")),
+    }
+}
+
+/* ------------------------------------------------------------ linha de comando */
 
 fn valor<'a>(args: &'a [String], nome: &str) -> Option<&'a str> {
     args.iter()
@@ -76,8 +232,6 @@ fn idioma(nome: &str) -> Result<Language, String> {
         )),
     }
 }
-
-/* ------------------------------------------------------------------ gerar */
 
 fn gerar(args: &[String]) -> i32 {
     let json = tem(args, "--json");
@@ -112,8 +266,6 @@ fn gerar(args: &[String]) -> i32 {
     imprimir(&mnemonic, passphrase, json)
 }
 
-/* ---------------------------------------------------------------- derivar */
-
 fn derivar(args: &[String]) -> i32 {
     let json = tem(args, "--json");
     let passphrase_no_argv = valor(args, "--passphrase");
@@ -142,8 +294,6 @@ fn derivar(args: &[String]) -> i32 {
     };
     imprimir(&mnemonic, &passphrase, json)
 }
-
-/* ------------------------------------------------------------------ saída */
 
 fn erro(msg: &str) -> i32 {
     eprintln!("erro: {msg}");
@@ -179,7 +329,7 @@ fn imprimir(mnemonic: &Mnemonic, passphrase: &str, json: bool) -> i32 {
 
     let mut saida = io::stdout().lock();
     if json {
-        let contas: Vec<String> = derivadas
+        let contas_json: Vec<String> = derivadas
             .iter()
             .map(|c| {
                 format!(
@@ -193,7 +343,7 @@ fn imprimir(mnemonic: &Mnemonic, passphrase: &str, json: bool) -> i32 {
             "{{\"fingerprint\":\"{}\",\"frase\":\"{}\",\"contas\":[{}]}}",
             fp,
             escapar(&frase),
-            contas.join(",")
+            contas_json.join(",")
         );
     } else {
         let _ = writeln!(saida, "frase  {frase}");
