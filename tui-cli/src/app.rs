@@ -10,17 +10,15 @@ use zeroize::Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
-    Gerar,
     Chave,
     Assinar,
 }
 
 impl Aba {
-    pub const TODAS: [Aba; 3] = [Aba::Gerar, Aba::Chave, Aba::Assinar];
+    pub const TODAS: [Aba; 2] = [Aba::Chave, Aba::Assinar];
 
     pub fn rotulo(self) -> &'static str {
         match self {
-            Aba::Gerar => "Gerar",
             Aba::Chave => "Chave",
             Aba::Assinar => "Assinar",
         }
@@ -37,16 +35,6 @@ impl Aba {
     pub fn anterior(self) -> Aba {
         Aba::TODAS[(self.indice() + Aba::TODAS.len() - 1) % Aba::TODAS.len()]
     }
-}
-
-/// Entropia preparada que espera a escolha da lista de palavras. Os bits do
-/// campo manual ficam em `Zeroizing`; nada é gravado e nada sobrevive à
-/// geração (ou ao cancelamento).
-pub enum Pendente {
-    /// Ainda não gerada: sai do CSPRNG do sistema quando o idioma for escolhido.
-    Sistema,
-    /// Os 256 bits já conferidos do campo manual.
-    Bits(Zeroizing<[u8; 32]>),
 }
 
 /// Chave aberta nesta sessão: frase, impressão digital e as quatro contas.
@@ -172,6 +160,13 @@ impl Seletor {
 }
 
 pub struct App {
+    /// Primeira tela: só `gerar` e `restaurar`, centralizados. Nada é gravado;
+    /// a escolha vive só na memória desta sessão.
+    pub inicial: bool,
+    /// Item em foco na tela inicial: 0 = gerar, 1 = restaurar.
+    pub foco_inicial: usize,
+    /// Pedido de saída vindo de um item do menu (`sair`).
+    pub sair: bool,
     pub aba: Aba,
     /// Tema do sistema no arranque; a escolha do rodapé vale para a sessão.
     pub claro: bool,
@@ -180,11 +175,9 @@ pub struct App {
     pub revelar_frase: bool,
     /// As chaves privadas estendidas também.
     pub revelar_xprv: bool,
-    /// Campo de 256 bits aberto: cada caractere é '0' ou '1'.
-    pub entrada_bits: Option<String>,
     pub aviso: Option<String>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
-    pub idioma_pendente: Option<Pendente>,
+    pub idioma_pendente: bool,
     /// Cursor da lista de idiomas. Transitório: nasce em zero a cada abertura.
     pub foco_idioma: usize,
     /// Importação de frase aberta (tela no fluxo).
@@ -204,14 +197,16 @@ pub struct App {
 impl App {
     pub fn novo() -> Self {
         App {
-            aba: Aba::Gerar,
+            inicial: true,
+            foco_inicial: 0,
+            sair: false,
+            aba: Aba::Chave,
             claro: tema::do_ambiente().claro,
             chave: None,
             revelar_frase: false,
             revelar_xprv: false,
-            entrada_bits: None,
             aviso: None,
-            idioma_pendente: None,
+            idioma_pendente: false,
             foco_idioma: 0,
             importacao: None,
             seletor: None,
@@ -231,64 +226,28 @@ impl App {
         }
     }
 
-    /// Troca de aba. Fechar o campo de bits ao sair evita que ele reapareça
-    /// com conteúdo velho quando a tela voltar.
+    /// Troca de aba; sair da tela inicial é o que entra no menu.
     pub fn ir_para(&mut self, aba: Aba) {
         /* A escolha de idioma é uma tela em fluxo: só Esc, o voltar ou um item
            a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
-        if self.idioma_pendente.is_some()
-            || self.importacao.is_some()
-            || self.seletor.is_some()
-        {
+        if self.idioma_pendente || self.importacao.is_some() || self.seletor.is_some() {
             return;
         }
+        self.inicial = false;
         self.aba = aba;
-        if aba != Aba::Gerar {
-            self.entrada_bits = None;
-        }
     }
 
-    pub fn abrir_bits(&mut self) {
-        self.entrada_bits = Some(String::new());
-        self.aviso = None;
-    }
-
-    pub fn cancelar_bits(&mut self) {
-        self.entrada_bits = None;
-    }
-
-    /// Abre a escolha de idioma com a entropia já preparada. O cursor começa no
-    /// primeiro item e a escolha anterior não é lembrada.
-    pub fn abrir_idioma(&mut self, pendente: Pendente) {
-        self.idioma_pendente = Some(pendente);
+    /// Abre a escolha de idioma. O cursor começa no primeiro item e a escolha
+    /// anterior não é lembrada.
+    pub fn abrir_idioma(&mut self) {
+        self.idioma_pendente = true;
         self.foco_idioma = 0;
-        self.entrada_bits = None;
         self.aviso = None;
     }
 
-    /// Fecha a escolha sem gerar: os bits pendentes caem com o `Zeroizing`.
+    /// Fecha a escolha sem gerar; nada fica para trás.
     pub fn cancelar_idioma(&mut self) {
-        self.idioma_pendente = None;
-    }
-
-    /// Guarda os bits digitados: exatamente 256 caracteres, só '0' e '1'.
-    /// Devolve o texto para quem chama validar com `entropia::de_bits`.
-    pub fn bits_digitados(&self) -> Option<&str> {
-        self.entrada_bits.as_deref()
-    }
-
-    pub fn digitar_bit(&mut self, c: char) {
-        if let Some(bits) = self.entrada_bits.as_mut() {
-            if (c == '0' || c == '1') && bits.len() < 256 {
-                bits.push(c);
-            }
-        }
-    }
-
-    pub fn apagar_bit(&mut self) {
-        if let Some(bits) = self.entrada_bits.as_mut() {
-            bits.pop();
-        }
+        self.idioma_pendente = false;
     }
 
     pub fn guardar(
@@ -298,7 +257,7 @@ impl App {
         fingerprint: String,
         contas: Vec<Derivada>,
     ) {
-        self.idioma_pendente = None;
+        self.idioma_pendente = false;
         self.importacao = None;
         self.analise = None;
         self.assinado = None;
@@ -307,8 +266,8 @@ impl App {
         self.chave = Some(Chave { frase, passphrase, fingerprint, contas });
         self.revelar_frase = false;
         self.revelar_xprv = false;
-        self.entrada_bits = None;
         self.aviso = None;
+        self.inicial = false;
         self.ir_para(Aba::Chave);
     }
 
@@ -506,49 +465,45 @@ mod testes {
 
     #[test]
     fn navegacao_do_menu_circula() {
-        assert_eq!(Aba::Gerar.proxima(), Aba::Chave);
         assert_eq!(Aba::Chave.proxima(), Aba::Assinar);
-        assert_eq!(Aba::Assinar.proxima(), Aba::Gerar);
-        assert_eq!(Aba::Gerar.anterior(), Aba::Assinar);
-        assert_eq!(Aba::Assinar.indice(), 2);
+        assert_eq!(Aba::Assinar.proxima(), Aba::Chave);
+        assert_eq!(Aba::Chave.anterior(), Aba::Assinar);
+        assert_eq!(Aba::Assinar.indice(), 1);
+    }
+
+    #[test]
+    fn a_abertura_comeca_nas_duas_opcoes_e_nada_e_gravado() {
+        let mut app = App::novo();
+        assert!(app.inicial, "a primeira tela é gerar/restaurar");
+        assert_eq!(app.foco_inicial, 0, "o foco nasce em gerar");
+        assert!(!app.sair);
+        assert!(app.chave.is_none(), "a abertura não traz chave de disco");
+
+        /* A escolha entra no menu e a chave só existe em memória. */
+        app.ir_para(Aba::Assinar);
+        assert!(!app.inicial);
+        assert_eq!(app.aba, Aba::Assinar);
     }
 
     #[test]
     fn a_escolha_de_idioma_e_uma_tela_sem_memoria() {
         let mut app = App::novo();
-        app.abrir_idioma(Pendente::Sistema);
-        assert!(app.idioma_pendente.is_some());
+        app.abrir_idioma();
+        assert!(app.idioma_pendente);
 
         /* Trocar de aba por baixo da escolha perderia a entropia pendente. */
         app.ir_para(Aba::Assinar);
-        assert_eq!(app.aba, Aba::Gerar, "a tela de idioma segura a navegação");
+        assert_eq!(app.aba, Aba::Chave, "a tela de idioma segura a navegação");
+        assert!(app.inicial, "cancelar também volta à tela inicial");
 
         app.cancelar_idioma();
-        assert!(app.idioma_pendente.is_none(), "cancelar descarta a pendência");
+        assert!(!app.idioma_pendente, "cancelar descarta a pendência");
 
         /* A escolha anterior não é lembrada: cada abertura recomeça do zero. */
-        app.abrir_idioma(Pendente::Sistema);
+        app.abrir_idioma();
         app.foco_idioma = 7;
         app.cancelar_idioma();
-        app.abrir_idioma(Pendente::Sistema);
+        app.abrir_idioma();
         assert_eq!(app.foco_idioma, 0, "a abertura seguinte não lembra o cursor");
-    }
-
-    #[test]
-    fn campo_de_bits_aceita_so_0_e_1_e_para_em_256() {
-        let mut app = App::novo();
-        app.abrir_bits();
-        app.digitar_bit('1');
-        app.digitar_bit('x');
-        app.digitar_bit('0');
-        assert_eq!(app.bits_digitados(), Some("10"));
-        app.apagar_bit();
-        assert_eq!(app.bits_digitados(), Some("1"));
-        for _ in 0..300 {
-            app.digitar_bit('1');
-        }
-        assert_eq!(app.bits_digitados().map(str::len), Some(256));
-        app.ir_para(Aba::Chave);
-        assert!(app.bits_digitados().is_none(), "sair da aba fecha o campo");
     }
 }

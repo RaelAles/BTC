@@ -5,7 +5,7 @@
    botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
    são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Pendente, Seletor};
+use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Seletor};
 use cofre_tui::contas::Derivada;
 use cofre_tui::{contas, tema};
 use cofre_tui::ui::{self, Acao};
@@ -55,6 +55,14 @@ fn texto(terminal: &Terminal<TestBackend>, area: Rect) -> String {
     linhas.join("\n")
 }
 
+/// Coluna da célula em que o rótulo começa (o `►` do foco fica à esquerda).
+fn coluna_do_rotulo(terminal: &Terminal<TestBackend>, area: Rect, rotulo: &str) -> Option<u16> {
+    let alvo = rotulo.chars().next()?;
+    let buf = terminal.backend().buffer();
+    (area.x..area.x + area.width)
+        .find(|x| buf.cell(Position::new(*x, area.y)).and_then(|c| c.symbol().chars().next()) == Some(alvo))
+}
+
 fn tudo(terminal: &Terminal<TestBackend>) -> String {
     texto(terminal, Rect::new(0, 0, LARGURA, ALTURA))
 }
@@ -65,6 +73,12 @@ fn menu() -> Rect {
 
 fn conteudo() -> Rect {
     Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, ALTURA - 4)
+}
+
+/// Corpo do card na primeira tela: sem coluna de menu, as opções usam a
+/// largura toda.
+fn corpo_do_card() -> Rect {
+    Rect::new(0, 1, LARGURA, ALTURA - 4)
 }
 
 fn cor_da_celula(terminal: &Terminal<TestBackend>, pos: Position) -> Color {
@@ -148,24 +162,36 @@ fn a_moldura_e_ascii_e_os_sinais_sao_os_do_sistema() {
 }
 
 #[test]
-fn o_menu_mostra_os_tres_itens_em_caixa_alta_e_marca_o_atual() {
-    let (terminal, mapa) = desenhar(&App::novo());
+fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+    let (terminal, mapa) = desenhar(&app);
     let coluna = texto(&terminal, menu());
-    for rotulo in ["GERAR", "CHAVE", "ASSINAR"] {
+    for rotulo in ["CHAVE", "ASSINAR", "SAIR"] {
         assert!(coluna.contains(rotulo), "menu sem {rotulo}:\n{coluna}");
     }
-    assert_eq!(mapa.abas.len(), 3);
+    assert!(!coluna.contains("GERAR"), "a opção gerar sai do menu depois da escolha");
+    assert_eq!(mapa.abas.len(), 2);
 
-    let (_, area_gerar) = mapa.abas[0];
-    let (_, area_chave) = mapa.abas[1];
-    assert!(texto(&terminal, area_gerar).contains('►'), "Gerar é o item em vigor");
-    assert!(!texto(&terminal, area_chave).contains('►'), "Chave não é");
-    assert_eq!(mapa.aba_em(Position::new(2, area_chave.y)), Some(Aba::Chave));
+    let (_, area_chave) = mapa.abas[0];
+    let (_, area_assinar) = mapa.abas[1];
+    assert!(texto(&terminal, area_chave).contains('►'), "Chave é o item em vigor");
+    assert!(!texto(&terminal, area_assinar).contains('►'), "Assinar não é");
+    assert_eq!(mapa.aba_em(Position::new(2, area_assinar.y)), Some(Aba::Assinar));
+
+    let sair = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::Sair).then_some(*r))
+        .expect("item sair");
+    assert!(texto(&terminal, sair).contains("SAIR"));
+    assert_eq!(mapa.acao_em(Position::new(sair.x + 3, sair.y)), Some(Acao::Sair));
 }
 
 #[test]
 fn a_cor_segue_o_papel_do_token() {
-    let app = App::novo();
+    let mut app = App::novo();
+    com_chave(&mut app);
     let (terminal, mapa) = desenhar(&app);
     let t = tema::escuro();
 
@@ -174,20 +200,6 @@ fn a_cor_segue_o_papel_do_token() {
     assert_eq!(cor_da_celula(&terminal, Position::new(atual.x + 2, atual.y)), t.support);
     let (_, outro) = mapa.abas[1];
     assert_eq!(cor_da_celula(&terminal, Position::new(outro.x + 2, outro.y)), t.accent);
-
-    /* O marcador de lista é `-` em --support, como a lista do sistema. */
-    let tela = tudo(&terminal);
-    let (y, linha) = tela
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains("o dado físico"))
-        .expect("a lista do Gerar");
-    let x = linha.find("- ").expect("marcador da lista");
-    assert_eq!(
-        cor_da_celula(&terminal, Position::new(x as u16, y as u16)),
-        t.support,
-        "o marcador de lista usa --support"
-    );
 
     /* A régua é --line: decorativa, nunca --fg. */
     let linha_regua = texto(&terminal, Rect::new(0, 0, LARGURA, 1));
@@ -237,9 +249,9 @@ fn terminal_pequeno_avisa_em_vez_de_desenhar_quebrado() {
 #[test]
 fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     let mut app = App::novo();
-    app.abrir_idioma(Pendente::Sistema);
+    app.abrir_idioma();
     let (terminal, mapa) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
+    let corpo = texto(&terminal, corpo_do_card());
     /* Os nomes não latinos são largos: o buffer de teste põe um espaço de
        célula em cada glifo de duas colunas. A conferência ignora o respiro. */
     let sem_respiro = corpo.replace(' ', "");
@@ -251,9 +263,8 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     }
     assert!(corpo.contains("IDIOMA"), "título da tela em caixa alta");
 
-    /* A tela de idioma é uma tela no fluxo: o menu perde a marca e o clique. */
+    /* A tela de idioma é uma tela no fluxo: a abertura fica sem menu. */
     assert!(mapa.abas.is_empty(), "o menu não responde por baixo da escolha");
-    assert!(!texto(&terminal, menu()).contains('►'), "o menu fica sem marca");
 
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     for (lang, _) in ui::IDIOMAS {
@@ -307,54 +318,46 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
 }
 
 #[test]
-fn gerar_mostra_as_duas_fontes_de_entropia() {
+fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
     let (terminal, mapa) = desenhar(&App::novo());
-    let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("GERAR"), "título da tela em caixa alta");
-    assert!(corpo.contains("256 bits entram no BIP39"), "prosa de abertura");
-    assert!(corpo.contains("dado físico"), "o dado físico é a sugestão");
-    assert!(corpo.contains("GERAR COM O CSPRNG DO SISTEMA"), "ação em caixa alta");
-    assert!(corpo.contains("[ enter ]"), "atalho como metadado");
-    assert!(corpo.contains("[ b ]"), "atalho do segundo botão");
+    let tela = texto(&terminal, corpo_do_card());
+    assert!(tela.contains("GERAR"), "opção gerar:\n{tela}");
+    assert!(tela.contains("RESTAURAR"), "opção restaurar:\n{tela}");
+    assert!(!tela.contains("CHAVE"), "o menu lateral só aparece depois da escolha");
+    assert!(!tela.contains("ASSINAR"), "o menu lateral só aparece depois da escolha");
+    assert!(mapa.abas.is_empty(), "a abertura não tem coluna de menu");
 
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
-    assert!(acoes.contains(&Acao::GerarDoSistema));
-    assert!(acoes.contains(&Acao::DigitarBits));
-}
+    assert!(acoes.contains(&Acao::IniciarGerar));
+    assert!(acoes.contains(&Acao::IniciarRestaurar));
 
-#[test]
-fn o_campo_de_bits_usa_a_caixa_com_fio_e_conta_os_bits() {
-    let mut app = App::novo();
-    app.abrir_bits();
-    for _ in 0..8 {
-        app.digitar_bit('1');
+    /* As duas opções ficam no centro horizontal: sobra o mesmo tanto dos dois
+       lados (o marcador ocupa a coluna da esquerda). */
+    for (acao, area) in &mapa.acoes {
+        if !matches!(acao, Acao::IniciarGerar | Acao::IniciarRestaurar) {
+            continue;
+        }
+        let rotulo = match acao {
+            Acao::IniciarGerar => "GERAR",
+            Acao::IniciarRestaurar => "RESTAURAR",
+            _ => unreachable!(),
+        };
+        let x = coluna_do_rotulo(&terminal, *area, rotulo).expect("rótulo na linha");
+        let esquerda = (x - area.x) as i32;
+        let direita = (area.x + area.width - (x + rotulo.len() as u16)) as i32;
+        assert!(
+            (esquerda - direita).abs() <= 1,
+            "opção fora do centro: esquerda={esquerda} direita={direita}"
+        );
     }
-    let (terminal, mapa) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("11111111"), "os bits aparecem:\n{corpo}");
-    assert!(corpo.contains("[ 8 de 256 bits ]"), "contador como metadado");
-    let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
-    assert!(acoes.contains(&Acao::ConfirmarBits));
-    assert!(acoes.contains(&Acao::CancelarBits));
 
-    /* No limite, o contador passa a --warning. */
-    while app.bits_digitados().map(str::len).unwrap_or(0) < 256 {
-        app.digitar_bit('1');
-    }
-    let (terminal, _) = desenhar(&app);
-    let t = tema::escuro();
-    let tela = tudo(&terminal);
-    let (y, linha) = tela
-        .lines()
-        .enumerate()
-        .find(|(_, l)| l.contains("256 de 256 bits"))
-        .expect("contador no limite");
-    let x = linha.find("[ 256 de 256 bits ]").expect("colchetes do contador");
-    assert_eq!(
-        cor_da_celula(&terminal, Position::new(x as u16, y as u16)),
-        t.warning,
-        "o contador no limite usa --warning"
-    );
+    /* O foco nasce em gerar. */
+    let (_, gerar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::IniciarGerar)
+        .expect("opção gerar");
+    assert!(texto(&terminal, *gerar).contains('►'), "gerar começa em foco");
 }
 
 #[test]
@@ -447,10 +450,10 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
     assert!(!mapa.acoes.is_empty());
     for (acao, area) in &mapa.acoes {
         let esperado = match acao {
-            Acao::GerarDoSistema => "CSPRNG",
-            Acao::DigitarBits => "DIGITAR",
+            Acao::IniciarGerar => "GERAR",
+            Acao::IniciarRestaurar => "RESTAURAR",
             Acao::Tema => "○",
-            outra => panic!("ação inesperada na tela Gerar: {outra:?}"),
+            outra => panic!("ação inesperada na tela inicial: {outra:?}"),
         };
         assert!(
             texto(&terminal, *area).contains(esperado),
@@ -466,6 +469,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
             Acao::MostrarFrase => "MOSTRAR FRASE",
             Acao::MostrarChavesPrivadas => "MOSTRAR CHAVES PRIVADAS",
             Acao::ImportarFrase => "IMPORTAR 24 PALAVRAS",
+            Acao::Sair => "SAIR",
             Acao::Tema => "○",
             outra => panic!("ação inesperada na tela Chave: {outra:?}"),
         };
@@ -475,7 +479,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    assert_eq!(vistos, 4, "três botões da tela mais o tema");
+    assert_eq!(vistos, 5, "três botões da tela, sair e o tema");
 }
 
 /* --------------------------------------------------- importação e PSBT */
@@ -519,13 +523,12 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let mut app = App::novo();
     app.abrir_importacao();
     let (terminal, mapa) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
+    let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("IMPORTAR"), "título da tela em caixa alta");
     assert!(corpo.contains("frase"), "campo da frase");
     assert!(corpo.contains("frase secreta"), "campo da frase secreta");
     assert!(corpo.contains("[ 0 de 24 palavras ]"), "contador começa em zero");
     assert!(mapa.abas.is_empty(), "a importação é uma tela, não uma camada");
-    assert!(!texto(&terminal, menu()).contains('►'), "o menu fica sem marca");
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Frase)));
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Passphrase)));
@@ -551,7 +554,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
         app.digitar_importacao(c);
     }
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, conteudo()).contains("[ 24 de 24 palavras ]"));
+    assert!(texto(&terminal, corpo_do_card()).contains("[ 24 de 24 palavras ]"));
     app.confirmar_importacao();
     assert!(app.importacao.is_none(), "a importação fecha ao concluir");
     assert_eq!(app.aba, Aba::Chave);
@@ -570,6 +573,7 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     fs::write(dir.join("a.psbt"), "x").expect("arquivo");
 
     let mut app = App::novo();
+    app.inicial = false;
     app.seletor = Some(Seletor::novo(dir.clone()));
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
