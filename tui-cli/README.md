@@ -40,8 +40,9 @@ Moeda e dado abrem a coleta: cada escolha registra um bit, o contador
 andamento, `backspace` desfaz o último bit e `Esc` volta à fonte (os bits
 pendentes caem). A moeda fica numa coluna (`cara`/`coroa`); o dado, em duas
 (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase nasce na
-lista BIP39 escolhida, como no automático. `↑↓`/`Tab` movem o foco, `Enter` ou
-o clique registram e, no dado, `1`–`6` também registram direto.
+lista BIP39 escolhida, como no automático. `↑↓`/`Tab` descem na coluna e
+`◄►` transitam entre as colunas (no dado); `Enter` ou o clique registram e, no
+dado, `1`–`6` também registram direto.
 
 `Restaurar` abre a importação das 24 palavras.
 `Esc` e `q` saem.
@@ -179,7 +180,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 68 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 69 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
