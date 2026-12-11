@@ -6,6 +6,7 @@ use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
 use bip39::Language;
 use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write as _;
@@ -49,6 +50,20 @@ pub struct Chave {
     pub passphrase: Zeroizing<String>,
     pub fingerprint: String,
     pub contas: Vec<Derivada>,
+    /// Os bits que a frase codifica (BIP39), para a tela mostrar a entropia
+    /// em binário e em hexadecimal, inclusive quando a frase foi importada.
+    pub entropia: Zeroizing<Vec<u8>>,
+}
+
+/// Entropia que a frase codifica (os bits do BIP39, já validados na
+/// derivação). Serve para a tela Chave mostrar o binário e o hexadecimal,
+/// inclusive de uma frase importada.
+fn entropia_da_frase(frase: &str) -> Zeroizing<Vec<u8>> {
+    bip39::Mnemonic::language_of(frase)
+        .ok()
+        .and_then(|lang| bip39::Mnemonic::parse_in(lang, frase).ok())
+        .map(|mnemonic| Zeroizing::new(mnemonic.to_entropy()))
+        .unwrap_or_else(|| Zeroizing::new(Vec::new()))
 }
 
 /// Uma frase BIP39 de 256 bits tem 24 palavras.
@@ -705,10 +720,8 @@ pub struct App {
     /// inteira, inclusive depois de trocar o tema.
     pub sem_cor: bool,
     pub chave: Option<Chave>,
-    /// A frase só aparece depois de um gesto explícito (`r`).
-    pub revelar_frase: bool,
-    /// As chaves privadas estendidas também.
-    pub revelar_xprv: bool,
+    /// Rolagem vertical da tela Chave, em linhas. A tela limita ao conteúdo.
+    pub rolagem_chave: Cell<u16>,
     pub aviso: Option<String>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
     pub idioma_pendente: bool,
@@ -747,8 +760,7 @@ impl App {
             claro: ambiente.claro,
             sem_cor: ambiente.mono,
             chave: None,
-            revelar_frase: false,
-            revelar_xprv: false,
+            rolagem_chave: Cell::new(0),
             aviso: None,
             idioma_pendente: false,
             foco_idioma: 0,
@@ -789,7 +801,22 @@ impl App {
             return;
         }
         self.inicial = false;
+        if self.aba != aba {
+            self.rolagem_chave.set(0);
+        }
         self.aba = aba;
+    }
+
+    /// Rola a tela Chave `delta` linhas (PgUp/PgDn); a tela limita ao
+    /// conteúdo na hora de desenhar.
+    pub fn rolar_chave(&mut self, delta: i32) {
+        let atual = self.rolagem_chave.get();
+        let novo = if delta < 0 {
+            atual.saturating_sub(delta.unsigned_abs().min(u16::MAX as u32) as u16)
+        } else {
+            atual.saturating_add(delta.min(u16::MAX as i32) as u16)
+        };
+        self.rolagem_chave.set(novo);
     }
 
     /// Abre a explicação do que é a ferramenta. Nada é lido nem gravado.
@@ -930,14 +957,15 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.psbt_caminho = None;
+        let entropia = entropia_da_frase(&frase);
         self.chave = Some(Chave {
             frase,
             passphrase,
             fingerprint,
             contas,
+            entropia,
         });
-        self.revelar_frase = false;
-        self.revelar_xprv = false;
+        self.rolagem_chave.set(0);
         self.aviso = None;
         self.inicial = false;
         self.ir_para(Aba::Chave);
