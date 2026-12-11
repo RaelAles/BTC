@@ -1162,7 +1162,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
 /// primeira palavra consulta as dez. Enter aceita a
-/// sugestão em destaque e avança; na frase secreta, Enter confirma. ↑/↓
+/// sugestão em destaque (também no campo vazio) e avança; na frase secreta,
+/// Enter confirma. ↑/↓
 /// percorrem as sugestões e, no fim delas, as opções do menu (frase secreta →
 /// importar → cancelar); ◄/► andam entre as palavras preenchidas e a última
 /// não preenchida. Com prefixo incompleto, ◄ não sai; na primeira palavra, ◄

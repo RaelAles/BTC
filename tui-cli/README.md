@@ -93,10 +93,10 @@ preenchida, descem para as opções do menu (frase secreta → importar →
 cancelar), e `↑` faz o inverso. `←`/`→` andam entre as palavras — só as
 preenchidas e a última não preenchida; com prefixo incompleto, `←` não sai; na
 palavra vazia/incompleta, `→` sai para o `cancelar`
-e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` (ou espaço) aceita
-a sugestão em destaque e avança; no campo vazio os dois apenas avançam, sem
-escolher palavra alguma (a sugestão em destaque só é aceita com prefixo
-digitado), e na frase secreta `Enter` confirma. A frase secreta só é
+e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` aceita a
+sugestão em destaque e avança — no campo vazio, escolhe a palavra marcada na
+lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
+avança. Na frase secreta, `Enter` confirma. A frase secreta só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e

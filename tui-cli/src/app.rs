@@ -388,17 +388,31 @@ impl Importacao {
         self.atualizar_sugestoes();
     }
 
-    /// Fixa a sugestão em destaque no campo e vai para o próximo. Campo vazio
-    /// não aceita sugestão: Enter/espaço só avançam, sem gravar palavra que o
-    /// operador não escolheu.
+    /// Grava no campo em foco a sugestão em destaque, se houver.
+    fn escolher_destaque(&mut self) {
+        if let CampoImportacao::Palavra(i) = self.campo {
+            if let Some(palavra) = self.sugestoes.get(self.destaque) {
+                self.palavras[i] = (*palavra).to_string();
+            }
+        }
+    }
+
+    /// Espaço: fixa a sugestão em destaque e vai para o próximo. Campo vazio
+    /// não aceita sugestão: só avança, sem gravar palavra que o operador não
+    /// escolheu.
     pub fn aceitar_e_avancar(&mut self) {
         if let CampoImportacao::Palavra(i) = self.campo {
             if !self.palavras[i].trim().is_empty() {
-                if let Some(palavra) = self.sugestoes.get(self.destaque) {
-                    self.palavras[i] = (*palavra).to_string();
-                }
+                self.escolher_destaque();
             }
         }
+        self.avancar();
+    }
+
+    /// Enter na palavra: fixa a sugestão em destaque e vai para o próximo.
+    /// Diferente do espaço, o campo vazio escolhe a palavra marcada na lista.
+    pub fn escolher_e_avancar(&mut self) {
+        self.escolher_destaque();
         self.avancar();
     }
 }
@@ -995,13 +1009,13 @@ impl App {
         }
     }
 
-    /// Enter: aceita a sugestão em destaque e avança; na frase secreta,
-    /// confere a frase inteira.
+    /// Enter: escolhe a sugestão em destaque (mesmo no campo vazio) e avança;
+    /// na frase secreta, confere a frase inteira.
     pub fn enter_importacao(&mut self) {
         match self.importacao.as_ref().map(|i| i.campo) {
             Some(CampoImportacao::Palavra(_)) => {
                 if let Some(i) = self.importacao.as_mut() {
-                    i.aceitar_e_avancar();
+                    i.escolher_e_avancar();
                 }
             }
             Some(CampoImportacao::Passphrase | CampoImportacao::BotaoImportar) => {
@@ -1767,17 +1781,30 @@ mod testes {
     }
 
     #[test]
-    fn enter_em_campo_vazio_nao_grava_palavra() {
-        /* Campo vazio tem sugestões (as dez listas), mas Enter não escolhe
-        nenhuma: a frase não pode ganhar palavra que o operador não apertou. */
+    fn enter_em_campo_vazio_escolhe_a_palavra_em_destaque() {
+        /* Campo vazio tem sugestões (as dez listas): Enter grava a palavra
+        marcada e avança. O espaço continua apenas avançando, sem escolher
+        palavra que o operador não apertou. */
         let mut app = App::novo();
         app.abrir_importacao();
         let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
         let primeira = |app: &App| app.importacao.as_ref().expect("aberta").palavras[0].clone();
 
         app.enter_importacao();
-        assert_eq!(primeira(&app), "", "Enter no campo vazio não grava");
-        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar, "só avança");
+        assert_eq!(primeira(&app), "abandon", "Enter grava a marcada");
+        assert_eq!(campo(&app), CampoImportacao::Palavra(1), "e avança");
+
+        /* A palavra escolhida é a que está em destaque, não sempre a primeira. */
+        app.cancelar_importacao();
+        app.abrir_importacao();
+        app.seguinte_importacao();
+        let marcada = app.importacao.as_ref().expect("aberta").sugestoes[1];
+        app.enter_importacao();
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").palavras[0],
+            marcada,
+            "a sugestão em destaque é a escolhida"
+        );
 
         app.cancelar_importacao();
         app.abrir_importacao();
