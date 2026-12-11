@@ -589,31 +589,34 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("IMPORTAR"), "título da tela em caixa alta");
-    assert!(corpo.contains("frase"), "campo da frase");
+    assert!(corpo.contains("01"), "um campo numerado por palavra");
+    assert!(corpo.contains("24"), "o último campo aparece");
     assert!(corpo.contains("frase secreta"), "campo da frase secreta");
     assert!(corpo.contains("[ 0 de 24 palavras ]"), "contador começa em zero");
+    assert!(
+        corpo.contains("[ idioma: todas as listas ]"),
+        "a primeira palavra consulta todas as listas"
+    );
     assert!(mapa.abas.is_empty(), "a importação é uma tela, não uma camada");
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
-    assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Frase)));
+    assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Palavra(0))));
     assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Passphrase)));
     assert!(acoes.contains(&Acao::ConfirmarImportacao));
     assert!(acoes.contains(&Acao::CancelarImportacao));
 
     /* 23 palavras não derivam nada; o aviso fica na própria tela. */
-    for c in frase.split_whitespace().take(23).collect::<Vec<_>>().join(" ").chars() {
-        app.digitar_importacao(c);
-    }
+    let vinte_tres = frase.split_whitespace().take(23).collect::<Vec<_>>().join(" ");
+    app.colar_importacao(&vinte_tres);
     app.confirmar_importacao();
     assert!(app.chave.is_none(), "23 palavras não viram chave");
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, corpo_do_card()).contains("faltam 1 de 24 palavras"));
     app.abrir_importacao();
     app.cancelar_importacao();
 
     /* A frase inteira, com frase secreta, deriva e vai para Chave. */
     app.abrir_importacao();
-    for c in frase.chars() {
-        app.digitar_importacao(c);
-    }
-    app.trocar_campo_importacao();
+    app.colar_importacao(frase);
     for c in "TREZOR".chars() {
         app.digitar_importacao(c);
     }
@@ -628,6 +631,50 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert_eq!(chave.fingerprint, esperado, "a frase secreta entra na derivação");
     let (terminal, _) = desenhar(&app);
     assert!(texto(&terminal, conteudo()).contains("as quatro contas do Cofre"));
+}
+
+#[test]
+fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
+    use bip39::Language;
+
+    let mut app = App::novo();
+    app.abrir_importacao();
+    /* Primeira palavra: as dez listas respondem. */
+    app.digitar_importacao('a');
+    app.digitar_importacao('b');
+    let imp = app.importacao.as_ref().expect("importação");
+    assert!(
+        imp.sugestoes.contains(&"abandon"),
+        "o inglês entra na primeira palavra"
+    );
+    assert!(
+        imp.sugestoes.contains(&"abacate"),
+        "o português entra na primeira palavra"
+    );
+    let (terminal, mapa) = desenhar(&app);
+    assert!(
+        mapa.acoes
+            .iter()
+            .any(|(a, _)| matches!(a, Acao::EscolherSugestao(_))),
+        "as sugestões são clicáveis"
+    );
+    assert!(texto(&terminal, corpo_do_card()).contains("[ idioma: todas as listas ]"));
+
+    /* "abacate" só existe no português: o campo seguinte consulta só ele. */
+    app.colar_importacao("abacate");
+    app.digitar_importacao('a');
+    app.digitar_importacao('b');
+    let imp = app.importacao.as_ref().expect("importação");
+    assert_eq!(imp.listas_anteriores(1), vec![Language::Portuguese]);
+    assert!(!imp.sugestoes.is_empty());
+    assert!(
+        imp.sugestoes
+            .iter()
+            .all(|p| Language::Portuguese.find_word(p).is_some()),
+        "nenhuma sugestão de fora do português"
+    );
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, corpo_do_card()).contains("[ idioma: português ]"));
 }
 
 #[test]

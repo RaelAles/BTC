@@ -4,6 +4,8 @@
 use crate::contas::Derivada;
 use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
+use bip39::Language;
+use std::borrow::Cow;
 use std::fs;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
@@ -47,29 +49,149 @@ pub struct Chave {
     pub contas: Vec<Derivada>,
 }
 
+/// Uma frase BIP39 de 256 bits tem 24 palavras.
+pub const PALAVRAS: usize = 24;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CampoImportacao {
-    Frase,
+    /// Índice da palavra na frase (0 a 23).
+    Palavra(usize),
     Passphrase,
 }
 
-/// Importação da frase de 24 palavras. A lista do BIP39 é deduzida da própria
-/// frase; a frase secreta é opcional. Nada é gravado em disco.
+/// Importação da frase de 24 palavras: um campo por palavra. O autocompletar
+/// só oferece palavras da lista (ou listas) em que as palavras anteriores
+/// cabem; a primeira palavra consulta todas as listas. A frase secreta é
+/// opcional. Nada é gravado em disco.
 pub struct Importacao {
-    pub frase: String,
-    pub passphrase: String,
+    pub palavras: [String; PALAVRAS],
     pub campo: CampoImportacao,
+    pub passphrase: String,
+    /// Sugestões do campo em foco, na ordem oficial de cada lista, sem
+    /// repetição; a palavra digitada inteira vem primeiro. Vazio nas
+    /// frases secreta e nos campos sem texto.
+    pub sugestoes: Vec<&'static str>,
+    /// Sugestão em destaque (Enter aceita esta).
+    pub destaque: usize,
     pub aviso: Option<String>,
+}
+
+/// A forma das listas do BIP39 é NFKD minúscula: normalizar aqui é o que faz
+/// "é" digitado (NFC) encontrar "e" + acento combinante da lista francesa.
+fn normalizar(texto: &str) -> String {
+    let mut texto = Cow::Borrowed(texto);
+    bip39::Mnemonic::normalize_utf8_cow(&mut texto);
+    texto.to_lowercase()
 }
 
 impl Importacao {
     pub fn nova() -> Self {
         Importacao {
-            frase: String::new(),
+            palavras: std::array::from_fn(|_| String::new()),
+            campo: CampoImportacao::Palavra(0),
             passphrase: String::new(),
-            campo: CampoImportacao::Frase,
+            sugestoes: Vec::new(),
+            destaque: 0,
             aviso: None,
         }
+    }
+
+    /// Listas em que todas as palavras anteriores a `indice` cabem (como
+    /// palavra inteira ou como começo). Sem nenhuma palavra anterior, são as
+    /// dez listas; se nada casar, também, para o campo não ficar sem ajuda.
+    pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
+        let anteriores: Vec<String> = self.palavras[..indice]
+            .iter()
+            .map(|p| normalizar(p.trim()))
+            .filter(|p| !p.is_empty())
+            .collect();
+        let mut listas: Vec<Language> = Language::ALL
+            .iter()
+            .copied()
+            .filter(|lang| {
+                anteriores
+                    .iter()
+                    .all(|p| lang.words_by_prefix_iter(p).next().is_some())
+            })
+            .collect();
+        if listas.is_empty() {
+            listas.extend_from_slice(Language::ALL);
+        }
+        listas
+    }
+
+    pub fn atualizar_sugestoes(&mut self) {
+        self.sugestoes = match self.campo {
+            CampoImportacao::Palavra(i) => {
+                let prefixo = normalizar(self.palavras[i].trim());
+                let mut saida: Vec<&'static str> = Vec::new();
+                if !prefixo.is_empty() {
+                    for lang in self.listas_anteriores(i) {
+                        for palavra in lang.words_by_prefix_iter(&prefixo) {
+                            if !saida.contains(&palavra) {
+                                saida.push(palavra);
+                            }
+                        }
+                    }
+                    /* A palavra já completa fica no topo: Enter a confirma
+                       sem trocá-la pela primeira da lista. */
+                    if let Some(pos) = saida.iter().position(|p| *p == prefixo) {
+                        let exata = saida.remove(pos);
+                        saida.insert(0, exata);
+                    }
+                }
+                saida
+            }
+            CampoImportacao::Passphrase => Vec::new(),
+        };
+        self.destaque = 0;
+    }
+
+    pub fn avancar(&mut self) {
+        self.campo = match self.campo {
+            CampoImportacao::Palavra(i) if i + 1 < PALAVRAS => CampoImportacao::Palavra(i + 1),
+            _ => CampoImportacao::Passphrase,
+        };
+        self.atualizar_sugestoes();
+    }
+
+    pub fn retroceder(&mut self) {
+        self.campo = match self.campo {
+            CampoImportacao::Palavra(0) => CampoImportacao::Palavra(0),
+            CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i - 1),
+            CampoImportacao::Passphrase => CampoImportacao::Palavra(PALAVRAS - 1),
+        };
+        self.atualizar_sugestoes();
+    }
+
+    /// Próximo item da lista de sugestões; no fim dela, o próximo campo.
+    pub fn seguinte(&mut self) {
+        if matches!(self.campo, CampoImportacao::Palavra(_))
+            && self.destaque + 1 < self.sugestoes.len()
+        {
+            self.destaque += 1;
+        } else {
+            self.avancar();
+        }
+    }
+
+    pub fn anterior(&mut self) {
+        if self.destaque > 0 {
+            self.destaque -= 1;
+        } else {
+            self.retroceder();
+        }
+    }
+
+    /// Fixa a sugestão em destaque no campo e vai para o próximo. Sem
+    /// sugestão, só avança (a validação fica na confirmação).
+    pub fn aceitar_e_avancar(&mut self) {
+        if let CampoImportacao::Palavra(i) = self.campo {
+            if let Some(palavra) = self.sugestoes.get(self.destaque) {
+                self.palavras[i] = (*palavra).to_string();
+            }
+        }
+        self.avancar();
     }
 }
 
@@ -296,20 +418,101 @@ impl App {
         self.importacao = None;
     }
 
-    pub fn trocar_campo_importacao(&mut self) {
+    pub fn focar_importacao(&mut self, campo: CampoImportacao) {
         if let Some(i) = self.importacao.as_mut() {
-            i.campo = match i.campo {
-                CampoImportacao::Frase => CampoImportacao::Passphrase,
-                CampoImportacao::Passphrase => CampoImportacao::Frase,
-            };
+            i.campo = campo;
+            i.atualizar_sugestoes();
+            i.aviso = None;
+        }
+    }
+
+    /// Tab/↓ percorrem as sugestões; no fim, passam para o próximo campo.
+    pub fn seguinte_importacao(&mut self) {
+        if let Some(i) = self.importacao.as_mut() {
+            i.seguinte();
+        }
+    }
+
+    /// Shift+Tab/↑ fazem o caminho inverso.
+    pub fn anterior_importacao(&mut self) {
+        if let Some(i) = self.importacao.as_mut() {
+            i.anterior();
+        }
+    }
+
+    /// ►/◄ trocam de campo sem percorrer a lista de sugestões.
+    pub fn avancar_importacao(&mut self) {
+        if let Some(i) = self.importacao.as_mut() {
+            i.avancar();
+        }
+    }
+
+    pub fn retroceder_importacao(&mut self) {
+        if let Some(i) = self.importacao.as_mut() {
+            i.retroceder();
+        }
+    }
+
+    /// Enter: aceita a sugestão em destaque e avança; na frase secreta,
+    /// confere a frase inteira.
+    pub fn enter_importacao(&mut self) {
+        match self.importacao.as_ref().map(|i| i.campo) {
+            Some(CampoImportacao::Palavra(_)) => {
+                if let Some(i) = self.importacao.as_mut() {
+                    i.aceitar_e_avancar();
+                }
+            }
+            Some(CampoImportacao::Passphrase) => self.confirmar_importacao(),
+            None => {}
+        }
+    }
+
+    pub fn escolher_sugestao_importacao(&mut self, indice: usize) {
+        if let Some(i) = self.importacao.as_mut() {
+            if indice < i.sugestoes.len() {
+                i.destaque = indice;
+                i.aceitar_e_avancar();
+            }
         }
     }
 
     pub fn digitar_importacao(&mut self, c: char) {
         if let Some(i) = self.importacao.as_mut() {
             match i.campo {
-                CampoImportacao::Frase => i.frase.push(c),
+                CampoImportacao::Palavra(_) if c.is_whitespace() => i.aceitar_e_avancar(),
+                CampoImportacao::Palavra(n) => {
+                    i.palavras[n].push(c);
+                    i.atualizar_sugestoes();
+                }
                 CampoImportacao::Passphrase => i.passphrase.push(c),
+            }
+        }
+    }
+
+    /// Colar a frase inteira distribui as palavras a partir do campo em foco.
+    pub fn colar_importacao(&mut self, texto: &str) {
+        let Some(i) = self.importacao.as_mut() else { return };
+        match i.campo {
+            CampoImportacao::Palavra(inicio) => {
+                let mut n = inicio;
+                for palavra in texto.split_whitespace() {
+                    if n >= PALAVRAS {
+                        break;
+                    }
+                    i.palavras[n] = palavra.to_string();
+                    n += 1;
+                }
+                i.campo = if n >= PALAVRAS {
+                    CampoImportacao::Passphrase
+                } else {
+                    CampoImportacao::Palavra(n)
+                };
+                i.aviso = None;
+                i.atualizar_sugestoes();
+            }
+            CampoImportacao::Passphrase => {
+                i.passphrase
+                    .push_str(&texto.chars().filter(|c| !c.is_control()).collect::<String>());
             }
         }
     }
@@ -317,8 +520,13 @@ impl App {
     pub fn apagar_importacao(&mut self) {
         if let Some(i) = self.importacao.as_mut() {
             match i.campo {
-                CampoImportacao::Frase => {
-                    i.frase.pop();
+                CampoImportacao::Palavra(n) => {
+                    /* Campo vazio: o Backspace volta para o campo anterior, em
+                       vez de apagar uma palavra já confirmada. */
+                    if i.palavras[n].pop().is_none() && n > 0 {
+                        i.campo = CampoImportacao::Palavra(n - 1);
+                    }
+                    i.atualizar_sugestoes();
                 }
                 CampoImportacao::Passphrase => {
                     i.passphrase.pop();
@@ -330,23 +538,17 @@ impl App {
     /// Confere e deriva as 24 palavras. A lista sai da própria frase, como no
     /// Cofre; erro fica no aviso da importação.
     pub fn confirmar_importacao(&mut self) {
-        let Some((palavras, passphrase)) = self
-            .importacao
-            .as_ref()
-            .map(|i| {
-                (
-                    i.frase.split_whitespace().map(str::to_string).collect::<Vec<_>>(),
-                    i.passphrase.clone(),
-                )
-            })
-        else {
+        let Some((palavras, passphrase, faltando)) = self.importacao.as_ref().map(|i| {
+            let palavras: Vec<String> = i.palavras.iter().map(|p| p.trim().to_string()).collect();
+            let faltando = palavras.iter().filter(|p| p.is_empty()).count();
+            (palavras, i.passphrase.clone(), faltando)
+        }) else {
             return;
         };
-        if palavras.len() != 24 {
+        if faltando > 0 {
             if let Some(i) = self.importacao.as_mut() {
                 i.aviso = Some(format!(
-                    "são necessárias 24 palavras; vieram {}.",
-                    palavras.len()
+                    "faltam {faltando} de {PALAVRAS} palavras."
                 ));
             }
             return;
@@ -505,5 +707,69 @@ mod testes {
         app.cancelar_idioma();
         app.abrir_idioma();
         assert_eq!(app.foco_idioma, 0, "a abertura seguinte não lembra o cursor");
+    }
+
+    #[test]
+    fn o_autocompletar_consulta_todas_as_listas_na_primeira_palavra() {
+        let mut i = Importacao::nova();
+        for c in "ab".chars() {
+            i.palavras[0].push(c);
+        }
+        i.atualizar_sugestoes();
+        assert_eq!(i.listas_anteriores(0).len(), Language::ALL.len());
+        assert!(i.sugestoes.contains(&"abandon"), "palavra do inglês");
+        assert!(i.sugestoes.contains(&"abacate"), "palavra do português");
+    }
+
+    #[test]
+    fn o_autocompletar_depois_da_primeira_palavra_fica_no_idioma() {
+        let mut i = Importacao::nova();
+        i.palavras[0] = "abacate".to_string();
+        i.campo = CampoImportacao::Palavra(1);
+        for c in "ab".chars() {
+            i.palavras[1].push(c);
+        }
+        i.atualizar_sugestoes();
+        assert_eq!(i.listas_anteriores(1), vec![Language::Portuguese]);
+        assert!(!i.sugestoes.is_empty());
+        assert!(
+            i.sugestoes
+                .iter()
+                .all(|p| Language::Portuguese.find_word(p).is_some()),
+            "nenhuma sugestão de fora do português"
+        );
+        assert!(!i.sugestoes.contains(&"abandon"), "o inglês não entra");
+    }
+
+    #[test]
+    fn enter_aceita_a_sugestao_e_avanca_sem_perder_a_palavra_inteira() {
+        let mut i = Importacao::nova();
+        for c in "abacate".chars() {
+            i.palavras[0].push(c);
+        }
+        i.atualizar_sugestoes();
+        i.aceitar_e_avancar();
+        assert_eq!(i.palavras[0], "abacate", "a palavra inteira não é trocada");
+        assert_eq!(i.campo, CampoImportacao::Palavra(1));
+    }
+
+    #[test]
+    fn colar_a_frase_distribui_as_palavras_nos_campos() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let frase = (1..=24)
+            .map(|n| format!("p{n:02}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&frase);
+        let i = app.importacao.as_ref().expect("importação");
+        assert!(i.palavras.iter().all(|p| !p.is_empty()));
+        assert_eq!(i.palavras[0], "p01");
+        assert_eq!(i.palavras[23], "p24");
+        assert_eq!(
+            i.campo,
+            CampoImportacao::Passphrase,
+            "a frase secreta vem depois do último campo"
+        );
     }
 }
