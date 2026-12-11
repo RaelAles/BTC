@@ -33,6 +33,9 @@ pub const RESPIRO_V: u16 = 1;
 pub const RESPIRO_H: u16 = 2;
 /// Abaixo disto não há card: só o recado.
 pub const MINIMO: (u16, u16) = (40, 9);
+/// Medida de leitura do texto corrido (`--measure: 72ch` no sistema): a
+/// coluna da prosa para aqui e se centraliza no card.
+pub const LARGURA_TEXTO: u16 = 72;
 
 /// As dez listas oficiais do BIP39, no próprio idioma. O português abre a
 /// lista; as outras seguem em ordem alfabética pelo nome exibido (os nomes não
@@ -872,9 +875,11 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 /* ------------------------------------------------------------------ sobre */
 
 /// O que a ferramenta é, em texto de conteúdo (caixa normal, quebrado pela
-/// largura), com o `voltar` na última linha do conteúdo e uma linha em branco
-/// entre o texto e ele. Nada é lido nem gravado; `Esc`, `Enter` e o clique no
-/// voltar devolvem à tela inicial.
+/// largura), numa coluna com a medida de leitura do sistema (72 colunas),
+/// centralizada no card como o bloco das telas de idioma e entropia; o
+/// `voltar` fica centralizado e selecionável uma linha abaixo do último
+/// parágrafo. Nada é lido nem gravado; `Esc`, `Enter` e o clique no voltar
+/// devolvem à tela inicial.
 fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sobre", t);
     let mut acoes = Vec::new();
@@ -886,51 +891,53 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         "A frase e a frase secreta ficam só na memória desta sessão: a frase aparece na tela apenas depois de um gesto explícito e, ao fechar o programa, nada fica para trás.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
+    /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
+    card: as margens ficam iguais dos dois lados e as linhas alinham à
+    esquerda dentro dela, como os itens do menu. */
+    let largura = area.width.min(LARGURA_TEXTO);
+    let x = area.x + area.width.saturating_sub(largura) / 2;
     for (i, paragrafo) in TEXTO.iter().enumerate() {
         if i > 0 {
             linhas.push(Line::from(""));
         }
-        for linha in quebrar(paragrafo, area.width) {
+        for linha in quebrar(paragrafo, largura) {
             linhas.push(Line::from(linha));
         }
     }
 
     /* O voltar fecha a tela logo abaixo do texto, uma linha em branco depois
-    do último parágrafo. Se o texto não couber inteiro com o voltar, a tela diz
-    isso em vez de cortar o parágrafo em silêncio, e o voltar fica na última
-    linha do conteúdo. */
+    do último parágrafo, e é o único item selecionável: entra em foco, com o
+    `►` e o mesmo desenho dos botões da importação. Se o texto não couber
+    inteiro com o voltar, a tela diz isso em vez de cortar o parágrafo em
+    silêncio, e o voltar fica na última linha do conteúdo. */
     let topo = area.y + 3;
     let fundo = area.y + area.height;
     let altura_texto = linhas.len() as u16;
     let y_voltar = if topo + altura_texto + 2 <= fundo {
-        escrever(f, area, topo, altura_texto, linhas, t);
+        f.render_widget(
+            Paragraph::new(linhas).style(Style::new().fg(t.fg)),
+            Rect::new(x, topo, largura, altura_texto),
+        );
         topo + altura_texto + 1
     } else {
-        escrever(
-            f,
-            area,
-            topo,
-            fundo.saturating_sub(topo + 1),
-            vec![
+        f.render_widget(
+            Paragraph::new(vec![
                 metadado(
                     "[ ... ] o texto não cabe na altura do terminal".to_string(),
                     t,
                 ),
                 Line::from(""),
                 Line::from("Aumente a janela e abra Sobre de novo."),
-            ],
-            t,
+            ])
+            .wrap(Wrap { trim: false }),
+            Rect::new(x, topo, largura, fundo.saturating_sub(topo + 1)),
         );
         fundo.saturating_sub(1)
     };
     if y_voltar > topo {
-        f.render_widget(
-            Paragraph::new("VOLTAR").style(Style::new().fg(t.accent)),
-            Rect::new(area.x, y_voltar, area.width, 1),
-        );
         acoes.push((
             Acao::FecharSobre,
-            Rect::new(area.x, y_voltar, area.width, 1),
+            botao(f, area, y_voltar, "voltar", true, true, t),
         ));
     }
     acoes
