@@ -322,15 +322,12 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.seletor.is_some() {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
     } else if let Some(coleta) = &app.coleta {
-        let mut itens = Vec::new();
+        let mut itens = vec!["[ ▲ ▼ ] mover"];
         if coleta.fonte == Fonte::Dado {
             itens.push("[ 1-6 ] registrar");
+            itens.push("[ ◄ ► ] coluna");
         } else {
             itens.push("[ 1 2 ] registrar");
-        }
-        itens.extend(["[ ▲ ▼ ] mover"]);
-        if coleta.fonte == Fonte::Dado {
-            itens.push("[ ◄ ► ] coluna");
         }
         itens.extend([
             "[ enter ] registrar",
@@ -523,9 +520,9 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
 /* ----------------------------------------------------------------- coleta */
 
 /// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento,
-/// com o `►` do foco e o mapa do bit em `--dim` embaixo. A moeda fica numa
-/// coluna (cara/coroa); o dado, em duas (1 2 3 / 4 5 6), e `◄►` transita entre
-/// elas. Cada escolha registra um bit; aos 256 a frase nasce.
+/// com o `►` do foco e, no dado, o mapa do bit em `--dim` embaixo. A moeda
+/// fica numa coluna (cara/coroa); o dado, em duas (1 2 3 / 4 5 6), e `◄►`
+/// transita entre elas. Cada escolha registra um bit; aos 256 a frase nasce.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
     let Some(coleta) = &app.coleta else { return Vec::new() };
     titulo(f, area, coleta.fonte.rotulo(), t);
@@ -536,8 +533,14 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
     let linhas = coleta.linhas();
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
+    /* Mapa do bit, em `--dim`: o que cada lançamento registra. A moeda não
+       tem mapa: cara e coroa falam por si. */
+    let mapa = match coleta.fonte {
+        Fonte::Dado => "1 2 3 = 0  ·  4 5 6 = 1",
+        Fonte::Moeda | Fonte::Automatico => "",
+    };
     /* Contador, barra, uma linha em branco, as opções e o mapa do bit. */
-    let altura_bloco = 3 + linhas as u16 + 1;
+    let altura_bloco = 3 + linhas as u16 + u16::from(!mapa.is_empty());
     let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
@@ -628,12 +631,6 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rec
         ));
     }
 
-    /* Mapa do bit, em `--dim`: o que cada lançamento registra. */
-    let mapa = match coleta.fonte {
-        Fonte::Dado => "1 2 3 = 0  ·  4 5 6 = 1",
-        Fonte::Moeda => "cara = 0  ·  coroa = 1",
-        Fonte::Automatico => "",
-    };
     let y = topo + linhas as u16 + 1;
     if !mapa.is_empty() && y < area.y + area.height {
         let largura = Line::from(mapa).width() as u16;
