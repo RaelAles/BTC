@@ -249,17 +249,28 @@ var BTC = (function () {
      esquerda e o número de somas com o acumulador ainda vazio dependeria dos
      bits altos do escalar. */
   var KMUL = 129n * N;
-  /* Soma-e-dobra sempre: cada bit faz uma dobra e uma soma, e o bit entra só
-     como fator da seleção. São 264 iterações fixas; a primeira é a única que
-     vê a identidade, e sempre ela. */
+  /* Janela de 4 bits, sem ramo. A tabela guarda 0q … 15q e cada janela faz
+     quatro dobras fixas e uma soma, com a entrada escolhida por `selPt` sobre
+     as dezesseis posições: o número de operações não depende do escalar. São
+     66 janelas — 264 dobras e 66 somas, contra as 264 somas da soma-e-dobra
+     por bit. O mais alto dos 264 bits é sempre 1 (é o que `KMUL` garante),
+     então a primeira janela nunca é zero e o acumulador deixa a identidade na
+     primeira soma. */
   function jMul(k, pt) {
     var base = pt || { x: GX, y: GY };
     var q = [base.x, base.y, 1n];
+    var tabela = [[0n, 1n, 0n], q];
+    for (var j = 2; j < 16; j++) tabela.push(jAdd(tabela[j - 1], q));
     var r = [0n, 1n, 0n];
     var kp = k + KMUL;
-    for (var i = 263; i >= 0; i--) {
-      r = jDouble(r);
-      r = selPt((kp >> BigInt(i)) & 1n, r, jAdd(r, q));
+    for (var i = 65; i >= 0; i--) {
+      r = jDouble(jDouble(jDouble(jDouble(r))));
+      var janela = (kp >> BigInt(i * 4)) & 15n;
+      var escolhido = tabela[0];
+      for (var t = 1; t < 16; t++) {
+        escolhido = selPt(janela === BigInt(t) ? 1n : 0n, escolhido, tabela[t]);
+      }
+      r = jAdd(r, escolhido);
     }
     return r;
   }
@@ -1985,6 +1996,11 @@ var BTC = (function () {
     if (totalIn < totalOut) throw new Error('as saídas somam mais que as entradas');
     var fee = totalIn - totalOut;
     var vsize = estimateVsize(inputs.map(function (x) { return x.kind; }), tx.outputs.map(function (x) { return x.script; }));
+    /* PSBT já finalizado tem vsize real: a taxa/vB da revisão sai do mesmo
+       número que a tela mostra, sem misturar o real com o estimado. */
+    if (anySigned && psbt.inputs.every(function (m) { return mapFind(m, 0x07) || mapFind(m, 0x08); })) {
+      try { vsize = psbtFinalTx(psbt).vsize; } catch (e) { /* finalização incompleta: fica a estimativa */ }
+    }
     var feerate = vsize > 0 ? Number(fee) / vsize : 0;
     if (fee === 0n) throw new Error('PSBT com taxa zero: a rede pode recusar a transação');
     /* Acima de 500 sat/vB a taxa leva uma marca no resumo em vez de recusa:

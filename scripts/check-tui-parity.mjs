@@ -135,6 +135,10 @@ let conferidos = 0;
 const falhas = [];
 
 for (const caso of CASOS) {
+  /* Marca do caso, não do acumulado: uma divergência no caso 1 não pode
+     etiquetar o caso 2 como FALHA na linha de saída (o resumo final já soma
+     todas). */
+  const falhasAntes = falhas.length;
   /* Quando o caso vem de bits, o TUI não gera: a frase é a do Cofre. */
   if (!caso.frase) {
     const gerado = spawnSync(binario, ['gerar', '--hex', caso.bits, '--passphrase', caso.passphrase, '--json'],
@@ -181,7 +185,7 @@ for (const caso of CASOS) {
     }
   }
 
-  const marca = falhas.length ? 'FALHA' : 'ok   ';
+  const marca = falhas.length > falhasAntes ? 'FALHA' : 'ok   ';
   console.log(marca + ' ' + caso.nome + '  fp ' + tui.fingerprint
     + '  ' + tui.contas.length + ' contas');
 }

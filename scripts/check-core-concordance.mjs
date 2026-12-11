@@ -37,9 +37,8 @@ const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abando
 const PASSPHRASE = '';
 
 /* O descriptor de cada conta, na forma que o Core entende. A chave vai como
-   xpub de mainnet; as versões zpub/ypub do BIP49/84 não são aceitas pelo Core. */
-/* A chave vai como xpub de mainnet (0x0488b21e) em todas as contas: o Core
-   não aceita zpub (BIP84) nem ypub (BIP49) no descriptor. */
+   xpub de mainnet (0x0488b21e) em todas as contas: o Core não aceita zpub
+   (BIP84) nem ypub (BIP49) no descriptor. */
 const VERSAO_XPUB = 0x0488b21e;
 const DESCRIPTOR = {
   bip44: (xpub) => 'pkh(' + xpub + '/0/*)',
@@ -54,13 +53,21 @@ const DESCRIPTOR_TROCO = {
   bip86: (xpub) => 'tr(' + xpub + '/1/*)'
 };
 
+/* `--range` exige valor: sozinho no fim da linha de comando ele não pode
+   virar `Number(true) === 1`, que passaria na validação e conferiria 2
+   endereços em vez de falhar. `--keep` é a única flag sem valor. */
 const arg = (nome, padrao) => {
   const i = process.argv.indexOf('--' + nome);
   if (i < 0) return padrao;
   const v = process.argv[i + 1];
   return v && !v.startsWith('--') ? v : true;
 };
-const RANGE = Number(arg('range', 0));
+const rangeArg = arg('range', 0);
+if (rangeArg === true) {
+  console.error('--range precisa de um valor (ex.: --range 9)');
+  process.exit(2);
+}
+const RANGE = Number(rangeArg);
 const MANTER = Boolean(arg('keep', false));
 if (!Number.isInteger(RANGE) || RANGE < 0 || RANGE > 1000) {
   console.error('--range precisa ser um inteiro entre 0 e 1000');
@@ -68,18 +75,39 @@ if (!Number.isInteger(RANGE) || RANGE < 0 || RANGE > 1000) {
 }
 
 /* ------------------------------------------------------------ pré-requisitos */
+/* `null` só para ENOENT (não está no PATH). Timeout, EPERM ou saída diferente
+   de zero são falha de execução e têm mensagem própria: dizer "não encontrado
+   no PATH" para um binário que existe esconderia o problema real. */
 function exigirBinario(nome) {
   const r = spawnSync(nome, ['--version'], { encoding: 'utf8', timeout: 20000 });
   if (r.error && r.error.code === 'ENOENT') return null;
-  if (r.status !== 0) return null;
+  if (r.error) throw new Error('não consegui executar ' + nome + ': ' + r.error.message);
+  if (r.status !== 0) {
+    throw new Error(nome + ' --version falhou (código ' + r.status + '): '
+      + String(r.stderr || r.stdout).trim());
+  }
   return String(r.stdout || '').split('\n')[0].trim();
 }
 
-const versaoBitcoind = exigirBinario('bitcoind');
-const versaoCli = exigirBinario('bitcoin-cli');
-if (!versaoBitcoind || !versaoCli) {
+let versaoBitcoind, versaoCli;
+try {
+  versaoBitcoind = exigirBinario('bitcoind');
+  versaoCli = exigirBinario('bitcoin-cli');
+} catch (erro) {
+  console.error('erro: ' + erro.message);
+  process.exit(2);
+}
+if (!versaoBitcoind && !versaoCli) {
   console.error('bitcoind/bitcoin-cli não encontrados no PATH.');
   console.error('Instale o Bitcoin Core e rode de novo. Este script não roda no `npm test`.');
+  process.exit(2);
+}
+if (!versaoBitcoind) {
+  console.error('bitcoind não encontrado no PATH (bitcoin-cli existe: ' + versaoCli + ').');
+  process.exit(2);
+}
+if (!versaoCli) {
+  console.error('bitcoin-cli não encontrado no PATH (bitcoind existe: ' + versaoBitcoind + ').');
   process.exit(2);
 }
 console.log('bitcoind  ' + versaoBitcoind);

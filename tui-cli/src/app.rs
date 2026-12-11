@@ -7,6 +7,7 @@ use crate::tema::{self, Tema};
 use bip39::Language;
 use std::borrow::Cow;
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
@@ -383,6 +384,10 @@ impl Coleta {
     /// ↑/↓: a linha seguinte na mesma coluna, circulando dentro da coluna.
     pub fn mover(&mut self, delta: isize) {
         let linhas = self.linhas();
+        /* Fonte sem opções (automático): não há grade para percorrer. */
+        if linhas == 0 {
+            return;
+        }
         let coluna = self.foco / linhas;
         let nesta = self.na_coluna(coluna) as isize;
         if nesta == 0 {
@@ -397,10 +402,10 @@ impl Coleta {
     /// moeda, que tem uma coluna só, não se move.
     pub fn mover_coluna(&mut self, delta: isize) {
         let colunas = self.colunas();
-        if colunas <= 1 {
+        let linhas = self.linhas();
+        if colunas <= 1 || linhas == 0 {
             return;
         }
-        let linhas = self.linhas();
         let coluna = ((self.foco / linhas) as isize + delta).rem_euclid(colunas as isize) as usize;
         let nesta = self.na_coluna(coluna);
         if nesta == 0 {
@@ -508,6 +513,9 @@ pub struct App {
     pub aba: Aba,
     /// Tema do sistema no arranque; a escolha do rodapé vale para a sessão.
     pub claro: bool,
+    /// `NO_COLOR` no ambiente: a moldura fica, a cor sai. Vale para a sessão
+    /// inteira, inclusive depois de trocar o tema.
+    pub sem_cor: bool,
     pub chave: Option<Chave>,
     /// A frase só aparece depois de um gesto explícito (`r`).
     pub revelar_frase: bool,
@@ -540,12 +548,14 @@ pub struct App {
 
 impl App {
     pub fn novo() -> Self {
+        let ambiente = tema::do_ambiente();
         App {
             inicial: true,
             foco_inicial: 0,
             sair: false,
             aba: Aba::Chave,
-            claro: tema::do_ambiente().claro,
+            claro: ambiente.claro,
+            sem_cor: ambiente.mono,
             chave: None,
             revelar_frase: false,
             revelar_xprv: false,
@@ -564,9 +574,12 @@ impl App {
         }
     }
 
-    /// Tokens em vigor. O claro só entra por escolha explícita na sessão.
+    /// Tokens em vigor. O claro só entra por escolha explícita na sessão, e
+    /// `NO_COLOR` desliga a cor mantendo a moldura (`tema::mono()`).
     pub fn tema(&self) -> Tema {
-        if self.claro {
+        if self.sem_cor {
+            tema::mono()
+        } else if self.claro {
             tema::claro()
         } else {
             tema::escuro()
@@ -861,8 +874,9 @@ impl App {
     }
 
     /// Confere e deriva as 24 palavras. O botão `importar` (e o Enter na
-    /// frase secreta) só age quando o mnemônico está completo e válido; nesse
-    /// caso a derivação não tem o que recusar. Nada de aviso na tela.
+    /// frase secreta) só age quando o mnemônico está completo e válido. A
+    /// derivação não tem o que recusar num mnemônico válido, mas se recusar o
+    /// motivo vai para o aviso em vez de sumir.
     pub fn confirmar_importacao(&mut self) {
         let Some((palavras, passphrase)) = self.importacao.as_ref().and_then(|i| {
             i.pode_importar().then(|| {
@@ -874,14 +888,17 @@ impl App {
             return;
         };
         let frase = palavras.join(" ");
-        if let Ok((fingerprint, derivadas)) = crate::contas::derivar_frase(&frase, &passphrase) {
-            self.importacao = None;
-            self.guardar(
-                Zeroizing::new(frase),
-                Zeroizing::new(passphrase),
-                fingerprint,
-                derivadas,
-            );
+        match crate::contas::derivar_frase(&frase, &passphrase) {
+            Ok((fingerprint, derivadas)) => {
+                self.importacao = None;
+                self.guardar(
+                    Zeroizing::new(frase),
+                    Zeroizing::new(passphrase),
+                    fingerprint,
+                    derivadas,
+                );
+            }
+            Err(e) => self.aviso = Some(e),
         }
     }
 
@@ -941,7 +958,9 @@ impl App {
     }
 
     /// Assina o PSBT em revisão e grava `assinado-<nome>` na mesma pasta do
-    /// arquivo original, como o `assinado-` do Cofre.
+    /// arquivo original, como o `assinado-` do Cofre. O destino nunca é
+    /// sobrescrito: um `assinado-` que já exista (da rodada anterior) para a
+    /// assinatura e pede outro nome, em vez de apagar a anterior em silêncio.
     pub fn assinar_psbt(&mut self) -> Result<(), String> {
         let Some(analise) = self.analise.as_ref() else {
             return Err("nenhum PSBT em revisão.".into());
@@ -965,7 +984,19 @@ impl App {
             .and_then(|p| p.parent())
             .unwrap_or_else(|| Path::new("."))
             .join(format!("assinado-{nome}"));
-        fs::write(&destino, assinado.psbt_base64.as_bytes())
+        let mut arquivo = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destino)
+            .map_err(|e| match e.kind() {
+                std::io::ErrorKind::AlreadyExists => format!(
+                    "{} já existe; mova o arquivo para não apagar a assinatura anterior.",
+                    destino.display()
+                ),
+                _ => format!("não foi possível gravar {}: {e}", destino.display()),
+            })?;
+        arquivo
+            .write_all(assinado.psbt_base64.as_bytes())
             .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display()))?;
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);

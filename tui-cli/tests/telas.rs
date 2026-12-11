@@ -192,6 +192,9 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
 #[test]
 fn a_cor_segue_o_papel_do_token() {
     let mut app = App::novo();
+    /* O tema do arranque vem do ambiente (`COLORFGBG`); o teste fixa o escuro
+       para não depender do terminal que roda a suíte. */
+    app.claro = false;
     com_chave(&mut app);
     let (terminal, mapa) = desenhar(&app);
     let t = tema::escuro();
@@ -207,6 +210,44 @@ fn a_cor_segue_o_papel_do_token() {
     assert_eq!(cor_da_celula(&terminal, Position::new(5, 0)), t.line);
     assert_ne!(cor_da_celula(&terminal, Position::new(5, 0)), t.fg);
     assert!(linha_regua.starts_with('+'));
+}
+
+#[test]
+fn sem_cor_a_moldura_fica_e_o_terminal_pinta() {
+    /* `NO_COLOR` (o estado que o `App::novo()` guarda do ambiente): os papéis
+       viram a cor do terminal e a moldura continua desenhada. A leitura da
+       variável em si é testada em `tema::do_ambiente`. */
+    let mut app = App::novo();
+    app.claro = false;
+    app.sem_cor = true;
+    com_chave(&mut app);
+    let (terminal, mapa) = desenhar(&app);
+    let t = tema::mono();
+
+    let (_, atual) = mapa.abas[0];
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(atual.x + 2, atual.y)),
+        Color::Reset,
+        "item em vigor sem cor (--support do terminal)"
+    );
+    let (_, outro) = mapa.abas[1];
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(outro.x + 2, outro.y)),
+        Color::Reset,
+        "item em repouso sem cor (--accent do terminal)"
+    );
+    let regua = texto(&terminal, Rect::new(0, 0, LARGURA, 1));
+    assert!(regua.starts_with('+'), "a régua continua: {regua:?}");
+    assert_eq!(cor_da_celula(&terminal, Position::new(5, 0)), t.line, "régua em --line");
+
+    /* A troca de tema da sessão não devolve a cor. */
+    app.claro = true;
+    let (terminal, _) = desenhar(&app);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(5, 0)),
+        t.line,
+        "no claro sem cor a régua é a mesma"
+    );
 }
 
 #[test]
@@ -565,6 +606,36 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let frase = bip39::Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref())
         .expect("entropia de 256 bits");
     assert_eq!(frase.word_count(), 24);
+}
+
+#[test]
+fn a_coleta_conta_o_mapa_na_altura_do_bloco() {
+    /* O bloco da coleta vai do contador ao mapa do bit; a linha em branco
+       entre as opções e o mapa também ocupa altura. Com o mapa contado fora,
+       o bloco descia uma linha e ficava fora do centro (e, em terminal justo,
+       o mapa caía fora da tela). */
+    let mut app = App::novo();
+    app.escolher_idioma(Language::English);
+    app.iniciar_coleta(Fonte::Dado);
+    let altura = 29;
+    let (terminal, _) = desenhar_em(&app, LARGURA, altura);
+    let area = Rect::new(2, 2, LARGURA - 4, altura - 6);
+    let linhas: Vec<String> = texto(&terminal, area).lines().map(str::to_string).collect();
+    let contador = linhas
+        .iter()
+        .position(|l| l.contains("LANÇAMENTOS"))
+        .expect("contador da coleta");
+    let mapa = linhas
+        .iter()
+        .position(|l| l.contains("1 2 3 = 0"))
+        .expect("mapa do bit desenhado");
+
+    let acima = contador;
+    let abaixo = linhas.len() - 1 - mapa;
+    assert!(
+        acima.abs_diff(abaixo) <= 1,
+        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo do mapa"
+    );
 }
 
 #[test]
@@ -1410,5 +1481,35 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
     assert!(!mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt), "não assina duas vezes");
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let dir = pasta_temporaria("psbt-repetido");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+
+    let mut primeiro = app_com_frase(&v);
+    primeiro.abrir_psbt(&arquivo).expect("análise");
+    primeiro.assinar_psbt().expect("primeira assinatura");
+    let destino = primeiro.assinado_em.clone().expect("caminho do assinado");
+    let gravado = fs::read_to_string(&destino).expect("arquivo assinado");
+
+    /* Segunda rodada, como o operador faria depois de conferir: o
+       `assinado-` já existe e o arquivo anterior não pode sumir. */
+    let mut segundo = app_com_frase(&v);
+    segundo.abrir_psbt(&arquivo).expect("análise de novo");
+    let erro = segundo.assinar_psbt().expect_err("não sobrescreve");
+    assert!(erro.contains("já existe"), "aviso de destino ocupado: {erro}");
+    assert!(
+        erro.contains("assinado-teste.psbt"),
+        "o aviso diz qual arquivo está no caminho: {erro}"
+    );
+    assert_eq!(fs::read_to_string(&destino).expect("assinado preservado"), gravado);
+    assert!(segundo.assinado.is_none(), "nada assinado na segunda rodada");
+
     fs::remove_dir_all(dir).expect("limpeza");
 }

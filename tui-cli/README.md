@@ -180,7 +180,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 69 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 75 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
@@ -197,9 +197,14 @@ Outros comandos:
 ```bash
 cargo run --locked --quiet -- gerar                    # 256 bits do CSPRNG do sistema
 cargo run --locked --quiet -- gerar --idioma portuguese
-cargo run --locked --quiet -- gerar --hex <64 hex> --passphrase <frase secreta> --json
+COFRE_PASSPHRASE='<frase secreta>' cargo run --locked --quiet -- gerar --hex <64 hex> --json
 cargo run --locked --quiet -- ajuda
 ```
+
+A frase secreta do `gerar` vem de `COFRE_PASSPHRASE`, não de `argv`: o que
+passa por argumento fica visível em `ps` e no histórico do shell. O
+`--passphrase` continua aceito para o teste de paridade (`npm run check:tui`),
+que roda o binário sem terminal.
 
 E a conferência cruzada da derivação e dos endereços (a revisão e a assinatura
 do PSBT são conferidas por `tests/psbt.rs`, com os vetores do Cofre):
