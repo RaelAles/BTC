@@ -450,7 +450,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     assert!(corpo.contains("MOEDA"), "título da tela:\n{corpo}");
     assert!(corpo.contains("CARA") && corpo.contains("COROA"), "as duas faces:\n{corpo}");
     assert!(corpo.contains("000 / 256"), "contador zerado:\n{corpo}");
-    assert!(corpo.contains("cara = 0"), "mapa do bit:\n{corpo}");
+    assert!(!corpo.contains("cara = 0"), "a moeda não tem mapa do bit:\n{corpo}");
 
     let registrar: Vec<usize> = mapa
         .acoes
