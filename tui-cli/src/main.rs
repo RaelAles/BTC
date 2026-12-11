@@ -35,7 +35,8 @@ Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
 da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
 depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
 256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
-Na coleta, `backspace` desfaz o último bit e Esc volta à fonte.
+Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
+`backspace` desfaz o último bit e Esc volta à fonte.
 Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Depois
@@ -202,6 +203,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             }
             KeyCode::Up | KeyCode::BackTab => estado.mover_coleta(-1),
             KeyCode::Down | KeyCode::Tab => estado.mover_coleta(1),
+            KeyCode::Left => estado.mover_coluna_coleta(-1),
+            KeyCode::Right => estado.mover_coluna_coleta(1),
             KeyCode::Char(digito) => {
                 if let Some(n) = digito.to_digit(10) {
                     if n >= 1 {
