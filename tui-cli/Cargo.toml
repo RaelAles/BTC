@@ -17,8 +17,12 @@ bip39 = { version = "=3.0.0", features = ["all-languages"] }
 # `bitcoin` reexporta `secp256k1`, que liga no libsecp256k1 (C) — nenhuma
 # aritmética de curva é escrita aqui.
 bitcoin = "=0.32.102"
+# Terminal: raw mode, eventos de teclado e de mouse (o menu é clicável).
+crossterm = "=0.29.0"
 # Entropia do CSPRNG do sistema, sem PRNG próprio.
 getrandom = "=0.4.4"
+# Desenho da tela e o cursor do menu.
+ratatui = "=0.30.2"
 # Zerar segredo em tipo próprio: o coletor não passa por aqui.
 zeroize = "=1.9.2"
 

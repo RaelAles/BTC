@@ -1,10 +1,30 @@
 # tui-cli — assinador offline em terminal (esqueleto)
 
-Status: **fase 2 concluída** — entropia, BIP39, BIP32 e as quatro contas,
-derivadas com `bitcoin`/`libsecp256k1` e conferidas contra os vetores oficiais
-dos BIPs 39/49/84/86 e contra o Cofre. Ainda **não** lê PSBT e **não** assina:
-isso é a fase 3 e a fase 4. O binário não participa de nenhum caminho de
-publicação.
+Status: **fase 2 concluída, com o menu no lugar.** Entropia, BIP39, BIP32 e as
+quatro contas, derivadas com `bitcoin`/`libsecp256k1` e conferidas contra os
+vetores oficiais dos BIPs 39/49/84/86 e contra o Cofre. O menu de terminal já
+navega entre **Gerar**, **Chave** e **Assinar**; **Assinar** é uma tela de
+aviso, porque este binário ainda **não** lê PSBT e **não** assina — isso é a
+fase 3 e a fase 4. O binário não participa de nenhum caminho de publicação.
+
+## Menu
+
+Coluna da esquerda, clicável com o mouse, e equivalente no teclado:
+
+| Item | Mouse | Teclado |
+| --- | --- | --- |
+| Gerar | clique | `1`, `↑↓`, `Tab` |
+| Chave | clique | `2` |
+| Assinar | clique | `3` |
+
+Dentro das telas: `Enter` gera com o CSPRNG, `b` abre o campo de 256 bits
+(só `0` e `1`, 256 deles), `r` mostra a frase, `x` mostra as `xprv`, `q` sai.
+
+Duas consequências do terminal que valem saber:
+
+- com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
+- o que é desenhado fica no *scrollback* do terminal. A frase nasce oculta por
+  isso, mas depois de `r` ela existe na tela — limpe o terminal ao terminar.
 
 ## Como testar
 
@@ -13,8 +33,8 @@ Os testes são os mesmos vetores oficiais que o `npm test` roda contra o Cofre
 
 ```bash
 cd tui-cli
-cargo test --locked          # 7 testes: BIP39, BIP49, BIP84, BIP86, contas e entropia
-cargo build --locked         # binário de depuração
+cargo test --locked          # 19 testes: vetores oficiais, telas, clique e entropia
+cargo run --locked           # abre o menu (Gerar / Chave / Assinar)
 ```
 
 Para ver a derivação de uma frase (a frase vem da entrada padrão; nada de
@@ -134,7 +154,10 @@ operação, sem rede. O que muda:
    não estava pronto.
 2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas, só com
    `bitcoin`/`libsecp256k1`; critérios 1 e 3 verdes (`cargo test --locked` e
-   `npm run check:tui`). Nada de UI além de imprimir.
+   `npm run check:tui`).
+   ✅ **Casca da interface** (antecipada): menu clicável, telas Gerar e Chave
+   funcionando sobre o núcleo, Assinar como aviso. O desenho é conferido no
+   buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
 3. **Leitura de PSBT v0 e revisão** (próxima): o que a tela mostra (valor,
    destino, troco, taxa, avisos) tem de bater com a de `analyzePsbt` do Cofre.
 4. **Assinatura**: ECDSA RFC 6979 e BIP340 com `aux` novo por entrada; testes 3
