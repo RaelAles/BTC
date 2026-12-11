@@ -1,0 +1,233 @@
+{
+  "mnemonic": "length abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon awesome",
+  "fingerprint": "5ee43216",
+  "passphrase": "",
+  "casos": {
+    "p2pkh": {
+      "psbt": "cHNidP8BAFICAAAAAaDXAQV4lpY5KniGYNg5Bz60yudx0lKQ1/oSiJPWJrfwAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAVQIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAZdqkUPT1/vn8RsqBoZjcZHSNFzEOGDJKIrAAAAAABASKghgEAAAAAABl2qRQ9PX++fxGyoGhmNxkdI0XMQ4YMkoisIgYDuSzevUsWAtbSus+jcOKb6oLq/uw1HnmznYe3YKG2XrUYU3h8ZCwAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "analise": {
+        "fee": "10000",
+        "vsize": 189,
+        "txid": "d96884e8a429185760f1a2538b247c869bcda437bfe42378b16a2595b5921746",
+        "txidEstimado": true,
+        "jaAssinado": false,
+        "entradas": [
+          {
+            "tipo": "p2pkh",
+            "path": "m/44'/0'/0'/0/0",
+            "valor": "100000",
+            "endereco": "16aotjB33mXQs5WdoNXywmwdTBTshAzDrL"
+          }
+        ],
+        "saidas": [
+          {
+            "proprio": "externo",
+            "endereco": "bc1q6qlc8l83ugtg96nu46zrqwylasswn48ecnpy8u",
+            "valor": "90000",
+            "path": ""
+          }
+        ]
+      },
+      "assinado": {
+        "psbtBase64": "cHNidP8BAFICAAAAAaDXAQV4lpY5KniGYNg5Bz60yudx0lKQ1/oSiJPWJrfwAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAVQIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAZdqkUPT1/vn8RsqBoZjcZHSNFzEOGDJKIrAAAAAABASKghgEAAAAAABl2qRQ9PX++fxGyoGhmNxkdI0XMQ4YMkoisAQdqRzBEAiB4WdmL3WkMAJwLNQAJiYf/JhWpbNFQ3uWpWMZQTAyHjgIgGu8keIeYZSuwNbPWdfVmoz1VUJ4hAM7eOFuUdc7FE/gBIQO5LN69SxYC1tK6z6Nw4pvqgur+7DUeebOdh7dgobZetQAA",
+        "txHex": "0200000001a0d70105789696392a788660d839073eb4cae771d25290d7fa128893d626b7f0000000006a47304402207859d98bdd690c009c0b3500098987ff2615a96cd150dee5a958c6504c0c878e02201aef24788798652bb035b3d675f566a33d55509e2100cede385b9475cec513f8012103b92cdebd4b1602d6d2bacfa370e29bea82eafeec351e79b39d87b760a1b65eb5ffffffff01905f010000000000160014d03f83fcf1e21682ea7cae8430389fec20e9d4f900000000",
+        "txid": "05ca9d613c9099a213a962d6d45138fe1c336e816125137f98f7a5ca011ca50f",
+        "vsize": 188,
+        "fee": "10000"
+      }
+    },
+    "p2sh-p2wpkh": {
+      "psbt": "cHNidP8BAFICAAAAAekOiuqvw2dJt9Vi3cx/kDOgLIv1P7hoC+Ef5ppfzYS5AAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUwIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAXqRSrNHvgD2o4DSHtFML1UeV+UDQDMYcAAAAAAQEgoIYBAAAAAAAXqRSrNHvgD2o4DSHtFML1UeV+UDQDMYcBBBYAFApYhO6eAu7P8jaEBsCmSXwO91mrIgYDv92cyLn6fW5ndQtNN05+TqhOrgWlgBVd7czevLFQoBsYyfCXBzEAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "analise": {
+        "fee": "10000",
+        "vsize": 133,
+        "txid": "514b99d656f89b36cee32df58e60b760cf847a2f1c3f2557b928d9f1216fec01",
+        "txidEstimado": true,
+        "jaAssinado": false,
+        "entradas": [
+          {
+            "tipo": "p2sh-p2wpkh",
+            "path": "m/49'/0'/0'/0/0",
+            "valor": "100000",
+            "endereco": "3HJGLzSeQ358VjUPa3TRuBzBnM5MmpqN4P"
+          }
+        ],
+        "saidas": [
+          {
+            "proprio": "externo",
+            "endereco": "bc1q6qlc8l83ugtg96nu46zrqwylasswn48ecnpy8u",
+            "valor": "90000",
+            "path": ""
+          }
+        ]
+      },
+      "assinado": {
+        "psbtBase64": "cHNidP8BAFICAAAAAekOiuqvw2dJt9Vi3cx/kDOgLIv1P7hoC+Ef5ppfzYS5AAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUwIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAXqRSrNHvgD2o4DSHtFML1UeV+UDQDMYcAAAAAAQEgoIYBAAAAAAAXqRSrNHvgD2o4DSHtFML1UeV+UDQDMYcBBxcWABQKWITungLuz/I2hAbApkl8DvdZqwEIawJHMEQCIDsEjgL2Ihr6wvMqQHsV75D87qwAoEFxg3kITBwVS8NVAiB1wG+1tqth9+tQnr3JECu7WvJ5T7GSbEZ83bCsKsLEXwEhA7/dnMi5+n1uZ3ULTTdOfk6oTq4FpYAVXe3M3ryxUKAbAAA=",
+        "txHex": "02000000000101e90e8aeaafc36749b7d562ddcc7f9033a02c8bf53fb8680be11fe69a5fcd84b900000000171600140a5884ee9e02eecff2368406c0a6497c0ef759abffffffff01905f010000000000160014d03f83fcf1e21682ea7cae8430389fec20e9d4f90247304402203b048e02f6221afac2f32a407b15ef90fceeac00a041718379084c1c154bc355022075c06fb5b6ab61f7eb509ebdc9102bbb5af2794fb1926c467cddb0ac2ac2c45f012103bfdd9cc8b9fa7d6e67750b4d374e7e4ea84eae05a580155dedccdebcb150a01b00000000",
+        "txid": "b46b56539a1562cf22f2af56fa05d7034d37b1a1824e6f7390a0f44b92baf9f3",
+        "vsize": 133,
+        "fee": "10000"
+      }
+    },
+    "p2wpkh": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1IgYDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4YciNlUVQAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "analise": {
+        "fee": "10000",
+        "vsize": 110,
+        "txid": "37f9d47163c4efb6238aeb304ef3e15a496d023f6fb5db71b6c8bcdc235c6cd1",
+        "txidEstimado": false,
+        "jaAssinado": false,
+        "entradas": [
+          {
+            "tipo": "p2wpkh",
+            "path": "m/84'/0'/0'/0/0",
+            "valor": "100000",
+            "endereco": "bc1q5wmpgwrj948qf86k5vfz6dt3298mufp49699cf"
+          }
+        ],
+        "saidas": [
+          {
+            "proprio": "externo",
+            "endereco": "bc1q6qlc8l83ugtg96nu46zrqwylasswn48ecnpy8u",
+            "valor": "90000",
+            "path": ""
+          }
+        ]
+      },
+      "assinado": {
+        "psbtBase64": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1AQcAAQhrAkcwRAIgf0oPrp0kn/BVlmv8ZcLxlXsTt9mJMBgTOH4ZpW0JORMCIBLEd/PMy5TIeP5r/tsh3EOu2G6sDstExwFZjvqik2qfASEDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4AAA==",
+        "txHex": "02000000000101aa01a1f49ee8f1b69eaf3866a39f22620340e673579442932843891a28e81bc00000000000ffffffff01905f010000000000160014d03f83fcf1e21682ea7cae8430389fec20e9d4f90247304402207f4a0fae9d249ff055966bfc65c2f1957b13b7d989301813387e19a56d093913022012c477f3cccb94c878fe6bfedb21dc43aed86eac0ecb44c701598efaa2936a9f01210321abf84a13f87754a2e282a576e87e8ce3d6969e37bc0176d5eacbe0d005848e00000000",
+        "txid": "37f9d47163c4efb6238aeb304ef3e15a496d023f6fb5db71b6c8bcdc235c6cd1",
+        "vsize": 110,
+        "fee": "10000"
+      }
+    },
+    "p2tr": {
+      "psbt": "cHNidP8BAFICAAAAAX8TMKjbjECatErFM7+31XqvkhpqeSVcwJ842CE8Ei9NAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAXgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAiUSA3SSuO2npnc2CKpfSbTB9uS2JSLR9sJdLChxBSW3jwpQAAAAABASughgEAAAAAACJRIDdJK47aemdzYIql9JtMH25LYlItH2wl0sKHEFJbePClIRaVU+ioIDT/kO02bWxmywRaO/QenQJp14tCTDHwU8Vz2hkA+I3yVlYAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "analise": {
+        "fee": "10000",
+        "vsize": 100,
+        "txid": "c2496f57aad5a3bdc42405e80607a24825b072520c5471cb1a68d2da6d129357",
+        "txidEstimado": false,
+        "jaAssinado": false,
+        "entradas": [
+          {
+            "tipo": "p2tr",
+            "path": "m/86'/0'/0'/0/0",
+            "valor": "100000",
+            "endereco": "bc1pxayjhrk60fnhxcy25h6fknqlde9ky53drakzt5kzsug9ykmc7zjsckdglc"
+          }
+        ],
+        "saidas": [
+          {
+            "proprio": "externo",
+            "endereco": "bc1q6qlc8l83ugtg96nu46zrqwylasswn48ecnpy8u",
+            "valor": "90000",
+            "path": ""
+          }
+        ]
+      },
+      "assinado": {
+        "psbtBase64": "cHNidP8BAFICAAAAAX8TMKjbjECatErFM7+31XqvkhpqeSVcwJ842CE8Ei9NAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAXgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAiUSA3SSuO2npnc2CKpfSbTB9uS2JSLR9sJdLChxBSW3jwpQAAAAABASughgEAAAAAACJRIDdJK47aemdzYIql9JtMH25LYlItH2wl0sKHEFJbePClAQcAAQhCAUArLn+23NEqjh2oK1TKJaWLvLSVsRUUz/ldAVVvQChvncxMWpJrxtmSEXiyMLdTlvfpUMEIILBSum2mCStNR2VJAAA=",
+        "txHex": "020000000001017f1330a8db8c409ab44ac533bfb7d57aaf921a6a79255cc09f38d8213c122f4d0000000000ffffffff01905f010000000000160014d03f83fcf1e21682ea7cae8430389fec20e9d4f901402b2e7fb6dcd12a8e1da82b54ca25a58bbcb495b11514cff95d01556f40286f9dcc4c5a926bc6d9921178b230b75396f7e950c10820b052ba6da6092b4d47654900000000",
+        "txid": "c2496f57aad5a3bdc42405e80607a24825b072520c5471cb1a68d2da6d129357",
+        "vsize": 99,
+        "fee": "10000"
+      }
+    },
+    "com_troco": {
+      "psbt": "cHNidP8BAHECAAAAAUR1m6ML+eXvzO6tt6+uvfRj5TH3WGh1xwyFpXbhmg2bAAAAAAD9////AqCGAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PmQXwEAAAAAABYAFORr4IJKbJFIbwyBK9+MsUiL0BEdAAAAAAABAFICAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD9////AUANAwAAAAAAFgAUo7YUOHItTgSfVqMSLTVxUU++JDUAAAAAAQEfQA0DAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNSIGAyGr+EoT+HdUouKCpXbofozj1paeN7wBdtXqy+DQBYSOGHIjZVFUAACAAAAAgAAAAIAAAAAAAAAAAAAAIgICfL3YXdor7DCQhExC40dE65sDpiJNZKlJSU63xx9lxBgYciNlUVQAAIAAAACAAAAAgAEAAAAAAAAAAA==",
+      "analise": {
+        "fee": "10000",
+        "vsize": 141,
+        "txid": "9b323b475d800cad086aef00ed74412cb8c76513e9f5e0d3bcfd4a9d7bce940c",
+        "txidEstimado": false,
+        "jaAssinado": false,
+        "entradas": [
+          {
+            "tipo": "p2wpkh",
+            "path": "m/84'/0'/0'/0/0",
+            "valor": "200000",
+            "endereco": "bc1q5wmpgwrj948qf86k5vfz6dt3298mufp49699cf"
+          }
+        ],
+        "saidas": [
+          {
+            "proprio": "externo",
+            "endereco": "bc1q6qlc8l83ugtg96nu46zrqwylasswn48ecnpy8u",
+            "valor": "100000",
+            "path": ""
+          },
+          {
+            "proprio": "troco",
+            "endereco": "bc1qu347pqj2djg5smcvsy4alr93fz9aqygawrjdjh",
+            "valor": "90000",
+            "path": "m/84'/0'/0'/1/0"
+          }
+        ]
+      },
+      "assinado": {
+        "psbtBase64": "cHNidP8BAHECAAAAAUR1m6ML+eXvzO6tt6+uvfRj5TH3WGh1xwyFpXbhmg2bAAAAAAD9////AqCGAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PmQXwEAAAAAABYAFORr4IJKbJFIbwyBK9+MsUiL0BEdAAAAAAABAFICAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD9////AUANAwAAAAAAFgAUo7YUOHItTgSfVqMSLTVxUU++JDUAAAAAAQEfQA0DAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQEHAAEIawJHMEQCIAGxBrDO07jeensLadoPIZNxbOc73POnxiY2I6siH/XQAiAe81l0X1VJfGvjUJhkr7aOV+wTKMiIwr5S2iXywlxjDwEhAyGr+EoT+HdUouKCpXbofozj1paeN7wBdtXqy+DQBYSOAAAiAgJ8vdhd2ivsMJCETELjR0TrmwOmIk1kqUlJTrfHH2XEGBhyI2VRVAAAgAAAAIAAAACAAQAAAAAAAAAA",
+        "txHex": "0200000000010144759ba30bf9e5efcceeadb7afaebdf463e531f7586875c70c85a576e19a0d9b0000000000fdffffff02a086010000000000160014d03f83fcf1e21682ea7cae8430389fec20e9d4f9905f010000000000160014e46be0824a6c91486f0c812bdf8cb1488bd0111d02473044022001b106b0ced3b8de7a7b0b69da0f2193716ce73bdcf3a7c6263623ab221ff5d002201ef359745f55497c6be3509864afb68e57ec1328c888c2be52da25f2c25c630f01210321abf84a13f87754a2e282a576e87e8ce3d6969e37bc0176d5eacbe0d005848e00000000",
+        "txid": "9b323b475d800cad086aef00ed74412cb8c76513e9f5e0d3bcfd4a9d7bce940c",
+        "vsize": 141,
+        "fee": "10000"
+      }
+    }
+  },
+  "recusas": {
+    "dois_externos": {
+      "psbt": "cHNidP8BAHECAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AkCcAAAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PlQwwAAAAAAABYAFENOBRHELjnFojveEoLRR6AWOj/0AAAAAAABAFICAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/////AaCGAQAAAAAAFgAUo7YUOHItTgSfVqMSLTVxUU++JDUAAAAAAQEfoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNSIGAyGr+EoT+HdUouKCpXbofozj1paeN7wBdtXqy+DQBYSOGHIjZVFUAACAAAAAgAAAAIAAAAAAAAAAAAAAAA==",
+      "erro": "uma saída: há saída própria sem origem BIP32; o troco não pode ser identificado; confira no coordenador."
+    },
+    "taxa_zero": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AaCGAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1IgYDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4YciNlUVQAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "erro": "PSBT com taxa zero: a rede pode recusar a transação."
+    },
+    "saida_nao_padrao": {
+      "psbt": "cHNidP8BAGECAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AgAAAAAAAAAABmoEAQIDBJBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1IgYDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4YciNlUVQAAIAAAACAAAAAgAAAAAAAAAAAAAAA",
+      "erro": "uma saída: script não padronizado; o cofre só assina PSBT com saídas padronizadas."
+    },
+    "p2wsh": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEBK6CGAQAAAAAAIgAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAiBgMhq/hKE/h3VKLigqV26H6M49aWnje8AXbV6svg0AWEjhhyI2VRVAAAgAAAAIAAAACAAAAAAAAAAAAAAA==",
+      "erro": "uma entrada: P2WSH não suportado; o cofre assina p2pkh, p2sh-p2wpkh, p2wpkh e p2tr key path."
+    },
+    "sem_nwu": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEBH6CGAQAAAAAAFgAUo7YUOHItTgSfVqMSLTVxUU++JDUiBgMhq/hKE/h3VKLigqV26H6M49aWnje8AXbV6svg0AWEjhhyI2VRVAAAgAAAAIAAAACAAAAAAAAAAAAAAA==",
+      "erro": "uma entrada: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido."
+    },
+    "sem_origem": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1AAA=",
+      "erro": "uma entrada: sem origem BIP32 de uma chave do cofre; inclua o caminho de derivação no PSBT."
+    },
+    "timelock": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1IgYDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4YciNlUVQAAIAAAACAAAAAgAAAAAAAAAAAAREEAAAAAAAA",
+      "erro": "uma entrada: time lock exigido pelo PSBT não suportado; o cofre não confere travas de tempo."
+    },
+    "witness_script": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1AQUBUSIGAyGr+EoT+HdUouKCpXbofozj1paeN7wBdtXqy+DQBYSOGHIjZVFUAACAAAAAgAAAAIAAAAAAAAAAAAAA",
+      "erro": "uma entrada: witness_script (P2WSH/multisig) não suportado."
+    },
+    "sighash_tr": {
+      "psbt": "cHNidP8BAFICAAAAAX8TMKjbjECatErFM7+31XqvkhpqeSVcwJ842CE8Ei9NAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAXgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAiUSA3SSuO2npnc2CKpfSbTB9uS2JSLR9sJdLChxBSW3jwpQAAAAABASughgEAAAAAACJRIDdJK47aemdzYIql9JtMH25LYlItH2wl0sKHEFJbePClAQMEAQAAACEWlVPoqCA0/5DtNm1sZssEWjv0Hp0CadeLQkwx8FPFc9oZAPiN8lZWAACAAAAAgAAAAIAAAAAAAAAAAAAA",
+      "erro": "uma entrada: SIGHASH 1 no Taproot; o cofre só assina SIGHASH_DEFAULT (0x00)."
+    },
+    "sighash_ecdsa": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1AQMEAgAAACIGAyGr+EoT+HdUouKCpXbofozj1paeN7wBdtXqy+DQBYSOGHIjZVFUAACAAAAAgAAAAIAAAAAAAAAAAAAA",
+      "erro": "uma entrada: SIGHASH 2; o cofre só assina SIGHASH_ALL (0x01) fora do Taproot."
+    },
+    "prevout_errado": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAEBAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1IgYDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4YciNlUVQAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "erro": "uma entrada: non_witness_utxo não corresponde ao txid; PSBT inconsistente."
+    },
+    "utxos_diferentes": {
+      "psbt": "cHNidP8BAFICAAAAAaDXAQV4lpY5KniGYNg5Bz60yudx0lKQ1/oSiJPWJrfwAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAVQIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAZdqkUPT1/vn8RsqBoZjcZHSNFzEOGDJKIrAAAAAABASKhhgEAAAAAABl2qRQ9PX++fxGyoGhmNxkdI0XMQ4YMkoisIgYDuSzevUsWAtbSus+jcOKb6oLq/uw1HnmznYe3YKG2XrUYU3h8ZCwAAIAAAACAAAAAgAAAAAAAAAAAAAA=",
+      "erro": "uma entrada: witness_utxo e non_witness_utxo descrevem UTXOs diferentes."
+    },
+    "ja_assinado": {
+      "psbt": "cHNidP8BAFICAAAAAaoBofSe6PG2nq84ZqOfImIDQOZzV5RCkyhDiRoo6BvAAAAAAAD/////AZBfAQAAAAAAFgAU0D+D/PHiFoLqfK6EMDif7CDp1PkAAAAAAAEAUgIAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP////8BoIYBAAAAAAAWABSjthQ4ci1OBJ9WoxItNXFRT74kNQAAAAABAR+ghgEAAAAAABYAFKO2FDhyLU4En1ajEi01cVFPviQ1AQcAAQhrAkcwRAIgf0oPrp0kn/BVlmv8ZcLxlXsTt9mJMBgTOH4ZpW0JORMCIBLEd/PMy5TIeP5r/tsh3EOu2G6sDstExwFZjvqik2qfASEDIav4ShP4d1Si4oKlduh+jOPWlp43vAF21erL4NAFhI4AAA==",
+      "erro": null,
+      "jaAssinado": true
+    }
+  }
+}

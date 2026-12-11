@@ -14,7 +14,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App};
+use crate::app::{Aba, App, CampoImportacao};
 use crate::tema::Tema;
 use bip39::Language;
 use ratatui::prelude::*;
@@ -63,6 +63,19 @@ pub enum Acao {
     EscolherIdioma(Language),
     /// Fecha a escolha sem gerar; os bits pendentes caem.
     VoltarIdioma,
+    /// Abre a importação das 24 palavras.
+    ImportarFrase,
+    /// Foca um campo da importação.
+    FocarImportacao(CampoImportacao),
+    ConfirmarImportacao,
+    CancelarImportacao,
+    /// Abre o navegador de arquivo do PSBT.
+    AbrirArquivo,
+    /// Entrada do navegador; o índice é o da lista em vigor.
+    EntradaArquivo(usize),
+    FecharSeletor,
+    /// Assina o PSBT em revisão e grava na pasta do original.
+    AssinarPsbt,
 }
 
 pub struct Mapa {
@@ -159,13 +172,17 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         conteudo.width.saturating_sub(RESPIRO_H * 2),
         conteudo.height.saturating_sub(RESPIRO_V * 2),
     );
-    let mut acoes = if app.idioma_pendente.is_some() {
+    let mut acoes = if app.importacao.is_some() {
+        tela_importar(f, app, tela, &t)
+    } else if app.seletor.is_some() {
+        tela_arquivo(f, app, tela, &t)
+    } else if app.idioma_pendente.is_some() {
         tela_idioma(f, app, tela, &t)
     } else {
         match app.aba {
             Aba::Gerar => tela_gerar(f, app, tela, &t),
             Aba::Chave => tela_chave(f, app, tela, &t),
-            Aba::Assinar => tela_assinar(f, tela, &t),
+            Aba::Assinar => tela_assinar(f, app, tela, &t),
         }
     };
     acoes.extend(desenhar_status(f, app, status, &t));
@@ -218,7 +235,9 @@ fn desenhar_menu(f: &mut Frame, app: &App, coluna: Rect, t: &Tema) -> Vec<(Aba, 
     let abas = abas_de(interno);
     /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
        tela nova é quem responde, como a tela de idiomas do sistema. */
-    let modal = app.idioma_pendente.is_some();
+    let modal = app.idioma_pendente.is_some()
+        || app.importacao.is_some()
+        || app.seletor.is_some();
     for (aba, r) in &abas {
         let atual = !modal && *aba == app.aba;
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
@@ -473,10 +492,14 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
             vec![
                 metadado("[ vazio ] nenhuma chave nesta sessão".to_string(), t),
                 Line::from(""),
-                Line::from("Use Gerar. A frase nunca é gravada em disco por este binário."),
+                Line::from("Use Gerar, ou importe as 24 palavras de uma carteira existente."),
             ],
             t,
         );
+        acoes.push((
+            Acao::ImportarFrase,
+            acao(f, area, topo + 4, "importar 24 palavras", "i", t),
+        ));
         return acoes;
     };
 
@@ -559,6 +582,10 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
     }
 
     let y = area.y + area.height.saturating_sub(3);
+    acoes.push((
+        Acao::ImportarFrase,
+        acao(f, area, y.saturating_sub(1), "importar 24 palavras", "i", t),
+    ));
     acoes.push((Acao::MostrarFrase, acao(f, area, y, "mostrar frase", "r", t)));
     acoes.push((
         Acao::MostrarChavesPrivadas,
@@ -567,42 +594,446 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect
     acoes
 }
 
-/* ---------------------------------------------------------------- assinar */
+/* --------------------------------------------------------------- importar */
 
-fn tela_assinar(f: &mut Frame, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
-    titulo(f, area, "Assinar", t);
-    let topo = area.y + 3;
+fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line<'static> {
+    Line::from(vec![
+        Span::styled(format!("{rotulo:<10}"), Style::new().fg(t.dim)),
+        Span::styled(valor, Style::new().fg(t.fg)),
+    ])
+}
 
+fn btc(sats: u64) -> String {
+    format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
+}
+
+fn encurtar_inicio(texto: &str, largura: usize) -> String {
+    let n = texto.chars().count();
+    if n <= largura || largura < 4 {
+        return texto.to_string();
+    }
+    let mut s = String::from("...");
+    s.extend(texto.chars().skip(n - (largura - 3)));
+    s
+}
+
+struct Campo<'a> {
+    rotulo: &'a str,
+    texto: &'a str,
+    foco: bool,
+    minimo: usize,
+    maximo: usize,
+}
+
+/// Caixa de campo do sistema (`.field-box`): régua em cima e embaixo, fio nos
+/// lados, valor dentro. Devolve a linha seguinte ao fim da caixa.
+fn caixa_campo(f: &mut Frame, area: Rect, y: u16, campo: Campo<'_>, t: &Tema) -> u16 {
+    let (cor, marcador) = if campo.foco { (t.support, "►") } else { (t.dim, " ") };
     f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled("[ em breve ] ", Style::new().fg(t.dim)),
-            Span::styled("este binário ainda não lê PSBT e não assina.", Style::new().fg(t.dim)),
-        ])),
-        Rect::new(area.x, topo, area.width, 1),
-    );
-
-    let mut linhas = vec![Line::from("O que falta, na ordem do tui-cli/README.md:"), Line::from("")];
-    linhas.extend(lista(&[
-        "ler PSBT v0 e mostrar valor, destino, troco, taxa e avisos, como o analyzePsbt do Cofre;",
-        "assinar ECDSA RFC 6979 e Schnorr BIP340;",
-        "conferir a assinatura no Bitcoin Core antes de publicar.",
-    ], t));
-    linhas.push(Line::from(""));
-    linhas.push(Line::from("Enquanto isso, use o cofre-btc.html: ele já revisa e assina PSBT v0."));
-    escrever(f, area, topo + 2, area.height.saturating_sub(9), linhas, t);
-
-    let y = area.y + area.height.saturating_sub(3);
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled("[ erro ] ", Style::new().fg(t.error)),
-            Span::styled(
-                "não use este binário para transações reais",
-                Style::new().fg(t.error).add_modifier(Modifier::BOLD),
-            ),
-        ])),
+        Paragraph::new(Line::from(Span::styled(
+            format!("{marcador} {}", campo.rotulo),
+            Style::new().fg(cor),
+        ))),
         Rect::new(area.x, y, area.width, 1),
     );
-    Vec::new()
+    let largura = area.width.saturating_sub(4).max(1) as usize;
+    let linhas = campo
+        .texto
+        .chars()
+        .count()
+        .div_ceil(largura)
+        .clamp(campo.minimo.max(1), campo.maximo.max(1))
+        .max(1) as u16;
+    let topo = y + 1;
+    regua(f, area, topo, t);
+    for i in 0..linhas {
+        for x in [area.x, area.x + area.width.saturating_sub(1)] {
+            f.render_widget(
+                Paragraph::new("|").style(Style::new().fg(if campo.foco {
+                    t.accent
+                } else {
+                    t.line
+                })),
+                Rect::new(x, topo + 1 + i, 1, 1),
+            );
+        }
+    }
+    regua(f, area, topo + linhas + 1, t);
+    let mut conteudo = campo.texto.to_string();
+    if campo.foco {
+        conteudo.push('_');
+    }
+    f.render_widget(
+        Paragraph::new(conteudo)
+            .wrap(Wrap { trim: false })
+            .style(Style::new().fg(t.fg)),
+        Rect::new(
+            area.x + 2,
+            topo + 1,
+            area.width.saturating_sub(4),
+            linhas,
+        ),
+    );
+    topo + linhas + 2
+}
+
+fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Importar", t);
+    let mut acoes = Vec::new();
+    let topo = area.y + 3;
+    escrever(
+        f,
+        area,
+        topo,
+        2,
+        vec![
+            Line::from("As 24 palavras, na ordem. A lista do BIP39 é deduzida da própria frase."),
+            Line::from("A frase secreta é opcional; vazia, vale a passphrase vazia."),
+        ],
+        t,
+    );
+    let Some(imp) = app.importacao.as_ref() else { return acoes };
+
+    let mut y = topo + 3;
+    let fim = caixa_campo(
+        f,
+        area,
+        y,
+        Campo {
+            rotulo: "frase",
+            texto: &imp.frase,
+            foco: imp.campo == CampoImportacao::Frase,
+            minimo: 2,
+            maximo: 6,
+        },
+        t,
+    );
+    acoes.push((
+        Acao::FocarImportacao(CampoImportacao::Frase),
+        Rect::new(area.x, y, area.width, fim.saturating_sub(y)),
+    ));
+
+    let palavras = imp.frase.split_whitespace().count();
+    let cor = if palavras == 24 {
+        t.support
+    } else if palavras > 24 {
+        t.warning
+    } else {
+        t.dim
+    };
+    y = fim + 1;
+    escrever(
+        f,
+        area,
+        y,
+        1,
+        vec![Line::from(Span::styled(
+            format!("[ {palavras} de 24 palavras ]"),
+            Style::new().fg(cor),
+        ))],
+        t,
+    );
+
+    y += 2;
+    let fim = caixa_campo(
+        f,
+        area,
+        y,
+        Campo {
+            rotulo: "frase secreta",
+            texto: &imp.passphrase,
+            foco: imp.campo == CampoImportacao::Passphrase,
+            minimo: 1,
+            maximo: 2,
+        },
+        t,
+    );
+    acoes.push((
+        Acao::FocarImportacao(CampoImportacao::Passphrase),
+        Rect::new(area.x, y, area.width, fim.saturating_sub(y)),
+    ));
+
+    y = fim + 2;
+    if y + 1 < area.y + area.height {
+        acoes.push((Acao::ConfirmarImportacao, acao(f, area, y, "importar", "enter", t)));
+        acoes.push((Acao::CancelarImportacao, acao(f, area, y + 1, "cancelar", "esc", t)));
+    }
+    if let Some(aviso) = &imp.aviso {
+        escrever(
+            f,
+            area,
+            y + 2,
+            1,
+            vec![Line::from(vec![
+                Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                Span::styled(aviso.clone(), Style::new().fg(t.error)),
+            ])],
+            t,
+        );
+    }
+    acoes
+}
+
+/* ---------------------------------------------------------------- arquivo */
+
+fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Arquivo", t);
+    let mut acoes = Vec::new();
+    let topo = area.y + 3;
+    let Some(sel) = app.seletor.as_ref() else { return acoes };
+
+    escrever(
+        f,
+        area,
+        topo,
+        1,
+        vec![metadado(
+            encurtar_inicio(&sel.dir.display().to_string(), area.width as usize),
+            t,
+        )],
+        t,
+    );
+
+    let y_voltar = area.y + area.height.saturating_sub(3);
+    let y_hint = y_voltar.saturating_sub(1);
+    let inicio_lista = topo + 2;
+    let disponivel = y_hint.saturating_sub(inicio_lista) as usize;
+    let inicio = if sel.cursor >= disponivel && disponivel > 0 {
+        sel.cursor + 1 - disponivel
+    } else {
+        0
+    };
+
+    for (i, e) in sel.entradas.iter().enumerate().skip(inicio).take(disponivel) {
+        let y = inicio_lista + (i - inicio) as u16;
+        let (cor, marcador) = if i == sel.cursor {
+            (t.support, "►")
+        } else {
+            (t.accent, " ")
+        };
+        let nome = if e.dir && e.nome != ".." {
+            format!("{}/", e.nome)
+        } else {
+            e.nome.clone()
+        };
+        f.render_widget(
+            Paragraph::new(Line::from(format!("{marcador} {nome}"))).style(Style::new().fg(cor)),
+            Rect::new(area.x, y, area.width, 1),
+        );
+        acoes.push((Acao::EntradaArquivo(i), Rect::new(area.x, y, area.width, 1)));
+    }
+    if sel.entradas.is_empty() {
+        escrever(
+            f,
+            area,
+            inicio_lista,
+            1,
+            vec![metadado("[ vazio ] nenhum arquivo nesta pasta".to_string(), t)],
+            t,
+        );
+    }
+
+    if let Some(erro) = &sel.erro {
+        escrever(
+            f,
+            area,
+            y_hint,
+            1,
+            vec![Line::from(vec![
+                Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                Span::styled(erro.clone(), Style::new().fg(t.error)),
+            ])],
+            t,
+        );
+    } else {
+        escrever(
+            f,
+            area,
+            y_hint,
+            1,
+            vec![metadado("setas e Enter escolhem; Esc volta.".to_string(), t)],
+            t,
+        );
+    }
+    acoes.push((Acao::FecharSeletor, acao(f, area, y_voltar, "voltar", "esc", t)));
+    acoes
+}
+
+/* ---------------------------------------------------------------- assinar */
+
+fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<(Acao, Rect)> {
+    titulo(f, area, "Assinar", t);
+    let mut acoes = Vec::new();
+    let topo = area.y + 3;
+    let y_acoes = area.y + area.height.saturating_sub(3);
+
+    if app.chave.is_none() {
+        escrever(
+            f,
+            area,
+            topo,
+            3,
+            vec![
+                Line::from(vec![
+                    Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                    Span::styled(
+                        "gere ou importe a chave antes de abrir um PSBT.",
+                        Style::new().fg(t.error),
+                    ),
+                ]),
+                Line::from(""),
+                Line::from("Na tela Chave, use Gerar ou importe as 24 palavras."),
+            ],
+            t,
+        );
+        return acoes;
+    }
+
+    /* Depois de assinar: o resumo é o da transação final e o arquivo está na
+       pasta do PSBT importado. */
+    if let Some(a) = &app.assinado {
+        let mut linhas = vec![
+            Line::from(vec![
+                Span::styled("[ ok ] ", Style::new().fg(t.support)),
+                Span::styled("PSBT assinado; arquivo gravado.", Style::new().fg(t.support)),
+            ]),
+            Line::from(""),
+        ];
+        if let Some(p) = &app.assinado_em {
+            linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
+        }
+        linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
+        linhas.push(linha_rotulo("vsize", format!("{} vB", a.vsize), t));
+        linhas.push(linha_rotulo("taxa", format!("{} sat ({})", a.fee, btc(a.fee)), t));
+        escrever(f, area, topo, y_acoes.saturating_sub(topo), linhas, t);
+        acoes.push((
+            Acao::AbrirArquivo,
+            acao(f, area, y_acoes, "escolher outro arquivo", "f", t),
+        ));
+        return acoes;
+    }
+
+    if let Some(a) = &app.analise {
+        let mut linhas = Vec::new();
+        let nome = app
+            .psbt_caminho
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "—".to_string());
+        linhas.push(linha_rotulo("arquivo", nome, t));
+        let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
+        linhas.push(linha_rotulo("txid", txid, t));
+        for s in &a.saidas {
+            let (rotulo, cor) = match s.destino {
+                crate::psbt::Destino::Troco => ("troco", t.support),
+                _ => ("saída", t.dim),
+            };
+            let mut valor = vec![
+                Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor)),
+                Span::styled(
+                    format!("{} sat ({})", s.valor, btc(s.valor)),
+                    Style::new().fg(t.fg),
+                ),
+            ];
+            if s.destino == crate::psbt::Destino::Externo {
+                valor.push(Span::styled("  [ externo ]", Style::new().fg(t.warning)));
+            }
+            linhas.push(Line::from(valor));
+            linhas.push(Line::from(vec![
+                Span::styled(" ".repeat(10), Style::new().fg(t.dim)),
+                Span::styled(s.endereco.clone(), Style::new().fg(t.fg)),
+            ]));
+        }
+        let pct = if a.total_in > 0 {
+            a.fee as f64 * 100.0 / a.total_in as f64
+        } else {
+            0.0
+        };
+        let mut taxa = vec![
+            Span::styled(format!("{:<10}", "taxa"), Style::new().fg(t.dim)),
+            Span::styled(
+                format!("{} sat ({}) · {pct:.2}%", a.fee, btc(a.fee)),
+                Style::new().fg(t.fg),
+            ),
+        ];
+        if let Some(nota) = a.fee_nota {
+            taxa.push(Span::styled(format!("  [ {nota} ]"), Style::new().fg(t.warning)));
+        }
+        linhas.push(Line::from(taxa));
+        linhas.push(linha_rotulo(
+            "vsize",
+            format!("{}{} vB", if a.vsize_estimado { "~" } else { "" }, a.vsize),
+            t,
+        ));
+        linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
+        let seqs = a
+            .sequencias
+            .iter()
+            .map(|s| format!("0x{s:08x}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut seq = vec![
+            Span::styled(format!("{:<10}", "sequência"), Style::new().fg(t.dim)),
+            Span::styled(seqs, Style::new().fg(t.fg)),
+        ];
+        if a.rbf {
+            seq.push(Span::styled("  [ rbf ]", Style::new().fg(t.warning)));
+        }
+        linhas.push(Line::from(seq));
+        if a.ja_assinado {
+            linhas.push(Line::from(""));
+            linhas.push(Line::from(vec![
+                Span::styled("[ atenção ] ", Style::new().fg(t.warning)),
+                Span::styled(
+                    "este PSBT já tem assinatura; ele só pode ser exibido.",
+                    Style::new().fg(t.warning),
+                ),
+            ]));
+        }
+        if let Some(aviso) = &app.aviso {
+            linhas.push(Line::from(""));
+            linhas.push(Line::from(vec![
+                Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                Span::styled(aviso.clone(), Style::new().fg(t.error)),
+            ]));
+        }
+        escrever(f, area, topo, y_acoes.saturating_sub(topo + 1), linhas, t);
+
+        if !a.ja_assinado {
+            acoes.push((Acao::AssinarPsbt, acao(f, area, y_acoes, "assinar", "enter", t)));
+            acoes.push((
+                Acao::AbrirArquivo,
+                acao(f, area, y_acoes + 1, "escolher outro arquivo", "f", t),
+            ));
+        } else {
+            acoes.push((
+                Acao::AbrirArquivo,
+                acao(f, area, y_acoes, "escolher outro arquivo", "f", t),
+            ));
+        }
+        return acoes;
+    }
+
+    let mut linhas = vec![
+        Line::from("Importe o PSBT que veio do Monitor; a revisão mostra valor, destino, troco,"),
+        Line::from("taxa, vsize, sequência e avisos antes de assinar."),
+        Line::from(""),
+        Line::from("O arquivo assinado é gravado na mesma pasta do original, com `assinado-`."),
+    ];
+    if let Some(aviso) = &app.aviso {
+        linhas.push(Line::from(""));
+        linhas.push(Line::from(vec![
+            Span::styled("[ erro ] ", Style::new().fg(t.error)),
+            Span::styled(aviso.clone(), Style::new().fg(t.error)),
+        ]));
+    }
+    escrever(f, area, topo, y_acoes.saturating_sub(topo), linhas, t);
+    acoes.push((
+        Acao::AbrirArquivo,
+        acao(f, area, y_acoes, "escolher arquivo", "f", t),
+    ));
+    acoes
 }
 
 #[cfg(test)]

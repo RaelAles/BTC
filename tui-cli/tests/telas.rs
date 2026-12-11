@@ -5,10 +5,14 @@
    botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
    são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{Aba, App, Chave, Pendente};
+use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Pendente, Seletor};
 use cofre_tui::contas::Derivada;
-use cofre_tui::tema;
+use cofre_tui::{contas, tema};
 use cofre_tui::ui::{self, Acao};
+use serde_json::Value;
+use std::fs;
+use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 use ratatui::backend::TestBackend;
 use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
@@ -96,6 +100,7 @@ fn chave_de_teste() -> Chave {
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
                 .to_string(),
         ),
+        passphrase: Zeroizing::new(String::new()),
         fingerprint: "73c5da0a".to_string(),
         contas: vec![
             conta("bip86", "m/86'/0'/0'", "p2tr", "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
@@ -108,7 +113,12 @@ fn chave_de_teste() -> Chave {
 
 fn com_chave(app: &mut App) {
     let chave = chave_de_teste();
-    app.guardar(Zeroizing::new(chave.frase.to_string()), chave.fingerprint, chave.contas);
+    app.guardar(
+        Zeroizing::new(chave.frase.to_string()),
+        Zeroizing::new(chave.passphrase.to_string()),
+        chave.fingerprint,
+        chave.contas,
+    );
 }
 
 /* ------------------------------------------------------------- identidade */
@@ -411,15 +421,21 @@ fn cada_conta_mostra_tipo_caminho_e_o_endereco_inteiro() {
 }
 
 #[test]
-fn assinar_avisa_com_o_estado_e_o_erro_do_sistema() {
+fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
     let mut app = App::novo();
     app.ir_para(Aba::Assinar);
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("[ em breve ]"), "o estado é metadado, não ação");
-    assert!(corpo.contains("não lê PSBT"), "diz o que não faz");
-    assert!(corpo.contains("[ erro ]"), "o impedimento usa o papel de erro");
-    assert!(corpo.contains("não use este binário"), "recado explícito");
+    assert!(corpo.contains("[ erro ]"), "sem chave é impedimento, não ação");
+    assert!(corpo.contains("gere ou importe a chave"), "diz o que falta:\n{corpo}");
+    assert!(!corpo.contains("ESCOLHER ARQUIVO"), "não oferece arquivo sem chave");
+
+    com_chave(&mut app);
+    app.ir_para(Aba::Assinar);
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("ESCOLHER ARQUIVO"), "com chave, oferece o arquivo:\n{corpo}");
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
 }
 
 #[test]
@@ -449,6 +465,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         let esperado = match acao {
             Acao::MostrarFrase => "MOSTRAR FRASE",
             Acao::MostrarChavesPrivadas => "MOSTRAR CHAVES PRIVADAS",
+            Acao::ImportarFrase => "IMPORTAR 24 PALAVRAS",
             Acao::Tema => "○",
             outra => panic!("ação inesperada na tela Chave: {outra:?}"),
         };
@@ -458,5 +475,178 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    assert_eq!(vistos, 3, "dois botões da tela mais o tema");
+    assert_eq!(vistos, 4, "três botões da tela mais o tema");
+}
+
+/* --------------------------------------------------- importação e PSBT */
+
+fn vetores_psbt() -> Value {
+    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do Cofre")
+}
+
+fn pasta_temporaria(nome: &str) -> PathBuf {
+    let carimbo = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .expect("relógio")
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!(
+        "cofre-tui-{}-{nome}-{carimbo}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).expect("pasta temporária");
+    dir
+}
+
+fn app_com_frase(v: &Value) -> App {
+    let mnemonic = v["mnemonic"].as_str().expect("frase").to_string();
+    let passphrase = v["passphrase"].as_str().unwrap_or("");
+    let (fingerprint, derivadas) = contas::derivar_frase(&mnemonic, passphrase).expect("derivação");
+    let mut app = App::novo();
+    app.guardar(
+        Zeroizing::new(mnemonic),
+        Zeroizing::new(passphrase.to_string()),
+        fingerprint,
+        derivadas,
+    );
+    app
+}
+
+#[test]
+fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
+    let v = vetores_psbt();
+    let frase = v["mnemonic"].as_str().expect("frase");
+
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("IMPORTAR"), "título da tela em caixa alta");
+    assert!(corpo.contains("frase"), "campo da frase");
+    assert!(corpo.contains("frase secreta"), "campo da frase secreta");
+    assert!(corpo.contains("[ 0 de 24 palavras ]"), "contador começa em zero");
+    assert!(mapa.abas.is_empty(), "a importação é uma tela, não uma camada");
+    assert!(!texto(&terminal, menu()).contains('►'), "o menu fica sem marca");
+    let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
+    assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Frase)));
+    assert!(acoes.contains(&Acao::FocarImportacao(CampoImportacao::Passphrase)));
+    assert!(acoes.contains(&Acao::ConfirmarImportacao));
+    assert!(acoes.contains(&Acao::CancelarImportacao));
+
+    /* 23 palavras não derivam nada; o aviso fica na própria tela. */
+    for c in frase.split_whitespace().take(23).collect::<Vec<_>>().join(" ").chars() {
+        app.digitar_importacao(c);
+    }
+    app.confirmar_importacao();
+    assert!(app.chave.is_none(), "23 palavras não viram chave");
+    app.abrir_importacao();
+    app.cancelar_importacao();
+
+    /* A frase inteira, com frase secreta, deriva e vai para Chave. */
+    app.abrir_importacao();
+    for c in frase.chars() {
+        app.digitar_importacao(c);
+    }
+    app.trocar_campo_importacao();
+    for c in "TREZOR".chars() {
+        app.digitar_importacao(c);
+    }
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, conteudo()).contains("[ 24 de 24 palavras ]"));
+    app.confirmar_importacao();
+    assert!(app.importacao.is_none(), "a importação fecha ao concluir");
+    assert_eq!(app.aba, Aba::Chave);
+    let chave = app.chave.as_ref().expect("chave importada");
+    assert_eq!(chave.passphrase.as_str(), "TREZOR");
+    let (esperado, _) = contas::derivar_frase(frase, "TREZOR").expect("derivação de conferência");
+    assert_eq!(chave.fingerprint, esperado, "a frase secreta entra na derivação");
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, conteudo()).contains("as quatro contas do Cofre"));
+}
+
+#[test]
+fn o_seletor_lista_pastas_e_arquivos_e_volta() {
+    let dir = pasta_temporaria("seletor");
+    fs::create_dir_all(dir.join("sub")).expect("subpasta");
+    fs::write(dir.join("a.psbt"), "x").expect("arquivo");
+
+    let mut app = App::novo();
+    app.seletor = Some(Seletor::novo(dir.clone()));
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("ARQUIVO"), "título da tela");
+    assert!(corpo.contains(".."), "voltar para a pasta de cima");
+    assert!(corpo.contains("sub/"), "pasta marcada com barra");
+    assert!(corpo.contains("a.psbt"), "arquivo listado");
+    assert!(corpo.contains("VOLTAR"), "ação de voltar");
+    assert!(mapa.abas.is_empty(), "o seletor segura a navegação");
+    assert!(mapa.acoes.iter().any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::FecharSeletor));
+
+    app.mover_seletor(1);
+    let (terminal, mapa) = desenhar(&app);
+    let foco = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| match a {
+            Acao::EntradaArquivo(1) => Some(*r),
+            _ => None,
+        })
+        .expect("segunda entrada");
+    assert!(texto(&terminal, foco).contains('►'), "o foco aparece na linha");
+    let sem_foco = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| match a {
+            Acao::EntradaArquivo(0) => Some(*r),
+            _ => None,
+        })
+        .expect("primeira entrada");
+    assert!(!texto(&terminal, sem_foco).contains('►'), "só uma linha tem o marcador");
+    app.fechar_seletor();
+    assert!(app.seletor.is_none());
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("psbt");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+
+    app.abrir_psbt(&arquivo).expect("análise do PSBT");
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("ASSINAR"), "título da tela");
+    assert!(corpo.contains("teste.psbt"), "o arquivo importado aparece");
+    assert!(corpo.contains("saída"), "a saída é revisada");
+    assert!(corpo.contains("[ externo ]"), "destino externo marcado");
+    assert!(corpo.contains("taxa"), "taxa revisada");
+    assert!(corpo.contains("vsize"), "vsize revisado");
+    assert!(corpo.contains("sequência"), "a sequência autorizada aparece");
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt));
+
+    app.assinar_psbt().expect("assinatura");
+    let assinado_em = app.assinado_em.as_ref().expect("caminho do assinado");
+    assert_eq!(
+        assinado_em.file_name().and_then(|n| n.to_str()),
+        Some("assinado-teste.psbt")
+    );
+    let gravado = fs::read_to_string(assinado_em).expect("arquivo assinado");
+    assert_eq!(
+        gravado.trim(),
+        caso["assinado"]["psbtBase64"].as_str().expect("base64 do Cofre"),
+        "o arquivo gravado é o PSBT assinado do Cofre"
+    );
+
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("[ ok ]"), "estado de sucesso");
+    assert!(corpo.contains("PSBT assinado"), "diz o que aconteceu");
+    assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
+    assert!(!mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt), "não assina duas vezes");
+    fs::remove_dir_all(dir).expect("limpeza");
 }

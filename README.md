@@ -348,7 +348,9 @@ not part of `npm test` because Core is an external binary.
 The terminal signer (`tui-cli/`) gets the same treatment: `cargo test
 --locked` runs the official vectors against the Rust core and `npm run
 check:tui` compares the binary with both copies of the JavaScript core, byte by
-byte. Neither is part of `npm test`, and the binary does not read PSBT yet.
+byte. Neither is part of `npm test`. The binary now reviews and signs PSBT v0
+(analysis and signing match the Cofre byte for byte in `tests/psbt.rs`); the
+Bitcoin Core cross-check and the regtest broadcast are still pending.
 
 For a fully offline UI with a fake Electrum and a fixed scenario:
 

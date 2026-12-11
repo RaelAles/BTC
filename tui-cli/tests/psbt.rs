@@ -1,0 +1,145 @@
+//! Paridade do PSBT com o Cofre.
+//!
+//! `psbt-vectors.json` é gerado pelo próprio núcleo embutido em
+//! `public/cofre-btc.html` (as mesmas entradas de `test/cofre-core.test.mjs`).
+//! Cada caso traz a análise e o PSBT assinado com `aux` zerado; o TUI tem de
+//! chegar aos mesmos bytes e números. As recusas cobrem as validações que o
+//! Cofre aplica na importação.
+
+use bip39::{Language, Mnemonic};
+use bitcoin::bip32::Xpriv;
+use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
+use bitcoin::base64::Engine as _;
+use bitcoin::secp256k1::Secp256k1;
+use bitcoin::NetworkKind;
+use cofre_tui::contas;
+use cofre_tui::psbt::{self, Carteira, Destino, Tipo};
+use serde_json::Value;
+use zeroize::Zeroizing;
+
+fn vetores() -> Value {
+    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do Cofre")
+}
+
+fn carteira(v: &Value) -> Carteira {
+    let frase = v["mnemonic"].as_str().expect("frase");
+    let passphrase = v["passphrase"].as_str().unwrap_or("");
+    let mnemonic = Mnemonic::parse_in(Language::English, frase).expect("frase do vetor");
+    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
+    let secp = Secp256k1::new();
+    let mestre = Xpriv::new_master(NetworkKind::Main, seed.as_ref()).expect("BIP32");
+    let fingerprint = contas::impressao_digital(&secp, &mestre);
+    let derivadas = contas::derivar(&secp, &mestre);
+    Carteira::nova(frase, passphrase, &fingerprint, &derivadas).expect("carteira")
+}
+
+fn bytes(v: &Value) -> Vec<u8> {
+    BASE64
+        .decode(v.as_str().expect("base64").as_bytes())
+        .expect("base64 do vetor")
+}
+
+fn tipo(nome: &str) -> Tipo {
+    match nome {
+        "p2pkh" => Tipo::P2pkh,
+        "p2sh-p2wpkh" => Tipo::P2shP2wpkh,
+        "p2wpkh" => Tipo::P2wpkh,
+        "p2tr" => Tipo::P2tr,
+        outro => panic!("tipo inesperado: {outro}"),
+    }
+}
+
+#[test]
+fn analise_e_assinatura_batem_com_o_cofre() {
+    let v = vetores();
+    let c = carteira(&v);
+    for (nome, caso) in v["casos"].as_object().expect("casos") {
+        let psbt = bytes(&caso["psbt"]);
+        let esperado = &caso["analise"];
+        let a = psbt::analisar(&psbt, &c).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
+
+        assert_eq!(a.fee.to_string(), esperado["fee"].as_str().unwrap(), "{nome}: taxa");
+        assert_eq!(a.vsize, esperado["vsize"].as_u64().unwrap(), "{nome}: vsize");
+        assert_eq!(a.txid.to_string(), esperado["txid"].as_str().unwrap(), "{nome}: txid");
+        assert_eq!(a.txid_estimado, esperado["txidEstimado"].as_bool().unwrap(), "{nome}: txid estimado");
+        assert_eq!(a.ja_assinado, esperado["jaAssinado"].as_bool().unwrap(), "{nome}: já assinado");
+
+        let entradas = esperado["entradas"].as_array().expect("entradas");
+        assert_eq!(a.entradas.len(), entradas.len(), "{nome}: número de entradas");
+        for (i, e) in entradas.iter().enumerate() {
+            assert_eq!(a.entradas[i].tipo, tipo(e["tipo"].as_str().unwrap()), "{nome}: tipo da entrada {i}");
+            assert_eq!(a.entradas[i].path.as_deref(), Some(e["path"].as_str().unwrap()), "{nome}: caminho da entrada {i}");
+            assert_eq!(a.entradas[i].valor.to_string(), e["valor"].as_str().unwrap(), "{nome}: valor da entrada {i}");
+            assert_eq!(a.entradas[i].endereco, e["endereco"].as_str().unwrap(), "{nome}: endereço da entrada {i}");
+        }
+
+        let saidas = esperado["saidas"].as_array().expect("saídas");
+        assert_eq!(a.saidas.len(), saidas.len(), "{nome}: número de saídas");
+        for (i, s) in saidas.iter().enumerate() {
+            let destino = match s["proprio"].as_str().unwrap() {
+                "externo" => Destino::Externo,
+                "troco" => Destino::Troco,
+                "recebimento" => Destino::Recebimento,
+                outro => panic!("destino inesperado: {outro}"),
+            };
+            assert_eq!(a.saidas[i].destino, destino, "{nome}: destino da saída {i}");
+            assert_eq!(a.saidas[i].valor.to_string(), s["valor"].as_str().unwrap(), "{nome}: valor da saída {i}");
+            assert_eq!(a.saidas[i].endereco, s["endereco"].as_str().unwrap(), "{nome}: endereço da saída {i}");
+            assert_eq!(
+                a.saidas[i].path.as_deref().unwrap_or(""),
+                s["path"].as_str().unwrap(),
+                "{nome}: caminho da saída {i}"
+            );
+        }
+
+        /* Aux fixo de 32 bytes zerados, o mesmo do vetor: ECDSA já é
+           determinístico e o Taproot fecha a paridade. */
+        let assinado = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
+            .unwrap_or_else(|e| panic!("{nome}: assinatura recusada: {e}"));
+        let esperado = &caso["assinado"];
+        assert_eq!(
+            assinado.psbt_base64,
+            esperado["psbtBase64"].as_str().unwrap(),
+            "{nome}: PSBT assinado byte a byte"
+        );
+        assert_eq!(assinado.tx_hex, esperado["txHex"].as_str().unwrap(), "{nome}: hex da transação");
+        assert_eq!(assinado.txid.to_string(), esperado["txid"].as_str().unwrap(), "{nome}: txid assinado");
+        assert_eq!(assinado.vsize, esperado["vsize"].as_u64().unwrap(), "{nome}: vsize assinado");
+        assert_eq!(assinado.fee.to_string(), esperado["fee"].as_str().unwrap(), "{nome}: taxa assinada");
+    }
+}
+
+#[test]
+fn as_recusas_do_cofre_valem_no_tui() {
+    let v = vetores();
+    let c = carteira(&v);
+    let recusas = v["recusas"].as_object().expect("recusas");
+
+    for (nome, caso) in recusas {
+        let psbt = bytes(&caso["psbt"]);
+        let esperado = caso["erro"].as_str();
+        match esperado {
+            Some(erro) => {
+                let obtido = psbt::analisar(&psbt, &c)
+                    .err()
+                    .unwrap_or_else(|| panic!("{nome}: o TUI aceitou o que o Cofre recusa ({erro})"));
+                assert!(
+                    obtido.to_lowercase().contains(&erro.to_lowercase())
+                        || (nome == "sighash_tr" && obtido.contains("SIGHASH")),
+                    "{nome}: recusa diferente\n  Cofre: {erro}\n  TUI:   {obtido}"
+                );
+                /* O que não analisa também não assina. */
+                assert!(psbt::assinar(&psbt, &c, &mut || [0u8; 32]).is_err(), "{nome}: assinou o que recusou");
+            }
+            None => {
+                let a = psbt::analisar(&psbt, &c)
+                    .unwrap_or_else(|e| panic!("{nome}: o TUI recusou o que o Cofre exibe: {e}"));
+                assert!(a.ja_assinado, "{nome}: deveria estar marcado como assinado");
+                let erro = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
+                    .err()
+                    .expect("PSBT já assinado não pode ser assinado de novo");
+                assert!(erro.contains("já tem assinatura"), "{nome}: erro de assinatura: {erro}");
+            }
+        }
+    }
+}

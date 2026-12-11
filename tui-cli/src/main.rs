@@ -13,8 +13,8 @@ use cofre_tui::app::{Aba, App, Pendente};
 use cofre_tui::ui::{self, Acao, Mapa};
 use cofre_tui::{contas, entropia};
 use crossterm::event::{
-    self, DisableMouseCapture, EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers,
-    MouseButton, MouseEventKind,
+    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste,
+    EnableMouseCapture, Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
 };
 use crossterm::execute;
 use ratatui::DefaultTerminal;
@@ -33,8 +33,10 @@ USO
 
 Menu: Gerar, Chave, Assinar. Clique em um item da coluna da esquerda, ou use
 ↑ ↓, Tab, 1 2 3. q sai. Gerar abre a escolha da lista BIP39 (as dez oficiais,
-com setas e Enter ou clique; Esc volta); na tela Chave, `r` mostra a frase e
-`x` as chaves privadas estendidas.
+com setas e Enter ou clique; Esc volta). Na tela Chave, `i` importa as 24
+palavras (e a frase secreta opcional), `r` mostra a frase e `x` as chaves
+privadas estendidas. Na tela Assinar, `f` abre o seletor de arquivo e Enter
+assina; o PSBT assinado é gravado na mesma pasta, com `assinado-` no nome.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
 segunda, a frase secreta (vazia quando não houver). Nada de frase por argv.
@@ -76,9 +78,17 @@ fn menu() -> i32 {
             return 2;
         }
     };
-    let _ = execute!(io::stdout(), EnableMouseCapture);
+    let _ = execute!(
+        io::stdout(),
+        EnableMouseCapture,
+        EnableBracketedPaste
+    );
     let resultado = laco(&mut terminal);
-    let _ = execute!(io::stdout(), DisableMouseCapture);
+    let _ = execute!(
+        io::stdout(),
+        DisableMouseCapture,
+        DisableBracketedPaste
+    );
     ratatui::restore();
     match resultado {
         Ok(()) => 0,
@@ -121,6 +131,13 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                     executar(&mut estado, acao);
                 }
             }
+            /* Colar a frase inteira é o caminho natural para restaurar uma
+               carteira; o texto entra no campo em foco. */
+            Event::Paste(texto) => {
+                for c in texto.chars() {
+                    estado.digitar_importacao(c);
+                }
+            }
             _ => {}
         }
     }
@@ -128,6 +145,36 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
 
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
+    /* Importação: o teclado é do formulário; Enter confere, Esc volta. */
+    if estado.importacao.is_some() {
+        match codigo {
+            KeyCode::Esc => estado.cancelar_importacao(),
+            KeyCode::Enter => estado.confirmar_importacao(),
+            KeyCode::Tab | KeyCode::BackTab | KeyCode::Up | KeyCode::Down => {
+                estado.trocar_campo_importacao()
+            }
+            KeyCode::Backspace => estado.apagar_importacao(),
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Char(c) => estado.digitar_importacao(c),
+            _ => {}
+        }
+        return false;
+    }
+
+    /* Navegador de arquivo: setas e Enter; Esc volta. */
+    if estado.seletor.is_some() {
+        match codigo {
+            KeyCode::Esc => estado.fechar_seletor(),
+            KeyCode::Enter => estado.escolher_no_seletor(),
+            KeyCode::Up => estado.mover_seletor(-1),
+            KeyCode::Down => estado.mover_seletor(1),
+            KeyCode::Char('q') => return true,
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            _ => {}
+        }
+        return false;
+    }
+
     /* A escolha de idioma é a tela: setas e Enter percorrem, Esc volta. */
     if estado.idioma_pendente.is_some() {
         match codigo {
@@ -172,6 +219,9 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         KeyCode::Char('3') => estado.ir_para(Aba::Assinar),
         KeyCode::Enter => match estado.aba {
             Aba::Gerar => executar(estado, Acao::GerarDoSistema),
+            Aba::Assinar if estado.analise.is_some() && estado.assinado.is_none() => {
+                executar(estado, Acao::AssinarPsbt);
+            }
             _ => {}
         },
         KeyCode::Char('r') => {
@@ -185,6 +235,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             }
         }
         KeyCode::Char('b') if estado.aba == Aba::Gerar => estado.abrir_bits(),
+        KeyCode::Char('i') if estado.aba == Aba::Chave => estado.abrir_importacao(),
+        KeyCode::Char('f') if estado.aba == Aba::Assinar => estado.abrir_seletor(),
         KeyCode::Char('t') => estado.claro = !estado.claro,
         _ => {}
     }
@@ -213,6 +265,27 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::CancelarBits => estado.cancelar_bits(),
         Acao::EscolherIdioma(lang) => gerar_com_idioma(estado, lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),
+        Acao::ImportarFrase => estado.abrir_importacao(),
+        Acao::FocarImportacao(campo) => {
+            if let Some(i) = estado.importacao.as_mut() {
+                i.campo = campo;
+            }
+        }
+        Acao::ConfirmarImportacao => estado.confirmar_importacao(),
+        Acao::CancelarImportacao => estado.cancelar_importacao(),
+        Acao::AbrirArquivo => estado.abrir_seletor(),
+        Acao::EntradaArquivo(i) => {
+            if let Some(s) = estado.seletor.as_mut() {
+                s.cursor = i;
+            }
+            estado.escolher_no_seletor();
+        }
+        Acao::FecharSeletor => estado.fechar_seletor(),
+        Acao::AssinarPsbt => {
+            if let Err(e) = estado.assinar_psbt() {
+                estado.aviso = Some(e);
+            }
+        }
         Acao::MostrarFrase => estado.revelar_frase = !estado.revelar_frase,
         Acao::MostrarChavesPrivadas => estado.revelar_xprv = !estado.revelar_xprv,
         Acao::Tema => estado.claro = !estado.claro,
@@ -235,15 +308,15 @@ fn gerar_com_idioma(estado: &mut App, lang: Language) {
 
 /// Deriva a chave e leva para a tela Chave.
 fn abrir_chave(estado: &mut App, mnemonic: &Mnemonic, passphrase: &str) {
-    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
-    let secp = Secp256k1::new();
-    match Xpriv::new_master(bitcoin::NetworkKind::Main, seed.as_ref()) {
-        Ok(mestre) => {
-            let fingerprint = contas::impressao_digital(&secp, &mestre);
-            let derivadas = contas::derivar(&secp, &mestre);
-            estado.guardar(Zeroizing::new(mnemonic.to_string()), fingerprint, derivadas);
-        }
-        Err(e) => estado.aviso = Some(format!("BIP32 recusou a seed: {e}")),
+    let frase = mnemonic.to_string();
+    match contas::derivar_frase(&frase, passphrase) {
+        Ok((fingerprint, derivadas)) => estado.guardar(
+            Zeroizing::new(frase),
+            Zeroizing::new(passphrase.to_string()),
+            fingerprint,
+            derivadas,
+        ),
+        Err(e) => estado.aviso = Some(e),
     }
 }
 
