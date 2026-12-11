@@ -158,8 +158,8 @@ Seis adaptações, e o motivo:
 6. **importação em grade** — o Cofre usa um campo com as 24 palavras; o
    terminal mostra um campo por palavra em três colunas centralizadas, com a
    numeração descendo por coluna, e o painel de sugestões embaixo. O `►` marca
-   o campo em foco (e a sugestão em destaque), e a lista só oferece palavras
-   das listas BIP39 compatíveis com as palavras anteriores.
+   o campo em foco (e a sugestão em destaque), e a lista aparece já no campo
+   vazio, só com palavras das listas BIP39 compatíveis com as anteriores.
 
 ## Como testar
 
