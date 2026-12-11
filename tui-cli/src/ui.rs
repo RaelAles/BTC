@@ -1055,7 +1055,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     17..24 a terceira. O bloco tem só o vão entre colunas e é centralizado;
     as palavras não ficam espalhadas pela largura toda. */
     const COLUNAS: usize = 3;
-    const PREFIXO: u16 = 4; // "►01 "
+    const PREFIXO: u16 = 5; // "► 01 "
     const TEXTO_IDEAL: u16 = 12;
     const VAO_IDEAL: u16 = 2;
     let linhas = PALAVRAS.div_ceil(COLUNAS) as u16;
@@ -1105,13 +1105,14 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let largura = coluna;
         let focado = imp.campo == CampoImportacao::Palavra(i);
         /* Com espaço para a marca, toda linha reserva a coluna dela (o `►`
-        do foco ou um espaço): as palavras ficam alinhadas. */
+        do foco ou dois espaços): as palavras ficam alinhadas e a seta respira
+        do número como nos outros menus. */
         let (cor_marca, marcador) = if !com_marca {
             (t.dim, "")
         } else if focado {
-            (t.support, "►")
+            (t.support, "► ")
         } else {
-            (t.dim, " ")
+            (t.dim, "  ")
         };
         let numero = format!("{:02} ", i + 1);
         /* O número usa a cor dos botões; só o ► do foco muda. */
