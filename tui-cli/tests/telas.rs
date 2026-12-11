@@ -277,7 +277,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     );
     assert_eq!(acoes.iter().filter(|a| **a == Acao::VoltarIdioma).count(), 1);
 
-    /* O português abre a lista e as dez se dividem em duas colunas de cinco. */
+    /* O português abre a lista, e as dez ficam numa coluna só. */
     assert_eq!(ui::IDIOMAS[0].1, "português", "português é a primeira opção");
     let retangulo = |lang| {
         mapa.acoes
@@ -285,34 +285,21 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
             .find_map(|(a, r)| (*a == Acao::EscolherIdioma(lang)).then_some(*r))
     };
     let c0 = retangulo(ui::IDIOMAS[0].0).expect("português");
-    let c5 = retangulo(ui::IDIOMAS[ui::LINHAS_IDIOMA].0).expect("sexto idioma");
-    assert_eq!(c0.y, c5.y, "as duas colunas começam na mesma linha");
-    assert!(c5.x > c0.x, "a segunda coluna fica à direita da primeira");
-    for i in 1..ui::LINHAS_IDIOMA {
-        let r = retangulo(ui::IDIOMAS[i].0).expect("idioma da primeira coluna");
-        assert_eq!(r.x, c0.x, "coluna 1 alinhada");
-        assert_eq!(r.y, c0.y + i as u16, "coluna 1 desce linha a linha");
-        let r = retangulo(ui::IDIOMAS[i + ui::LINHAS_IDIOMA].0).expect("idioma da segunda coluna");
-        assert_eq!(r.x, c5.x, "coluna 2 alinhada");
-        assert_eq!(r.y, c5.y + i as u16, "coluna 2 desce linha a linha");
+    for i in 1..ui::IDIOMAS.len() {
+        let r = retangulo(ui::IDIOMAS[i].0).expect("idioma da lista");
+        assert_eq!(r.x, c0.x, "uma coluna só");
+        assert_eq!(r.width, c0.width, "a largura é a da linha");
+        assert_eq!(r.y, c0.y + i as u16, "desce linha a linha");
     }
 
-    /* O português (a primeira opção) fica centralizado na sua coluna. */
+    /* O português (a primeira opção) fica centralizado no card. */
     let x = coluna_do_rotulo(&terminal, c0, "PORTUGUÊS").expect("rótulo português");
     let esquerda = (x - c0.x) as i32;
     let direita =
         (c0.x + c0.width - (x + "PORTUGUÊS".chars().count() as u16)) as i32;
     assert!(
         (esquerda - direita).abs() <= 1,
-        "idioma fora do centro da coluna: esquerda={esquerda} direita={direita}"
-    );
-
-    /* O bloco das duas colunas é um conjunto compacto centrado no card. */
-    let esquerda = (c0.x - ui::RESPIRO_H) as i32;
-    let direita = (LARGURA - ui::RESPIRO_H - (c5.x + c5.width)) as i32;
-    assert!(
-        (esquerda - direita).abs() <= 1,
-        "bloco fora do centro: esquerda={esquerda} direita={direita}"
+        "idioma fora do centro: esquerda={esquerda} direita={direita}"
     );
 
     /* O voltar também fica centralizado, com o atalho ao lado. */
