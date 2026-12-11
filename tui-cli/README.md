@@ -43,11 +43,14 @@ campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
 PBKDF2. Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
 começam com o texto; a primeira palavra consulta as dez listas e, a partir da
 segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
-em português, então os campos seguintes consultam só o português). `Tab`/`↓`
-percorrem as sugestões, `←`/`→` trocam de campo, `Enter` aceita a sugestão em
-destaque e avança (na frase secreta, confirma) e colar a frase inteira
-distribui as palavras pelos campos. A validação é a mesma: a frase tem de
-fechar em uma das dez listas.
+em português, então os campos seguintes consultam só o português). Um caractere
+só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
+— dígito e letra fora dela são recusados na hora, e maiúsculas entram como
+minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
+nada: se uma palavra não couber na lista, nada é alterado. `Tab`/`↓` percorrem
+as sugestões, `←`/`→` trocam de campo, `Enter` aceita a sugestão em destaque e
+avança (na frase secreta, confirma). A validação final é a mesma: a frase tem
+de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
 grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. A coluna
 da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
@@ -142,7 +145,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 43 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 47 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
