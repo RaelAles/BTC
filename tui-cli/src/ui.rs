@@ -68,6 +68,8 @@ pub enum Acao {
     EscolherIdioma(Language),
     /// Fecha a escolha sem gerar; os bits pendentes caem.
     VoltarIdioma,
+    /// Fecha a escolha da fonte e volta à lista de idiomas.
+    VoltarFonte,
     /// Fonte de entropia escolhida depois do idioma.
     EscolherFonte(Fonte),
     /// Lançamento registrado pelo clique em moeda ou dado.
@@ -352,6 +354,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             vec![
                 "[ ▲ ▼ ◄ ► ] mover",
                 "[ 1-6 ] registrar",
+                "[ enter ] registrar",
                 "[ backspace ] desfazer",
                 "[ esc ] voltar",
             ]
@@ -360,6 +363,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
                 "[ ▲ ▼ ] mover",
                 "[ 1 ] cara",
                 "[ 2 ] coroa",
+                "[ enter ] registrar",
                 "[ backspace ] desfazer",
                 "[ esc ] voltar",
             ]
@@ -370,6 +374,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             "[ 1 ] automático",
             "[ 2 ] moeda",
             "[ 3 ] dado",
+            "[ enter ] escolher",
             "[ esc ] voltar",
         ]
     } else if app.idioma_pendente {
@@ -597,7 +602,7 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
                 Rect::new(x_bloco - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::VoltarIdioma, Rect::new(area.x, y, area.width, 1)));
+        acoes.push((Acao::VoltarFonte, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
 }
