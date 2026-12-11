@@ -749,14 +749,20 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
             .unwrap_or_else(|| panic!("legenda ausente: {alvo}"))
     };
 
-    /* Frase secreta a uma linha da grade e a uma linha das legendas. */
+    /* Rótulo a uma linha da grade; valor na linha de baixo; legenda depois. */
     let senha = pos("frase secreta:");
+    let valor = pos("[ vazia ]");
     let contador = pos("[ 0 de 24 palavras ]");
     let idioma = pos("[ idioma: todas as listas ]");
     assert!(linhas[senha - 1].trim().is_empty(), "linha em branco depois da grade");
-    assert!(linhas[senha + 1].trim().is_empty(), "linha em branco antes das legendas");
-    assert_eq!(contador, senha + 2, "o contador vem depois da linha em branco");
+    assert_eq!(valor, senha + 1, "o valor fica na linha de baixo");
+    assert!(linhas[valor + 1].trim().is_empty(), "linha em branco antes das legendas");
+    assert_eq!(contador, valor + 2, "o contador vem depois da linha em branco");
     assert_eq!(idioma, contador + 1, "o idioma vem depois do contador");
+    assert!(
+        !linhas[senha].contains("[ vazia ]"),
+        "o valor não fica ao lado do rótulo"
+    );
     assert!(
         !corpo.contains("[ digite para ver sugestões ]"),
         "a legenda de ajuda saiu da tela"
@@ -765,6 +771,7 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
     /* Margens iguais dos dois lados: centralizado. */
     for alvo in [
         "frase secreta:",
+        "[ vazia ]",
         "[ 0 de 24 palavras ]",
         "[ idioma: todas as listas ]",
     ] {
@@ -930,6 +937,51 @@ fn o_importar_fica_inativo_ate_a_frase_ficar_completa() {
         t.accent,
         "ativo em --accent"
     );
+}
+
+#[test]
+fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
+    let mut app = App::novo();
+    app.claro = false;
+    app.abrir_importacao();
+    app.colar_importacao(&frase_valida());
+    for c in "TREZOR".chars() {
+        app.digitar_importacao(c);
+    }
+    let (terminal, mapa) = desenhar(&app);
+    let t = tema::escuro();
+
+    let retangulo = |alvo: Acao| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| (*a == alvo).then_some(*r))
+            .expect("alvo clicável")
+    };
+    let rotulo = retangulo(Acao::FocarImportacao(CampoImportacao::Passphrase));
+    let linha_rotulo = texto(&terminal, rotulo);
+    assert!(linha_rotulo.contains("frase secreta:"));
+    assert!(
+        !linha_rotulo.contains("TREZOR"),
+        "o valor não fica ao lado do rótulo"
+    );
+
+    let valor = Rect::new(rotulo.x, rotulo.y + 1, rotulo.width, 1);
+    let linha_valor = texto(&terminal, valor);
+    assert!(linha_valor.contains("TREZOR_"), "valor na linha de baixo");
+    let desloc = linha_valor.len() - linha_valor.trim_start().len();
+    let cor_valor = cor_da_celula(
+        &terminal,
+        Position::new(valor.x + desloc as u16, valor.y),
+    );
+
+    /* Mesma cor do texto das palavras da grade. */
+    let primeiro = retangulo(Acao::FocarImportacao(CampoImportacao::Palavra(0)));
+    let cor_palavra = cor_da_celula(
+        &terminal,
+        Position::new(primeiro.x + 4, primeiro.y),
+    );
+    assert_eq!(cor_valor, cor_palavra, "valor = cor das palavras da lista");
+    assert_ne!(cor_valor, t.accent, "o valor não é a cor dos botões");
 }
 
 #[test]

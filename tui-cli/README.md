@@ -40,9 +40,11 @@ Dentro das telas: `r` mostra a frase, `x` mostra as `xprv`, `t` troca o tema.
 Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
 (1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
-a frase secreta opcional (que entra no PBKDF2); depois de outra linha em branco,
-vêm o contador e o idioma. As três faixas ficam centralizadas, e o número de
-cada palavra e a frase secreta usam a mesma cor dos botões. O bloco todo —
+a frase secreta opcional (que entra no PBKDF2), com o rótulo e o valor em
+linhas separadas; depois de outra linha em branco, vêm o contador e o idioma.
+As faixas ficam centralizadas, o número de cada palavra e o rótulo da frase
+secreta usam a cor dos botões, e o valor digitado usa a mesma cor das palavras
+da lista. O bloco todo —
 grade, frase secreta, legendas, sugestões (até oito linhas) e botões — fica
 centralizado verticalmente entre o título e a marca, com margens iguais. Os
 botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
@@ -156,7 +158,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 56 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 57 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
