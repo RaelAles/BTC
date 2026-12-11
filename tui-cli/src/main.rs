@@ -35,7 +35,7 @@ A frase secreta do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
 existe só para o teste de paridade, porque argv é público (`ps`, histórico do
 shell).
 
-Menu: na abertura, só Gerar e Restaurar, centralizados. Gerar abre a escolha
+Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados. Gerar abre a escolha
 da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
 depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
 256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
@@ -43,7 +43,7 @@ Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
 `backspace` desfaz o último bit e Esc volta à fonte.
 Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
-palavras anteriores cabem. Depois
+palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
 ou Esc saem. Na tela Chave, `i` importa as 24 palavras (e a frase secreta
 opcional), `r` mostra a frase e `x` as chaves privadas estendidas. Na tela
@@ -272,17 +272,29 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         return false;
     }
 
-    /* Primeira tela: gerar, restaurar e sair. Setas e Tab trocam o foco;
-    Enter escolhe; Esc e `q` saem. Nada é gravado. */
+    /* A tela Sobre é a tela: Esc, Enter e `q` voltam à tela inicial; nada é
+    lido nem gravado. */
+    if estado.sobre {
+        match codigo {
+            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => estado.fechar_sobre(),
+            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            KeyCode::Char('t') => estado.claro = !estado.claro,
+            _ => {}
+        }
+        return false;
+    }
+
+    /* Primeira tela: gerar, restaurar, sobre e sair. Setas e Tab trocam o
+    foco; Enter escolhe; Esc e `q` saem. Nada é gravado. */
     if estado.inicial {
         match codigo {
             KeyCode::Esc | KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Up | KeyCode::BackTab => {
-                estado.foco_inicial = (estado.foco_inicial + 2) % 3;
+                estado.foco_inicial = (estado.foco_inicial + 3) % 4;
             }
             KeyCode::Down | KeyCode::Tab => {
-                estado.foco_inicial = (estado.foco_inicial + 1) % 3;
+                estado.foco_inicial = (estado.foco_inicial + 1) % 4;
             }
             KeyCode::Char('1') => {
                 estado.foco_inicial = 0;
@@ -292,11 +304,16 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 estado.foco_inicial = 1;
                 executar(estado, Acao::IniciarRestaurar);
             }
+            KeyCode::Char('3') => {
+                estado.foco_inicial = 2;
+                executar(estado, Acao::Sobre);
+            }
             KeyCode::Char('t') => estado.claro = !estado.claro,
             KeyCode::Enter => {
                 let acao = match estado.foco_inicial {
                     0 => Acao::IniciarGerar,
                     1 => Acao::IniciarRestaurar,
+                    2 => Acao::Sobre,
                     _ => Acao::Sair,
                 };
                 executar(estado, acao);
@@ -343,6 +360,8 @@ fn executar(estado: &mut App, acao: Acao) {
     match acao {
         Acao::IniciarGerar => estado.abrir_idioma(),
         Acao::IniciarRestaurar => estado.abrir_importacao(),
+        Acao::Sobre => estado.abrir_sobre(),
+        Acao::FecharSobre => estado.fechar_sobre(),
         Acao::Sair => estado.sair = true,
         Acao::EscolherIdioma(lang) => estado.escolher_idioma(lang),
         Acao::VoltarIdioma => estado.cancelar_idioma(),

@@ -884,11 +884,12 @@ fn a_coleta_usa_a_mesma_ordem_de_bits_do_nucleo() {
 }
 
 #[test]
-fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
+fn a_primeira_tela_mostra_as_opcoes_na_coluna_do_fluxo() {
     let (terminal, mapa) = desenhar(&App::novo());
     let tela = texto(&terminal, corpo_do_card());
     assert!(tela.contains("GERAR"), "opção gerar:\n{tela}");
     assert!(tela.contains("RESTAURAR"), "opção restaurar:\n{tela}");
+    assert!(tela.contains("SOBRE"), "opção sobre:\n{tela}");
     assert!(
         !tela.contains("CHAVE"),
         "o menu lateral só aparece depois da escolha"
@@ -902,8 +903,9 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
     let acoes: Vec<Acao> = mapa.acoes.iter().map(|(a, _)| *a).collect();
     assert!(acoes.contains(&Acao::IniciarGerar));
     assert!(acoes.contains(&Acao::IniciarRestaurar));
+    assert!(acoes.contains(&Acao::Sobre));
 
-    /* As três opções alinham à esquerda na coluna de referência do fluxo, como
+    /* As quatro opções alinham à esquerda na coluna de referência do fluxo, como
     os itens das telas seguintes: rótulos de tamanhos diferentes não pulam de
     coluna. */
     let mut colunas = Vec::new();
@@ -911,6 +913,7 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
         let rotulo = match acao {
             Acao::IniciarGerar => "GERAR",
             Acao::IniciarRestaurar => "RESTAURAR",
+            Acao::Sobre => "SOBRE",
             Acao::Sair => "SAIR",
             _ => continue,
         };
@@ -919,7 +922,7 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
                 .unwrap_or_else(|| panic!("rótulo {rotulo} na linha")),
         );
     }
-    assert_eq!(colunas.len(), 3, "as três opções da abertura");
+    assert_eq!(colunas.len(), 4, "as quatro opções da abertura");
     assert!(
         colunas.iter().all(|x| *x == colunas[0]),
         "opções desalinhadas: {colunas:?}"
@@ -936,13 +939,13 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
         "gerar começa em foco"
     );
 
-    /* `sair` fecha o bloco uma linha abaixo de restaurar. */
+    /* `sair` fecha o bloco uma linha abaixo de sobre. */
     assert!(tela.contains("SAIR"), "opção sair:\n{tela}");
-    let (_, restaurar) = mapa
+    let (_, sobre) = mapa
         .acoes
         .iter()
-        .find(|(a, _)| *a == Acao::IniciarRestaurar)
-        .expect("opção restaurar");
+        .find(|(a, _)| *a == Acao::Sobre)
+        .expect("opção sobre");
     let (_, sair) = mapa
         .acoes
         .iter()
@@ -950,9 +953,52 @@ fn a_primeira_tela_mostra_so_gerar_e_restaurar_na_coluna_do_fluxo() {
         .expect("opção sair");
     assert_eq!(
         sair.y,
-        restaurar.y + 2,
-        "sair fica uma linha em branco abaixo"
+        sobre.y + 2,
+        "sair fica uma linha em branco abaixo de sobre"
     );
+}
+
+#[test]
+fn a_tela_sobre_explica_a_ferramenta_e_volta() {
+    let mut app = App::novo();
+    app.abrir_sobre();
+    let (terminal, mapa) = desenhar(&app);
+    let tela = texto(&terminal, corpo_do_card());
+    assert!(tela.contains("SOBRE"), "título da tela:\n{tela}");
+    assert!(
+        tela.contains("Assinador offline"),
+        "o que a ferramenta é:\n{tela}"
+    );
+    assert!(tela.contains("PSBT"), "o que ela assina:\n{tela}");
+    assert!(
+        !tela.contains("não use") && !tela.contains("[ erro ]"),
+        "a tela é descrição, não aviso:\n{tela}"
+    );
+    assert!(mapa.abas.is_empty(), "sem menu lateral na abertura");
+
+    let (_, voltar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::FecharSobre)
+        .expect("voltar da tela sobre desenhado");
+    assert!(
+        texto(&terminal, *voltar).contains("VOLTAR"),
+        "o rodapé do bloco é o voltar"
+    );
+    assert_eq!(
+        mapa.acao_em(Position::new(voltar.x + 2, voltar.y)),
+        Some(Acao::FecharSobre),
+        "o clique no voltar fecha a tela"
+    );
+
+    /* O texto inteiro cabe na altura: nenhum parágrafo é cortado. */
+    assert!(
+        tela.contains("nada fica para trás"),
+        "o texto não é cortado:\n{tela}"
+    );
+
+    app.fechar_sobre();
+    assert!(!app.sobre, "o voltar devolve à tela inicial");
 }
 
 #[test]
@@ -1083,6 +1129,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         let esperado = match acao {
             Acao::IniciarGerar => "GERAR",
             Acao::IniciarRestaurar => "RESTAURAR",
+            Acao::Sobre => "SOBRE",
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
             outra => panic!("ação inesperada na tela inicial: {outra:?}"),
