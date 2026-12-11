@@ -84,14 +84,14 @@ em português, então os campos seguintes consultam só o português). Um caract
 só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
 — dígito e letra fora dela são recusados na hora, e maiúsculas entram como
 minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
-nada: se uma palavra não couber na lista, nada é alterado. `←`/`→` trocam de
-campo (para frente, só com a palavra inteira); `Enter` aceita a sugestão em
-destaque e avança (na frase secreta, confirma). Com a palavra vazia ou só
-prefixo, `Tab`/`↓` alternam entre esse campo e o `cancelar` — a lista de
-sugestões não é percorrida pelo teclado, só pelo clique. Só campos completos
-recebem navegação, e a frase secreta só é acionada com as 24 palavras
-inteiras. A validação final
-é a mesma: a frase tem de fechar em uma das dez listas.
+nada: se uma palavra não couber na lista, nada é alterado. `↑`/`↓` percorrem
+as sugestões; no fim delas, com a palavra preenchida, descem para as opções do
+menu (frase secreta → importar → cancelar), e `↑` faz o inverso. `←`/`→` andam
+entre as palavras — só as preenchidas e a última não preenchida; na palavra
+incompleta, `→` sai para o `cancelar` e `←` volta à palavra anterior. `Enter`
+aceita a sugestão em destaque e avança (na frase secreta, confirma). A frase
+secreta só é acionada com as 24 palavras inteiras. A validação final é a
+mesma: a frase tem de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
 grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. A coluna
 da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
