@@ -24,7 +24,25 @@ português na primeira posição e as demais em ordem alfabética. As opções f
 numa coluna só: o bloco é centralizado no card e os nomes alinham à esquerda
 dentro dele, então nomes de tamanhos diferentes não pulam de coluna. `↑↓`/`Tab` percorrem a ordem, `Enter`
 escolhe, o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
-cada geração pergunta de novo. `Restaurar` abre a importação das 24 palavras.
+cada geração pergunta de novo.
+
+Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
+`Enter` ou clique:
+
+| Fonte | O que faz |
+| --- | --- |
+| Automático | 256 bits do CSPRNG do sistema, sem lançamento manual |
+| Moeda | 256 lançamentos: `cara` = 0, `coroa` = 1 |
+| Dado | 256 lançamentos: `1 2 3` = 0, `4 5 6` = 1 |
+
+Moeda e dado abrem a coleta: cada escolha registra um bit, o contador
+`LANÇAMENTOS  n / 256` e a barra de 32 células (uma por byte) mostram o
+andamento, `backspace` desfaz o último bit e `Esc` volta à fonte (os bits
+pendentes caem). Aos 256 lançamentos a frase nasce na lista BIP39 escolhida,
+como no automático. `↑↓`/`Tab` movem o foco, `Enter` ou o clique registram e,
+no dado, `1`–`6` também registram direto.
+
+`Restaurar` abre a importação das 24 palavras.
 `Esc` e `q` saem.
 
 Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
@@ -160,7 +178,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 58 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 68 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 

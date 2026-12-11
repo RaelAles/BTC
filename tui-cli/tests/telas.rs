@@ -5,10 +5,11 @@
    botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
    são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Seletor};
+use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, LANCAMENTOS};
 use cofre_tui::contas::Derivada;
-use cofre_tui::{contas, tema};
+use cofre_tui::{contas, entropia, tema};
 use cofre_tui::ui::{self, Acao};
+use bip39::Language;
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -381,6 +382,157 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     }
 }
 
+/* --------------------------------------------------------------- entropia */
+
+#[test]
+fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
+    let mut app = App::novo();
+    app.abrir_idioma();
+    app.escolher_idioma(Language::Portuguese);
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("ENTROPIA"), "título da tela:\n{corpo}");
+    assert!(mapa.abas.is_empty(), "sem menu por baixo da fonte");
+    for fonte in Fonte::TODAS {
+        let rotulo = fonte.rotulo().to_uppercase();
+        assert!(corpo.contains(&rotulo), "falta {}:\n{corpo}", fonte.rotulo());
+        assert!(
+            corpo.contains(fonte.descricao()),
+            "falta a descrição de {}:\n{corpo}",
+            fonte.rotulo()
+        );
+        assert!(
+            mapa.acoes.iter().any(|(a, _)| *a == Acao::EscolherFonte(fonte)),
+            "falta a ação de {}",
+            fonte.rotulo()
+        );
+    }
+
+    /* Cada retângulo clicável está sobre o próprio rótulo. */
+    for (acao, area) in &mapa.acoes {
+        let esperado = match acao {
+            Acao::EscolherFonte(fonte) => fonte.rotulo().to_uppercase(),
+            Acao::Tema => "○".to_string(),
+            outra => panic!("ação inesperada na tela de fonte: {outra:?}"),
+        };
+        assert!(
+            texto(&terminal, *area).contains(&esperado),
+            "o retângulo de {acao:?} não tem {esperado:?}"
+        );
+    }
+
+    /* O clique na linha do dado escolhe aquela fonte. */
+    let (_, linha) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::EscolherFonte(Fonte::Dado))
+        .expect("dado");
+    assert_eq!(
+        mapa.acao_em(Position::new(linha.x + 3, linha.y)),
+        Some(Acao::EscolherFonte(Fonte::Dado))
+    );
+
+    /* A tela também é ASCII: nada de moldura Unicode ou emoji. */
+    for c in tudo(&terminal).chars() {
+        let u = c as u32;
+        assert!(!(0x2500..=0x257F).contains(&u), "moldura Unicode: {c:?} U+{u:04X}");
+        assert!(!(0x1F000..=0x1FAFF).contains(&u), "emoji: {c:?} U+{u:04X}");
+        if (0x2190..=0x27BF).contains(&u) {
+            assert!(SINAIS.contains(c), "sinal fora do repertório: {c:?} U+{u:04X}");
+        }
+    }
+}
+
+#[test]
+fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
+    let mut app = App::novo();
+    app.abrir_idioma();
+    app.escolher_idioma(Language::English);
+    app.iniciar_coleta(Fonte::Moeda);
+
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("MOEDA"), "título da tela:\n{corpo}");
+    assert!(corpo.contains("CARA") && corpo.contains("COROA"), "as duas faces:\n{corpo}");
+    assert!(corpo.contains("000 / 256"), "contador zerado:\n{corpo}");
+    assert!(corpo.contains("cara = 0"), "mapa do bit:\n{corpo}");
+
+    let registrar: Vec<usize> = mapa
+        .acoes
+        .iter()
+        .filter_map(|(a, _)| match a {
+            Acao::RegistrarLancamento(i) => Some(*i),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(registrar, vec![0, 1], "cara e coroa são as duas opções");
+
+    /* O clique em COROA registra o bit 1. */
+    let (_, linha) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::RegistrarLancamento(1))
+        .expect("coroa");
+    assert_eq!(
+        mapa.acao_em(Position::new(linha.x + 3, linha.y)),
+        Some(Acao::RegistrarLancamento(1))
+    );
+
+    /* Oito lançamentos enchem a primeira célula da barra. */
+    for _ in 0..8 {
+        app.registrar_lancamento(1);
+    }
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("008 / 256"), "contador andou:\n{corpo}");
+    assert!(corpo.contains("[=-"), "a barra anda a cada oito bits:\n{corpo}");
+}
+
+#[test]
+fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
+    let mut app = App::novo();
+    app.abrir_idioma();
+    app.escolher_idioma(Language::Portuguese);
+    app.iniciar_coleta(Fonte::Dado);
+
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("DADO"), "título da tela:\n{corpo}");
+    assert!(corpo.contains("1 2 3 = 0"), "mapa do dado:\n{corpo}");
+    let registrar: Vec<usize> = mapa
+        .acoes
+        .iter()
+        .filter_map(|(a, _)| match a {
+            Acao::RegistrarLancamento(i) => Some(*i),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(registrar, vec![0, 1, 2, 3, 4, 5], "as seis faces");
+
+    for _ in 0..LANCAMENTOS {
+        app.registrar_lancamento(5);
+    }
+    assert!(app.coleta_completa());
+    let coleta = app.tomar_coleta().expect("coleta completa");
+    assert_eq!(coleta.idioma, Language::Portuguese);
+    assert_eq!(&coleta.bits[..], &[0xFFu8; 32][..], "só o 5, que registra 1");
+    /* 256 bits fecham uma frase BIP39 de 24 palavras. */
+    let frase = bip39::Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref())
+        .expect("entropia de 256 bits");
+    assert_eq!(frase.word_count(), 24);
+}
+
+#[test]
+fn a_coleta_usa_a_mesma_ordem_de_bits_do_nucleo() {
+    let mut c = Coleta::nova(Language::English, Fonte::Moeda);
+    c.registrar(1); // coroa = 1
+    for _ in 0..255 {
+        c.registrar(0); // cara = 0
+    }
+    let esperado = entropia::de_bits(&format!("1{}", "0".repeat(255))).expect("256 bits");
+    assert_eq!(&c.bits[..], &esperado[..], "primeiro lançamento no bit mais significativo");
+}
+
 #[test]
 fn a_primeira_tela_mostra_so_gerar_e_restaurar_centralizados() {
     let (terminal, mapa) = desenhar(&App::novo());
@@ -652,8 +804,6 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
 
 #[test]
 fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
-    use bip39::Language;
-
     let mut app = App::novo();
     app.abrir_importacao();
     /* Primeira palavra: as dez listas respondem. */

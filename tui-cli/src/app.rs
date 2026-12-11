@@ -248,6 +248,117 @@ impl Importacao {
     }
 }
 
+/// Os 256 bits do keygen, lançados à mão em moeda ou dado. A ordem é a do
+/// `entropia::de_bits`: bit mais significativo primeiro dentro de cada byte.
+pub const LANCAMENTOS: usize = 256;
+
+/// Fonte de entropia oferecida depois do idioma.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fonte {
+    /// CSPRNG do sistema, sem lançamento manual.
+    Automatico,
+    Moeda,
+    Dado,
+}
+
+impl Fonte {
+    pub const TODAS: [Fonte; 3] = [Fonte::Automatico, Fonte::Moeda, Fonte::Dado];
+
+    pub fn rotulo(self) -> &'static str {
+        match self {
+            Fonte::Automatico => "automático",
+            Fonte::Moeda => "moeda",
+            Fonte::Dado => "dado",
+        }
+    }
+
+    pub fn descricao(self) -> &'static str {
+        match self {
+            Fonte::Automatico => "CSPRNG do sistema",
+            Fonte::Moeda | Fonte::Dado => "256 lançamentos",
+        }
+    }
+
+    pub fn indice(self) -> usize {
+        Fonte::TODAS.iter().position(|f| *f == self).unwrap_or(0)
+    }
+
+    /// Rótulos dos lançamentos desta fonte; vazio no automático.
+    pub fn opcoes(self) -> &'static [&'static str] {
+        match self {
+            Fonte::Automatico => &[],
+            Fonte::Moeda => &["cara", "coroa"],
+            Fonte::Dado => &["1", "2", "3", "4", "5", "6"],
+        }
+    }
+
+    /// Bit registrado pelo lançamento `indice`: cara = 0, coroa = 1;
+    /// 1 2 3 = 0, 4 5 6 = 1. Fora da faixa, nada.
+    pub fn bit(self, indice: usize) -> Option<u8> {
+        match self {
+            Fonte::Automatico => None,
+            Fonte::Moeda if indice < 2 => Some(indice as u8),
+            Fonte::Dado if indice < 6 => Some(u8::from(indice >= 3)),
+            _ => None,
+        }
+    }
+}
+
+/// Coleta manual: 256 lançamentos que formam os 256 bits do keygen. Os bits
+/// pendentes são zerados no `Zeroizing` ao fechar a tela.
+pub struct Coleta {
+    pub idioma: Language,
+    pub fonte: Fonte,
+    pub bits: Zeroizing<[u8; 32]>,
+    /// Lançamentos registrados (0 a `LANCAMENTOS`).
+    pub n: usize,
+    /// Opção em foco nesta tela.
+    pub foco: usize,
+}
+
+impl Coleta {
+    pub fn nova(idioma: Language, fonte: Fonte) -> Self {
+        Coleta { idioma, fonte, bits: Zeroizing::new([0u8; 32]), n: 0, foco: 0 }
+    }
+
+    pub fn opcoes(&self) -> &'static [&'static str] {
+        self.fonte.opcoes()
+    }
+
+    /// Registra o lançamento `indice`. Fora da faixa ou com os 256 bits
+    /// completos, nada muda e devolve `false`.
+    pub fn registrar(&mut self, indice: usize) -> bool {
+        let Some(bit) = self.fonte.bit(indice) else { return false };
+        if self.n >= LANCAMENTOS {
+            return false;
+        }
+        if bit == 1 {
+            self.bits[self.n / 8] |= 0x80 >> (self.n % 8);
+        }
+        self.n += 1;
+        true
+    }
+
+    /// Desfaz o último lançamento (o bit dele volta a zero).
+    pub fn desfazer(&mut self) {
+        if self.n == 0 {
+            return;
+        }
+        self.n -= 1;
+        self.bits[self.n / 8] &= !(0x80 >> (self.n % 8));
+    }
+
+    pub fn completa(&self) -> bool {
+        self.n == LANCAMENTOS
+    }
+
+    /// Move o foco entre as opções, circulando.
+    pub fn mover(&mut self, delta: isize) {
+        let total = self.opcoes().len() as isize;
+        self.foco = (self.foco as isize + delta).rem_euclid(total) as usize;
+    }
+}
+
 pub struct EntradaArquivo {
     pub nome: String,
     pub caminho: PathBuf,
@@ -355,6 +466,12 @@ pub struct App {
     pub idioma_pendente: bool,
     /// Cursor da tela de idioma: os dez nomes e, no fim, o voltar.
     pub foco_idioma: usize,
+    /// Idioma já escolhido: a tela de fonte de entropia está aberta.
+    pub idioma_escolhido: Option<Language>,
+    /// Item em foco na tela de fonte (automático, moeda, dado).
+    pub foco_fonte: usize,
+    /// Coleta manual dos 256 bits aberta (tela no fluxo).
+    pub coleta: Option<Coleta>,
     /// Importação de frase aberta (tela no fluxo).
     pub importacao: Option<Importacao>,
     /// Navegador de arquivo do PSBT aberto (tela no fluxo).
@@ -383,6 +500,9 @@ impl App {
             aviso: None,
             idioma_pendente: false,
             foco_idioma: 0,
+            idioma_escolhido: None,
+            foco_fonte: 0,
+            coleta: None,
             importacao: None,
             seletor: None,
             analise: None,
@@ -405,7 +525,12 @@ impl App {
     pub fn ir_para(&mut self, aba: Aba) {
         /* A escolha de idioma é uma tela em fluxo: só Esc, o voltar ou um item
            a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
-        if self.idioma_pendente || self.importacao.is_some() || self.seletor.is_some() {
+        if self.idioma_pendente
+            || self.idioma_escolhido.is_some()
+            || self.coleta.is_some()
+            || self.importacao.is_some()
+            || self.seletor.is_some()
+        {
             return;
         }
         self.inicial = false;
@@ -417,12 +542,79 @@ impl App {
     pub fn abrir_idioma(&mut self) {
         self.idioma_pendente = true;
         self.foco_idioma = 0;
+        self.idioma_escolhido = None;
         self.aviso = None;
     }
 
     /// Fecha a escolha sem gerar; nada fica para trás.
     pub fn cancelar_idioma(&mut self) {
         self.idioma_pendente = false;
+    }
+
+    /// Idioma escolhido: abre a escolha da fonte de entropia.
+    pub fn escolher_idioma(&mut self, lang: Language) {
+        self.idioma_pendente = false;
+        self.idioma_escolhido = Some(lang);
+        self.foco_fonte = 0;
+        self.aviso = None;
+    }
+
+    /// Volta da fonte de entropia para a lista de idiomas. Os bits pendentes
+    /// caem (e são zerados) junto com a coleta.
+    pub fn voltar_idioma(&mut self) {
+        self.coleta = None;
+        self.idioma_escolhido = None;
+        self.foco_fonte = 0;
+        self.idioma_pendente = true;
+    }
+
+    /// Move o foco na tela de fonte, circulando.
+    pub fn mover_fonte(&mut self, delta: isize) {
+        let total = Fonte::TODAS.len() as isize;
+        self.foco_fonte = (self.foco_fonte as isize + delta).rem_euclid(total) as usize;
+    }
+
+    /// Abre a coleta manual na fonte escolhida, com o idioma já escolhido.
+    pub fn iniciar_coleta(&mut self, fonte: Fonte) {
+        let Some(idioma) = self.idioma_escolhido else { return };
+        self.idioma_escolhido = None;
+        self.coleta = Some(Coleta::nova(idioma, fonte));
+        self.aviso = None;
+    }
+
+    /// Volta da coleta para a fonte, descartando os bits já lançados.
+    pub fn cancelar_coleta(&mut self) {
+        let Some(coleta) = self.coleta.take() else { return };
+        self.foco_fonte = coleta.fonte.indice();
+        self.idioma_escolhido = Some(coleta.idioma);
+    }
+
+    pub fn registrar_lancamento(&mut self, indice: usize) {
+        if let Some(coleta) = self.coleta.as_mut() {
+            coleta.registrar(indice);
+        }
+    }
+
+    pub fn desfazer_lancamento(&mut self) {
+        if let Some(coleta) = self.coleta.as_mut() {
+            coleta.desfazer();
+        }
+    }
+
+    pub fn mover_coleta(&mut self, delta: isize) {
+        if let Some(coleta) = self.coleta.as_mut() {
+            coleta.mover(delta);
+        }
+    }
+
+    pub fn coleta_completa(&self) -> bool {
+        self.coleta.as_ref().is_some_and(Coleta::completa)
+    }
+
+    /// Retira a coleta completa para o núcleo gerar a frase. A entropia sai
+    /// daqui e é zerada assim que vira `Mnemonic`.
+    pub fn tomar_coleta(&mut self) -> Option<Coleta> {
+        self.coleta.take()
     }
 
     pub fn guardar(
@@ -433,6 +625,8 @@ impl App {
         contas: Vec<Derivada>,
     ) {
         self.idioma_pendente = false;
+        self.idioma_escolhido = None;
+        self.coleta = None;
         self.importacao = None;
         self.analise = None;
         self.assinado = None;
@@ -775,6 +969,116 @@ mod testes {
         app.cancelar_idioma();
         app.abrir_idioma();
         assert_eq!(app.foco_idioma, 0, "a abertura seguinte não lembra o cursor");
+    }
+
+    #[test]
+    fn o_idioma_escolhido_abre_a_fonte_e_a_coleta() {
+        let mut app = App::novo();
+        app.abrir_idioma();
+        app.escolher_idioma(Language::Portuguese);
+        assert!(!app.idioma_pendente);
+        assert_eq!(app.idioma_escolhido, Some(Language::Portuguese));
+        assert_eq!(app.foco_fonte, 0, "o foco nasce em automático");
+
+        /* A fonte é uma tela no fluxo: trocar de aba por baixo não move. */
+        app.ir_para(Aba::Assinar);
+        assert_eq!(app.aba, Aba::Chave);
+        assert!(app.inicial);
+
+        app.mover_fonte(1);
+        assert_eq!(app.foco_fonte, 1);
+        app.mover_fonte(-1);
+        assert_eq!(app.foco_fonte, 0);
+        app.mover_fonte(-1);
+        assert_eq!(app.foco_fonte, Fonte::TODAS.len() - 1, "o foco circula");
+
+        app.iniciar_coleta(Fonte::Moeda);
+        let coleta = app.coleta.as_ref().expect("coleta");
+        assert_eq!(coleta.idioma, Language::Portuguese);
+        assert_eq!(coleta.fonte, Fonte::Moeda);
+        assert_eq!(coleta.n, 0);
+    }
+
+    #[test]
+    fn moeda_cara_e_coroa_registram_0_e_1_na_ordem_dos_bits() {
+        let mut c = Coleta::nova(Language::English, Fonte::Moeda);
+        assert_eq!(c.opcoes(), &["cara", "coroa"]);
+        assert_eq!(Fonte::Moeda.bit(0), Some(0), "cara registra 0");
+        assert_eq!(Fonte::Moeda.bit(1), Some(1), "coroa registra 1");
+        assert_eq!(Fonte::Moeda.bit(2), None, "moeda tem dois lançamentos");
+
+        /* Oito coroas enchem o primeiro byte; o nono bit abre o segundo, no
+           bit mais significativo, como em `entropia::de_bits`. */
+        for _ in 0..8 {
+            assert!(c.registrar(1));
+        }
+        assert_eq!(c.bits[0], 0xFF);
+        assert!(c.registrar(1));
+        assert!(c.registrar(0), "cara não acende bit");
+        assert_eq!(c.bits[0], 0xFF);
+        assert_eq!(c.bits[1], 0x80, "o nono lançamento abre o segundo byte");
+        assert_eq!(c.n, 10);
+    }
+
+    #[test]
+    fn dado_registra_1_2_3_como_0_e_4_5_6_como_1() {
+        let bits: Vec<Option<u8>> = (0..7).map(|i| Fonte::Dado.bit(i)).collect();
+        assert_eq!(
+            bits,
+            vec![Some(0), Some(0), Some(0), Some(1), Some(1), Some(1), None]
+        );
+        let mut c = Coleta::nova(Language::English, Fonte::Dado);
+        for i in 0..6 {
+            assert!(c.registrar(i));
+        }
+        assert_eq!(c.bits[0], 0b00011100, "os seis primeiros bits do byte");
+    }
+
+    #[test]
+    fn a_coleta_desfaz_o_ultimo_bit() {
+        let mut c = Coleta::nova(Language::English, Fonte::Moeda);
+        c.registrar(1);
+        c.registrar(1);
+        c.desfazer();
+        assert_eq!(c.n, 1);
+        assert_eq!(c.bits[0], 0x80, "o bit desfeito volta a zero");
+
+        c.desfazer();
+        c.desfazer();
+        assert_eq!(c.n, 0, "desfazer no vazio não faz nada");
+        assert_eq!(c.bits[0], 0x00);
+    }
+
+    #[test]
+    fn a_coleta_fecha_aos_256_lancamentos() {
+        let mut c = Coleta::nova(Language::English, Fonte::Dado);
+        for _ in 0..LANCAMENTOS {
+            assert!(c.registrar(5));
+        }
+        assert!(c.completa());
+        assert_eq!(&c.bits[..], &[0xFFu8; 32][..]);
+        assert!(!c.registrar(5), "depois dos 256 nada entra");
+        assert_eq!(c.n, LANCAMENTOS);
+    }
+
+    #[test]
+    fn cancelar_a_coleta_volta_para_a_fonte_do_mesmo_idioma() {
+        let mut app = App::novo();
+        app.abrir_idioma();
+        app.escolher_idioma(Language::English);
+        app.mover_fonte(2);
+        app.iniciar_coleta(Fonte::Dado);
+        app.registrar_lancamento(3);
+        assert_eq!(app.coleta.as_ref().expect("coleta").n, 1);
+
+        app.cancelar_coleta();
+        assert!(app.coleta.is_none(), "os bits pendentes caem");
+        assert_eq!(app.idioma_escolhido, Some(Language::English));
+        assert_eq!(app.foco_fonte, Fonte::Dado.indice(), "o foco fica na fonte escolhida");
+
+        app.voltar_idioma();
+        assert!(app.idioma_pendente);
+        assert!(app.idioma_escolhido.is_none());
     }
 
     #[test]
