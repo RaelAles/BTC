@@ -737,11 +737,13 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
             .unwrap_or_else(|| panic!("legenda ausente: {alvo}"))
     };
 
-    /* Frase secreta logo abaixo da grade; contador e idioma logo abaixo dela. */
+    /* Frase secreta a uma linha da grade e a uma linha das legendas. */
     let senha = pos("frase secreta:");
     let contador = pos("[ 0 de 24 palavras ]");
     let idioma = pos("[ idioma: todas as listas ]");
-    assert_eq!(contador, senha + 1, "o contador vem depois da frase secreta");
+    assert!(linhas[senha - 1].trim().is_empty(), "linha em branco depois da grade");
+    assert!(linhas[senha + 1].trim().is_empty(), "linha em branco antes das legendas");
+    assert_eq!(contador, senha + 2, "o contador vem depois da linha em branco");
     assert_eq!(idioma, contador + 1, "o idioma vem depois do contador");
     assert!(
         !corpo.contains("[ digite para ver sugestões ]"),
@@ -762,6 +764,73 @@ fn a_frase_secreta_e_as_legendas_ficam_centralizadas_em_sequencia() {
             "{alvo} centralizado: {esquerda} à esquerda, {direita} à direita"
         );
     }
+}
+
+#[test]
+fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
+    let mut app = App::novo();
+    app.claro = false;
+    app.abrir_importacao();
+    let (terminal, mapa) = desenhar(&app);
+    let t = tema::escuro();
+
+    let campo = |i: usize| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| match a {
+                Acao::FocarImportacao(CampoImportacao::Palavra(n)) if *n == i => Some(*r),
+                _ => None,
+            })
+            .expect("campo clicável")
+    };
+    /* Célula: ►01 — só o ► do foco fica em --support; o número é --accent. */
+    let primeiro = campo(0);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(primeiro.x, primeiro.y)),
+        t.support,
+        "o ► do foco"
+    );
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(primeiro.x + 1, primeiro.y)),
+        t.accent
+    );
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(primeiro.x + 2, primeiro.y)),
+        t.accent
+    );
+    let segundo = campo(1);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(segundo.x + 1, segundo.y)),
+        t.accent,
+        "número sem foco também é --accent"
+    );
+
+    /* A mesma cor dos botões. */
+    let botao = |alvo: Acao| {
+        mapa.acoes
+            .iter()
+            .find(|(a, _)| *a == alvo)
+            .map(|(_, r)| *r)
+            .expect("ação clicável")
+    };
+    for alvo in [Acao::ConfirmarImportacao, Acao::CancelarImportacao] {
+        let r = botao(alvo);
+        assert_eq!(
+            cor_da_celula(&terminal, Position::new(r.x, r.y)),
+            t.accent,
+            "rótulo de {alvo:?}"
+        );
+    }
+
+    /* O rótulo da frase secreta (e o valor digitado) seguem os botões. */
+    let senha = botao(Acao::FocarImportacao(CampoImportacao::Passphrase));
+    let linha = texto(&terminal, senha);
+    let desloc = linha.len() - linha.trim_start().len();
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(senha.x + desloc as u16, senha.y)),
+        t.accent,
+        "rótulo da frase secreta"
+    );
 }
 
 #[test]

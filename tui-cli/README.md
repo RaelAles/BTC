@@ -39,8 +39,10 @@ Dentro das telas: `r` mostra a frase, `x` mostra as `xprv`, `t` troca o tema.
 
 Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
-(1–8, 9–16, 17–24). Logo abaixo da grade ficam a frase secreta opcional, o
-contador e o idioma, os três centralizados; a frase secreta entra no PBKDF2.
+(1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
+a frase secreta opcional (que entra no PBKDF2); depois de outra linha em branco,
+vêm o contador e o idioma. As três faixas ficam centralizadas, e o número de
+cada palavra e a frase secreta usam a mesma cor dos botões.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
 começam com o texto; a primeira palavra consulta as dez listas e, a partir da
 segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
@@ -146,7 +148,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 48 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 49 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar
 ```
 
