@@ -137,11 +137,19 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
             Event::Mouse(mouse) => {
                 /* A roda anda de linha em linha; `rolar` já limita ao máximo
                 medido no último desenho, então quando tudo cabe ela não faz
-                nada. */
+                nada. O movimento do ponteiro só guarda a posição: o próximo
+                desenho acende o alvo sob o mouse (VG-EFE-08). */
                 match mouse.kind {
+                    MouseEventKind::Moved => {
+                        let posicao = (mouse.column, mouse.row);
+                        if estado.ponteiro != Some(posicao) {
+                            estado.ponteiro = Some(posicao);
+                        }
+                    }
                     MouseEventKind::ScrollUp => estado.rolar(-1),
                     MouseEventKind::ScrollDown => estado.rolar(1),
                     MouseEventKind::Down(MouseButton::Left) => {
+                        estado.ponteiro = Some((mouse.column, mouse.row));
                         let pos = ratatui::layout::Position::new(mouse.column, mouse.row);
                         if let Some(aba) = mapa.aba_em(pos) {
                             estado.ir_para(aba);

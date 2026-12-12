@@ -147,6 +147,7 @@ Transportado do CSS para o terminal:
 | `h2` em caixa alta, centralizado | título da tela |
 | `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
 | `[aria-current="page"]` (`--support`) | item do menu em vigor, com `►` |
+| `button:hover` (`--fg`, VG-EFE-08) | o rótulo em `--accent` sob o ponteiro troca por `--fg`, sem a transição de .15 s (o meio não anima); o alvo é o mesmo `Mapa` do clique, então o ponteiro acende exatamente o que o clique acerta; item em vigor (`--support`) e fora de alcance (`--dim`) ficam como estão |
 | `.field-box` | `+---+` em cima e embaixo do card; na importação, as 24 palavras viram células compactas de uma linha para caberem em três colunas |
 | `.data-table` | contas como itens: título e endereço inteiro, sem listra |
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |

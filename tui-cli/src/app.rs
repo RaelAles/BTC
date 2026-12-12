@@ -756,6 +756,10 @@ pub struct App {
     pub assinado_em: Option<PathBuf>,
     /// Caminho do PSBT importado, para o nome do assinado e a pasta.
     pub psbt_caminho: Option<PathBuf>,
+    /// Última posição do ponteiro (coluna, linha), quando o terminal informa
+    /// o movimento do mouse. O desenho acende o alvo que o clique acertaria
+    /// (VG-EFE-08); sai do mesmo `Mapa`, para hover e clique coincidirem.
+    pub ponteiro: Option<(u16, u16)>,
 }
 
 impl App {
@@ -788,6 +792,7 @@ impl App {
             assinado: None,
             assinado_em: None,
             psbt_caminho: None,
+            ponteiro: None,
         }
     }
 
