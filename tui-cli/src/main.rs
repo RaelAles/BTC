@@ -46,8 +46,9 @@ por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
 Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
-qualquer tela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo que passa da
-janela; na tela Chave ficam à vista a frase, os binários, o hex, as privadas e
+qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
+que passa da janela; na tela Chave ficam à vista a frase, os binários, o hex,
+as privadas e
 as públicas. Na tela
 Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
@@ -134,17 +135,24 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                 }
             }
             Event::Mouse(mouse) => {
-                if mouse.kind != MouseEventKind::Down(MouseButton::Left) {
-                    continue;
-                }
-                let pos = ratatui::layout::Position::new(mouse.column, mouse.row);
-                if let Some(aba) = mapa.aba_em(pos) {
-                    estado.ir_para(aba);
-                } else if let Some(acao) = mapa.acao_em(pos) {
-                    executar(&mut estado, acao);
-                    if estado.sair {
-                        return Ok(());
+                /* A roda anda de linha em linha; `rolar` já limita ao máximo
+                medido no último desenho, então quando tudo cabe ela não faz
+                nada. */
+                match mouse.kind {
+                    MouseEventKind::ScrollUp => estado.rolar(-1),
+                    MouseEventKind::ScrollDown => estado.rolar(1),
+                    MouseEventKind::Down(MouseButton::Left) => {
+                        let pos = ratatui::layout::Position::new(mouse.column, mouse.row);
+                        if let Some(aba) = mapa.aba_em(pos) {
+                            estado.ir_para(aba);
+                        } else if let Some(acao) = mapa.acao_em(pos) {
+                            executar(&mut estado, acao);
+                            if estado.sair {
+                                return Ok(());
+                            }
+                        }
                     }
+                    _ => {}
                 }
             }
             /* Colar a frase inteira é o caminho natural para restaurar uma
