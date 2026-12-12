@@ -534,7 +534,7 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   values identical; a test enforces it.
 - `Permissions-Policy` allows the camera for this origin only
   (`camera=(self)`), for the QR reader of the public key and of the
-  destination. The camera opens only after clicking “scan qr”, the frame is
+  destination. The camera opens only after clicking the field's “qr” button, the frame is
   downscaled and decoded in the page itself (`public/qr-local.js`, no
   third-party library), and the stream stops when the read finishes, the
   reader is closed, the screen changes or the tab is hidden. No frame, decoded
