@@ -4105,8 +4105,7 @@
       button: prefixo,
       panel: prefixo + '-panel',
       video: prefixo + '-video',
-      status: prefixo + '-status',
-      cancel: prefixo + '-cancel'
+      status: prefixo + '-status'
     };
   }
 
@@ -4125,8 +4124,24 @@
     });
   }
 
+  /* O mesmo botão dentro do campo abre e fecha o leitor: "qr" em repouso,
+     "x" enquanto a câmera está aberta. O rótulo inteiro vai no aria-label e a
+     chave fica guardada em `_i18nAttr`, para a troca de idioma não devolver
+     "ler qr" com o leitor aberto. */
+  function scanButton(kind, aberto) {
+    var botao = $(scanIds(kind).button);
+    if (!botao) return;
+    var chave = aberto ? 'cancelar' : 'ler qr';
+    botao.textContent = aberto ? 'x' : 'qr';
+    botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+    botao.setAttribute('aria-label', t(chave));
+    botao._i18nAttr = botao._i18nAttr || {};
+    botao._i18nAttr['aria-label'] = chave;
+  }
+
   function scanStop(focar) {
-    var ids = scan.kind ? scanIds(scan.kind) : null;
+    var kind = scan.kind;
+    var ids = kind ? scanIds(kind) : null;
     if (scan.timer) { clearInterval(scan.timer); scan.timer = 0; }
     if (scan.expire) { clearTimeout(scan.expire); scan.expire = 0; }
     if (scan.focusCheck) { clearTimeout(scan.focusCheck); scan.focusCheck = 0; }
@@ -4151,11 +4166,9 @@
     if (!ids) return;
     var painel = $(ids.panel);
     if (painel) painel.hidden = true;
+    scanButton(kind, false);
     var botao = $(ids.button);
-    if (botao) {
-      botao.hidden = false;
-      if (focar) botao.focus();
-    }
+    if (botao && focar) botao.focus();
   }
 
   function scanStart(kind) {
@@ -4167,12 +4180,9 @@
     scan.kind = kind;
     scan.video = video;
     painel.hidden = false;
+    scanButton(kind, true);
     var botao = $(ids.button);
-    if (botao) botao.hidden = true;
-    /* O botão que abriu o leitor sai de cena: o foco vai para o cancelar,
-       para o teclado não cair no body sem referência. */
-    var cancelar = $(ids.cancel);
-    if (cancelar) cancelar.focus();
+    if (botao) botao.focus();
     scanMessage(kind, 'aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.');
 
     /* Sem o decodificador carregado a câmera nem liga: abrir a câmera para
@@ -4326,11 +4336,12 @@
   }
 
   function scanWire(kind) {
-    var ids = scanIds(kind);
-    var botao = $(ids.button);
-    if (botao) botao.addEventListener('click', function () { scanStart(kind); });
-    var cancelar = $(ids.cancel);
-    if (cancelar) cancelar.addEventListener('click', function () { scanStop(true); });
+    var botao = $(scanIds(kind).button);
+    if (!botao) return;
+    botao.addEventListener('click', function () {
+      if (scan.kind === kind) scanStop(true);
+      else scanStart(kind);
+    });
   }
 
   function wire() {

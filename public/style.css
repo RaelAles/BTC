@@ -2312,7 +2312,6 @@
     line-height: 1;
     color: var(--accent);
   }
-  .scan-key[hidden] { display: none; }
   #xpub,
   #send-address { padding-right: 5ch; }
 
