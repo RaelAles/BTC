@@ -113,9 +113,20 @@
 
   /* Leitor de QR: estado da câmera. `kind` diz qual dos dois campos está
      sendo lido; vazio quer dizer leitor fechado. */
-  var scan = { kind: '', stream: null, timer: 0, video: null, canvas: null, context: null };
+  var scan = {
+    kind: '', stream: null, timer: 0, video: null, canvas: null, context: null,
+    expire: 0,        // desliga a câmera se ninguém ler dentro do prazo
+    focusCheck: 0     // confirma a perda de foco depois do blur
+  };
   var SCAN_INTERVAL_MS = 160;
   var SCAN_MAX_SIDE = 480;
+  /* Teto de exposição da câmera: aberta, ela desliga sozinha depois disso. O
+     prazo conta do fluxo, não do clique, para uma permissão demorada não
+     consumir a janela de leitura. */
+  var SCAN_TIMEOUT_MS = 45000;
+  /* O blur pode vir do próprio pedido de permissão (a caixa do navegador).
+     A perda de foco só vale se ainda estiver sem foco um instante depois. */
+  var SCAN_BLUR_GRACE_MS = 400;
 
   var state = {
     xpub: '',
@@ -224,6 +235,8 @@
     ["sem câmera neste aparelho.","no camera on this device.","no hay cámara en este dispositivo.","pas de caméra sur cet appareil.","nessuna fotocamera su questo dispositivo.","keine kamera auf diesem gerät.","geen camera op dit toestel.","no hi ha càmera en aquest aparell.","non hai cámara neste aparello."],
     ["permissão da câmera negada.","camera permission denied.","permiso de cámara denegado.","autorisation de la caméra refusée.","permesso della fotocamera negato.","kameraberechtigung verweigert.","cameratoestemming geweigerd.","permís de càmera denegat.","permiso da cámara denegado."],
     ["não foi possível abrir a câmera.","the camera could not be opened.","no se pudo abrir la cámara.","impossible d'ouvrir la caméra.","non è stato possibile aprire la fotocamera.","die kamera konnte nicht geöffnet werden.","de camera kon niet worden geopend.","no s'ha pogut obrir la càmera.","non foi posible abrir a cámara."],
+    ["leitura encerrada após {n} segundos sem qr.","reading stopped after {n} seconds without a qr code.","lectura detenida tras {n} segundos sin qr.","lecture arrêtée après {n} secondes sans qr.","lettura interrotta dopo {n} secondi senza qr.","lesen nach {n} sekunden ohne qr-code beendet.","lezen gestopt na {n} seconden zonder qr-code.","lectura aturada després de {n} segons sense qr.","lectura detida tras {n} segundos sen qr."],
+    ["leitura encerrada ao sair da página.","reading stopped when the page lost focus.","lectura detenida al salir de la página.","lecture arrêtée en quittant la page.","lettura interrotta uscendo dalla pagina.","lesen beim verlassen der seite beendet.","lezen gestopt bij het verlaten van de pagina.","lectura aturada en sortir de la pàgina.","lectura detida ao saír da páxina."],
     ["[ vazio ] nenhuma transação ainda.","[ empty ] no transactions yet.","[ vacío ] todavía no hay transacciones.","[ vide ] aucune transaction pour l'instant.","[ vuoto ] nessuna transazione per ora.","[ leer ] noch keine Transaktionen.","[ leeg ] nog geen transacties.","[ buit ] encara no hi ha transaccions.","[ baleiro ] aínda non hai transaccións."],
     ["SOBRE","ABOUT","ACERCA DE","À PROPOS","INFORMAZIONI","ÜBER","OVER","SOBRE","SOBRE"],
     ["o que é esta ferramenta","what this tool is","qué es esta herramienta","ce qu'est cet outil","cos'è questo strumento","was dieses Werkzeug ist","wat deze tool is","què és aquesta eina","que é esta ferramenta"],
@@ -4115,6 +4128,8 @@
   function scanStop(focar) {
     var ids = scan.kind ? scanIds(scan.kind) : null;
     if (scan.timer) { clearInterval(scan.timer); scan.timer = 0; }
+    if (scan.expire) { clearTimeout(scan.expire); scan.expire = 0; }
+    if (scan.focusCheck) { clearTimeout(scan.focusCheck); scan.focusCheck = 0; }
     if (scan.stream) {
       scan.stream.getTracks().forEach(function (faixa) {
         try { faixa.stop(); } catch (e) { /* a faixa já podia estar parada */ }
@@ -4123,6 +4138,11 @@
     }
     if (scan.video) {
       try { scan.video.srcObject = null; } catch (e) {}
+    }
+    /* O quadro do canvas é apagado na hora, em vez de esperar o coletor: é a
+       única cópia que este código segura. */
+    if (scan.canvas) {
+      try { scan.canvas.width = 0; scan.canvas.height = 0; } catch (e) {}
     }
     scan.video = null;
     scan.canvas = null;
@@ -4183,6 +4203,9 @@
       var iniciado = video.play();
       if (iniciado && iniciado.catch) iniciado.catch(function () {});
       scan.timer = setInterval(scanFrame, SCAN_INTERVAL_MS);
+      /* A câmera não fica ligada sem limite: se ninguém ler dentro do prazo,
+         scanExpire fecha o leitor e a faixa é encerrada. */
+      scan.expire = setTimeout(scanExpire, SCAN_TIMEOUT_MS);
     }).catch(function (erro) {
       if (scan.kind !== kind) return;
       var nome = erro && erro.name ? erro.name : '';
@@ -4274,6 +4297,32 @@
     scheduleAutoLoad();
     scanStop(false);
     campo.focus();
+  }
+
+  /* O aviso depois que a câmera se desliga sozinha vai para a linha da tela
+     que já anuncia o estado daquele campo, e não para o painel, que fecha. */
+  function scanNotice(kind, key, vars) {
+    var spec = msg(key, vars);
+    if (kind === 'address') setSendStatus('', spec);
+    else setStatus('', spec);
+  }
+
+  function scanExpire() {
+    var kind = scan.kind;
+    if (!kind) return;
+    var tinhaFluxo = !!scan.stream;
+    scanStop(true);
+    if (tinhaFluxo) {
+      scanNotice(kind, 'leitura encerrada após {n} segundos sem qr.', { n: Math.round(SCAN_TIMEOUT_MS / 1000) });
+    }
+  }
+
+  function scanBlur() {
+    var kind = scan.kind;
+    if (!kind) return;
+    var tinhaFluxo = !!scan.stream;
+    scanStop(true);
+    if (tinhaFluxo) scanNotice(kind, 'leitura encerrada ao sair da página.');
   }
 
   function scanWire(kind) {
@@ -4587,6 +4636,19 @@
     scanWire('address');
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && scan.kind) scanStop(false);
+    });
+    /* Janela sem foco também desliga a câmera, mas só depois de confirmar:
+       o próprio pedido de permissão pode tirar o foco por um instante. */
+    window.addEventListener('blur', function () {
+      if (!scan.kind) return;
+      if (scan.focusCheck) clearTimeout(scan.focusCheck);
+      scan.focusCheck = setTimeout(function () {
+        scan.focusCheck = 0;
+        if (scan.kind && !document.hasFocus()) scanBlur();
+      }, SCAN_BLUR_GRACE_MS);
+    });
+    window.addEventListener('focus', function () {
+      if (scan.focusCheck) { clearTimeout(scan.focusCheck); scan.focusCheck = 0; }
     });
 
     /* ------------------------------------------ transmitir (psbt assinado) */
