@@ -309,13 +309,10 @@ fn desenhar_menu(
         || app.importacao.is_some()
         || app.seletor.is_some();
     for (aba, r) in &abas {
-        let atual = !modal && *aba == app.aba;
-        /* O `►` segue o foco das setas; a aba em vigor continua marcada pela
-        cor, mesmo quando o foco já desceu para o `sair`. */
+        /* Um só item da coluna fica verde: o que está em foco. Os demais são
+        --accent, como todo controle do sistema. Nada de fundo preenchido. */
         let em_foco = !modal && Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
-        /* Item em vigor: --support e o marcador. Os demais: --accent, como
-        todo controle do sistema. Nada de fundo preenchido. */
-        let cor = if atual { t.support } else { t.accent };
+        let cor = if em_foco { t.support } else { t.accent };
         let marcador = if em_foco { "►" } else { " " };
         f.render_widget(
             Paragraph::new(Line::from(format!(

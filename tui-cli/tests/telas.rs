@@ -268,6 +268,17 @@ fn o_sair_em_foco_fica_verde_e_explica_o_apagamento_da_sessao() {
         "o sair em foco fica verde, como os outros botões"
     );
 
+    /* Um só item verde na coluna: as abas voltam a --accent quando o foco
+    desce para o sair. */
+    for (rotulo, (_, area)) in [("CHAVE", mapa.abas[0]), ("ASSINAR", mapa.abas[1])] {
+        let coluna = coluna_do_rotulo(&terminal, area, rotulo).expect("rótulo da aba");
+        assert_eq!(
+            cor_da_celula(&terminal, Position::new(coluna, area.y)),
+            tema::escuro().accent,
+            "{rotulo} não é o item em foco"
+        );
+    }
+
     /* A janela central troca o conteúdo: explica que nada é guardado e que
     tudo é apagado ao sair, no lugar da chave ou do PSBT. */
     let corpo = texto(&terminal, conteudo());
