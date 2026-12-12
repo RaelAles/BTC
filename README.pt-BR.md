@@ -532,8 +532,8 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   A câmera abre apenas no clique no botão “qr” do campo, o quadro é reduzido e
   decodificado na própria página (`public/qr-local.js`, sem biblioteca de
   terceiro) e a transmissão termina quando a leitura acaba, o leitor é
-  fechado, a tela muda ou a aba fica oculta. Nenhum quadro, texto lido ou
-  imagem sai do aparelho.
+  fechado, a tela muda, a aba fica oculta, a janela perde o foco ou passam 45
+  segundos sem leitura. Nenhum quadro, texto lido ou imagem sai do aparelho.
 - Os bundles `public/dist/app.min.js`, `wallet-local.min.js`, `qr-local.min.js`,
   `fontes.min.css` e `style.min.css` usam SRI em `public/index.html`. As faces
   em `/fontes/*.woff2` não levam SRI, porque quem as busca é o `@font-face`; o
