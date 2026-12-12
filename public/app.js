@@ -232,7 +232,6 @@
     ["ler qr","scan qr","leer qr","lire qr","leggi qr","qr lesen","qr lezen","llegir qr","ler qr"],
     ["leitor de qr","qr reader","lector de qr","lecteur de qr","lettore qr","qr-leser","qr-lezer","lector de qr","lector de qr"],
     ["aponte a câmera para o qr.","point the camera at the qr code.","apunta la cámara al qr.","pointez la caméra vers le qr.","inquadra il qr.","richte die kamera auf den qr-code.","richt de camera op de qr-code.","apunta la càmera al qr.","apunta a cámara ao qr."],
-    ["a leitura acontece no aparelho e a imagem não é enviada.","the reading happens on the device and the image is not sent.","la lectura ocurre en el dispositivo y la imagen no se envía.","la lecture se fait sur l'appareil et l'image n'est pas envoyée.","la lettura avviene sul dispositivo e l'immagine non viene inviata.","das lesen geschieht auf dem gerät und das bild wird nicht gesendet.","het lezen gebeurt op het toestel en de afbeelding wordt niet verstuurd.","la lectura passa a l'aparell i la imatge no s'envia.","a lectura acontece no aparello e a imaxe non se envía."],
     ["sem câmera neste aparelho.","no camera on this device.","no hay cámara en este dispositivo.","pas de caméra sur cet appareil.","nessuna fotocamera su questo dispositivo.","keine kamera auf diesem gerät.","geen camera op dit toestel.","no hi ha càmera en aquest aparell.","non hai cámara neste aparello."],
     ["permissão da câmera negada.","camera permission denied.","permiso de cámara denegado.","autorisation de la caméra refusée.","permesso della fotocamera negato.","kameraberechtigung verweigert.","cameratoestemming geweigerd.","permís de càmera denegat.","permiso da cámara denegado."],
     ["não foi possível abrir a câmera.","the camera could not be opened.","no se pudo abrir la cámara.","impossible d'ouvrir la caméra.","non è stato possibile aprire la fotocamera.","die kamera konnte nicht geöffnet werden.","de camera kon niet worden geopend.","no s'ha pogut obrir la càmera.","non foi posible abrir a cámara."],
@@ -4106,7 +4105,8 @@
       button: prefixo,
       panel: prefixo + '-panel',
       video: prefixo + '-video',
-      status: prefixo + '-status'
+      status: prefixo + '-status',
+      field: kind === 'address' ? '#send-address' : '#xpub'
     };
   }
 
@@ -4134,6 +4134,16 @@
     botao.setAttribute('aria-label', t(chave));
     botao._i18nAttr = botao._i18nAttr || {};
     botao._i18nAttr['aria-label'] = chave;
+  }
+
+  /* Enquanto a câmera está aberta o campo fica desativado: o valor continua
+     à vista (e é o próprio leitor que o preenche), mas teclado, colagem e
+     autofill não mexem nele por acidente. O botão dentro da caixa não é
+     desativado — é por ele que se fecha o leitor. */
+  function scanLock(kind, travado) {
+    var campo = $(scanIds(kind).field);
+    if (!campo) return;
+    campo.disabled = travado;
   }
 
   function scanStop(focar) {
@@ -4164,6 +4174,7 @@
     var painel = $(ids.panel);
     if (painel) painel.hidden = true;
     scanButton(kind, false);
+    scanLock(kind, false);
     var botao = $(ids.button);
     if (botao && focar) botao.focus();
   }
@@ -4178,8 +4189,11 @@
     scan.video = video;
     painel.hidden = false;
     scanButton(kind, true);
+    /* O foco vai para o botão antes de desativar o campo: um campo com foco
+       que fica `disabled` devolve o foco ao body (VG-BOT-09). */
     var botao = $(ids.button);
     if (botao) botao.focus();
+    scanLock(kind, true);
     scanMessage(kind, 'aponte a câmera para o qr.');
 
     /* Sem o decodificador carregado a câmera nem liga: abrir a câmera para
