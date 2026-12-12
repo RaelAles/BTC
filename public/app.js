@@ -231,7 +231,8 @@
     ["tentar de novo","try again","intentar de nuevo","réessayer","riprova","erneut versuchen","opnieuw proberen","tornar-ho a provar","tentar de novo"],
     ["ler qr","scan qr","leer qr","lire qr","leggi qr","qr lesen","qr lezen","llegir qr","ler qr"],
     ["leitor de qr","qr reader","lector de qr","lecteur de qr","lettore qr","qr-leser","qr-lezer","lector de qr","lector de qr"],
-    ["aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.","point the camera at the qr code. the reading happens on the device and the image is not sent.","apunta la cámara al qr. la lectura ocurre en el dispositivo y la imagen no se envía.","pointez la caméra vers le qr. la lecture se fait sur l'appareil et l'image n'est pas envoyée.","inquadra il qr con la fotocamera. la lettura avviene sul dispositivo e l'immagine non viene inviata.","richte die kamera auf den qr-code. das lesen geschieht auf dem gerät und das bild wird nicht gesendet.","richt de camera op de qr-code. het lezen gebeurt op het toestel en de afbeelding wordt niet verstuurd.","apunta la càmera al qr. la lectura passa a l'aparell i la imatge no s'envia.","apunta a cámara ao qr. a lectura acontece no aparello e a imaxe non se envía."],
+    ["aponte a câmera para o qr.","point the camera at the qr code.","apunta la cámara al qr.","pointez la caméra vers le qr.","inquadra il qr.","richte die kamera auf den qr-code.","richt de camera op de qr-code.","apunta la càmera al qr.","apunta a cámara ao qr."],
+    ["a leitura acontece no aparelho e a imagem não é enviada.","the reading happens on the device and the image is not sent.","la lectura ocurre en el dispositivo y la imagen no se envía.","la lecture se fait sur l'appareil et l'image n'est pas envoyée.","la lettura avviene sul dispositivo e l'immagine non viene inviata.","das lesen geschieht auf dem gerät und das bild wird nicht gesendet.","het lezen gebeurt op het toestel en de afbeelding wordt niet verstuurd.","la lectura passa a l'aparell i la imatge no s'envia.","a lectura acontece no aparello e a imaxe non se envía."],
     ["sem câmera neste aparelho.","no camera on this device.","no hay cámara en este dispositivo.","pas de caméra sur cet appareil.","nessuna fotocamera su questo dispositivo.","keine kamera auf diesem gerät.","geen camera op dit toestel.","no hi ha càmera en aquest aparell.","non hai cámara neste aparello."],
     ["permissão da câmera negada.","camera permission denied.","permiso de cámara denegado.","autorisation de la caméra refusée.","permesso della fotocamera negato.","kameraberechtigung verweigert.","cameratoestemming geweigerd.","permís de càmera denegat.","permiso da cámara denegado."],
     ["não foi possível abrir a câmera.","the camera could not be opened.","no se pudo abrir la cámara.","impossible d'ouvrir la caméra.","non è stato possibile aprire la fotocamera.","die kamera konnte nicht geöffnet werden.","de camera kon niet worden geopend.","no s'ha pogut obrir la càmera.","non foi posible abrir a cámara."],
@@ -1038,7 +1039,8 @@
     if (spec && (spec.kind === 'ok' || spec.kind === 'error')) el.classList.add(spec.kind);
   }
   function paintStatuses() {
-    ['#status', '#send-status', '#broadcast-status', '#tx-boost-status'].forEach(function (sel) {
+    ['#status', '#send-status', '#broadcast-status', '#tx-boost-status',
+      '#xpub-scan-status', '#send-address-scan-status'].forEach(function (sel) {
       paintStatusTo($(sel));
     });
   }
@@ -1424,7 +1426,6 @@
     syncLangButton();
     updateThemeButton();
     paintStatuses();
-    paintScanMessages();
     /* sem dados, o resumo do histórico é texto de estado (idle, carregando ou
        erro): volta ao idioma novo em vez de ficar com o texto de origem. */
     if (!state.data) syncHistoryState();
@@ -4109,19 +4110,15 @@
     };
   }
 
-  /* Recado do leitor: guarda a chave, não o texto, para a troca de idioma
-     redesenhar o mesmo estado (VG-IDI-02). */
-  function scanMessage(kind, key) {
+  /* Recado do leitor: é a mesma linha de recado do formulário (VG-FRM-06),
+     com o marcador neutro `[ ... ]` enquanto a câmera está aberta e
+     `[ erro ]` no tom de erro. Guarda a chave, não o texto, para a troca de
+     idioma redesenhar o mesmo estado (VG-IDI-02). */
+  function scanMessage(kind, key, erro) {
     var el = $(scanIds(kind).status);
-    if (el) {
-      el._scanKey = key || '';
-      el.textContent = key ? t(key) : '';
-    }
-  }
-  function paintScanMessages() {
-    $$('.scan .note').forEach(function (el) {
-      el.textContent = el._scanKey ? t(el._scanKey) : '';
-    });
+    if (!el) return;
+    el._statusSpec = key ? { kind: erro ? 'error' : '', key: key } : null;
+    paintStatusTo(el);
   }
 
   /* O mesmo botão dentro do campo abre e fecha o leitor: "qr" em repouso,
@@ -4183,17 +4180,17 @@
     scanButton(kind, true);
     var botao = $(ids.button);
     if (botao) botao.focus();
-    scanMessage(kind, 'aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.');
+    scanMessage(kind, 'aponte a câmera para o qr.');
 
     /* Sem o decodificador carregado a câmera nem liga: abrir a câmera para
        não fazer nada é o pior dos dois mundos. */
     if (!window.QR_LOCAL) {
-      scanMessage(kind, 'não foi possível abrir a câmera.');
+      scanMessage(kind, 'não foi possível abrir a câmera.', true);
       return;
     }
     var midia = navigator.mediaDevices;
     if (!midia || !midia.getUserMedia) {
-      scanMessage(kind, 'sem câmera neste aparelho.');
+      scanMessage(kind, 'sem câmera neste aparelho.', true);
       return;
     }
     midia.getUserMedia({
@@ -4220,11 +4217,11 @@
       if (scan.kind !== kind) return;
       var nome = erro && erro.name ? erro.name : '';
       if (nome === 'NotAllowedError' || nome === 'SecurityError') {
-        scanMessage(kind, 'permissão da câmera negada.');
+        scanMessage(kind, 'permissão da câmera negada.', true);
       } else if (nome === 'NotFoundError' || nome === 'DevicesNotFoundError' || nome === 'OverconstrainedError') {
-        scanMessage(kind, 'sem câmera neste aparelho.');
+        scanMessage(kind, 'sem câmera neste aparelho.', true);
       } else {
-        scanMessage(kind, 'não foi possível abrir a câmera.');
+        scanMessage(kind, 'não foi possível abrir a câmera.', true);
       }
     });
   }
@@ -4273,7 +4270,7 @@
     if (kind === 'address') {
       var pagamento = parseBip21(bruto);
       if (!pagamento) {
-        scanMessage(kind, 'destino inválido: use um endereço bc1…, 1… ou 3….');
+        scanMessage(kind, 'destino inválido: use um endereço bc1…, 1… ou 3….', true);
         return;
       }
       var endereco = $('#send-address');
@@ -4295,7 +4292,7 @@
     if (!chave.value || problema) {
       scanMessage(kind, problema
         ? (problema.key || 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.')
-        : 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.');
+        : 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.', true);
       return;
     }
     var campo = $('#xpub');
