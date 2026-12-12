@@ -534,11 +534,12 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   values identical; a test enforces it.
 - `Permissions-Policy` allows the camera for this origin only
   (`camera=(self)`), for the QR reader of the public key and of the
-  destination. The camera opens only after clicking the field's “qr” button, the frame is
-  downscaled and decoded in the page itself (`public/qr-local.js`, no
-  third-party library), and the stream stops when the read finishes, the
-  reader is closed, the screen changes or the tab is hidden. No frame, decoded
-  text or image leaves the device.
+  destination. The camera opens only after clicking the field's “qr” button,
+  the frame is downscaled and decoded in the page itself (`public/qr-local.js`,
+  no third-party library), and the stream stops when the read finishes, the
+  reader is closed, the screen changes, the tab is hidden, the window loses
+  focus or 45 seconds pass without a read. No frame, decoded text or image
+  leaves the device.
 - The `public/dist/app.min.js`, `wallet-local.min.js`, `qr-local.min.js`,
   `fontes.min.css` and `style.min.css` bundles use SRI in `public/index.html`.
   The faces under `/fontes/*.woff2` carry no SRI because the `@font-face`
