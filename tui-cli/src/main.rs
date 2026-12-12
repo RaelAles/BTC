@@ -346,10 +346,18 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 executar(estado, Acao::AssinarPsbt);
             }
         }
-        KeyCode::Char('i') if estado.aba == Aba::Chave => estado.abrir_importacao(),
-        KeyCode::PageDown if estado.aba == Aba::Chave => estado.rolar_chave(10),
-        KeyCode::PageUp if estado.aba == Aba::Chave => estado.rolar_chave(-10),
-        KeyCode::Char('f') if estado.aba == Aba::Assinar => estado.abrir_seletor(),
+        KeyCode::Char('i') if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
+            estado.abrir_importacao();
+        }
+        KeyCode::PageDown if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
+            estado.rolar_chave(10);
+        }
+        KeyCode::PageUp if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
+            estado.rolar_chave(-10);
+        }
+        KeyCode::Char('f') if estado.aba == Aba::Assinar && !estado.sair_em_foco() => {
+            estado.abrir_seletor();
+        }
         KeyCode::Char('t') => estado.claro = !estado.claro,
         _ => {}
     }
