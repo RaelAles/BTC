@@ -4150,7 +4150,7 @@
     var botao = $(ids.button);
     if (botao) botao.hidden = true;
     /* O botão que abriu o leitor sai de cena: o foco vai para o cancelar,
-       para o teclado não cair no body (VG-ACR-03). */
+       para o teclado não cair no body sem referência. */
     var cancelar = $(ids.cancel);
     if (cancelar) cancelar.focus();
     scanMessage(kind, 'aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.');
