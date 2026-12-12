@@ -529,7 +529,7 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   mantêm esses nove valores iguais; um teste confere.
 - A `Permissions-Policy` libera a câmera só para a própria origem
   (`camera=(self)`), por causa do leitor de QR da chave pública e do destino.
-  A câmera abre apenas no clique em “ler qr”, o quadro é reduzido e
+  A câmera abre apenas no clique no botão “qr” do campo, o quadro é reduzido e
   decodificado na própria página (`public/qr-local.js`, sem biblioteca de
   terceiro) e a transmissão termina quando a leitura acaba, o leitor é
   fechado, a tela muda ou a aba fica oculta. Nenhum quadro, texto lido ou
