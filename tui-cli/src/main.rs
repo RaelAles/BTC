@@ -45,9 +45,10 @@ Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
-Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Na
-tela Chave, `PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários, hex,
-privadas e públicas. Na tela
+Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
+qualquer tela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo que passa da
+janela; na tela Chave ficam à vista a frase, os binários, o hex, as privadas e
+as públicas. Na tela
 Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
@@ -169,6 +170,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Right => estado.avancar_importacao(),
             KeyCode::Left => estado.retroceder_importacao(),
             KeyCode::Backspace => estado.apagar_importacao(),
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Char(c) => estado.digitar_importacao(c),
             _ => {}
@@ -183,6 +186,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Enter => estado.escolher_no_seletor(),
             KeyCode::Up => estado.mover_seletor(-1),
             KeyCode::Down => estado.mover_seletor(1),
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             _ => {}
@@ -210,6 +215,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Down | KeyCode::Tab => estado.mover_coleta(1),
             KeyCode::Left => estado.mover_coluna_coleta(-1),
             KeyCode::Right => estado.mover_coluna_coleta(1),
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char(digito) => {
                 if let Some(n) = digito.to_digit(10) {
                     if n >= 1 {
@@ -232,6 +239,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Up | KeyCode::BackTab => estado.mover_fonte(-1),
             KeyCode::Down | KeyCode::Tab => estado.mover_fonte(1),
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('1') => escolher_fonte(estado, Fonte::Automatico),
             KeyCode::Char('2') => escolher_fonte(estado, Fonte::Moeda),
             KeyCode::Char('3') => escolher_fonte(estado, Fonte::Dado),
@@ -266,6 +275,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Down | KeyCode::Tab => {
                 estado.foco_idioma = (estado.foco_idioma + 1) % ui::ITENS_IDIOMA;
             }
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('q') => return true,
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             _ => {}
@@ -278,6 +289,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     if estado.sobre {
         match codigo {
             KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => estado.fechar_sobre(),
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
             KeyCode::Char('t') => estado.claro = !estado.claro,
             _ => {}
@@ -297,6 +310,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
             KeyCode::Down | KeyCode::Tab => {
                 estado.foco_inicial = (estado.foco_inicial + 1) % 4;
             }
+            KeyCode::PageUp => estado.rolar_pagina(-1),
+            KeyCode::PageDown => estado.rolar_pagina(1),
             KeyCode::Char('1') => {
                 estado.foco_inicial = 0;
                 executar(estado, Acao::IniciarGerar);
@@ -345,12 +360,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 executar(estado, Acao::AssinarPsbt);
             }
         }
-        KeyCode::PageDown if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
-            estado.rolar_chave(10);
-        }
-        KeyCode::PageUp if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
-            estado.rolar_chave(-10);
-        }
+        KeyCode::PageDown => estado.rolar_pagina(1),
+        KeyCode::PageUp => estado.rolar_pagina(-1),
         KeyCode::Char('f') if estado.aba == Aba::Assinar && !estado.sair_em_foco() => {
             estado.abrir_seletor();
         }
@@ -396,6 +407,7 @@ fn executar(estado: &mut App, acao: Acao) {
             }
         }
         Acao::Tema => estado.claro = !estado.claro,
+        Acao::Rolar(direcao) => estado.rolar_pagina(direcao),
     }
 }
 

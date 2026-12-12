@@ -63,14 +63,15 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | Assinar | clique | `2` |
 | Sair | clique | `3`, `q`, `Esc` |
 
-Dentro das telas: `t` troca o tema; na tela Chave, `PgUp`/`PgDn` rolam o
-conteúdo.
+Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
+janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto: a impressão
 digital, a frase mnemônica, os 256 bits da entropia em binário e em
 hexadecimal, as chaves privadas e públicas das quatro contas.
-Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` rolam em vez de a
-tela cortar uma chave ao meio; o rodapé lembra os dois atalhos.
+Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
+rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
+atalhos.
 
 `Restaurar`, na abertura, importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
@@ -116,9 +117,10 @@ da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
 Quatro consequências do terminal que valem saber:
 
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
-- as chaves estendidas têm 111 caracteres e quebram conforme a largura; a tela
-  Chave rola com `PgUp`/`PgDn`, então o conteúdo inteiro fica alcançável — a
-  rolagem anda de linha em linha, então a janela pode cortar uma chave ao meio;
+- as chaves estendidas têm 111 caracteres e quebram conforme a largura; as
+  telas rolam com `PgUp`/`PgDn` e as setas ▲/▼, então o conteúdo inteiro fica
+  alcançável — a rolagem anda de linha em linha, então a janela pode cortar
+  uma chave ao meio;
 - o que é desenhado fica no *scrollback* do terminal. A frase e as chaves
   privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
   digita — limpe o terminal ao terminar;
@@ -153,6 +155,7 @@ Transportado do CSS para o terminal:
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e o seletor em tela: pastas primeiro, `..` para voltar, foco em `--support` |
 | `.review-readout` / `.data-table` | revisão do PSBT: saída/destino, troco/endereço, taxa, vsize, locktime e sequência |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
+| `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
 | botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
@@ -204,7 +207,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 75 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 95 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
 cargo run --locked           # abre na tela gerar / restaurar / sobre / sair
 ```
 

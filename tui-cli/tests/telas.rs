@@ -1138,24 +1138,38 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
 }
 
 #[test]
-fn a_tela_sobre_avisa_e_deixa_o_voltar_no_terminal_minimo() {
-    /* No tamanho mínimo aceito o texto não cabe: a tela diz isso e o voltar
-    continua desenhado e clicável, em vez de sumir com os dois. */
+fn a_tela_sobre_rola_e_deixa_o_voltar_no_terminal_minimo() {
+    /* No tamanho mínimo aceito o texto não cabe: a tela rola com as setas e
+    PgUp/PgDn, e o voltar aparece no fim da rolagem, desenhado e clicável. */
     let mut app = App::novo();
     app.abrir_sobre();
     let (terminal, mapa) = desenhar_em(&app, ui::MINIMO.0, ui::MINIMO.1);
     let tela = texto(&terminal, Rect::new(0, 0, ui::MINIMO.0, ui::MINIMO.1));
+    assert!(tela.contains("▼"), "a seta de que há texto abaixo:\n{tela}");
     assert!(
-        tela.contains("[ ... ]"),
-        "o recado de que o texto não cabe:\n{tela}"
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)),
+        "a seta de baixo é clicável"
     );
     assert!(
+        !tela.contains("VOLTAR"),
+        "o fim não aparece de uma vez:\n{tela}"
+    );
+
+    /* Rola até o fim: o voltar entra e continua clicável. */
+    app.rolar(1000);
+    let (terminal, mapa) = desenhar_em(&app, ui::MINIMO.0, ui::MINIMO.1);
+    let tela = texto(&terminal, Rect::new(0, 0, ui::MINIMO.0, ui::MINIMO.1));
+    assert!(
         tela.contains("VOLTAR"),
-        "o voltar continua na tela:\n{tela}"
+        "o voltar no fim da rolagem:\n{tela}"
     );
     assert!(
         mapa.acoes.iter().any(|(a, _)| *a == Acao::FecharSobre),
         "o voltar continua clicável"
+    );
+    assert!(
+        tela.contains("▲"),
+        "no fim da rolagem a seta de cima aparece:\n{tela}"
     );
 }
 
@@ -1249,7 +1263,7 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
     );
 
     /* PgDn até o fim: o resto da chave fica alcançável, inteiro. */
-    app.rolar_chave(100);
+    app.rolar(100);
     let (terminal, _) = desenhar(&app);
     let fim = texto(&terminal, conteudo());
     assert!(
@@ -1280,6 +1294,172 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
     assert!(
         ultima_chave.ends_with(ultima_util),
         "a última linha da rolagem não é o fim da chave: {ultima_util:?}\n{fim}"
+    );
+}
+
+#[test]
+fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
+    /* Em terminal curto todo o conteúdo passa da altura: cada tela mostra o ▼
+    na última coluna do conteúdo e devolve o alvo de clique da seta. O tamanho
+    muda por tela porque a lista de arquivos e a revisão do PSBT têm respiros
+    próprios no alto e no fim. */
+    let mut casos: Vec<(&str, App, u16)> = Vec::new();
+    casos.push(("inicial", App::novo(), 12));
+
+    let mut sobre = App::novo();
+    sobre.abrir_sobre();
+    casos.push(("sobre", sobre, 12));
+
+    let mut sair = App::novo();
+    sair.ir_para(Aba::Assinar);
+    sair.mover_foco_menu(1);
+    casos.push(("sair", sair, 12));
+
+    let mut idioma = App::novo();
+    idioma.abrir_idioma();
+    casos.push(("idioma", idioma, 12));
+
+    let mut fonte = App::novo();
+    fonte.abrir_idioma();
+    fonte.escolher_idioma(Language::English);
+    casos.push(("fonte", fonte, 12));
+
+    let mut coleta = App::novo();
+    coleta.escolher_idioma(Language::English);
+    coleta.iniciar_coleta(Fonte::Dado);
+    casos.push(("coleta", coleta, 12));
+
+    let mut importar = App::novo();
+    importar.abrir_importacao();
+    casos.push(("importar", importar, 12));
+
+    let mut chave = App::novo();
+    com_chave(&mut chave);
+    casos.push(("chave", chave, 12));
+
+    let mut assinar = App::novo();
+    com_chave(&mut assinar);
+    assinar.ir_para(Aba::Assinar);
+    casos.push(("assinar", assinar, 13));
+
+    let dir = pasta_temporaria("setas-seletor");
+    fs::write(dir.join("a.psbt"), "x").expect("arquivo");
+    let mut arquivo = App::novo();
+    arquivo.inicial = false;
+    arquivo.seletor = Some(Seletor::novo(dir));
+    casos.push(("arquivo", arquivo, 16));
+
+    for (nome, app, altura) in casos {
+        let (terminal, mapa) = desenhar_em(&app, LARGURA, altura);
+        let tela = texto(&terminal, Rect::new(0, 0, LARGURA, altura));
+        assert!(
+            tela.contains('▼'),
+            "{nome}: falta a seta de que há conteúdo abaixo:\n{tela}"
+        );
+        let (_, seta) = mapa
+            .acoes
+            .iter()
+            .find(|(a, _)| *a == Acao::Rolar(1))
+            .unwrap_or_else(|| panic!("{nome}: sem alvo de clique para o ▼"));
+        assert!(
+            texto(&terminal, *seta).contains('▼'),
+            "{nome}: o alvo do ▼ não cobre a seta"
+        );
+    }
+}
+
+#[test]
+fn o_clique_na_seta_manda_na_propria_coluna_e_rola_a_pagina() {
+    /* A seta fica no respiro da direita, fora dos retângulos dos itens: no
+    ponto dela o mapa devolve a rolagem, nunca o item da mesma linha. */
+    let app = App::novo();
+    let (terminal, mapa) = desenhar_em(&app, LARGURA, 12);
+    let seta = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::Rolar(1)).then_some(*r))
+        .expect("seta de baixo");
+    assert!(texto(&terminal, seta).contains('▼'));
+    assert_eq!(
+        mapa.acao_em(Position::new(seta.x, seta.y)),
+        Some(Acao::Rolar(1)),
+        "a coluna da seta não aciona o item da linha"
+    );
+
+    /* Na tela Chave a rolagem desce, acende o ▲ e, no fim, apaga o ▼. */
+    let mut app = App::novo();
+    com_chave(&mut app);
+    let (_, mapa) = desenhar(&app);
+    let seta = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::Rolar(1)).then_some(*r))
+        .expect("seta de baixo");
+    assert_eq!(
+        seta.x,
+        LARGURA - 1,
+        "a seta fica na coluna final do conteúdo, sem cobrir texto"
+    );
+
+    app.rolar_pagina(1);
+    let (_, mapa) = desenhar(&app);
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(-1)),
+        "depois de descer, o ▲ aparece"
+    );
+
+    for _ in 0..40 {
+        app.rolar_pagina(1);
+    }
+    let (_, mapa) = desenhar(&app);
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(-1)),
+        "no fim, o ▲ continua"
+    );
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)),
+        "no fim, o ▼ some"
+    );
+}
+
+#[test]
+fn a_rolagem_volta_ao_topo_quando_a_tela_muda() {
+    let mut app = App::novo();
+    app.abrir_sobre();
+    let (_, mapa) = desenhar_em(&app, LARGURA, 12);
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)));
+    app.rolar(1000);
+    let (_, mapa) = desenhar_em(&app, LARGURA, 12);
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(-1)));
+
+    app.fechar_sobre();
+    desenhar_em(&app, LARGURA, 12);
+    app.abrir_sobre();
+    desenhar_em(&app, LARGURA, 12);
+    assert_eq!(app.rolagem.get(), 0, "a tela reabre no alto");
+}
+
+#[test]
+fn a_seta_do_seletor_rola_a_lista_e_leva_o_cursor() {
+    let dir = pasta_temporaria("setas-lista");
+    for i in 0..6 {
+        fs::write(dir.join(format!("{i}.psbt")), "x").expect("arquivo");
+    }
+    let mut app = App::novo();
+    app.inicial = false;
+    app.seletor = Some(Seletor::novo(dir));
+
+    let (_, mapa) = desenhar_em(&app, LARGURA, 18);
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)));
+    assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
+
+    app.rolar_pagina(1);
+    let (_, mapa) = desenhar_em(&app, LARGURA, 18);
+    let sel = app.seletor.as_ref().expect("seletor");
+    assert!(sel.cursor > 0, "o cursor acompanha a janela");
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(-1)),
+        "depois de descer, o ▲ aparece"
     );
 }
 
@@ -1342,6 +1522,8 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         let esperado = match acao {
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
+            Acao::Rolar(-1) => "▲",
+            Acao::Rolar(1) => "▼",
             outra => panic!("ação inesperada na tela Chave: {outra:?}"),
         };
         assert!(
@@ -1350,7 +1532,8 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    assert_eq!(vistos, 2, "o sair e o tema");
+    /* Com a chave, o sair, o tema e o ▼ da rolagem (o conteúdo não cabe). */
+    assert_eq!(vistos, 3, "o sair, o tema e a seta de baixo");
 }
 
 /* --------------------------------------------------- importação e PSBT */
