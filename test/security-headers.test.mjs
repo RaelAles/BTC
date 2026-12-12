@@ -144,8 +144,18 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
     if (!url || !url.startsWith('/') || url.startsWith('//')) continue;
     alvos.push({ tag, url });
   }
-  assert.equal(alvos.length, 5,
-    'SRI cobre a derivação local, o leitor de QR, app.js, as fontes e a folha de estilo (achou ' + alvos.length + ')');
+  const ESPERADOS = [
+    '/dist/fontes.min.css',
+    '/dist/style.min.css',
+    '/dist/wallet-local.min.js',
+    '/dist/qr-local.min.js',
+    '/dist/app.min.js'
+  ];
+  assert.deepEqual(
+    new Set(alvos.map(a => a.url)),
+    new Set(ESPERADOS),
+    'SRI cobre exatamente os recursos da própria origem: ' + alvos.map(a => a.url).join(', ')
+  );
   for (const { tag, url } of alvos) {
     const file = path.join(root, 'public', url.slice(1));
     assert.ok(fs.existsSync(file), 'SRI: arquivo existe ' + url);
