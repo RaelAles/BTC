@@ -24,7 +24,7 @@
   },
   "devDependencies": {
     "@noble/curves": "1.9.7",
-    "@scure/bip32": "1.7.0",
+    "@scure/bip32": "2.4.0",
     "bitcoinjs-lib": "6.1.10",
     "esbuild": "0.28.2",
     "wrangler": "4.171.0"
