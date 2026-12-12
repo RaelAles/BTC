@@ -1194,6 +1194,148 @@ fn a_marca_dagua_fica_na_mesma_posicao_em_todas_as_telas() {
     }
 }
 
+/// Todas as telas, para as varreduras de cor abaixo. A do seletor usa uma
+/// pasta temporária para a lista não depender do diretório de execução.
+fn todas_as_telas() -> Vec<(&'static str, App)> {
+    let mut casos: Vec<(&str, App)> = Vec::new();
+    casos.push(("inicial", App::novo()));
+
+    let mut sobre = App::novo();
+    sobre.abrir_sobre();
+    casos.push(("sobre", sobre));
+
+    let mut sair = App::novo();
+    sair.inicial = false;
+    sair.foco_menu = 2;
+    casos.push(("sair", sair));
+
+    let mut idioma = App::novo();
+    idioma.abrir_idioma();
+    casos.push(("idioma", idioma));
+
+    let mut fonte = App::novo();
+    fonte.abrir_idioma();
+    fonte.escolher_idioma(Language::English);
+    casos.push(("fonte", fonte));
+
+    let mut coleta = App::novo();
+    coleta.escolher_idioma(Language::English);
+    coleta.iniciar_coleta(Fonte::Dado);
+    casos.push(("coleta", coleta));
+
+    let mut importar = App::novo();
+    importar.abrir_importacao();
+    casos.push(("importar", importar));
+
+    let mut chave = App::novo();
+    com_chave(&mut chave);
+    chave.ir_para(Aba::Chave);
+    casos.push(("chave", chave));
+
+    let mut assinar = App::novo();
+    com_chave(&mut assinar);
+    assinar.ir_para(Aba::Assinar);
+    casos.push(("assinar", assinar));
+
+    let mut arquivo = App::novo();
+    arquivo.inicial = false;
+    arquivo.seletor = Some(Seletor::novo(pasta_temporaria("reguas-todas-as-telas")));
+    casos.push(("arquivo", arquivo));
+
+    casos
+}
+
+#[test]
+fn as_reguas_ficam_em_line_em_todas_as_telas() {
+    /* O `Paragraph` de cada tela pinta a área toda com `--fg`; nenhuma régua
+    (topo, antes do rodapé, embaixo) nem a do título (`=`) herda a cor do
+    texto, em qualquer tamanho. */
+    let linha = tema::escuro().line;
+    for (nome, app) in todas_as_telas() {
+        for (largura, altura) in [(LARGURA, ALTURA), (60, 30), (40, 20), (100, 24)] {
+            let (terminal, _) = desenhar_em(&app, largura, altura);
+            let buf = terminal.backend().buffer();
+            for y in [0, altura - 3, altura - 1] {
+                for x in 0..largura {
+                    assert_eq!(
+                        cor_da_celula(&terminal, Position::new(x, y)),
+                        linha,
+                        "{nome} em {largura}x{altura}: régua y={y} x={x} fora de --line"
+                    );
+                }
+            }
+            for y in 0..altura {
+                for x in 0..largura {
+                    let pos = Position::new(x, y);
+                    if buf.cell(pos).map(|c| c.symbol()) == Some("=") {
+                        assert_eq!(
+                            cor_da_celula(&terminal, pos),
+                            linha,
+                            "{nome} em {largura}x{altura}: régua do título em ({x}, {y}) fora de --line"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_marca_dagua_mantem_a_cor_em_todas_as_telas() {
+    /* O texto de uma tela não troca a cor do ♠: a marca entra depois do
+    desenho e continua em `--watermark`. A tela Chave no fim da rolagem e a
+    Saída em terminal estreito são os casos em que o texto chega à última
+    coluna do conteúdo. */
+    let marca = tema::escuro().watermark;
+    let mut casos = todas_as_telas();
+    let mut chave_fim = App::novo();
+    com_chave(&mut chave_fim);
+    chave_fim.ir_para(Aba::Chave);
+    let _ = desenhar(&chave_fim);
+    chave_fim.rolar(1000);
+    casos.push(("chave-fim", chave_fim));
+
+    for (nome, app) in &casos {
+        for (largura, altura) in [(LARGURA, ALTURA), (60, 30), (40, 20), (100, 24)] {
+            let (terminal, _) = desenhar_em(app, largura, altura);
+            let buf = terminal.backend().buffer();
+            let mut achadas = 0;
+            for y in 0..altura {
+                for x in 0..largura {
+                    let pos = Position::new(x, y);
+                    if buf.cell(pos).map(|c| c.symbol()) == Some("♠") {
+                        achadas += 1;
+                        assert_eq!(
+                            cor_da_celula(&terminal, pos),
+                            marca,
+                            "{nome} em {largura}x{altura}: ♠ em ({x}, {y}) fora de --watermark"
+                        );
+                    }
+                }
+            }
+            assert!(
+                achadas <= 1,
+                "{nome} em {largura}x{altura}: mais de uma marca"
+            );
+        }
+    }
+
+    /* Em terminal alto a marca cabe na tela inicial: a varredura acima está
+    de fato exercitando o glifo. */
+    let (terminal, _) = desenhar_em(&casos[0].1, LARGURA, ALTURA);
+    assert!(
+        (0..ALTURA).any(|y| (0..LARGURA).any(|x| {
+            terminal
+                .backend()
+                .buffer()
+                .cell(Position::new(x, y))
+                .map(|c| c.symbol())
+                == Some("♠")
+        })),
+        "a tela inicial mostra a marca d'água"
+    );
+}
+
 #[test]
 fn a_tela_sobre_rola_e_deixa_o_voltar_no_terminal_minimo() {
     /* No tamanho mínimo aceito o texto não cabe: a tela rola com as setas e
