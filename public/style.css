@@ -2304,22 +2304,27 @@
      texto herda a caixa alta dos controles. */
   .scan-key {
     position: absolute;
-    /* A caixa do botão ocupa a altura do campo e vai até a borda direita,
-       como um sufixo: o alvo de toque é o próprio retângulo do botão (a
-       auditoria mede a caixa do elemento, não o `::after`) e o rótulo é
-       centrado no eixo vertical. */
+    /* O alvo de toque é quadrado e tem o lado da faixa que o campo já reserva
+       à direita: a caixa não invade a área de escrita do input. Com `top` e
+       `bottom` em 0 e altura fixa, a margem automática centra o quadrado na
+       caixa do campo, que é simétrica em volta da linha do input — o rótulo
+       fica no meio da linha digitada, sem cobrir as réguas de cima e de
+       baixo. A auditoria mede a caixa do elemento, não o `::after`. */
     top: 0;
     bottom: 0;
     right: 0;
+    /* 3,2ch é o rótulo de dois caracteres mais o respiro de 1,2ch até a
+       borda; o max garante o piso de 24 px de alvo mesmo com fonte menor, e
+       o quadrado nunca fica menor que esse piso. O rótulo fica à esquerda da
+       caixa, então o "x" ocupa o lugar do "q" quando o leitor abre, e a
+       posição dele não muda. */
+    width: max(3.2ch, var(--target-size));
+    height: max(3.2ch, var(--target-size));
+    margin-block: auto;
     display: flex;
     align-items: center;
     font-size: var(--text-md);
     line-height: 1;
-    /* 3,2ch é o rótulo de dois caracteres mais o respiro de 1,2ch até a
-       borda; o max garante o piso de 24 px de alvo mesmo com fonte menor. O
-       rótulo fica à esquerda da caixa, então o "x" ocupa o lugar do "q"
-       quando o leitor abre, e a posição dele não muda. */
-    width: max(3.2ch, var(--target-size));
     text-align: left;
   }
   /* O campo termina antes do botão: com o input por baixo, a auditoria de
