@@ -2311,6 +2311,12 @@
     font-size: var(--text-md);
     line-height: 1;
     color: var(--accent);
+    /* A caixa do rótulo tem sempre dois caracteres: "qr" e o "x" com um
+       espaço à direita ocupam a mesma área, então o botão não anda e o x fica
+       no mesmo lugar do q quando o leitor abre. Sem isso, um rótulo de um
+       caractere encostava na borda do campo. */
+    min-width: 2ch;
+    text-align: left;
   }
   #xpub,
   #send-address { padding-right: 5ch; }
