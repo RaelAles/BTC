@@ -305,7 +305,8 @@ fn desenhar_menu(
         || app.idioma_escolhido.is_some()
         || app.coleta.is_some()
         || app.importacao.is_some()
-        || app.seletor.is_some();
+        || app.seletor.is_some()
+        || app.sobre;
     for (aba, r) in &abas {
         /* Um só item da coluna fica verde: o que está em foco. Os demais são
         --accent, como todo controle do sistema. Nada de fundo preenchido. */
@@ -391,7 +392,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.sobre {
         vec!["[ esc ] voltar"]
     } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] mover", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ enter ] sair", "[ q ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -819,7 +820,9 @@ fn metadado(texto: String, t: &Tema) -> Line<'static> {
 }
 
 /// Como `escrever`, mas mostra a partir da linha `rolagem` do texto já
-/// quebrado: é o que deixa a tela Chave rolar sem cortar chave ao meio.
+/// quebrado por `quebrar_estilos`: é o que deixa a tela Chave rolar sem cortar
+/// chave ao meio e sem um segundo modelo de quebra. As linhas chegam na
+/// largura da tela, então o desenho não envelopa de novo.
 fn escrever_rolado(
     f: &mut Frame,
     area: Rect,
@@ -835,7 +838,6 @@ fn escrever_rolado(
     let disponivel = (area.y + area.height).saturating_sub(y).min(altura);
     f.render_widget(
         Paragraph::new(linhas)
-            .wrap(Wrap { trim: false })
             .scroll((rolagem, 0))
             .style(Style::new().fg(t.fg)),
         Rect::new(area.x, y, area.width, disponivel),
@@ -909,7 +911,9 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 /// centralizada na horizontal como o bloco das telas de idioma e entropia e
 /// centralizada na vertical no espaço abaixo do título; o `voltar` fica logo
 /// abaixo do texto, centralizado e selecionável. Nada é lido nem gravado;
-/// `Esc`, `Enter` e o clique no voltar devolvem à tela inicial.
+/// `Esc`, `Enter` e o clique no voltar devolvem à tela inicial. O texto diz
+/// onde a frase vive: na memória da sessão e no scrollback do terminal,
+/// porque é o que o desenho deixa no terminal.
 fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sobre", t);
     let mut acoes = Vec::new();
@@ -918,7 +922,7 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     const TEXTO: [&str; 3] = [
         "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
         "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e o tamanho antes de assinar, e grava o assinado ao lado do original.",
-        "A frase e a frase secreta ficam só na memória desta sessão: a frase aparece na tela apenas depois de um gesto explícito e, ao fechar o programa, nada fica para trás.",
+        "A frase e a frase secreta ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase e as chaves privadas; limpe a tela ao terminar.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
     /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
@@ -946,12 +950,16 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let fundo = area.y + area.height;
     let altura_texto = linhas.len() as u16;
     let altura_bloco = altura_texto + 2;
-    let topo = if altura_bloco <= disponivel {
+    let cabe = altura_bloco <= disponivel;
+    /* O recado e o voltar não podem cair fora da moldura no terminal mínimo:
+    o bloco nunca começa depois da antepenúltima linha útil, e o voltar fica
+    reservado na última. */
+    let topo = if cabe {
         inicio + disponivel.saturating_sub(altura_bloco) / 2
     } else {
-        inicio + 1
+        (inicio + 1).min(fundo.saturating_sub(2))
     };
-    let y_voltar = if altura_bloco <= disponivel {
+    let y_voltar = if cabe {
         f.render_widget(
             Paragraph::new(linhas).style(Style::new().fg(t.fg)),
             Rect::new(x, topo, largura, altura_texto),
@@ -968,11 +976,11 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
                 Line::from("Aumente a janela e abra Sobre de novo."),
             ])
             .wrap(Wrap { trim: false }),
-            Rect::new(x, topo, largura, fundo.saturating_sub(topo + 1)),
+            Rect::new(x, topo, largura, fundo.saturating_sub(topo + 1).max(1)),
         );
         fundo.saturating_sub(1)
     };
-    if y_voltar > topo {
+    if y_voltar > topo && y_voltar < fundo {
         acoes.push((
             Acao::FecharSobre,
             botao(f, area, y_voltar, "voltar", true, true, t),
@@ -990,7 +998,7 @@ fn tela_sair(f: &mut Frame, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sair", t);
     const TEXTO: [&str; 3] = [
         "Esta ferramenta não guarda nada: a frase de 24 palavras, a frase secreta, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
-        "Sair apaga tudo. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico deixam de existir: não há arquivo de carteira, banco de dados nem cache para recuperar depois.",
+        "Sair apaga tudo da memória. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico da sessão deixam de existir: não há arquivo de carteira, banco de dados nem cache. O terminal, porém, guarda no scrollback o que foi desenhado, inclusive a frase e as chaves privadas; limpe a tela ao terminar.",
         "O único arquivo que sai daqui é o PSBT assinado, gravado na pasta do original com o prefixo assinado- e só quando você pede.",
     ];
     let largura = area.width.min(LARGURA_TEXTO);
@@ -1005,45 +1013,45 @@ fn tela_sair(f: &mut Frame, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         }
     }
     /* Título e régua ocupam as duas primeiras linhas; o texto é centralizado
-    no que sobra e cortado na altura, nunca passando da moldura. */
+    no que sobra. Sem altura para o texto inteiro, a tela diz isso em vez de
+    cortar o parágrafo em silêncio, como a tela Sobre. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let altura = (linhas.len() as u16).min(disponivel);
-    let topo = inicio + disponivel.saturating_sub(altura) / 2;
-    f.render_widget(
-        Paragraph::new(linhas).style(Style::new().fg(t.fg)),
-        Rect::new(x, topo, largura, altura),
-    );
+    let fundo = area.y + area.height;
+    if linhas.len() as u16 <= disponivel {
+        let altura = linhas.len() as u16;
+        let topo = inicio + disponivel.saturating_sub(altura) / 2;
+        f.render_widget(
+            Paragraph::new(linhas).style(Style::new().fg(t.fg)),
+            Rect::new(x, topo, largura, altura),
+        );
+    } else {
+        let topo = (inicio + 1).min(fundo.saturating_sub(2));
+        f.render_widget(
+            Paragraph::new(vec![
+                metadado(
+                    "[ ... ] o texto não cabe na altura do terminal".to_string(),
+                    t,
+                ),
+                Line::from(""),
+                Line::from("Aumente a janela e abra Sair de novo."),
+            ])
+            .wrap(Wrap { trim: false }),
+            Rect::new(x, topo, largura, fundo.saturating_sub(topo).max(1)),
+        );
+    }
     Vec::new()
 }
 
 /// Quebra o texto em linhas de no máximo `largura` colunas, entre palavras,
 /// para o desenho saber a altura exata do bloco (é o que separa o texto do
-/// `voltar` sem sobreposição).
+/// `voltar` sem sobreposição). É a mesma quebra da tela Chave
+/// (`quebrar_estilos`), para não haver um segundo modelo divergente.
 fn quebrar(texto: &str, largura: u16) -> Vec<String> {
-    let largura = largura.max(1) as usize;
-    let mut linhas = Vec::new();
-    let mut atual = String::new();
-    let mut usado = 0usize;
-    for palavra in texto.split_whitespace() {
-        let medida = Line::from(palavra).width();
-        if atual.is_empty() {
-            atual.push_str(palavra);
-            usado = medida;
-        } else if usado + 1 + medida <= largura {
-            atual.push(' ');
-            atual.push_str(palavra);
-            usado += 1 + medida;
-        } else {
-            linhas.push(std::mem::take(&mut atual));
-            atual.push_str(palavra);
-            usado = medida;
-        }
-    }
-    if !atual.is_empty() {
-        linhas.push(atual);
-    }
-    linhas
+    quebrar_estilos(vec![Line::from(texto.to_string())], largura)
+        .into_iter()
+        .map(|linha| linha.spans.iter().map(|s| s.content.as_ref()).collect())
+        .collect()
 }
 
 /* ------------------------------------------------------------------- chave */
@@ -1053,8 +1061,16 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let topo = area.y + 3;
 
     /* A janela Chave só existe depois de uma chave entrar na sessão (é o que
-    `guardar()` garante); sem ela não há nada a mostrar. */
+    `guardar()` garante); sem ela, a tela diz o que falta em vez de ficar em
+    branco com título e rodapé. */
     let Some(chave) = &app.chave else {
+        f.render_widget(
+            Paragraph::new(metadado(
+                "[ vazio ] nenhuma chave nesta sessão".to_string(),
+                t,
+            )),
+            Rect::new(area.x, topo, area.width, 1),
+        );
         return Vec::new();
     };
 
@@ -1091,17 +1107,21 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     linhas.push(Line::from(""));
     secao(&mut linhas, "privadas", t);
     for c in &chave.contas {
-        linhas.push(chave_da_conta(c.id, &c.xprv, t.warning, t));
+        linhas.push(chave_da_conta(c.id, &c.xprv, t, t.warning));
     }
     linhas.push(Line::from(""));
     secao(&mut linhas, "públicas", t);
     for c in &chave.contas {
-        linhas.push(chave_da_conta(c.id, &c.xpub, t.fg, t));
+        linhas.push(chave_da_conta(c.id, &c.xpub, t, t.fg));
     }
 
-    /* Sem a linha de ações, o texto usa toda a altura da tela. */
+    /* Sem a linha de ações, o texto usa toda a altura da tela. As linhas são
+    quebradas na largura antes do desenho, preservando os estilos: a altura
+    total é `linhas.len()`, a mesma que a rolagem e o desenho usam, sem um
+    segundo modelo de quebra para divergir do `Paragraph`. */
     let altura = (area.y + area.height).saturating_sub(topo);
-    let total = altura_envelopada(&linhas, area.width);
+    let linhas = quebrar_estilos(linhas, area.width);
+    let total = linhas.len() as u16;
     let rolagem = app.rolagem_chave.get().min(total.saturating_sub(altura));
     app.rolagem_chave.set(rolagem);
     escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
@@ -1121,7 +1141,7 @@ fn secao(linhas: &mut Vec<Line<'static>>, titulo: &str, t: &Tema) {
 /// `bip86  <chave>`: o rótulo curto em `--dim` e a chave na cor da seção. A
 /// chave estendida quebra na largura da janela, nunca no meio de uma linha
 /// escondida.
-fn chave_da_conta(rotulo: &str, valor: &str, cor: Color, t: &Tema) -> Line<'static> {
+fn chave_da_conta(rotulo: &str, valor: &str, t: &Tema, cor: Color) -> Line<'static> {
     Line::from(vec![
         Span::styled(format!("{rotulo:<6}"), Style::new().fg(t.dim)),
         Span::styled(valor.to_string(), Style::new().fg(cor)),
@@ -1145,50 +1165,66 @@ fn hex_da_entropia(entropia: &[u8]) -> String {
     entropia.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Altura que as linhas ocupam com a quebra do `Paragraph`.
-fn altura_envelopada(linhas: &[Line], largura: u16) -> u16 {
-    let largura = largura.max(1) as usize;
-    linhas.iter().fold(0u16, |total, linha| {
-        let texto: String = linha.spans.iter().map(|s| s.content.as_ref()).collect();
-        total.saturating_add(altura_do_texto(&texto, largura))
-    })
+/// Largura de um sinal na tela (coreano e japonês ocupam duas colunas).
+fn largura_do_char(c: char) -> usize {
+    Line::from(c.to_string()).width()
 }
 
-/// Linhas ocupadas por um texto de largura conhecida: quebra entre palavras e,
-/// quando uma palavra sozinha passa da largura, dentro dela — o mesmo que o
-/// `Wrap` do desenho faz.
-fn altura_do_texto(texto: &str, largura: usize) -> u16 {
-    let palavras: Vec<usize> = texto
-        .split_whitespace()
-        .map(|palavra| Line::from(palavra).width())
-        .collect();
-    if palavras.is_empty() {
-        return 1;
-    }
-    let mut linhas = 1usize;
-    let mut usado = 0usize;
-    for largura_palavra in palavras {
-        if largura_palavra > largura {
-            /* A palavra não cabe numa linha: ocupa linhas próprias, começando
-            numa linha nova quando já há texto na atual. */
-            if usado > 0 {
-                linhas += 1;
-            }
-            linhas += largura_palavra.div_ceil(largura) - 1;
-            usado = largura_palavra % largura;
-            if usado == 0 {
-                usado = largura;
-            }
-        } else if usado == 0 {
-            usado = largura_palavra;
-        } else if usado + 1 + largura_palavra < largura {
-            usado += 1 + largura_palavra;
-        } else {
-            linhas += 1;
-            usado = largura_palavra;
+/// Transforma as células (sinal + estilo) de uma linha em `Line`, juntando os
+/// sinais vizinhos de mesmo estilo num `Span`.
+fn linha_das_celulas(celulas: Vec<(char, Style)>) -> Line<'static> {
+    let mut spans: Vec<Span<'static>> = Vec::new();
+    let mut texto = String::new();
+    let mut estilo = Style::new();
+    for (c, s) in celulas {
+        if s != estilo && !texto.is_empty() {
+            spans.push(Span::styled(std::mem::take(&mut texto), estilo));
         }
+        estilo = s;
+        texto.push(c);
     }
-    linhas as u16
+    if !texto.is_empty() {
+        spans.push(Span::styled(texto, estilo));
+    }
+    if spans.is_empty() {
+        return Line::from("");
+    }
+    Line::from(spans)
+}
+
+/// Quebra as linhas na largura da tela preservando os estilos, entre palavras
+/// e — quando uma palavra sozinha passa da largura — dentro dela. A tela Chave
+/// desenha estas linhas já quebradas, sem `.wrap()`: a altura que a rolagem usa
+/// é `linhas.len()`, exatamente a mesma que o desenho escreve.
+fn quebrar_estilos(linhas: Vec<Line<'static>>, largura: u16) -> Vec<Line<'static>> {
+    let largura = largura.max(1) as usize;
+    let mut saida = Vec::new();
+    for linha in linhas {
+        let mut atual: Vec<(char, Style)> = Vec::new();
+        let mut usado = 0usize;
+        for span in linha.spans {
+            for c in span.content.chars() {
+                let medida = largura_do_char(c);
+                if usado + medida > largura && !atual.is_empty() {
+                    /* Quebra no último espaço da linha; sem espaço (palavra
+                    maior que a coluna), quebra dentro da palavra. */
+                    match atual.iter().rposition(|(c, _)| *c == ' ') {
+                        Some(i) => {
+                            let resto = atual.split_off(i + 1);
+                            saida.push(linha_das_celulas(atual));
+                            atual = resto;
+                        }
+                        None => saida.push(linha_das_celulas(std::mem::take(&mut atual))),
+                    }
+                    usado = atual.iter().map(|(c, _)| largura_do_char(*c)).sum();
+                }
+                atual.push((c, span.style));
+                usado += medida;
+            }
+        }
+        saida.push(linha_das_celulas(atual));
+    }
+    saida
 }
 
 /* --------------------------------------------------------------- importar */
@@ -1628,8 +1664,23 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
 
-    /* Como na janela Chave, a de Assinar só existe com a chave na sessão. */
+    /* Como na janela Chave, a de Assinar só existe com a chave na sessão;
+    sem ela, a tela diz o que falta em vez de ficar em branco. */
     if app.chave.is_none() {
+        escrever(
+            f,
+            area,
+            topo,
+            1,
+            vec![Line::from(vec![
+                Span::styled("[ erro ] ", Style::new().fg(t.error)),
+                Span::styled(
+                    "gere ou importe a chave antes de abrir um PSBT",
+                    Style::new().fg(t.error),
+                ),
+            ])],
+            t,
+        );
         return acoes;
     }
 
@@ -1866,7 +1917,10 @@ mod testes {
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ q ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ enter ] sair · [ q ] sair"
+        );
     }
 
     #[test]
