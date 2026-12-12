@@ -25,8 +25,8 @@ for (const [i, row] of rows.entries()) {
 const keys = rows.map(row => row[0]);
 assert.equal(new Set(keys).size, keys.length, 'I18N_ROWS não repete chave em português');
 
-/* As mensagens novas do RBF: se uma linha faltar ou mudar de texto, o recado
-   cai no português em qualquer idioma e o teste avisa. */
+/* As mensagens novas do RBF e do leitor de QR: se uma linha faltar ou mudar
+   de texto, o recado cai no português em qualquer idioma e o teste avisa. */
 for (const key of [
   'a transação já paga a taxa alvo; não há o que substituir',
   'a transação tem mais de um destino externo; não é possível montar a substituição',
@@ -46,9 +46,17 @@ for (const key of [
   'sem saída sua',
   'já confirmada',
   'entradas externas',
-  'indisponível'
+  'indisponível',
+  'ler qr',
+  'leitor de qr',
+  'aponte a câmera para o qr.',
+  'sem câmera neste aparelho.',
+  'permissão da câmera negada.',
+  'não foi possível abrir a câmera.',
+  'leitura encerrada após {n} segundos sem qr.',
+  'leitura encerrada ao sair da página.'
 ]) {
-  assert.ok(keys.includes(key), 'recado de RBF sem linha em I18N_ROWS: ' + key);
+  assert.ok(keys.includes(key), 'mensagem sem linha em I18N_ROWS: ' + key);
 }
 
 /* A recusa por limitancestorsize sobe do núcleo como texto cru: a chave pt
