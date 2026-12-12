@@ -46,9 +46,8 @@ por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
 Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Na
-tela Chave, `i` importa as 24 palavras (e a frase secreta opcional) e
-`PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários, hex, privadas e
-públicas. Na tela
+tela Chave, `PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários, hex,
+privadas e públicas. Na tela
 Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
@@ -346,9 +345,6 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 executar(estado, Acao::AssinarPsbt);
             }
         }
-        KeyCode::Char('i') if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
-            estado.abrir_importacao();
-        }
         KeyCode::PageDown if estado.aba == Aba::Chave && !estado.sair_em_foco() => {
             estado.rolar_chave(10);
         }
@@ -382,7 +378,6 @@ fn executar(estado: &mut App, acao: Acao) {
             registrar_lancamento(estado, indice);
         }
         Acao::CancelarColeta => estado.cancelar_coleta(),
-        Acao::ImportarFrase => estado.abrir_importacao(),
         Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
         Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
