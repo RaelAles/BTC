@@ -1,6 +1,6 @@
 //! Assinador offline — entropia, BIP39, BIP32 e as quatro contas, com um
-//! menu de terminal que abre em duas opções (gerar / restaurar) e, depois da
-//! escolha, navega entre Chave e Assinar.
+//! menu de terminal que abre em quatro opções (gerar / restaurar / sobre /
+//! sair) e, depois da escolha, navega entre Chave e Assinar.
 //!
 //! `Assinar` lê e assina PSBT v0. O caminho de geração de chave é conferido
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e

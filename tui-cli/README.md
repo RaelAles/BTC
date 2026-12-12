@@ -12,13 +12,18 @@ de nenhum caminho de publicação.
 ## Menu
 
 A abertura é amnésica: nada é lido nem gravado no sistema. A primeira tela
-traz só duas opções, na coluna de referência do fluxo — a mesma das telas
+traz quatro opções, na coluna de referência do fluxo — a mesma das telas
 seguintes, para o menu não pular de uma para outra:
 
 | Item | Mouse | Teclado |
 | --- | --- | --- |
 | Gerar | clique | `1`, `↑↓`, `Tab`, `Enter` |
 | Restaurar | clique | `2`, `↑↓`, `Tab`, `Enter` |
+| Sobre | clique | `3`, `↑↓`, `Tab`, `Enter` |
+| Sair | clique | `↑↓`, `Tab`, `Enter`, `Esc`, `q` |
+
+`Sobre` abre a explicação da ferramenta; `Esc`, `Enter` ou o `voltar`
+devolvem à abertura. `Sair`, `Esc` ou `q` encerram a sessão.
 
 `Gerar` abre a escolha da lista BIP39: as dez oficiais, no próprio idioma, com
 português na primeira posição e as demais em ordem alfabética. As opções ficam
@@ -49,9 +54,7 @@ entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`, sai
 como o clique, e no dado `1`–`6` registram direto, levando o foco à face
 apertada.
 
-`Restaurar` abre a importação das 24 palavras.
-`Esc` e `q` saem.
-
+`Restaurar` abre a importação das 24 palavras; `Esc` fecha sem importar.
 Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 
 | Item | Mouse | Teclado |
@@ -65,11 +68,11 @@ conteúdo.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto: a impressão
 digital, a frase mnemônica, os 256 bits da entropia em binário e em
-hexadecimal, as chaves privadas e públicas das quatro contas e os endereços.
+hexadecimal, as chaves privadas e públicas das quatro contas.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` rolam em vez de a
 tela cortar uma chave ao meio; o rodapé lembra os dois atalhos.
 
-Na tela **Chave**, `i` importa uma carteira existente: as 24 palavras em 24
+`Restaurar`, na abertura, importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
 (1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
 a frase secreta opcional (que entra no PBKDF2), com o rótulo e o valor em
@@ -114,7 +117,8 @@ Quatro consequências do terminal que valem saber:
 
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
 - as chaves estendidas têm 111 caracteres e quebram conforme a largura; a tela
-  Chave rola com `PgUp`/`PgDn`, então a chave aparece inteira, nunca cortada;
+  Chave rola com `PgUp`/`PgDn`, então o conteúdo inteiro fica alcançável — a
+  rolagem anda de linha em linha, então a janela pode cortar uma chave ao meio;
 - o que é desenhado fica no *scrollback* do terminal. A frase e as chaves
   privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
   digita — limpe o terminal ao terminar;
@@ -201,7 +205,7 @@ Antes de qualquer build de release:
 ```bash
 cd tui-cli
 cargo test --locked          # 75 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
-cargo run --locked           # abre na tela gerar / restaurar
+cargo run --locked           # abre na tela gerar / restaurar / sobre / sair
 ```
 
 Para ver a derivação de uma frase (a frase vem da entrada padrão; nada de
