@@ -2297,12 +2297,29 @@
      e não usa o alinhamento à direita dos botões de copiar. O progresso da
      varredura usa a própria linha de recado (#status). */
   #scan-continue { margin: var(--space-3) 0 0; }
-  /* Leitor de QR: fica no fluxo, logo abaixo do campo, no mesmo desenho de
-     traços do resto — nada de camada flutuante (VG-BOT-10 segue valendo, o
-     botão é de texto). O quadro é uma moldura de 1 px no --field-line e o
-     vídeo preenche a área, sem controles do navegador. */
-  #xpub-scan,
-  #send-address-scan { margin: var(--space-3) 0 0; }
+  /* Gatilho do leitor dentro do próprio campo: fica na ponta direita, na
+     altura do texto digitado, e o input reserva o espaço para a chave não
+     correr por baixo dele. O rótulo visível é a sigla "qr"; o nome inteiro
+     vai no aria-label, para o leitor de tela não anunciar uma sigla solta. O
+     texto herda a caixa alta dos controles. */
+  .scan-key {
+    position: absolute;
+    top: 50%;
+    right: 1.2ch;
+    transform: translateY(-50%);
+    padding: 0;
+    font-size: var(--text-md);
+    line-height: 1;
+    color: var(--accent);
+  }
+  .scan-key[hidden] { display: none; }
+  #xpub,
+  #send-address { padding-right: 5ch; }
+
+  /* Painel do leitor: fica no fluxo, logo abaixo do campo, no mesmo desenho
+     de traços do resto — nada de camada flutuante (o controle é de texto,
+     como manda o VG-BOT-10). O quadro é uma moldura de 1 px no --field-line
+     e o vídeo preenche a área, sem controles do navegador. */
   .scan[hidden] { display: none; }
   .scan { margin: var(--space-3) 0 0; }
   .scan-frame {
