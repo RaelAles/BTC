@@ -243,6 +243,52 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
 }
 
 #[test]
+fn o_sair_em_foco_fica_verde_e_explica_o_apagamento_da_sessao() {
+    let mut app = App::novo();
+    /* O tema do arranque vem do ambiente; o teste fixa o escuro. */
+    app.claro = false;
+    com_chave(&mut app);
+    app.mover_foco_menu(1);
+    app.mover_foco_menu(1);
+    assert!(app.sair_em_foco());
+
+    let (terminal, mapa) = desenhar(&app);
+    let sair = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::Sair).then_some(*r))
+        .expect("item sair");
+    assert!(texto(&terminal, sair).contains('►'), "o sair tem o foco");
+
+    /* Mesmo tratamento dos demais botões: o rótulo em foco usa --support. */
+    let coluna = coluna_do_rotulo(&terminal, sair, "SAIR").expect("rótulo do sair");
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(coluna, sair.y)),
+        tema::escuro().support,
+        "o sair em foco fica verde, como os outros botões"
+    );
+
+    /* A janela central troca o conteúdo: explica que nada é guardado e que
+    tudo é apagado ao sair, no lugar da chave ou do PSBT. */
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("SAIR"), "título da janela:\n{corpo}");
+    assert!(
+        corpo.contains("Sair apaga tudo"),
+        "o texto do sair aparece:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains("## mnemonic") && !corpo.contains("## privadas"),
+        "a chave sai de cena:\n{corpo}"
+    );
+
+    /* De volta à aba, o conteúdo da tela volta com ela. */
+    app.mover_foco_menu(1);
+    assert!(!app.sair_em_foco());
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, conteudo()).contains("## mnemonic"));
+}
+
+#[test]
 fn a_cor_segue_o_papel_do_token() {
     let mut app = App::novo();
     /* O tema do arranque vem do ambiente (`COLORFGBG`); o teste fixa o escuro

@@ -235,6 +235,8 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         acoes.extend(tela_sobre(f, app, tela, &t));
     } else if app.inicial {
         acoes.extend(tela_inicial(f, app, tela, &t));
+    } else if app.sair_em_foco() {
+        acoes.extend(tela_sair(f, tela, &t));
     } else {
         acoes.extend(match app.aba {
             Aba::Chave => tela_chave(f, app, tela, &t),
@@ -330,9 +332,13 @@ fn desenhar_menu(
     ou o clique o acionam. */
     let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
     let sair = if !modal && y < interno.y + interno.height {
-        let marcador = if app.sair_em_foco() { "►" } else { " " };
+        /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
+        rótulo em --support, como o item selecionado de qualquer tela. */
+        let em_foco = app.sair_em_foco();
+        let marcador = if em_foco { "►" } else { " " };
+        let cor = if em_foco { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(Line::from(format!("{marcador} SAIR"))).style(Style::new().fg(t.accent)),
+            Paragraph::new(Line::from(format!("{marcador} SAIR"))).style(Style::new().fg(cor)),
             Rect::new(interno.x, y, interno.width, 1),
         );
         Some((Acao::Sair, Rect::new(interno.x, y, interno.width, 1)))
@@ -389,6 +395,8 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
     } else if app.sobre {
         vec!["[ esc ] voltar"]
+    } else if app.sair_em_foco() {
+        vec!["[ ▲ ▼ ] voltar", "[ enter ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -973,6 +981,42 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         ));
     }
     acoes
+}
+
+/// Janela central com o foco no `sair`: diz o que a ferramenta faz com os
+/// dados da sessão — nada é gravado e tudo é apagado ao fechar. O texto usa a
+/// mesma coluna de leitura do Sobre, centralizado na vertical; nenhuma ação
+/// nova nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `3`
+/// e ao clique.
+fn tela_sair(f: &mut Frame, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    titulo(f, area, "Sair", t);
+    const TEXTO: [&str; 3] = [
+        "Esta ferramenta não guarda nada: a frase de 24 palavras, a frase secreta, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
+        "Sair apaga tudo. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico deixam de existir: não há arquivo de carteira, banco de dados nem cache para recuperar depois.",
+        "O único arquivo que sai daqui é o PSBT assinado, gravado na pasta do original com o prefixo assinado- e só quando você pede.",
+    ];
+    let largura = area.width.min(LARGURA_TEXTO);
+    let x = area.x + area.width.saturating_sub(largura) / 2;
+    let mut linhas: Vec<Line> = Vec::new();
+    for (i, paragrafo) in TEXTO.iter().enumerate() {
+        if i > 0 {
+            linhas.push(Line::from(""));
+        }
+        for linha in quebrar(paragrafo, largura) {
+            linhas.push(Line::from(linha));
+        }
+    }
+    /* Título e régua ocupam as duas primeiras linhas; o texto é centralizado
+    no que sobra e cortado na altura, nunca passando da moldura. */
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
+    let altura = (linhas.len() as u16).min(disponivel);
+    let topo = inicio + disponivel.saturating_sub(altura) / 2;
+    f.render_widget(
+        Paragraph::new(linhas).style(Style::new().fg(t.fg)),
+        Rect::new(x, topo, largura, altura),
+    );
+    Vec::new()
 }
 
 /// Quebra o texto em linhas de no máximo `largura` colunas, entre palavras,
@@ -1839,6 +1883,13 @@ mod testes {
 
         app.aba = Aba::Assinar;
         assert_eq!(legenda(&app, 80), "[ f ] arquivo · [ q ] sair");
+
+        /* Foco no sair: a janela central é a do sair, e a legenda diz como
+        voltar e como fechar. */
+        app.ir_para(Aba::Assinar);
+        app.mover_foco_menu(1);
+        assert!(app.sair_em_foco());
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] voltar · [ enter ] sair");
     }
 
     #[test]
