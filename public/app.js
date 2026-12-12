@@ -111,6 +111,12 @@
   };
   ProxyClient.prototype.close = function () {};
 
+  /* Leitor de QR: estado da câmera. `kind` diz qual dos dois campos está
+     sendo lido; vazio quer dizer leitor fechado. */
+  var scan = { kind: '', stream: null, timer: 0, video: null, canvas: null, context: null };
+  var SCAN_INTERVAL_MS = 160;
+  var SCAN_MAX_SIDE = 480;
+
   var state = {
     xpub: '',
     account: null,      // xpub decodificada localmente
@@ -212,6 +218,12 @@
     ["[ ... ] carregando transações...","[ ... ] loading transactions...","[ ... ] cargando transacciones...","[ ... ] chargement des transactions...","[ ... ] caricamento transazioni...","[ ... ] Transaktionen werden geladen...","[ ... ] transacties laden...","[ ... ] carregant transaccions...","[ ... ] cargando transaccións..."],
     ["[ erro ] não foi possível carregar o histórico.","[ error ] the history could not be loaded.","[ error ] no se pudo cargar el historial.","[ erreur ] impossible de charger l'historique.","[ errore ] non è stato possibile caricare la cronologia.","[ Fehler ] der Verlauf konnte nicht geladen werden.","[ fout ] de geschiedenis kon niet worden geladen.","[ error ] no s'ha pogut carregar l'historial.","[ erro ] non foi posible cargar o historial."],
     ["tentar de novo","try again","intentar de nuevo","réessayer","riprova","erneut versuchen","opnieuw proberen","tornar-ho a provar","tentar de novo"],
+    ["ler qr","scan qr","leer qr","lire qr","leggi qr","qr lesen","qr lezen","llegir qr","ler qr"],
+    ["leitor de qr","qr reader","lector de qr","lecteur de qr","lettore qr","qr-leser","qr-lezer","lector de qr","lector de qr"],
+    ["aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.","point the camera at the qr code. the reading happens on the device and the image is not sent.","apunta la cámara al qr. la lectura ocurre en el dispositivo y la imagen no se envía.","pointez la caméra vers le qr. la lecture se fait sur l'appareil et l'image n'est pas envoyée.","inquadra il qr con la fotocamera. la lettura avviene sul dispositivo e l'immagine non viene inviata.","richte die kamera auf den qr-code. das lesen geschieht auf dem gerät und das bild wird nicht gesendet.","richt de camera op de qr-code. het lezen gebeurt op het toestel en de afbeelding wordt niet verstuurd.","apunta la càmera al qr. la lectura passa a l'aparell i la imatge no s'envia.","apunta a cámara ao qr. a lectura acontece no aparello e a imaxe non se envía."],
+    ["sem câmera neste aparelho.","no camera on this device.","no hay cámara en este dispositivo.","pas de caméra sur cet appareil.","nessuna fotocamera su questo dispositivo.","keine kamera auf diesem gerät.","geen camera op dit toestel.","no hi ha càmera en aquest aparell.","non hai cámara neste aparello."],
+    ["permissão da câmera negada.","camera permission denied.","permiso de cámara denegado.","autorisation de la caméra refusée.","permesso della fotocamera negato.","kameraberechtigung verweigert.","cameratoestemming geweigerd.","permís de càmera denegat.","permiso da cámara denegado."],
+    ["não foi possível abrir a câmera.","the camera could not be opened.","no se pudo abrir la cámara.","impossible d'ouvrir la caméra.","non è stato possibile aprire la fotocamera.","die kamera konnte nicht geöffnet werden.","de camera kon niet worden geopend.","no s'ha pogut obrir la càmera.","non foi posible abrir a cámara."],
     ["[ vazio ] nenhuma transação ainda.","[ empty ] no transactions yet.","[ vacío ] todavía no hay transacciones.","[ vide ] aucune transaction pour l'instant.","[ vuoto ] nessuna transazione per ora.","[ leer ] noch keine Transaktionen.","[ leeg ] nog geen transacties.","[ buit ] encara no hi ha transaccions.","[ baleiro ] aínda non hai transaccións."],
     ["SOBRE","ABOUT","ACERCA DE","À PROPOS","INFORMAZIONI","ÜBER","OVER","SOBRE","SOBRE"],
     ["o que é esta ferramenta","what this tool is","qué es esta herramienta","ce qu'est cet outil","cos'è questo strumento","was dieses Werkzeug ist","wat deze tool is","què és aquesta eina","que é esta ferramenta"],
@@ -1241,6 +1253,7 @@
 
   function showScreen(name, opts) {
     opts = opts || {};
+    if (scan.kind) scanStop(false);
     if (SCREEN_IDS.indexOf(name) < 0 || name === 'language') name = 'carteira';
     state.screen = name;
     state.langOpen = false;
@@ -1398,6 +1411,7 @@
     syncLangButton();
     updateThemeButton();
     paintStatuses();
+    paintScanMessages();
     /* sem dados, o resumo do histórico é texto de estado (idle, carregando ou
        erro): volta ao idioma novo em vez de ficar com o texto de origem. */
     if (!state.data) syncHistoryState();
@@ -2038,6 +2052,34 @@
     var s = String(address || '').trim();
     if (/^bc1[02-9ac-hj-np-z]{11,87}$/i.test(s)) return true;
     return /^[13][1-9A-HJ-NP-Za-km-z]{25,34}$/.test(s);
+  }
+
+  /* QR de pagamento: o BIP21 escreve "bitcoin:<endereço>?amount=<btc>&…". O
+     esquema é opcional (algumas carteiras mostram o endereço puro) e, dos
+     parâmetros, só o valor interessa aqui — rótulo e mensagem são do pagador.
+     Devolve null quando não há endereço válido, para o leitor recusar em vez
+     de preencher o campo com qualquer texto. */
+  function parseBip21(texto) {
+    var resto = String(texto == null ? '' : texto).trim();
+    if (!resto) return null;
+    var esquema = /^bitcoin:/i.exec(resto);
+    if (esquema) resto = resto.slice(esquema[0].length);
+    var interrogacao = resto.indexOf('?');
+    var endereco = (interrogacao < 0 ? resto : resto.slice(0, interrogacao)).trim();
+    var consulta = interrogacao < 0 ? '' : resto.slice(interrogacao + 1);
+    if (!addressLooksValid(endereco)) return null;
+    var sats = null;
+    var partes = consulta.split('&');
+    for (var i = 0; i < partes.length; i++) {
+      var igual = partes[i].indexOf('=');
+      var nome = igual < 0 ? partes[i] : partes[i].slice(0, igual);
+      if (nome.toLowerCase() !== 'amount') continue;
+      var valor = '';
+      try { valor = decodeURIComponent((igual < 0 ? '' : partes[i].slice(igual + 1)).replace(/\+/g, ' ')); } catch (e) { valor = ''; }
+      var convertido = parseBtcSats(valor);
+      if (convertido != null) sats = convertido;
+    }
+    return { address: endereco, sats: sats };
   }
 
   function updateSendAvailability() {
@@ -4039,6 +4081,209 @@
     }, 8000);
   }
 
+  /* ------------------------------------------------------- leitor de QR */
+  /* A câmera só abre no clique. O quadro é reduzido, decodificado na própria
+     página (public/qr-local.js) e a transmissão é encerrada assim que a
+     leitura termina, o leitor é fechado, a tela muda ou a aba fica oculta.
+     Nada é gravado: nem o quadro, nem o texto lido, nem a leitura anterior. */
+  function scanIds(kind) {
+    var prefixo = kind === 'address' ? '#send-address-scan' : '#xpub-scan';
+    return {
+      button: prefixo,
+      panel: prefixo + '-panel',
+      video: prefixo + '-video',
+      status: prefixo + '-status',
+      cancel: prefixo + '-cancel'
+    };
+  }
+
+  /* Recado do leitor: guarda a chave, não o texto, para a troca de idioma
+     redesenhar o mesmo estado (VG-IDI-02). */
+  function scanMessage(kind, key) {
+    var el = $(scanIds(kind).status);
+    if (el) {
+      el._scanKey = key || '';
+      el.textContent = key ? t(key) : '';
+    }
+  }
+  function paintScanMessages() {
+    $$('.scan .note').forEach(function (el) {
+      el.textContent = el._scanKey ? t(el._scanKey) : '';
+    });
+  }
+
+  function scanStop(focar) {
+    var ids = scan.kind ? scanIds(scan.kind) : null;
+    if (scan.timer) { clearInterval(scan.timer); scan.timer = 0; }
+    if (scan.stream) {
+      scan.stream.getTracks().forEach(function (faixa) {
+        try { faixa.stop(); } catch (e) { /* a faixa já podia estar parada */ }
+      });
+      scan.stream = null;
+    }
+    if (scan.video) {
+      try { scan.video.srcObject = null; } catch (e) {}
+    }
+    scan.video = null;
+    scan.canvas = null;
+    scan.context = null;
+    scan.kind = '';
+    if (!ids) return;
+    var painel = $(ids.panel);
+    if (painel) painel.hidden = true;
+    var botao = $(ids.button);
+    if (botao) {
+      botao.hidden = false;
+      if (focar) botao.focus();
+    }
+  }
+
+  function scanStart(kind) {
+    if (scan.kind) scanStop(false);
+    var ids = scanIds(kind);
+    var painel = $(ids.panel);
+    var video = $(ids.video);
+    if (!painel || !video) return;
+    scan.kind = kind;
+    scan.video = video;
+    painel.hidden = false;
+    var botao = $(ids.button);
+    if (botao) botao.hidden = true;
+    /* O botão que abriu o leitor sai de cena: o foco vai para o cancelar,
+       para o teclado não cair no body (VG-ACR-03). */
+    var cancelar = $(ids.cancel);
+    if (cancelar) cancelar.focus();
+    scanMessage(kind, 'aponte a câmera para o qr. a leitura acontece no aparelho e a imagem não é enviada.');
+
+    /* Sem o decodificador carregado a câmera nem liga: abrir a câmera para
+       não fazer nada é o pior dos dois mundos. */
+    if (!window.QR_LOCAL) {
+      scanMessage(kind, 'não foi possível abrir a câmera.');
+      return;
+    }
+    var midia = navigator.mediaDevices;
+    if (!midia || !midia.getUserMedia) {
+      scanMessage(kind, 'sem câmera neste aparelho.');
+      return;
+    }
+    midia.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
+    }).then(function (fluxo) {
+      /* O leitor pode ter sido fechado enquanto a permissão era pedida: a
+         faixa que chega depois não pode ficar ligada sem ninguém olhando. */
+      if (scan.kind !== kind) {
+        fluxo.getTracks().forEach(function (faixa) {
+          try { faixa.stop(); } catch (e) {}
+        });
+        return;
+      }
+      scan.stream = fluxo;
+      video.srcObject = fluxo;
+      var iniciado = video.play();
+      if (iniciado && iniciado.catch) iniciado.catch(function () {});
+      scan.timer = setInterval(scanFrame, SCAN_INTERVAL_MS);
+    }).catch(function (erro) {
+      if (scan.kind !== kind) return;
+      var nome = erro && erro.name ? erro.name : '';
+      if (nome === 'NotAllowedError' || nome === 'SecurityError') {
+        scanMessage(kind, 'permissão da câmera negada.');
+      } else if (nome === 'NotFoundError' || nome === 'DevicesNotFoundError' || nome === 'OverconstrainedError') {
+        scanMessage(kind, 'sem câmera neste aparelho.');
+      } else {
+        scanMessage(kind, 'não foi possível abrir a câmera.');
+      }
+    });
+  }
+
+  function scanFrame() {
+    if (!scan.kind || !scan.video || !scan.stream) return;
+    var leitor = window.QR_LOCAL;
+    var video = scan.video;
+    var larguraVideo = video.videoWidth || 0;
+    var alturaVideo = video.videoHeight || 0;
+    if (!leitor || !larguraVideo || !alturaVideo) return;
+
+    /* O quadro vai ao decodificador reduzido: o QR precisa de poucos pixels
+       por módulo e o custo da varredura cresce com a área. */
+    var escala = Math.min(1, SCAN_MAX_SIDE / Math.max(larguraVideo, alturaVideo));
+    var largura = Math.max(1, Math.round(larguraVideo * escala));
+    var altura = Math.max(1, Math.round(alturaVideo * escala));
+    if (!scan.canvas) {
+      scan.canvas = document.createElement('canvas');
+      scan.context = scan.canvas.getContext('2d', { willReadFrequently: true });
+    }
+    if (!scan.context) return;
+    if (scan.canvas.width !== largura) scan.canvas.width = largura;
+    if (scan.canvas.height !== altura) scan.canvas.height = altura;
+
+    var dados = null;
+    try {
+      scan.context.drawImage(video, 0, 0, largura, altura);
+      dados = scan.context.getImageData(0, 0, largura, altura);
+    } catch (e) {
+      return;  // quadro ainda não decodificável (vídeo começando)
+    }
+    var texto = null;
+    try { texto = leitor.decodeImageData(dados); } catch (e) { return; }
+    if (texto) scanApply(texto);
+  }
+
+  /* O texto lido entra pelo mesmo caminho da colagem: filtro, validação e
+     consulta automática. Se o QR não for daquele tipo de dado, o leitor
+     continua aberto e diz o motivo, em vez de fechar com o campo errado. */
+  function scanApply(texto) {
+    var kind = scan.kind;
+    var bruto = String(texto == null ? '' : texto).trim();
+    if (!kind || !bruto) return;
+
+    if (kind === 'address') {
+      var pagamento = parseBip21(bruto);
+      if (!pagamento) {
+        scanMessage(kind, 'destino inválido: use um endereço bc1…, 1… ou 3….');
+        return;
+      }
+      var endereco = $('#send-address');
+      if (!endereco) return;
+      endereco.value = pagamento.address;
+      setFieldInvalid(endereco, false);
+      dropPsbt();
+      scheduleLimits();
+      if (pagamento.sats != null) setAmountDigits(String(pagamento.sats));
+      setSendStatus('', null);
+      updateSendAvailability();
+      scanStop(false);
+      endereco.focus();
+      return;
+    }
+
+    var chave = filterXpub(bruto);
+    var problema = xpubProblem(chave.value);
+    if (!chave.value || problema) {
+      scanMessage(kind, problema
+        ? (problema.key || 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.')
+        : 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.');
+      return;
+    }
+    var campo = $('#xpub');
+    if (!campo) return;
+    campo.value = chave.value;
+    setFieldInvalid(campo, false);
+    syncViewToInput();
+    setStatus('', null);
+    scheduleAutoLoad();
+    scanStop(false);
+    campo.focus();
+  }
+
+  function scanWire(kind) {
+    var ids = scanIds(kind);
+    var botao = $(ids.button);
+    if (botao) botao.addEventListener('click', function () { scanStart(kind); });
+    var cancelar = $(ids.cancel);
+    if (cancelar) cancelar.addEventListener('click', function () { scanStop(true); });
+  }
+
   function wire() {
     fillFrames();
     /* O texto português que chega no HTML é a chave da tradução; guardar a
@@ -4081,7 +4326,13 @@
     var langBack = $('#lang-back');
     if (langBack) langBack.addEventListener('click', function () { closeLanguage(); });
     document.addEventListener('keydown', function (ev) {
-      if (ev.key === 'Escape' && state.langOpen) {
+      if (ev.key !== 'Escape') return;
+      if (scan.kind) {
+        ev.preventDefault();
+        scanStop(true);
+        return;
+      }
+      if (state.langOpen) {
         ev.preventDefault();
         closeLanguage();
       }
@@ -4328,6 +4579,15 @@
     });
     var sendDownload = $('#send-download');
     if (sendDownload) sendDownload.addEventListener('click', downloadPsbt);
+
+    /* Leitor de QR dos dois campos (chave pública e destino). A câmera abre
+       no clique e fecha em qualquer saída: cancelar, Escape, troca de tela e
+       aba oculta. */
+    scanWire('xpub');
+    scanWire('address');
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && scan.kind) scanStop(false);
+    });
 
     /* ------------------------------------------ transmitir (psbt assinado) */
     var broadcastFile = $('#broadcast-file');

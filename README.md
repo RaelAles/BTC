@@ -532,12 +532,20 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP and CORP. The static
   `public/_headers` and `SECURITY_HEADERS` in `src/config.js` keep those nine
   values identical; a test enforces it.
-- The `public/dist/app.min.js`, `wallet-local.min.js`, `fontes.min.css` and
-  `style.min.css` bundles use SRI in `public/index.html`. The faces under
-  `/fontes/*.woff2` carry no SRI because the `@font-face` fetches them; SRI
-  covers the stylesheets and the scripts. Run `npm run build`
-  after editing `app.js`, `style.css` or `fontes.css` (or after running
-  `sync:browser-core`); `npm run test:build` fails on a stale bundle or hash.
+- `Permissions-Policy` allows the camera for this origin only
+  (`camera=(self)`), for the QR reader of the public key and of the
+  destination. The camera opens only after clicking “scan qr”, the frame is
+  downscaled and decoded in the page itself (`public/qr-local.js`, no
+  third-party library), and the stream stops when the read finishes, the
+  reader is closed, the screen changes or the tab is hidden. No frame, decoded
+  text or image leaves the device.
+- The `public/dist/app.min.js`, `wallet-local.min.js`, `qr-local.min.js`,
+  `fontes.min.css` and `style.min.css` bundles use SRI in `public/index.html`.
+  The faces under `/fontes/*.woff2` carry no SRI because the `@font-face`
+  fetches them; SRI covers the stylesheets and the scripts. Run `npm run build`
+  after editing `app.js`, `qr-local.js`, `style.css` or `fontes.css` (or after
+  running `sync:browser-core`); `npm run test:build` fails on a stale bundle or
+  hash.
   Keep Cloudflare minification and Rocket Loader off for the same reason.
 - Supply chain: the published pages load no third-party library. The
   `index.html` points only at `/dist/*`, `/fontes/*` and icons on its own host,
