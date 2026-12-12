@@ -44,10 +44,11 @@ Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
 Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
-da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique; `q`
-ou Esc saem. Na tela Chave, `i` importa as 24 palavras (e a frase secreta
-opcional) e `PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários,
-hex, privadas, públicas e endereços. Na tela
+da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
+Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Na
+tela Chave, `i` importa as 24 palavras (e a frase secreta opcional) e
+`PgUp`/`PgDn` rolam as chaves, todas à vista: frase, binários, hex, privadas e
+públicas. Na tela
 Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
@@ -328,17 +329,23 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
         KeyCode::Char('q') => return true,
         KeyCode::Esc => return true,
         KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-        KeyCode::Tab | KeyCode::Right | KeyCode::Down => estado.ir_para(estado.aba.proxima()),
-        KeyCode::BackTab | KeyCode::Left | KeyCode::Up => estado.ir_para(estado.aba.anterior()),
+        KeyCode::Tab | KeyCode::Right | KeyCode::Down => estado.mover_foco_menu(1),
+        KeyCode::BackTab | KeyCode::Left | KeyCode::Up => estado.mover_foco_menu(-1),
         KeyCode::Char('1') => estado.ir_para(Aba::Chave),
         KeyCode::Char('2') => estado.ir_para(Aba::Assinar),
         KeyCode::Char('3') => executar(estado, Acao::Sair),
-        KeyCode::Enter => match estado.aba {
-            Aba::Assinar if estado.analise.is_some() && estado.assinado.is_none() => {
+        KeyCode::Enter => {
+            /* Enter aciona o item em foco na coluna: o `sair`, a assinatura do
+            PSBT na aba Assinar ou nada, na aba Chave. */
+            if estado.sair_em_foco() {
+                executar(estado, Acao::Sair);
+            } else if estado.aba == Aba::Assinar
+                && estado.analise.is_some()
+                && estado.assinado.is_none()
+            {
                 executar(estado, Acao::AssinarPsbt);
             }
-            _ => {}
-        },
+        }
         KeyCode::Char('i') if estado.aba == Aba::Chave => estado.abrir_importacao(),
         KeyCode::PageDown if estado.aba == Aba::Chave => estado.rolar_chave(10),
         KeyCode::PageUp if estado.aba == Aba::Chave => estado.rolar_chave(-10),
