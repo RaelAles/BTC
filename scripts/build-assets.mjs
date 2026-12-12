@@ -30,6 +30,7 @@ const assets = [
   { source: 'fontes.css', out: 'fontes.min.css', loader: 'css', kind: 'style' },
   { source: 'style.css', out: 'style.min.css', loader: 'css', kind: 'style' },
   { source: 'wallet-local.js', out: 'wallet-local.min.js', loader: 'js', kind: 'script' },
+  { source: 'qr-local.js', out: 'qr-local.min.js', loader: 'js', kind: 'script' },
   { source: 'app.js', out: 'app.min.js', loader: 'js', kind: 'script' }
 ];
 
