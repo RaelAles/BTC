@@ -6,6 +6,10 @@
 //! vertical (`|`); não há grão, escala tipográfica, movimento nem foco visível
 //! por contorno — o foco é implícito, porque o terminal tem um só.
 //!
+//! O conteúdo que passa da altura rola em todas as telas com `PgUp`/`PgDn` e
+//! com as setas ▲/▼ do sistema (VG-BOT-03), na última coluna do conteúdo e só
+//! do lado em que ainda há conteúdo; o clique na seta rola uma página.
+//!
 //! Os respiros são a tradução de uma linha de texto para o `--content-pad`,
 //! para o padding das barras `.menu`/`.status` e para o vão do título, como no
 //! `cofre-btc.html` e no Portfolio: o menu ganha uma linha em branco acima do
@@ -14,7 +18,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao, Fonte, LANCAMENTOS, PALAVRAS};
+use crate::app::{Aba, App, CampoImportacao, Fonte, Tela, LANCAMENTOS, PALAVRAS};
 use crate::tema::Tema;
 use bip39::Language;
 use ratatui::prelude::*;
@@ -94,6 +98,9 @@ pub enum Acao {
     FecharSeletor,
     /// Assina o PSBT em revisão e grava na pasta do original.
     AssinarPsbt,
+    /// Seta de rolagem: sobe (`-1`) ou desce (`1`) uma página, como as setas
+    /// ▲/▼ do sistema (VG-BOT-03 e VG-EFE-04).
+    Rolar(i32),
 }
 
 /// Retângulo clicável de um item do menu: a aba e a área que responde a ela.
@@ -181,14 +188,15 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     let corpo = Rect::new(area.x, area.y + 1, area.width, area.height - 4);
     let status = Rect::new(area.x, area.y + area.height - 2, area.width, 1);
 
-    let (marca, tela, abas, mut acoes) = if app.inicial {
+    let (marca, tela, borda, abas, mut acoes) = if app.inicial {
+        let borda = corpo;
         let corpo = Rect::new(
             corpo.x + RESPIRO_H,
             corpo.y + RESPIRO_V,
             corpo.width.saturating_sub(RESPIRO_H * 2),
             corpo.height.saturating_sub(RESPIRO_V * 2),
         );
-        (corpo, corpo, Vec::new(), Vec::new())
+        (corpo, corpo, borda, Vec::new(), Vec::new())
     } else {
         let coluna = Rect::new(corpo.x, corpo.y, LARGURA_MENU, corpo.height);
         let conteudo = Rect::new(
@@ -215,9 +223,16 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
             conteudo.height.saturating_sub(RESPIRO_V * 2),
         );
         let acoes = sair.into_iter().collect();
-        (conteudo, tela, abas, acoes)
+        (conteudo, tela, conteudo, abas, acoes)
     };
     desenhar_marca(f, marca, &t);
+
+    /* A rolagem pertence à tela em vigor: trocar de tela volta ao topo, e o
+    desenho de cada tela mede o que sobra para as setas ▲/▼. */
+    app.preparar_rolagem(tela_em_vigor(app));
+    app.rolagem_max.set(0);
+    app.rolagem_topo.set(tela.y);
+    app.rolagem_altura.set(tela.height);
 
     if app.importacao.is_some() {
         acoes.extend(tela_importar(f, app, tela, &t));
@@ -234,7 +249,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     } else if app.inicial {
         acoes.extend(tela_inicial(f, app, tela, &t));
     } else if app.sair_em_foco() {
-        acoes.extend(tela_sair(f, tela, &t));
+        acoes.extend(tela_sair(f, app, tela, &t));
     } else {
         acoes.extend(match app.aba {
             Aba::Chave => tela_chave(f, app, tela, &t),
@@ -243,7 +258,38 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     };
     acoes.extend(desenhar_status(f, app, status, &t));
 
-    Mapa { abas, acoes }
+    /* As setas entram por último no desenho (ficam sobre a borda do conteúdo)
+    e primeiro no mapa de clique: elas mandam na própria coluna. A coluna é a
+    última do conteúdo, no respiro da direita, onde nenhum texto é escrito. */
+    let mut setas = desenhar_setas(f, borda, &t, app);
+    setas.extend(acoes);
+    Mapa { abas, acoes: setas }
+}
+
+/// A tela que o desenho vai mostrar, na mesma ordem da escolha em `desenhar`.
+fn tela_em_vigor(app: &App) -> Tela {
+    if app.importacao.is_some() {
+        Tela::Importar
+    } else if app.seletor.is_some() {
+        Tela::Arquivo
+    } else if app.coleta.is_some() {
+        Tela::Coleta
+    } else if app.idioma_escolhido.is_some() {
+        Tela::Fonte
+    } else if app.idioma_pendente {
+        Tela::Idioma
+    } else if app.sobre {
+        Tela::Sobre
+    } else if app.inicial {
+        Tela::Inicial
+    } else if app.sair_em_foco() {
+        Tela::Sair
+    } else {
+        match app.aba {
+            Aba::Chave => Tela::Chave,
+            Aba::Assinar => Tela::Assinar,
+        }
+    }
 }
 
 fn regua(f: &mut Frame, area: Rect, y: u16, t: &Tema) {
@@ -507,7 +553,8 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let altura_bloco = ITENS_IDIOMA as u16 + 1;
-    let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     /* Largura do bloco: a de referência do fluxo, a mesma da entropia e da
     coleta (o voltar cabe nela). O bloco inteiro é centralizado e os itens
@@ -516,10 +563,11 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let x_bloco = coluna_do_fluxo(area);
 
     for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
-        let y = bloco + i as u16;
-        if y >= area.y + area.height {
+        let y = bloco + i as i32;
+        if !na_janela(y, inicio, disponivel) {
             continue;
         }
+        let y = y as u16;
         let focado = i == app.foco_idioma;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -541,8 +589,9 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* O voltar não age se não couber: retângulo fora da tela viraria clique
     no vazio (ou na barra de status, que tem o próprio botão). Uma linha em
     branco separa o último nome do voltar. */
-    let y = bloco + IDIOMAS.len() as u16 + 1;
-    if y < area.y + area.height {
+    let y = bloco + IDIOMAS.len() as i32 + 1;
+    if na_janela(y, inicio, disponivel) {
+        let y = y as u16;
         let focado = app.foco_idioma == IDIOMAS.len();
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -575,16 +624,18 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let disponivel = area.height.saturating_sub(2);
     /* As fontes, a linha em branco e o voltar. */
     let altura_bloco = Fonte::TODAS.len() as u16 + 2;
-    let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     let largura_bloco = largura_bloco_fluxo();
     let x_bloco = coluna_do_fluxo(area);
 
     for (i, fonte) in Fonte::TODAS.iter().enumerate() {
-        let y = bloco + i as u16;
-        if y >= area.y + area.height {
+        let y = bloco + i as i32;
+        if !na_janela(y, inicio, disponivel) {
             continue;
         }
+        let y = y as u16;
         let focado = i == app.foco_fonte;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -606,8 +657,9 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     /* O voltar não age se não couber: retângulo fora da tela viraria clique no
     vazio (ou na barra de status, que tem o próprio botão). Uma linha em
     branco separa a última fonte do voltar. */
-    let y = bloco + Fonte::TODAS.len() as u16 + 1;
-    if y < area.y + area.height {
+    let y = bloco + Fonte::TODAS.len() as i32 + 1;
+    if na_janela(y, inicio, disponivel) {
+        let y = y as u16;
         let focado = app.fonte_no_voltar();
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -647,7 +699,8 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* Contador, barra, uma linha em branco, as opções, outra linha em branco
     e o voltar. */
     let altura_bloco = 3 + linhas as u16 + 2;
-    let bloco = inicio + disponivel.saturating_sub(altura_bloco) / 2;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
     let contador = Line::from(vec![
@@ -658,19 +711,21 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         ),
     ]);
     let largura_contador = contador.width() as u16;
-    f.render_widget(
-        Paragraph::new(contador),
-        Rect::new(
-            area.x + area.width.saturating_sub(largura_contador) / 2,
-            bloco,
-            largura_contador,
-            1,
-        ),
-    );
+    if na_janela(bloco, inicio, disponivel) {
+        f.render_widget(
+            Paragraph::new(contador),
+            Rect::new(
+                area.x + area.width.saturating_sub(largura_contador) / 2,
+                bloco as u16,
+                largura_contador,
+                1,
+            ),
+        );
+    }
 
     /* Barra: 32 células, uma por byte de entropia (8 lançamentos cada). */
     const CELULAS: u16 = (LANCAMENTOS / 8) as u16;
-    if area.width >= CELULAS + 2 {
+    if area.width >= CELULAS + 2 && na_janela(bloco + 1, inicio, disponivel) {
         let cheios = (coleta.n * CELULAS as usize / LANCAMENTOS) as u16;
         let barra = format!(
             "[{}{}]",
@@ -681,7 +736,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             Paragraph::new(barra).style(Style::new().fg(t.accent)),
             Rect::new(
                 area.x + area.width.saturating_sub(CELULAS + 2) / 2,
-                bloco + 1,
+                (bloco + 1) as u16,
                 CELULAS + 2,
                 1,
             ),
@@ -709,10 +764,11 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let topo = bloco + 3;
     for (i, rotulo) in opcoes.iter().enumerate() {
         let coluna = i / linhas;
-        let y = topo + (i % linhas) as u16;
-        if y >= area.y + area.height {
+        let y = topo + (i % linhas) as i32;
+        if !na_janela(y, inicio, disponivel) {
             continue;
         }
+        let y = y as u16;
         let x = x_inicio + larguras[..coluna].iter().sum::<u16>() + VAO_COLUNA * coluna as u16;
         let focado = i == coleta.foco;
         let cor = if focado { t.support } else { t.accent };
@@ -738,8 +794,9 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* O voltar fecha a tela: uma linha em branco depois da última opção, na
     coluna da esquerda da grade, em caixa alta e sem atalho ao lado. Não age
     se não couber: retângulo fora da tela viraria clique no vazio. */
-    let y = topo + linhas as u16 + 1;
-    if y < area.y + area.height {
+    let y = topo + linhas as i32 + 1;
+    if na_janela(y, inicio, disponivel) {
+        let y = y as u16;
         let focado = coleta.no_voltar();
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
@@ -844,6 +901,74 @@ fn escrever_rolado(
     );
 }
 
+/// Limita a rolagem da tela em vigor ao conteúdo e guarda a medida que as
+/// setas e o PgUp/PgDn usam. Devolve a rolagem em vigor.
+fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) -> u16 {
+    let max = total.saturating_sub(altura);
+    let rolagem = app.rolagem.get().min(max);
+    app.rolagem.set(rolagem);
+    app.rolagem_max.set(max);
+    app.rolagem_topo.set(topo);
+    app.rolagem_altura.set(altura);
+    rolagem
+}
+
+/// `y` está dentro da área que rola (o título e a régua ficam fixos). A
+/// coordenada é assinada porque o bloco pode subir além do topo do terminal
+/// antes de ser recortado.
+fn na_janela(y: i32, topo: u16, altura: u16) -> bool {
+    y >= topo as i32 && y < topo as i32 + altura as i32
+}
+
+/// Setas ▲/▼ na última coluna da área do conteúdo, só do lado em que ainda há
+/// conteúdo (VG-BOT-03): `▲` acima e `▼` abaixo. Devolve os alvos de clique.
+fn desenhar_setas(f: &mut Frame, area: Rect, t: &Tema, app: &App) -> Vec<AlvoAcao> {
+    let mut acoes = Vec::new();
+    let topo = app.rolagem_topo.get();
+    let altura = app.rolagem_altura.get();
+    let rolagem = app.rolagem.get();
+    let max = app.rolagem_max.get();
+    if area.width == 0 || altura == 0 {
+        return acoes;
+    }
+    let x = area.x + area.width - 1;
+    let acima = rolagem > 0;
+    let abaixo = rolagem < max;
+    /* Com uma linha visível as duas setas cairiam na mesma célula: o ▼ (há
+    mais adiante) tem a vez, e no fim da rolagem sobra o ▲. */
+    if altura == 1 {
+        let (glifo, acao) = if abaixo {
+            ("▼", Acao::Rolar(1))
+        } else {
+            ("▲", Acao::Rolar(-1))
+        };
+        if acima || abaixo {
+            f.render_widget(
+                Paragraph::new(glifo).style(Style::new().fg(t.accent)),
+                Rect::new(x, topo, 1, 1),
+            );
+            acoes.push((acao, Rect::new(x, topo, 1, 1)));
+        }
+        return acoes;
+    }
+    if acima {
+        f.render_widget(
+            Paragraph::new("▲").style(Style::new().fg(t.accent)),
+            Rect::new(x, topo, 1, 1),
+        );
+        acoes.push((Acao::Rolar(-1), Rect::new(x, topo, 1, 1)));
+    }
+    if abaixo {
+        let y = topo + altura - 1;
+        f.render_widget(
+            Paragraph::new("▼").style(Style::new().fg(t.accent)),
+            Rect::new(x, y, 1, 1),
+        );
+        acoes.push((Acao::Rolar(1), Rect::new(x, y, 1, 1)));
+    }
+    acoes
+}
+
 /* ---------------------------------------------------------------- inicial */
 
 /// Primeira tela: `gerar`, `restaurar` e `sobre`, empilhados na coluna de
@@ -865,21 +990,23 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let linhas = itens.len() as u16 + 1;
-    let topo = inicio + disponivel.saturating_sub(linhas) / 2;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, linhas);
+    let topo = (inicio + disponivel.saturating_sub(linhas) / 2) as i32 - rolagem as i32;
     /* Os itens alinham à esquerda na coluna de referência do fluxo, como os
     nomes do idioma e as fontes: rótulos de tamanhos diferentes não pulam de
     coluna. O `►` do foco fica na coluna à esquerda do rótulo. */
     let x = coluna_do_fluxo(area);
     for (i, (rotulo, acao)) in itens.iter().enumerate() {
         let linha = if i + 1 == itens.len() {
-            i as u16 + 1
+            i as i32 + 1
         } else {
-            i as u16
+            i as i32
         };
         let y = topo + linha;
-        if y >= area.y + area.height {
-            break;
+        if !na_janela(y, inicio, disponivel) {
+            continue;
         }
+        let y = y as u16;
         let (cor, marcador) = if i == app.foco_inicial {
             (t.support, Some("►"))
         } else {
@@ -914,7 +1041,7 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 /// `Esc`, `Enter` e o clique no voltar devolvem à tela inicial. O texto diz
 /// onde a frase vive: na memória da sessão e no scrollback do terminal,
 /// porque é o que o desenho deixa no terminal.
-fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sobre", t);
     let mut acoes = Vec::new();
 
@@ -940,47 +1067,29 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     }
 
     /* Título e régua ocupam as duas primeiras linhas; o bloco (texto, a linha
-    em branco e o voltar) é centralizado no que sobra, como o do idioma e o da
-    entropia. O voltar é o único item selecionável: entra em foco, com o `►` e
-    o mesmo desenho dos botões da importação. Se o texto não couber inteiro
-    com o voltar, a tela diz isso em vez de cortar o parágrafo em silêncio, e o
-    voltar fica na última linha do conteúdo. */
+    em branco e o voltar) é centralizado no que sobra e rola dentro da janela
+    quando não cabe, com as setas ▲/▼ do lado em que ainda há conteúdo. O
+    voltar é o único item selecionável e fica no fim do bloco. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let fundo = area.y + area.height;
     let altura_texto = linhas.len() as u16;
-    let altura_bloco = altura_texto + 2;
-    let cabe = altura_bloco <= disponivel;
-    /* O recado e o voltar não podem cair fora da moldura no terminal mínimo:
-    o bloco nunca começa depois da antepenúltima linha útil, e o voltar fica
-    reservado na última. */
-    let topo = if cabe {
-        inicio + disponivel.saturating_sub(altura_bloco) / 2
-    } else {
-        (inicio + 1).min(fundo.saturating_sub(2))
-    };
-    let y_voltar = if cabe {
+    let total = altura_texto + 2;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, total);
+    let topo = inicio + disponivel.saturating_sub(total) / 2;
+    /* O texto rola dentro da janela fixa, sem passar por cima do título nem
+    da régua. */
+    if disponivel > 0 {
         f.render_widget(
-            Paragraph::new(linhas).style(Style::new().fg(t.fg)),
-            Rect::new(x, topo, largura, altura_texto),
+            Paragraph::new(linhas)
+                .scroll((rolagem, 0))
+                .style(Style::new().fg(t.fg)),
+            Rect::new(x, topo, largura, disponivel),
         );
-        topo + altura_texto + 1
-    } else {
-        f.render_widget(
-            Paragraph::new(vec![
-                metadado(
-                    "[ ... ] o texto não cabe na altura do terminal".to_string(),
-                    t,
-                ),
-                Line::from(""),
-                Line::from("Aumente a janela e abra Sobre de novo."),
-            ])
-            .wrap(Wrap { trim: false }),
-            Rect::new(x, topo, largura, fundo.saturating_sub(topo + 1).max(1)),
-        );
-        fundo.saturating_sub(1)
-    };
-    if y_voltar > topo && y_voltar < fundo {
+    }
+    /* O voltar vem depois do texto e da linha em branco: no fim da rolagem,
+    ele cai na última linha da janela. */
+    let y_voltar = (topo + altura_texto + 1).saturating_sub(rolagem);
+    if na_janela(y_voltar as i32, inicio, disponivel) {
         acoes.push((
             Acao::FecharSobre,
             botao(f, area, y_voltar, "voltar", true, true, t),
@@ -994,7 +1103,7 @@ fn tela_sobre(f: &mut Frame, _app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// mesma coluna de leitura do Sobre, centralizado na vertical; nenhuma ação
 /// nova nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `3`
 /// e ao clique.
-fn tela_sair(f: &mut Frame, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sair", t);
     const TEXTO: [&str; 3] = [
         "Esta ferramenta não guarda nada: a frase de 24 palavras, a frase secreta, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
@@ -1013,31 +1122,19 @@ fn tela_sair(f: &mut Frame, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         }
     }
     /* Título e régua ocupam as duas primeiras linhas; o texto é centralizado
-    no que sobra. Sem altura para o texto inteiro, a tela diz isso em vez de
-    cortar o parágrafo em silêncio, como a tela Sobre. */
+    no que sobra e rola dentro da janela quando não cabe, com as setas ▲/▼ do
+    lado em que ainda há conteúdo. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
-    let fundo = area.y + area.height;
-    if linhas.len() as u16 <= disponivel {
-        let altura = linhas.len() as u16;
-        let topo = inicio + disponivel.saturating_sub(altura) / 2;
+    let altura_texto = linhas.len() as u16;
+    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_texto);
+    let topo = inicio + disponivel.saturating_sub(altura_texto) / 2;
+    if disponivel > 0 {
         f.render_widget(
-            Paragraph::new(linhas).style(Style::new().fg(t.fg)),
-            Rect::new(x, topo, largura, altura),
-        );
-    } else {
-        let topo = (inicio + 1).min(fundo.saturating_sub(2));
-        f.render_widget(
-            Paragraph::new(vec![
-                metadado(
-                    "[ ... ] o texto não cabe na altura do terminal".to_string(),
-                    t,
-                ),
-                Line::from(""),
-                Line::from("Aumente a janela e abra Sair de novo."),
-            ])
-            .wrap(Wrap { trim: false }),
-            Rect::new(x, topo, largura, fundo.saturating_sub(topo).max(1)),
+            Paragraph::new(linhas)
+                .scroll((rolagem, 0))
+                .style(Style::new().fg(t.fg)),
+            Rect::new(x, topo, largura, disponivel),
         );
     }
     Vec::new()
@@ -1122,8 +1219,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let altura = (area.y + area.height).saturating_sub(topo);
     let linhas = quebrar_estilos(linhas, area.width);
     let total = linhas.len() as u16;
-    let rolagem = app.rolagem_chave.get().min(total.saturating_sub(altura));
-    app.rolagem_chave.set(rolagem);
+    let rolagem = ajustar_rolagem(app, topo, altura, total);
     escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
 
     Vec::new()
@@ -1282,8 +1378,6 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     let Some(imp) = app.importacao.as_ref() else {
         return acoes;
     };
-    let fim_tela = area.y + area.height;
-    let visivel = |y: u16| y >= area.y && y < fim_tela;
 
     /* Grade compacta: 1..8 descem a primeira coluna, 9..16 a segunda e
     17..24 a terceira. O bloco tem só o vão entre colunas e é centralizado;
@@ -1329,12 +1423,20 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         + 2 /* botões, um abaixo do outro */;
     let altura_sug = MAX_SUGESTOES.min(altura_util.saturating_sub(fixo));
     let altura_bloco = fixo + altura_sug;
-    let mut y = area.y + 2 + altura_util.saturating_sub(altura_bloco) / 2;
+    /* O bloco rola dentro da janela entre a régua do título e a linha da
+    marca; as setas ▲/▼ aparecem do lado em que ainda há conteúdo. */
+    let janela_topo = area.y + 2;
+    let rolagem = ajustar_rolagem(app, janela_topo, altura_util, altura_bloco);
+    let mut y =
+        (janela_topo + altura_util.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
+    let janela_fim = janela_topo + altura_util;
+    let visivel = |y: i32| y >= janela_topo as i32 && y < janela_fim as i32;
     for i in 0..PALAVRAS {
-        let linha = y + (i % linhas as usize) as u16;
+        let linha = y + (i % linhas as usize) as i32;
         if !visivel(linha) {
-            break;
+            continue;
         }
+        let linha = linha as u16;
         let x = x0 + (i / linhas as usize) as u16 * passo;
         let largura = coluna;
         let focado = imp.campo == CampoImportacao::Palavra(i);
@@ -1377,7 +1479,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
             Rect::new(x, linha, largura, 1),
         ));
     }
-    y += linhas;
+    y += linhas as i32;
 
     /* Uma linha em branco separa a grade da frase secreta; o rótulo e o
     valor ficam em linhas separadas, centralizados. O valor usa a mesma cor
@@ -1393,17 +1495,17 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(rotulo, Style::new().fg(t.accent)))),
-            Rect::new(x, y_senha, largura, 1),
+            Rect::new(x, y_senha as u16, largura, 1),
         );
         if focado_senha && x > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
-                Rect::new(x - 2, y_senha, 1, 1),
+                Rect::new(x - 2, y_senha as u16, 1, 1),
             );
         }
         acoes.push((
             Acao::FocarImportacao(CampoImportacao::Passphrase),
-            Rect::new(area.x, y_senha, area.width, 1),
+            Rect::new(area.x, y_senha as u16, area.width, 1),
         ));
     }
     if visivel(y_valor) {
@@ -1422,17 +1524,17 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
                 valor,
                 Style::new().fg(if placeholder { t.dim } else { t.fg }),
             ))),
-            Rect::new(x, y_valor, largura.max(1).min(area.width), 1),
+            Rect::new(x, y_valor as u16, largura.max(1).min(area.width), 1),
         );
         if focado_senha && x.saturating_add(largura) < area.x + area.width {
             f.render_widget(
                 Paragraph::new("_").style(Style::new().fg(t.fg)),
-                Rect::new(x + largura, y_valor, 1, 1),
+                Rect::new(x + largura, y_valor as u16, 1, 1),
             );
         }
         acoes.push((
             Acao::FocarImportacao(CampoImportacao::Passphrase),
-            Rect::new(area.x, y_valor, area.width, 1),
+            Rect::new(area.x, y_valor as u16, area.width, 1),
         ));
     }
 
@@ -1451,26 +1553,26 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
                 Style::new().fg(cor),
             )))
             .alignment(Alignment::Center),
-            Rect::new(area.x, y_contador, area.width, 1),
+            Rect::new(area.x, y_contador as u16, area.width, 1),
         );
     }
 
     /* O painel de sugestões tem a altura reservada acima; os botões vêm
     logo depois dele. */
     let inicio_sug = y_contador + 1;
-    let y_acoes = inicio_sug + altura_sug;
+    let y_acoes = inicio_sug + altura_sug as i32;
     let largura_conteudo = largura_grade.max(1);
 
     if let CampoImportacao::Palavra(indice) = imp.campo {
         if altura_sug > 0 {
             if imp.sugestoes.is_empty() {
-                if !imp.palavras[indice].trim().is_empty() {
+                if !imp.palavras[indice].trim().is_empty() && visivel(inicio_sug) {
                     f.render_widget(
                         Paragraph::new(Line::from(Span::styled(
                             "[ sem sugestões ]",
                             Style::new().fg(t.warning),
                         ))),
-                        Rect::new(x0, inicio_sug, largura_conteudo, 1),
+                        Rect::new(x0, inicio_sug as u16, largura_conteudo, 1),
                     );
                 }
             } else {
@@ -1488,7 +1590,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
                 };
                 let fim = (inicio + visiveis).min(total);
                 for (pos, alvo) in (inicio..fim).enumerate() {
-                    let ly = inicio_sug + pos as u16;
+                    let ly = inicio_sug + pos as i32;
+                    if !visivel(ly) {
+                        continue;
+                    }
+                    let ly = ly as u16;
                     let focado = alvo == imp.destaque;
                     let (cor, marcador) = if focado {
                         (t.support, "►")
@@ -1508,14 +1614,14 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
                     ));
                 }
                 if fim < total {
-                    let ly = inicio_sug + (fim - inicio) as u16;
-                    if ly < y_acoes {
+                    let ly = inicio_sug + (fim - inicio) as i32;
+                    if ly < y_acoes && visivel(ly) {
                         f.render_widget(
                             Paragraph::new(Line::from(Span::styled(
                                 format!("[ +{} sugestões ]", total - fim),
                                 Style::new().fg(t.dim),
                             ))),
-                            Rect::new(x0, ly, largura_conteudo, 1),
+                            Rect::new(x0, ly as u16, largura_conteudo, 1),
                         );
                     }
                 }
@@ -1528,7 +1634,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let importar = botao(
             f,
             area,
-            y_acoes,
+            y_acoes as u16,
             "importar",
             pode_importar,
             pode_importar && imp.campo == CampoImportacao::BotaoImportar,
@@ -1543,7 +1649,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let cancelar = botao(
             f,
             area,
-            y_acoes + 1,
+            (y_acoes + 1) as u16,
             "cancelar",
             true,
             imp.campo == CampoImportacao::BotaoCancelar,
@@ -1579,12 +1685,22 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let y_voltar = area.y + area.height.saturating_sub(3);
     let y_hint = y_voltar.saturating_sub(1);
     let inicio_lista = topo + 2;
-    let disponivel = y_hint.saturating_sub(inicio_lista) as usize;
-    let inicio = if sel.cursor >= disponivel && disponivel > 0 {
-        sel.cursor + 1 - disponivel
-    } else {
-        0
-    };
+    let altura = y_hint.saturating_sub(inicio_lista);
+    /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
+    acompanha, como nas setas ▲/▼ do sistema. */
+    let rolagem = ajustar_rolagem(app, inicio_lista, altura, sel.entradas.len() as u16);
+    let disponivel = altura as usize;
+    let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
+    let mut inicio = rolagem as usize;
+    /* O cursor manda quando sai da janela (setas ↑↓); a rolagem das setas
+    ▲/▼ e do PgUp/PgDn leva o cursor junto. */
+    if sel.cursor < inicio {
+        inicio = sel.cursor;
+    } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
+        inicio = sel.cursor + 1 - disponivel;
+    }
+    let inicio = inicio.min(max);
+    app.rolagem.set(inicio as u16);
 
     for (i, e) in sel
         .entradas
@@ -1664,6 +1780,16 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
 
+    /* O texto da revisão é quebrado na largura antes do desenho, como na tela
+    Chave, para a rolagem saber a altura exata e as setas ▲/▼ aparecerem só
+    quando há conteúdo escondido. */
+    let escrever_tela = |f: &mut Frame, linhas: Vec<Line<'static>>, altura: u16| {
+        let linhas = quebrar_estilos(linhas, area.width);
+        let total = linhas.len() as u16;
+        let rolagem = ajustar_rolagem(app, topo, altura, total);
+        escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
+    };
+
     /* Como na janela Chave, a de Assinar só existe com a chave na sessão;
     sem ela, a tela diz o que falta em vez de ficar em branco. */
     if app.chave.is_none() {
@@ -1707,7 +1833,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             format!("{} sat ({})", a.fee, btc(a.fee)),
             t,
         ));
-        escrever(f, area, topo, y_acoes.saturating_sub(topo), linhas, t);
+        escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
         acoes.push((
             Acao::AbrirArquivo,
             acao(f, area, y_acoes, "escolher outro arquivo", "f", t),
@@ -1803,7 +1929,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 Span::styled(aviso.clone(), Style::new().fg(t.error)),
             ]));
         }
-        escrever(f, area, topo, y_acoes.saturating_sub(topo + 1), linhas, t);
+        escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
 
         if !a.ja_assinado {
             acoes.push((
@@ -1836,7 +1962,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             Span::styled(aviso.clone(), Style::new().fg(t.error)),
         ]));
     }
-    escrever(f, area, topo, y_acoes.saturating_sub(topo), linhas, t);
+    escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
     acoes.push((
         Acao::AbrirArquivo,
         acao(f, area, y_acoes, "escolher arquivo", "f", t),

@@ -34,6 +34,22 @@ impl Aba {
     }
 }
 
+/// Tela em vigor para a rolagem. Trocar de tela devolve a rolagem ao topo,
+/// como a tela nova do sistema abre no alto.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tela {
+    Inicial,
+    Sobre,
+    Sair,
+    Idioma,
+    Fonte,
+    Coleta,
+    Importar,
+    Arquivo,
+    Chave,
+    Assinar,
+}
+
 /// Chave aberta nesta sessão: frase, impressão digital e as quatro contas.
 pub struct Chave {
     pub frase: Zeroizing<String>,
@@ -700,8 +716,18 @@ pub struct App {
     /// inteira, inclusive depois de trocar o tema.
     pub sem_cor: bool,
     pub chave: Option<Chave>,
-    /// Rolagem vertical da tela Chave, em linhas. A tela limita ao conteúdo.
-    pub rolagem_chave: Cell<u16>,
+    /// Rolagem vertical da tela em vigor, em linhas (na lista de arquivos, em
+    /// itens). A tela em desenho limita ao conteúdo e grava o máximo.
+    pub rolagem: Cell<u16>,
+    /// Máximo que a tela em vigor aceita no último desenho; zero quando tudo
+    /// cabe e as setas ▲/▼ não aparecem.
+    pub rolagem_max: Cell<u16>,
+    /// Altura da área que rola, para o passo de PgUp/PgDn e das setas.
+    pub rolagem_altura: Cell<u16>,
+    /// Topo da área que rola, onde a seta ▲ é desenhada.
+    pub rolagem_topo: Cell<u16>,
+    /// Tela dona da rolagem: trocar de tela volta ao topo.
+    pub rolagem_tela: Cell<Tela>,
     /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar e, no fim da
     /// lista, 2 = Sair. As setas percorrem os três; os dois primeiros abrem a
     /// aba na hora, o `sair` só se aciona com Enter, `3` ou clique.
@@ -744,7 +770,11 @@ impl App {
             claro: ambiente.claro,
             sem_cor: ambiente.mono,
             chave: None,
-            rolagem_chave: Cell::new(0),
+            rolagem: Cell::new(0),
+            rolagem_max: Cell::new(0),
+            rolagem_altura: Cell::new(0),
+            rolagem_topo: Cell::new(0),
+            rolagem_tela: Cell::new(Tela::Inicial),
             foco_menu: 0,
             aviso: None,
             idioma_pendente: false,
@@ -788,7 +818,7 @@ impl App {
         }
         self.inicial = false;
         if self.aba != aba {
-            self.rolagem_chave.set(0);
+            self.rolagem.set(0);
         }
         self.aba = aba;
         self.foco_menu = aba.indice();
@@ -811,16 +841,43 @@ impl App {
         }
     }
 
-    /// Rola a tela Chave `delta` linhas (PgUp/PgDn); a tela limita ao
-    /// conteúdo na hora de desenhar.
-    pub fn rolar_chave(&mut self, delta: i32) {
-        let atual = self.rolagem_chave.get();
+    /// Zera a rolagem quando a tela muda; o desenho chama antes de cada tela.
+    pub fn preparar_rolagem(&self, tela: Tela) {
+        if self.rolagem_tela.get() != tela {
+            self.rolagem_tela.set(tela);
+            self.rolagem.set(0);
+        }
+    }
+
+    /// Rola a tela em vigor `delta` linhas (PgUp/PgDn e as setas), limitado ao
+    /// máximo que o último desenho mediu.
+    pub fn rolar(&mut self, delta: i32) {
+        let atual = self.rolagem.get();
         let novo = if delta < 0 {
             atual.saturating_sub(delta.unsigned_abs().min(u16::MAX as u32) as u16)
         } else {
             atual.saturating_add(delta.min(u16::MAX as i32) as u16)
         };
-        self.rolagem_chave.set(novo);
+        self.rolagem.set(novo.min(self.rolagem_max.get()));
+    }
+
+    /// Rola uma página: 80% da área visível, como as setas do sistema
+    /// (VG-EFE-04). Na lista de arquivos, o cursor acompanha a janela, que é
+    /// quem rola ali.
+    pub fn rolar_pagina(&mut self, direcao: i32) {
+        let passo = (self.rolagem_altura.get() as u32 * 4 / 5).max(1) as i32;
+        self.rolar(direcao * passo);
+        let visivel = self.rolagem_altura.get() as usize;
+        let inicio = self.rolagem.get() as usize;
+        if visivel > 0 {
+            if let Some(sel) = self.seletor.as_mut() {
+                if sel.cursor < inicio {
+                    sel.cursor = inicio;
+                } else if sel.cursor >= inicio + visivel {
+                    sel.cursor = inicio + visivel - 1;
+                }
+            }
+        }
     }
 
     /// Abre a explicação do que é a ferramenta. Nada é lido nem gravado.
@@ -970,7 +1027,7 @@ impl App {
             contas,
             entropia,
         });
-        self.rolagem_chave.set(0);
+        self.rolagem.set(0);
         self.aviso = None;
         self.inicial = false;
         self.ir_para(Aba::Chave);
