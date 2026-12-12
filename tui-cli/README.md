@@ -209,7 +209,7 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 95 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique e entropia
+cargo test --locked          # 100 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
 cargo run --locked           # abre na tela gerar / restaurar / sobre / sair
 ```
 
