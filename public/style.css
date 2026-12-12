@@ -2313,6 +2313,11 @@
      rótulo é "qrcode", com a câmera aberta é "fechar". O texto herda a caixa
      alta e o corpo dos outros botões. */
   .scan-key {
+    /* O respiro à direita iguala o vão entre o rótulo e a linha vertical do
+       campo ao que ele tem até as réguas de cima e de baixo: o corpo é centrado
+       na linha do input e a tinta fica a ~19,2 px de cada régua, então
+       --space-8 (20 px) fecha o mesmo vão à direita. */
+    padding-right: var(--space-8);
     text-align: left;
   }
   /* Campo travado pelo leitor: fica no tom de fora de alcance (VG-BOT-09)
