@@ -2331,6 +2331,10 @@
     border: 1px solid var(--field-line);
     background: var(--bg);
   }
+  /* Legenda fixa do painel: o recado de estado fica acima, com o marcador;
+     a nota diz onde a imagem é decodificada e fica em caixa normal, sem
+     colchetes, como toda legenda (VG-TIP-05). */
+  .scan .note { margin: var(--space-2) 0 0; }
   .scan-frame video {
     display: block;
     width: 100%;
@@ -2338,4 +2342,3 @@
     aspect-ratio: 4 / 3;
     object-fit: cover;
   }
-  .scan .note { margin: var(--space-3) 0 0; }
