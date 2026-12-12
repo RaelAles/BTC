@@ -24,3 +24,6 @@ id_ed25519
 
 # Build do assinador em terminal (Cargo)
 tui-cli/target/
+
+# TUI em desenvolvimento (ainda não pronta para o GitHub)
+tui-cli/

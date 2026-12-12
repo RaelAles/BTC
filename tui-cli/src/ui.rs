@@ -188,7 +188,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     let corpo = Rect::new(area.x, area.y + 1, area.width, area.height - 4);
     let status = Rect::new(area.x, area.y + area.height - 2, area.width, 1);
 
-    let (marca, tela, borda, abas, mut acoes) = if app.inicial {
+    let (tela, borda, abas, mut acoes) = if app.inicial {
         let borda = corpo;
         let corpo = Rect::new(
             corpo.x + RESPIRO_H,
@@ -196,7 +196,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
             corpo.width.saturating_sub(RESPIRO_H * 2),
             corpo.height.saturating_sub(RESPIRO_V * 2),
         );
-        (corpo, corpo, borda, Vec::new(), Vec::new())
+        (corpo, borda, Vec::new(), Vec::new())
     } else {
         let coluna = Rect::new(corpo.x, corpo.y, LARGURA_MENU, corpo.height);
         let conteudo = Rect::new(
@@ -223,9 +223,9 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
             conteudo.height.saturating_sub(RESPIRO_V * 2),
         );
         let acoes = sair.into_iter().collect();
-        (conteudo, tela, conteudo, abas, acoes)
+        (tela, conteudo, abas, acoes)
     };
-    desenhar_marca(f, marca, &t);
+    desenhar_marca(f, tela, &t);
 
     /* A rolagem pertence à tela em vigor: trocar de tela volta ao topo, e o
     desenho de cada tela mede o que sobra para as setas ▲/▼. */
@@ -1077,13 +1077,15 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let rolagem = ajustar_rolagem(app, inicio, disponivel, total);
     let topo = inicio + disponivel.saturating_sub(total) / 2;
     /* O texto rola dentro da janela fixa, sem passar por cima do título nem
-    da régua. */
+    da régua: o `Paragraph` pinta a área toda com `--fg`, então o retângulo
+    para onde a janela para, senão a régua do rodapé herda a cor do texto. */
     if disponivel > 0 {
+        let altura = (inicio + disponivel).saturating_sub(topo);
         f.render_widget(
             Paragraph::new(linhas)
                 .scroll((rolagem, 0))
                 .style(Style::new().fg(t.fg)),
-            Rect::new(x, topo, largura, disponivel),
+            Rect::new(x, topo, largura, altura),
         );
     }
     /* O voltar vem depois do texto e da linha em branco: no fim da rolagem,
