@@ -49,13 +49,14 @@ pub struct Chave {
 
 /// Entropia que a frase codifica (os bits do BIP39, já validados na
 /// derivação). Serve para a tela Chave mostrar o binário e o hexadecimal,
-/// inclusive de uma frase importada.
-fn entropia_da_frase(frase: &str) -> Zeroizing<Vec<u8>> {
+/// inclusive de uma frase importada. Devolve `None` se a frase não reparsear:
+/// quem guarda a chave já validou a frase, então a falha aqui é erro de
+/// programação, não um estado a desenhar vazio.
+fn entropia_da_frase(frase: &str) -> Option<Zeroizing<Vec<u8>>> {
     bip39::Mnemonic::language_of(frase)
         .ok()
         .and_then(|lang| bip39::Mnemonic::parse_in(lang, frase).ok())
         .map(|mnemonic| Zeroizing::new(mnemonic.to_entropy()))
-        .unwrap_or_else(|| Zeroizing::new(Vec::new()))
 }
 
 /// Uma frase BIP39 de 256 bits tem 24 palavras.
@@ -781,6 +782,7 @@ impl App {
             || self.coleta.is_some()
             || self.importacao.is_some()
             || self.seletor.is_some()
+            || self.sobre
         {
             return;
         }
@@ -959,7 +961,8 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.psbt_caminho = None;
-        let entropia = entropia_da_frase(&frase);
+        let entropia =
+            entropia_da_frase(&frase).expect("a frase guardada já foi validada na derivação");
         self.chave = Some(Chave {
             frase,
             passphrase,
@@ -1306,6 +1309,19 @@ mod testes {
             .chain(["art"])
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    #[test]
+    fn a_entropia_da_frase_e_os_bits_que_ela_codifica() {
+        /* A frase de 24 palavras do keygen codifica 256 bits; a tela Chave
+        desenha esses bits, não uma cópia guardada à parte. */
+        let frase = frase_valida();
+        let entropia = entropia_da_frase(&frase).expect("frase válida reparseia");
+        assert_eq!(entropia.len(), 32, "24 palavras = 256 bits");
+        assert!(entropia.iter().all(|b| *b == 0), "os 256 bits são zero");
+
+        /* Uma frase inválida não vira entropia vazia silenciosa. */
+        assert!(entropia_da_frase("não é uma frase do BIP39").is_none());
     }
 
     #[test]

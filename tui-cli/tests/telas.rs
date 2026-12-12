@@ -122,6 +122,9 @@ fn chave_de_teste() -> Chave {
         ),
         passphrase: Zeroizing::new(String::new()),
         fingerprint: "73c5da0a".to_string(),
+        /* 128 bits zero: os bits da frase de 12 palavras acima. `com_chave`
+        passa por `guardar`, que recalcula a entropia da frase; o valor aqui
+        existe só para o tipo `Chave` ficar completo. */
         entropia: Zeroizing::new(vec![0u8; 16]),
         contas: vec![
             conta("bip86", "m/86'/0'/0'", "p2tr", "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
@@ -1079,7 +1082,7 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
 
     /* O texto inteiro cabe na altura: nenhum parágrafo é cortado. */
     assert!(
-        tela.contains("nada fica para trás"),
+        tela.contains("scrollback"),
         "o texto não é cortado:\n{tela}"
     );
 
@@ -1093,7 +1096,7 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
         }
         if linha.contains("Assinador offline")
             || linha.contains("endereços.")
-            || linha.contains("para trás")
+            || linha.contains("scrollback")
         {
             recuos.push((linha.len() - linha.trim_start().len()) as u16);
         }
@@ -1135,6 +1138,40 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
 }
 
 #[test]
+fn a_tela_sobre_avisa_e_deixa_o_voltar_no_terminal_minimo() {
+    /* No tamanho mínimo aceito o texto não cabe: a tela diz isso e o voltar
+    continua desenhado e clicável, em vez de sumir com os dois. */
+    let mut app = App::novo();
+    app.abrir_sobre();
+    let (terminal, mapa) = desenhar_em(&app, ui::MINIMO.0, ui::MINIMO.1);
+    let tela = texto(&terminal, Rect::new(0, 0, ui::MINIMO.0, ui::MINIMO.1));
+    assert!(
+        tela.contains("[ ... ]"),
+        "o recado de que o texto não cabe:\n{tela}"
+    );
+    assert!(
+        tela.contains("VOLTAR"),
+        "o voltar continua na tela:\n{tela}"
+    );
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::FecharSobre),
+        "o voltar continua clicável"
+    );
+}
+
+#[test]
+fn chave_vazia_usa_o_estado_vazio_do_sistema() {
+    let mut app = App::novo();
+    app.ir_para(Aba::Chave);
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(
+        corpo.contains("[ vazio ] nenhuma chave nesta sessão"),
+        "estado vazio:\n{corpo}"
+    );
+}
+
+#[test]
 fn a_tela_chave_mostra_tudo_sem_gesto() {
     let mut app = App::novo();
     com_chave(&mut app);
@@ -1169,15 +1206,32 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "a tela Chave não tem mais o bloco de endereços:\n{corpo}"
     );
     /* A entropia de teste é 128 bits zero: binário e hex saem dos mesmos bits
-    da frase, e não de uma cópia guardada à parte. */
-    let sem_espacos: String = corpo.chars().filter(|c| !c.is_whitespace()).collect();
-    assert!(
-        sem_espacos.contains(&"0".repeat(128)),
-        "os binários da entropia não aparecem:\n{corpo}"
+    da frase, e não de uma cópia guardada à parte. A seção inteira é conferida
+    (não uma substring): 128 sinais binários e 32 dígitos hex. */
+    let linhas: Vec<&str> = corpo.lines().collect();
+    let secao = |inicio: &str, fim: &str| {
+        let i = linhas
+            .iter()
+            .position(|l| l.contains(inicio))
+            .unwrap_or_else(|| panic!("seção {inicio:?} ausente:\n{corpo}"));
+        let j = linhas
+            .iter()
+            .position(|l| l.contains(fim))
+            .unwrap_or_else(|| panic!("seção {fim:?} ausente:\n{corpo}"));
+        linhas[i + 1..j]
+            .iter()
+            .map(|l| l.trim())
+            .collect::<String>()
+    };
+    assert_eq!(
+        secao("## binários", "## hex"),
+        "0".repeat(128),
+        "os binários da entropia não aparecem inteiros:\n{corpo}"
     );
-    assert!(
-        corpo.lines().any(|linha| linha.trim() == "0".repeat(32)),
-        "o hex da entropia não aparece:\n{corpo}"
+    assert_eq!(
+        secao("## hex", "## privadas"),
+        "0".repeat(32),
+        "o hex da entropia não aparece inteiro:\n{corpo}"
     );
 }
 
@@ -1206,11 +1260,48 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
         !fim.contains("## mnemonic"),
         "a rolagem desceu a tela de fato:\n{fim}"
     );
+    /* A rolagem máxima para exatamente no fim: a última linha útil do conteúdo
+    é o fim da última chave, sem uma tela de linhas em branco. */
+    let ultima_chave = app
+        .chave
+        .as_ref()
+        .expect("chave")
+        .contas
+        .last()
+        .expect("contas")
+        .xpub
+        .clone();
+    let linhas: Vec<&str> = fim.lines().collect();
+    let ultima_util = linhas[linhas.len() - 2].trim();
+    assert!(
+        !ultima_util.is_empty(),
+        "a rolagem para antes do fim:\n{fim}"
+    );
+    assert!(
+        ultima_chave.ends_with(ultima_util),
+        "a última linha da rolagem não é o fim da chave: {ultima_util:?}\n{fim}"
+    );
 }
 
 #[test]
-fn assinar_com_chave_oferece_o_arquivo() {
+fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
     let mut app = App::novo();
+    app.ir_para(Aba::Assinar);
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(
+        corpo.contains("[ erro ]"),
+        "sem chave é impedimento, não ação"
+    );
+    assert!(
+        corpo.contains("gere ou importe a chave"),
+        "diz o que falta:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains("ESCOLHER ARQUIVO"),
+        "não oferece arquivo sem chave"
+    );
+
     com_chave(&mut app);
     app.ir_para(Aba::Assinar);
     let (terminal, mapa) = desenhar(&app);
