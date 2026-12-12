@@ -1138,6 +1138,63 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
 }
 
 #[test]
+fn o_texto_do_sobre_nao_pinta_a_regua_do_rodape() {
+    /* O `Paragraph` do texto pinta a área toda com `--fg`; se o retângulo
+    passar da janela, a régua do rodapé herda a cor do texto. A régua é
+    decorativa e fica em `--line` em qualquer tamanho. */
+    let mut app = App::novo();
+    app.abrir_sobre();
+    let linha = tema::escuro().line;
+    for (largura, altura) in [(LARGURA, ALTURA), (60, 30), (40, 36)] {
+        let (terminal, _) = desenhar_em(&app, largura, altura);
+        for x in 0..largura {
+            assert_eq!(
+                cor_da_celula(&terminal, Position::new(x, altura - 3)),
+                linha,
+                "a régua do rodapé mantém --line em {largura}x{altura}, coluna {x}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_marca_dagua_fica_na_mesma_posicao_em_todas_as_telas() {
+    /* A marca ♠ fica no canto inferior direito do conteúdo, no mesmo lugar
+    na tela inicial e nas janelas que usam o menu. */
+    let mut casos: Vec<(&str, App)> = Vec::new();
+    casos.push(("inicial", App::novo()));
+    let mut sobre = App::novo();
+    sobre.abrir_sobre();
+    casos.push(("sobre", sobre));
+    let mut chave = App::novo();
+    chave.ir_para(Aba::Chave);
+    casos.push(("chave", chave));
+    let mut assinar = App::novo();
+    assinar.ir_para(Aba::Assinar);
+    casos.push(("assinar", assinar));
+
+    let mut posicoes = Vec::new();
+    for (nome, app) in &casos {
+        let (terminal, _) = desenhar(app);
+        let buf = terminal.backend().buffer();
+        let achadas: Vec<Position> = (0..ALTURA)
+            .flat_map(|y| (0..LARGURA).map(move |x| Position::new(x, y)))
+            .filter(|pos| buf.cell(*pos).map(|c| c.symbol() == "♠").unwrap_or(false))
+            .collect();
+        assert_eq!(achadas.len(), 1, "{nome}: uma marca d'água");
+        posicoes.push((*nome, achadas[0]));
+    }
+
+    let (primeiro, esperada) = posicoes[0];
+    for (nome, posicao) in &posicoes[1..] {
+        assert_eq!(
+            *posicao, esperada,
+            "{nome} usa a mesma posição da marca d'água que {primeiro}"
+        );
+    }
+}
+
+#[test]
 fn a_tela_sobre_rola_e_deixa_o_voltar_no_terminal_minimo() {
     /* No tamanho mínimo aceito o texto não cabe: a tela rola com as setas e
     PgUp/PgDn, e o voltar aparece no fim da rolagem, desenhado e clicável. */
@@ -1286,7 +1343,9 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
         .xpub
         .clone();
     let linhas: Vec<&str> = fim.lines().collect();
-    let ultima_util = linhas[linhas.len() - 2].trim();
+    /* A marca d'água divide a última linha útil com o fim da chave. */
+    let ultima_util = linhas[linhas.len() - 2].replace('♠', "");
+    let ultima_util = ultima_util.trim();
     assert!(
         !ultima_util.is_empty(),
         "a rolagem para antes do fim:\n{fim}"
