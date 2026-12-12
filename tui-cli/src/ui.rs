@@ -393,7 +393,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.sobre {
         vec!["[ esc ] voltar"]
     } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ q ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -403,16 +403,9 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             "[ esc ] sair",
         ]
     } else if app.aba == Aba::Chave {
-        if app.chave.is_none() {
-            vec!["[ ▲ ▼ ] mover", "[ i ] importar", "[ q ] sair"]
-        } else {
-            vec![
-                "[ ▲ ▼ ] mover",
-                "[ i ] importar",
-                "[ pgup/pgdn ] rolar",
-                "[ q ] sair",
-            ]
-        }
+        /* A janela Chave só aparece com uma chave na sessão: a lista de
+        atalhos é uma só, sem a importação (que vive na tela inicial). */
+        vec!["[ ▲ ▼ ] mover", "[ pgup/pgdn ] rolar", "[ q ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
@@ -1886,7 +1879,7 @@ mod testes {
         app.inicial = false;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ i ] importar · [ q ] sair"
+            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ q ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
@@ -1902,7 +1895,7 @@ mod testes {
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ enter ] sair");
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ q ] sair");
     }
 
     #[test]
