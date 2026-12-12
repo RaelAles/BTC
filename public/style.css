@@ -2320,6 +2320,14 @@
   }
   #xpub,
   #send-address { padding-right: 5ch; }
+  /* Campo travado pelo leitor: fica no tom de fora de alcance (VG-BOT-09)
+     enquanto a câmera está aberta. O `-webkit-text-fill-color` existe porque
+     o Safari pinta controle desativado por essa propriedade, e não por
+     `color`. */
+  .field-box input:disabled {
+    color: var(--dim);
+    -webkit-text-fill-color: var(--dim);
+  }
 
   /* Painel do leitor: fica no fluxo, logo abaixo do campo, no mesmo desenho
      de traços do resto — nada de camada flutuante (o controle é de texto,
@@ -2331,10 +2339,6 @@
     border: 1px solid var(--field-line);
     background: var(--bg);
   }
-  /* Legenda fixa do painel: o recado de estado fica acima, com o marcador;
-     a nota diz onde a imagem é decodificada e fica em caixa normal, sem
-     colchetes, como toda legenda (VG-TIP-05). */
-  .scan .note { margin: var(--space-2) 0 0; }
   .scan-frame video {
     display: block;
     width: 100%;
