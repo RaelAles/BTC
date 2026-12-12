@@ -2297,3 +2297,23 @@
      e não usa o alinhamento à direita dos botões de copiar. O progresso da
      varredura usa a própria linha de recado (#status). */
   #scan-continue { margin: var(--space-3) 0 0; }
+  /* Leitor de QR: fica no fluxo, logo abaixo do campo, no mesmo desenho de
+     traços do resto — nada de camada flutuante (VG-BOT-10 segue valendo, o
+     botão é de texto). O quadro é uma moldura de 1 px no --field-line e o
+     vídeo preenche a área, sem controles do navegador. */
+  #xpub-scan,
+  #send-address-scan { margin: var(--space-3) 0 0; }
+  .scan[hidden] { display: none; }
+  .scan { margin: var(--space-3) 0 0; }
+  .scan-frame {
+    border: 1px solid var(--field-line);
+    background: var(--bg);
+  }
+  .scan-frame video {
+    display: block;
+    width: 100%;
+    max-height: 40vh;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+  }
+  .scan .note { margin: var(--space-3) 0 0; }

@@ -527,12 +527,20 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP e CORP. O
   `public/_headers` dos estáticos e o `SECURITY_HEADERS` de `src/config.js`
   mantêm esses nove valores iguais; um teste confere.
-- Os bundles `public/dist/app.min.js`, `wallet-local.min.js`, `fontes.min.css`
-  e `style.min.css` usam SRI em `public/index.html`. As faces em
-  `/fontes/*.woff2` não levam SRI, porque quem as busca é o `@font-face`; o SRI
-  cobre as folhas de estilo e os scripts. Rode `npm run build`
-  após editar `app.js`, `style.css` ou `fontes.css` (ou depois de rodar
-  `sync:browser-core`); o `npm run test:build` acusa bundle ou hash vencido.
+- A `Permissions-Policy` libera a câmera só para a própria origem
+  (`camera=(self)`), por causa do leitor de QR da chave pública e do destino.
+  A câmera abre apenas no clique em “ler qr”, o quadro é reduzido e
+  decodificado na própria página (`public/qr-local.js`, sem biblioteca de
+  terceiro) e a transmissão termina quando a leitura acaba, o leitor é
+  fechado, a tela muda ou a aba fica oculta. Nenhum quadro, texto lido ou
+  imagem sai do aparelho.
+- Os bundles `public/dist/app.min.js`, `wallet-local.min.js`, `qr-local.min.js`,
+  `fontes.min.css` e `style.min.css` usam SRI em `public/index.html`. As faces
+  em `/fontes/*.woff2` não levam SRI, porque quem as busca é o `@font-face`; o
+  SRI cobre as folhas de estilo e os scripts. Rode `npm run build`
+  após editar `app.js`, `qr-local.js`, `style.css` ou `fontes.css` (ou depois
+  de rodar `sync:browser-core`); o `npm run test:build` acusa bundle ou hash
+  vencido.
   Mantenha a minificação e o Rocket Loader da Cloudflare desligados pelo mesmo
   motivo.
 - Cadeia de suprimentos: as páginas publicadas não carregam biblioteca de
