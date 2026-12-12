@@ -393,7 +393,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.sobre {
         vec!["[ esc ] voltar"]
     } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] voltar", "[ enter ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ enter ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -404,14 +404,24 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         ]
     } else if app.aba == Aba::Chave {
         if app.chave.is_none() {
-            vec!["[ i ] importar", "[ q ] sair"]
+            vec!["[ ▲ ▼ ] mover", "[ i ] importar", "[ q ] sair"]
         } else {
-            vec!["[ i ] importar", "[ pgup/pgdn ] rolar", "[ q ] sair"]
+            vec![
+                "[ ▲ ▼ ] mover",
+                "[ i ] importar",
+                "[ pgup/pgdn ] rolar",
+                "[ q ] sair",
+            ]
         }
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
-        vec!["[ f ] arquivo", "[ enter ] assinar", "[ q ] sair"]
+        vec![
+            "[ ▲ ▼ ] mover",
+            "[ f ] arquivo",
+            "[ enter ] assinar",
+            "[ q ] sair",
+        ]
     } else {
-        vec!["[ f ] arquivo", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ q ] sair"]
     }
 }
 
@@ -1874,19 +1884,25 @@ mod testes {
 
         app.fechar_sobre();
         app.inicial = false;
-        assert_eq!(legenda(&app, 80), "[ i ] importar · [ q ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ i ] importar · [ q ] sair"
+        );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
-        assert_eq!(legenda(&app, 20), "[ i ] importar");
+        assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
 
         app.aba = Aba::Assinar;
-        assert_eq!(legenda(&app, 80), "[ f ] arquivo · [ q ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ f ] arquivo · [ q ] sair"
+        );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
         voltar e como fechar. */
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] voltar · [ enter ] sair");
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ enter ] sair");
     }
 
     #[test]
