@@ -308,13 +308,13 @@ fn desenhar_menu(
         || app.seletor.is_some();
     for (aba, r) in &abas {
         let atual = !modal && *aba == app.aba;
+        /* O `►` segue o foco das setas; a aba em vigor continua marcada pela
+        cor, mesmo quando o foco já desceu para o `sair`. */
+        let em_foco = !modal && Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
         /* Item em vigor: --support e o marcador. Os demais: --accent, como
         todo controle do sistema. Nada de fundo preenchido. */
-        let (cor, marcador) = if atual {
-            (t.support, "►")
-        } else {
-            (t.accent, " ")
-        };
+        let cor = if atual { t.support } else { t.accent };
+        let marcador = if em_foco { "►" } else { " " };
         f.render_widget(
             Paragraph::new(Line::from(format!(
                 "{} {}",
@@ -326,11 +326,13 @@ fn desenhar_menu(
         );
     }
     /* `sair` fecha a lista, na mesma coluna e no mesmo passo dos itens. Não é
-    uma aba: só o clique, `3`, `q` ou `Esc` o acionam. */
+    uma aba: o foco das setas chega nele e só o Enter, o `3`, o `q`, o `Esc`
+    ou o clique o acionam. */
     let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
     let sair = if !modal && y < interno.y + interno.height {
+        let marcador = if app.sair_em_foco() { "►" } else { " " };
         f.render_widget(
-            Paragraph::new(Line::from("  SAIR")).style(Style::new().fg(t.accent)),
+            Paragraph::new(Line::from(format!("{marcador} SAIR"))).style(Style::new().fg(t.accent)),
             Rect::new(interno.x, y, interno.width, 1),
         );
         Some((Acao::Sair, Rect::new(interno.x, y, interno.width, 1)))
@@ -1006,7 +1008,6 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 
 fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Chave", t);
-    let mut acoes = Vec::new();
     let topo = area.y + 3;
 
     let Some(chave) = &app.chave else {
@@ -1022,17 +1023,13 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
             ],
             t,
         );
-        acoes.push((
-            Acao::ImportarFrase,
-            acao(f, area, topo + 4, "importar 24 palavras", "i", t),
-        ));
-        return acoes;
+        return Vec::new();
     };
 
     /* Tudo o que a chave tem fica à vista: a impressão digital, a frase, a
-    entropia em binário e em hexadecimal, as chaves privadas e públicas das
-    quatro contas e os endereços. Nada aqui depende de gesto; quando o
-    conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
+    entropia em binário e em hexadecimal e as chaves privadas e públicas das
+    quatro contas. Nada aqui depende de gesto; quando o conteúdo passa da
+    altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     linhas.push(Line::from(vec![
         Span::styled("impressão digital  ", Style::new().fg(t.dim)),
@@ -1069,37 +1066,15 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     for c in &chave.contas {
         linhas.push(chave_da_conta(c.id, &c.xpub, t.fg, t));
     }
-    linhas.push(Line::from(""));
-    secao(&mut linhas, "endereços", t);
-    /* Contas como itens: uma linha de título (id, tipo, caminho) e o endereço
-    inteiro embaixo. Endereço truncado não serve para conferir. */
-    for c in &chave.contas {
-        linhas.push(Line::from(vec![
-            Span::styled(
-                c.id.to_string(),
-                Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(format!("  {}", c.kind), Style::new().fg(t.fg_weak)),
-            Span::styled(format!("  {}", c.path), Style::new().fg(t.dim)),
-        ]));
-        linhas.push(Line::from(Span::styled(
-            c.recebimento.clone(),
-            Style::new().fg(t.fg),
-        )));
-    }
 
-    let y_acao = area.y + area.height.saturating_sub(4);
-    let altura = y_acao.saturating_sub(topo + 1);
+    /* Sem a linha de ações, o texto usa toda a altura da tela. */
+    let altura = (area.y + area.height).saturating_sub(topo);
     let total = altura_envelopada(&linhas, area.width);
     let rolagem = app.rolagem_chave.get().min(total.saturating_sub(altura));
     app.rolagem_chave.set(rolagem);
     escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
 
-    acoes.push((
-        Acao::ImportarFrase,
-        acao(f, area, y_acao, "importar 24 palavras", "i", t),
-    ));
-    acoes
+    Vec::new()
 }
 
 /// Cabeçalho de seção da tela Chave, no desenho da tela “chave” do Cofre:

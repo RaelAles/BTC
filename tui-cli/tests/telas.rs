@@ -220,6 +220,26 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
         mapa.acao_em(Position::new(sair.x + 3, sair.y)),
         Some(Acao::Sair)
     );
+
+    /* As setas alcançam o sair: o ► desce até ele e a aba em vigor continua
+    marcada pela cor, sem o marcador. */
+    app.mover_foco_menu(1);
+    app.mover_foco_menu(1);
+    let (terminal, mapa) = desenhar(&app);
+    let sair = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::Sair).then_some(*r))
+        .expect("item sair");
+    assert!(
+        texto(&terminal, sair).contains('►'),
+        "o foco chegou ao sair pelas setas"
+    );
+    let (_, area_chave) = mapa.abas[0];
+    assert!(
+        !texto(&terminal, area_chave).contains('►'),
+        "com o foco no sair, nenhuma aba leva o marcador"
+    );
 }
 
 #[test]
@@ -1076,7 +1096,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
     /* Na janela alta, tudo cabe de uma vez: impressão digital, frase, os
-    binários e o hex da entropia, as privadas, as públicas e os endereços. */
+    binários e o hex da entropia, as privadas e as públicas. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -1093,14 +1113,16 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "zprv",
         "## públicas",
         "zpub",
-        "## endereços",
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
     ] {
         assert!(
             corpo.contains(trecho),
             "a tela Chave perdeu {trecho:?}:\n{corpo}"
         );
     }
+    assert!(
+        !corpo.contains("## endereços"),
+        "a tela Chave não tem mais o bloco de endereços:\n{corpo}"
+    );
     /* A entropia de teste é 128 bits zero: binário e hex saem dos mesmos bits
     da frase, e não de uma cópia guardada à parte. */
     let sem_espacos: String = corpo.chars().filter(|c| !c.is_whitespace()).collect();
@@ -1123,7 +1145,7 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
     let topo = texto(&terminal, conteudo());
     assert!(topo.contains("## mnemonic"), "o começo aparece:\n{topo}");
     assert!(
-        !topo.contains("## endereços"),
+        !topo.contains("## públicas"),
         "em 30 linhas o fim não aparece de uma vez:\n{topo}"
     );
 
@@ -1132,44 +1154,13 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
     let (terminal, _) = desenhar(&app);
     let fim = texto(&terminal, conteudo());
     assert!(
-        fim.contains("## endereços"),
+        fim.contains("## públicas"),
         "o fim da chave aparece depois de rolar:\n{fim}"
-    );
-    assert!(
-        fim.contains("1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA"),
-        "o endereço inteiro aparece no fim:\n{fim}"
     );
     assert!(
         !fim.contains("## mnemonic"),
         "a rolagem desceu a tela de fato:\n{fim}"
     );
-}
-
-#[test]
-fn cada_conta_mostra_tipo_caminho_e_o_endereco_inteiro() {
-    let mut app = App::novo();
-    com_chave(&mut app);
-    /* A seção de endereços fica no fim da tela: aqui a janela é alta o bas-
-    tante para ela caber inteira, sem rolar. */
-    let (terminal, _) = desenhar_em(&app, LARGURA, 70);
-    let corpo = texto(
-        &terminal,
-        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
-    );
-    for id in ["bip86", "bip84", "bip49", "bip44"] {
-        assert!(corpo.contains(id), "a lista perdeu a conta {id}:\n{corpo}");
-    }
-    /* Endereço cortado não serve para conferir: os quatro aparecem inteiros. */
-    for endereco in [
-        "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
-        "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-        "37VucYSaXLCAsxYyAPfbSi9eh4iEcbShgf",
-        "1LqBGSKuX5yYUonjxT5qGfpUsXKYYWeabA",
-    ] {
-        assert!(corpo.contains(endereco), "endereço truncado: {endereco}");
-    }
-    assert!(corpo.contains("m/86'/0'/0'"), "o caminho da conta aparece");
-    assert!(corpo.contains("p2tr"), "o tipo aparece");
 }
 
 #[test]
@@ -1229,7 +1220,6 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
     let mut vistos = 0;
     for (acao, area) in &mapa.acoes {
         let esperado = match acao {
-            Acao::ImportarFrase => "IMPORTAR 24 PALAVRAS",
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
             outra => panic!("ação inesperada na tela Chave: {outra:?}"),
@@ -1240,7 +1230,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    assert_eq!(vistos, 3, "o importar, o sair e o tema");
+    assert_eq!(vistos, 2, "o sair e o tema");
 }
 
 /* --------------------------------------------------- importação e PSBT */
