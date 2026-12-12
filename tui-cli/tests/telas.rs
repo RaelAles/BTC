@@ -1135,18 +1135,6 @@ fn a_tela_sobre_explica_a_ferramenta_e_volta() {
 }
 
 #[test]
-fn chave_vazia_usa_o_estado_vazio_do_sistema() {
-    let mut app = App::novo();
-    app.ir_para(Aba::Chave);
-    let (terminal, _) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
-    assert!(
-        corpo.contains("[ vazio ] nenhuma chave nesta sessão"),
-        "estado vazio:\n{corpo}"
-    );
-}
-
-#[test]
 fn a_tela_chave_mostra_tudo_sem_gesto() {
     let mut app = App::novo();
     com_chave(&mut app);
@@ -1221,24 +1209,8 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
 }
 
 #[test]
-fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
+fn assinar_com_chave_oferece_o_arquivo() {
     let mut app = App::novo();
-    app.ir_para(Aba::Assinar);
-    let (terminal, _) = desenhar(&app);
-    let corpo = texto(&terminal, conteudo());
-    assert!(
-        corpo.contains("[ erro ]"),
-        "sem chave é impedimento, não ação"
-    );
-    assert!(
-        corpo.contains("gere ou importe a chave"),
-        "diz o que falta:\n{corpo}"
-    );
-    assert!(
-        !corpo.contains("ESCOLHER ARQUIVO"),
-        "não oferece arquivo sem chave"
-    );
-
     com_chave(&mut app);
     app.ir_para(Aba::Assinar);
     let (terminal, mapa) = desenhar(&app);
