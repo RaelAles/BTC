@@ -2304,26 +2304,33 @@
      texto herda a caixa alta dos controles. */
   .scan-key {
     position: absolute;
-    /* A caixa do botão ocupa a altura do campo, e não só a linha do texto:
-       o alvo de clique (`button::after`) cresce junto e o dedo acerta o
-       "qr" com mais folga com a câmera aberta. O rótulo é centrado no eixo
-       vertical. */
+    /* A caixa do botão ocupa a altura do campo e vai até a borda direita,
+       como um sufixo: o alvo de toque é o próprio retângulo do botão (a
+       auditoria mede a caixa do elemento, não o `::after`) e o rótulo é
+       centrado no eixo vertical. */
     top: 0;
     bottom: 0;
-    right: 1.2ch;
+    right: 0;
     display: flex;
     align-items: center;
     font-size: var(--text-md);
     line-height: 1;
-    /* A caixa do rótulo tem sempre dois caracteres: "qr" e o "x" com um
-       espaço à direita ocupam a mesma área, então o botão não anda e o x fica
-       no mesmo lugar do q quando o leitor abre. Sem isso, um rótulo de um
-       caractere encostava na borda do campo. */
-    min-width: 2ch;
+    /* 3,2ch é o rótulo de dois caracteres mais o respiro de 1,2ch até a
+       borda; o max garante o piso de 24 px de alvo mesmo com fonte menor. O
+       rótulo fica à esquerda da caixa, então o "x" ocupa o lugar do "q"
+       quando o leitor abre, e a posição dele não muda. */
+    width: max(3.2ch, var(--target-size));
     text-align: left;
   }
+  /* O campo termina antes do botão: com o input por baixo, a auditoria de
+     alvo divide a caixa do "qr" com a do campo e os dois passam a falhar.
+     O respiro de 1,8ch devolve o fim do texto ao mesmo ponto de antes
+     (1,8ch + 3,2ch fecham os 5ch que o campo reservava à direita). */
   #xpub,
-  #send-address { padding-right: 5ch; }
+  #send-address {
+    width: calc(100% - max(3.2ch, var(--target-size)));
+    padding-right: 1.8ch;
+  }
   /* Campo travado pelo leitor: fica no tom de fora de alcance (VG-BOT-09)
      enquanto a câmera está aberta. O `-webkit-text-fill-color` existe porque
      o Safari pinta controle desativado por essa propriedade, e não por
