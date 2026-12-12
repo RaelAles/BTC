@@ -235,7 +235,6 @@
     ["[ ... ] carregando transações...","[ ... ] loading transactions...","[ ... ] cargando transacciones...","[ ... ] chargement des transactions...","[ ... ] caricamento transazioni...","[ ... ] Transaktionen werden geladen...","[ ... ] transacties laden...","[ ... ] carregant transaccions...","[ ... ] cargando transaccións..."],
     ["[ erro ] não foi possível carregar o histórico.","[ error ] the history could not be loaded.","[ error ] no se pudo cargar el historial.","[ erreur ] impossible de charger l'historique.","[ errore ] non è stato possibile caricare la cronologia.","[ Fehler ] der Verlauf konnte nicht geladen werden.","[ fout ] de geschiedenis kon niet worden geladen.","[ error ] no s'ha pogut carregar l'historial.","[ erro ] non foi posible cargar o historial."],
     ["tentar de novo","try again","intentar de nuevo","réessayer","riprova","erneut versuchen","opnieuw proberen","tornar-ho a provar","tentar de novo"],
-    ["ler qr","scan qr","leer qr","lire qr","leggi qr","qr lesen","qr lezen","llegir qr","ler qr"],
     ["qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode"],
     ["ler qrcode","scan qrcode","leer qrcode","lire le qrcode","leggi qrcode","qrcode lesen","qrcode lezen","llegir qrcode","ler qrcode"],
     ["fechar","close","cerrar","fermer","chiudi","schließen","sluiten","tancar","pechar"],
