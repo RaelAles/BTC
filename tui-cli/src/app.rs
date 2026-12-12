@@ -32,14 +32,6 @@ impl Aba {
     pub fn indice(self) -> usize {
         Aba::TODAS.iter().position(|a| *a == self).unwrap_or(0)
     }
-
-    pub fn proxima(self) -> Aba {
-        Aba::TODAS[(self.indice() + 1) % Aba::TODAS.len()]
-    }
-
-    pub fn anterior(self) -> Aba {
-        Aba::TODAS[(self.indice() + Aba::TODAS.len() - 1) % Aba::TODAS.len()]
-    }
 }
 
 /// Chave aberta nesta sessão: frase, impressão digital e as quatro contas.
@@ -204,12 +196,6 @@ impl Importacao {
 
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
         listas_para(&self.palavras, indice)
-    }
-
-    /// A palavra do campo `i` está inteira e existe em alguma das listas
-    /// candidatas? Prefixo (`ab`) e campo vazio não valem.
-    pub fn palavra_completa(&self, i: usize) -> bool {
-        self.progresso().completa[i]
     }
 
     /// Situação das 24 palavras numa varredura só: as listas candidatas de um
@@ -453,13 +439,6 @@ impl Fonte {
             Fonte::Automatico => "automático",
             Fonte::Moeda => "moeda",
             Fonte::Dado => "dado",
-        }
-    }
-
-    pub fn descricao(self) -> &'static str {
-        match self {
-            Fonte::Automatico => "CSPRNG do sistema",
-            Fonte::Moeda | Fonte::Dado => "256 lançamentos",
         }
     }
 
@@ -1330,14 +1309,6 @@ mod testes {
     }
 
     #[test]
-    fn navegacao_do_menu_circula() {
-        assert_eq!(Aba::Chave.proxima(), Aba::Assinar);
-        assert_eq!(Aba::Assinar.proxima(), Aba::Chave);
-        assert_eq!(Aba::Chave.anterior(), Aba::Assinar);
-        assert_eq!(Aba::Assinar.indice(), 1);
-    }
-
-    #[test]
     fn as_setas_alcancam_o_sair_da_coluna() {
         let mut app = App::novo();
         app.ir_para(Aba::Chave);
@@ -1898,8 +1869,9 @@ mod testes {
             app.digitar_importacao(c);
         }
         app.enter_importacao();
-        assert!(
-            app.importacao.as_ref().expect("aberta").palavra_completa(0),
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").palavras[0],
+            "abandon",
             "o prefixo vira a palavra da lista"
         );
     }

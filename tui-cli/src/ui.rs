@@ -81,8 +81,6 @@ pub enum Acao {
     RegistrarLancamento(usize),
     /// Fecha a coleta sem gerar; os bits pendentes caem.
     CancelarColeta,
-    /// Abre a importação das 24 palavras.
-    ImportarFrase,
     /// Foca um campo da importação.
     FocarImportacao(CampoImportacao),
     /// Sugestão do autocompletar escolhida pelo clique.
@@ -1054,19 +1052,9 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Chave", t);
     let topo = area.y + 3;
 
+    /* A janela Chave só existe depois de uma chave entrar na sessão (é o que
+    `guardar()` garante); sem ela não há nada a mostrar. */
     let Some(chave) = &app.chave else {
-        escrever(
-            f,
-            area,
-            topo,
-            4,
-            vec![
-                metadado("[ vazio ] nenhuma chave nesta sessão".to_string(), t),
-                Line::from(""),
-                Line::from("Use Gerar, ou importe as 24 palavras de uma carteira existente."),
-            ],
-            t,
-        );
         return Vec::new();
     };
 
@@ -1640,25 +1628,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
 
+    /* Como na janela Chave, a de Assinar só existe com a chave na sessão. */
     if app.chave.is_none() {
-        escrever(
-            f,
-            area,
-            topo,
-            3,
-            vec![
-                Line::from(vec![
-                    Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                    Span::styled(
-                        "gere ou importe a chave antes de abrir um PSBT.",
-                        Style::new().fg(t.error),
-                    ),
-                ]),
-                Line::from(""),
-                Line::from("Na tela Chave, use Gerar ou importe as 24 palavras."),
-            ],
-            t,
-        );
         return acoes;
     }
 
