@@ -2297,49 +2297,23 @@
      e não usa o alinhamento à direita dos botões de copiar. O progresso da
      varredura usa a própria linha de recado (#status). */
   #scan-continue { margin: var(--space-3) 0 0; }
-  /* Lado do quadrado do leitor: a altura da caixa do campo — as duas réguas
-     (uma linha de --field-edge-size cada) mais o respiro e a linha digitada do
-     input. 1,65 é a entrelinha que o body define e o input herda, então a
-     medida acompanha o tamanho de fonte do usuário junto com o resto. */
-  .field-box {
-    --field-box-h: calc(2 * var(--field-edge-size) + 2 * var(--space-3) + 1.65 * var(--text-lg));
-  }
-  /* Gatilho do leitor dentro do próprio campo: fica na ponta direita, na
-     altura do texto digitado, e o input reserva o espaço para a chave não
-     correr por baixo dele. O rótulo visível é a sigla "qr"; o nome inteiro
-     vai no aria-label, para o leitor de tela não anunciar uma sigla solta. O
-     texto herda a caixa alta dos controles. */
-  .scan-key {
-    position: absolute;
-    /* O alvo de toque é um quadrado que encosta nas réguas de cima e de baixo
-       do campo e repete essa mesma altura nas laterais. Com `top` e `bottom`
-       em 0 e altura fixa, a margem automática centra a caixa na linha do
-       input; a auditoria mede a caixa do elemento, não o `::after`. */
-    top: 0;
-    bottom: 0;
-    right: 0;
-    width: var(--field-box-h);
-    height: var(--field-box-h);
-    margin-block: auto;
-    display: flex;
+  /* Campo com o gatilho do leitor: duas colunas — o input elástico e o botão
+     no tamanho do próprio rótulo, que é a caixa dos outros botões de link (o
+     véu do ::after garante o alvo mínimo). A coluna do botão é automática,
+     então o input cede exatamente a largura do rótulo em qualquer idioma, sem
+     conta em ch, e as réguas atravessam as duas colunas. O alinhamento da
+     grade centra o botão na linha do input. */
+  .field-box.is-scan {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    /* O quadrado cresceu para a esquerda, e o respiro à esquerda devolve o
-       rótulo ao ponto em que ele estava: 3,2ch é o rótulo de dois caracteres
-       mais o respiro até a borda, e o max garante o piso de 24 px de alvo
-       mesmo com fonte menor. Como o rótulo é desenhado no mesmo eixo, o "x"
-       ocupa o lugar do "q" quando o leitor abre, e a posição dele não muda. */
-    padding-left: calc(var(--field-box-h) - max(3.2ch, var(--target-size)));
-    font-size: var(--text-md);
-    line-height: 1;
-    text-align: left;
   }
-  /* O campo termina onde o quadrado começa: com o input por baixo, a
-     auditoria de alvo divide a caixa do "qr" com a do campo e os dois passam
-     a falhar. O respiro de 0,5ch separa o fim do texto digitado do rótulo. */
-  #xpub,
-  #send-address {
-    width: calc(100% - var(--field-box-h));
-    padding-right: .5ch;
+  .field-box.is-scan .edge { grid-column: 1 / -1; }
+  /* Gatilho do leitor dentro do próprio campo, na ponta direita: em repouso o
+     rótulo é "qrcode", com a câmera aberta é "fechar". O texto herda a caixa
+     alta e o corpo dos outros botões. */
+  .scan-key {
+    text-align: left;
   }
   /* Campo travado pelo leitor: fica no tom de fora de alcance (VG-BOT-09)
      enquanto a câmera está aberta. O `-webkit-text-fill-color` existe porque
