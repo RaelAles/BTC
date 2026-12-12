@@ -284,5 +284,11 @@ for (const vetor of vetores) {
   assert.equal(LEITOR.decodeImageData(null), null, 'entrada ausente nao quebra');
   assert.equal(LEITOR.decodeImageData({ gray: new Uint8Array(0), width: 0, height: 0 }), null,
     'quadro vazio nao quebra');
+  /* Dimensao sem pixels: a API e publica dentro da pagina, e `cinzaDeRgba`
+     estouraria um TypeError sem a guarda. */
+  assert.equal(LEITOR.decodeImageData({ width: 1, height: 1 }), null,
+    'dimensao sem data nem gray nao quebra');
+  assert.equal(LEITOR.decodeImageData({ data: null, width: 1, height: 1 }), null,
+    'data nula nao quebra');
 }
 console.log('ok   ' + conferidos + ' quadros sinteticos lidos (escala, giro, espelho, ruido, luz, perspectiva)');

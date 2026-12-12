@@ -112,12 +112,18 @@
   ProxyClient.prototype.close = function () {};
 
   /* Leitor de QR: estado da câmera. `kind` diz qual dos dois campos está
-     sendo lido; vazio quer dizer leitor fechado. */
+     sendo lido; vazio quer dizer leitor fechado. `seq` identifica a sessão:
+     o fluxo que chega de um pedido antigo não pode ser adotado por uma
+     sessão nova nem derrubar o campo dela. */
   var scan = {
     kind: '', stream: null, timer: 0, video: null, canvas: null, context: null,
+    seq: 0,           // sessão do leitor: invalida resposta de pedido antigo
     expire: 0,        // desliga a câmera se ninguém ler dentro do prazo
     focusCheck: 0     // confirma a perda de foco depois do blur
   };
+  /* Pausa entre quadros, contada do fim de uma decodificação para o começo da
+     seguinte: `setInterval` deixaria tiques atrasados em fila num aparelho
+     lento e travaria a página. */
   var SCAN_INTERVAL_MS = 160;
   var SCAN_MAX_SIDE = 480;
   /* Teto de exposição da câmera: aberta, ela desliga sozinha depois disso. O
@@ -970,7 +976,9 @@
   }
   /* Marcador do recado (VG-FRM-06): o estado vem antes do texto, em caixa
      baixa e entre colchetes, como no gerador. O neutro é o mesmo sinal do
-     carregamento e some quando a consulta termina. */
+     carregamento e some quando a consulta termina. O `notice` é o aviso sem
+     marcador — coisa que aconteceu, não resultado nem erro —, e também some
+     sozinho. */
   var PREFIX = { ok: '[ ok ]', error: '[ erro ]', '': '[ ... ]' };
   /* Aviso temporário (VG-ABS-07): o recado final do formulário e da ação
      secundária some sozinho em 8 s, pausa com o ponteiro sobre ele ou o foco
@@ -1047,7 +1055,9 @@
     if (!el) return;
     el._statusSpec = spec ? { kind: kind, key: spec.key, vars: spec.vars, raw: spec.raw } : null;
     paintStatusTo(el);
-    if (kind === 'ok' || kind === 'error') noticeSchedule(el);
+    /* `notice` é o aviso sem marcador (ex.: leitura de QR encerrada): não é
+       resultado nem erro, mas some como eles. */
+    if (kind === 'ok' || kind === 'error' || kind === 'notice') noticeSchedule(el);
     else noticeStop(el);
   }
   function setStatus(kind, spec) {
@@ -4112,12 +4122,17 @@
 
   /* Recado do leitor: é a mesma linha de recado do formulário (VG-FRM-06),
      com o marcador neutro `[ ... ]` enquanto a câmera está aberta e
-     `[ erro ]` no tom de erro. Guarda a chave, não o texto, para a troca de
-     idioma redesenhar o mesmo estado (VG-IDI-02). */
-  function scanMessage(kind, key, erro) {
+     `[ erro ]` no tom de erro. Aceita a chave ou o spec inteiro — o spec
+     carrega as variáveis (`{message}`, `{i}`) que vêm do servidor. Guarda a
+     chave e os campos, não o texto, para a troca de idioma redesenhar o
+     mesmo estado (VG-IDI-02). */
+  function scanMessage(kind, spec, erro) {
     var el = $(scanIds(kind).status);
     if (!el) return;
-    el._statusSpec = key ? { kind: erro ? 'error' : '', key: key } : null;
+    var fonte = typeof spec === 'string' ? msg(spec) : spec;
+    el._statusSpec = fonte
+      ? { kind: erro ? 'error' : '', key: fonte.key, vars: fonte.vars, raw: fonte.raw }
+      : null;
     paintStatusTo(el);
   }
 
@@ -4149,7 +4164,10 @@
   function scanStop(focar) {
     var kind = scan.kind;
     var ids = kind ? scanIds(kind) : null;
-    if (scan.timer) { clearInterval(scan.timer); scan.timer = 0; }
+    /* Fecha a sessão: qualquer `getUserMedia` ainda pendente vira resposta de
+       pedido antigo e não mexe mais no campo nem no leitor. */
+    scan.seq++;
+    if (scan.timer) { clearTimeout(scan.timer); scan.timer = 0; }
     if (scan.expire) { clearTimeout(scan.expire); scan.expire = 0; }
     if (scan.focusCheck) { clearTimeout(scan.focusCheck); scan.focusCheck = 0; }
     if (scan.stream) {
@@ -4186,6 +4204,7 @@
     var video = $(ids.video);
     if (!painel || !video) return;
     scan.kind = kind;
+    var seq = ++scan.seq;
     scan.video = video;
     painel.hidden = false;
     scanButton(kind, true);
@@ -4193,7 +4212,6 @@
        que fica `disabled` devolve o foco ao body (VG-BOT-09). */
     var botao = $(ids.button);
     if (botao) botao.focus();
-    scanLock(kind, true);
     scanMessage(kind, 'aponte a câmera para o qr.');
 
     /* Sem o decodificador carregado a câmera nem liga: abrir a câmera para
@@ -4211,9 +4229,10 @@
       audio: false,
       video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }
     }).then(function (fluxo) {
-      /* O leitor pode ter sido fechado enquanto a permissão era pedida: a
-         faixa que chega depois não pode ficar ligada sem ninguém olhando. */
-      if (scan.kind !== kind) {
+      /* O leitor pode ter sido fechado (ou reaberto) enquanto a permissão era
+         pedida: a faixa que chega depois não pode ficar ligada sem ninguém
+         olhando, nem ser adotada por outra sessão. */
+      if (scan.kind !== kind || scan.seq !== seq) {
         fluxo.getTracks().forEach(function (faixa) {
           try { faixa.stop(); } catch (e) {}
         });
@@ -4221,14 +4240,21 @@
       }
       scan.stream = fluxo;
       video.srcObject = fluxo;
+      /* O campo só trava com a câmera ligada: se a permissão for negada ou
+         não houver aparelho, o formulário continua utilizável. */
+      scanLock(kind, true);
       var iniciado = video.play();
       if (iniciado && iniciado.catch) iniciado.catch(function () {});
-      scan.timer = setInterval(scanFrame, SCAN_INTERVAL_MS);
+      scan.timer = setTimeout(scanFrame, SCAN_INTERVAL_MS);
       /* A câmera não fica ligada sem limite: se ninguém ler dentro do prazo,
          scanExpire fecha o leitor e a faixa é encerrada. */
       scan.expire = setTimeout(scanExpire, SCAN_TIMEOUT_MS);
     }).catch(function (erro) {
-      if (scan.kind !== kind) return;
+      /* Resposta de pedido antigo não mexe no campo da sessão em vigor. */
+      if (scan.kind !== kind || scan.seq !== seq) return;
+      /* Nenhum fluxo chegou: o campo volta a aceitar digitação e o painel
+         fica aberto com o motivo, como no QR do tipo errado. */
+      scanLock(kind, false);
       var nome = erro && erro.name ? erro.name : '';
       if (nome === 'NotAllowedError' || nome === 'SecurityError') {
         scanMessage(kind, 'permissão da câmera negada.', true);
@@ -4240,7 +4266,16 @@
     });
   }
 
+  /* Um quadro por vez: o próximo tique só é agendado depois de a
+     decodificação terminar, então um aparelho lento pula quadros em vez de
+     empilhar trabalho na thread principal. */
   function scanFrame() {
+    scan.timer = 0;
+    scanDecode();
+    if (scan.kind && scan.stream) scan.timer = setTimeout(scanFrame, SCAN_INTERVAL_MS);
+  }
+
+  function scanDecode() {
     if (!scan.kind || !scan.video || !scan.stream) return;
     var leitor = window.QR_LOCAL;
     var video = scan.video;
@@ -4304,9 +4339,11 @@
     var chave = filterXpub(bruto);
     var problema = xpubProblem(chave.value);
     if (!chave.value || problema) {
-      scanMessage(kind, problema
-        ? (problema.key || 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.')
-        : 'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.', true);
+      /* O spec inteiro passa adiante: o problema pode vir do servidor com
+         variáveis (`{message}`, `{i}`), e só a chave as perderia. */
+      scanMessage(kind, problema || msg(
+        'chave inválida: use a xpub, zpub ou ypub da conta; endereço, chave privada e outro texto são recusados.'
+      ), true);
       return;
     }
     var campo = $('#xpub');
@@ -4321,11 +4358,22 @@
   }
 
   /* O aviso depois que a câmera se desliga sozinha vai para a linha da tela
-     que já anuncia o estado daquele campo, e não para o painel, que fecha. */
+     que já anuncia o estado daquele campo, e não para o painel, que fecha.
+     Não usa o marcador neutro: a leitura acabou, e o `[ ... ]` de
+     carregamento ficaria para sempre sobre um estado final. O texto usa o
+     `notice`, que não leva prefixo e some sozinho (VG-ABS-07). */
   function scanNotice(kind, key, vars) {
     var spec = msg(key, vars);
-    if (kind === 'address') setSendStatus('', spec);
-    else setStatus('', spec);
+    if (kind === 'address') {
+      setSendStatus('notice', spec);
+      return;
+    }
+    /* A linha da chave pode carregar o resultado da consulta: o aviso do
+       leitor só ocupa o lugar quando não há nada melhor para dizer. */
+    var el = $('#status');
+    var atual = el && el._statusSpec;
+    if (atual && atual.kind && atual.kind !== 'notice') return;
+    setStatus('notice', spec);
   }
 
   function scanExpire() {
@@ -4644,10 +4692,37 @@
       });
     }
     var addressInput = $('#send-address');
-    if (addressInput) addressInput.addEventListener('input', function () {
+    /* Um BIP21 inteiro (`bitcoin:bc1…?amount=…`) entra pelo mesmo parser do
+       QR: o endereço vai para o campo e o valor, se houver, para a
+       quantidade. Sem o esquema, o campo continua sendo só o endereço. */
+    function applyBip21(texto) {
+      if (!/^\s*bitcoin:/i.test(texto || '')) return false;
+      var pagamento = parseBip21(texto);
+      if (!pagamento) return false;
       dropPsbt(); // destino novo: o retrato anterior não fica na tela
+      addressInput.value = pagamento.address;
+      setFieldInvalid(addressInput, false);
+      if (pagamento.sats != null) setAmountDigits(String(pagamento.sats));
       scheduleLimits();
-    });
+      updateSendAvailability();
+      return true;
+    }
+    if (addressInput) {
+      /* A colagem vale pelo texto do clipboard, antes de o navegador
+         escrever o URI inteiro no campo. */
+      addressInput.addEventListener('paste', function (ev) {
+        var dados = ev.clipboardData;
+        var texto = dados && dados.getData ? dados.getData('text') : '';
+        if (applyBip21(texto)) ev.preventDefault();
+      });
+      addressInput.addEventListener('input', function () {
+        dropPsbt(); // destino novo: o retrato anterior não fica na tela
+        /* Ao digitar, só o URI já completo (com `?`) é separado: reescrever
+           o campo no meio de um `bitcoin:` digitado à mão atrapalharia. */
+        if (addressInput.value.indexOf('?') >= 0 && applyBip21(addressInput.value)) return;
+        scheduleLimits();
+      });
+    }
     var sendDownload = $('#send-download');
     if (sendDownload) sendDownload.addEventListener('click', downloadPsbt);
 
@@ -4659,10 +4734,12 @@
     document.addEventListener('visibilitychange', function () {
       if (document.hidden && scan.kind) scanStop(false);
     });
-    /* Janela sem foco também desliga a câmera, mas só depois de confirmar:
-       o próprio pedido de permissão pode tirar o foco por um instante. */
+    /* Janela sem foco também desliga a câmera, mas só depois de confirmar.
+       Sem fluxo ativo não há câmera para desligar: armar o encerramento antes
+       do `getUserMedia` resolver mata a faixa recém-autorizada quando o
+       diálogo de permissão tira o foco da janela. */
     window.addEventListener('blur', function () {
-      if (!scan.kind) return;
+      if (!scan.kind || !scan.stream) return;
       if (scan.focusCheck) clearTimeout(scan.focusCheck);
       scan.focusCheck = setTimeout(function () {
         scan.focusCheck = 0;

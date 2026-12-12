@@ -1040,7 +1040,8 @@
     if (versao >= 7) {
       var versaoLida = lerVersao(grade, dimensao);
       if (!versaoLida || versaoLida !== versao) return null;
-    }    var bytes = lerCodewords(grade, dimensao, formato.mascara);
+    }
+    var bytes = lerCodewords(grade, dimensao, formato.mascara);
     var dados = decodificarDados(bytes, versao, formato.nivel);
     if (!dados) return null;
     return lerSegmentos(dados, versao);
@@ -1125,6 +1126,9 @@
      (RGBA) ou {gray, width, height} quando o chamador já tem a luma. */
   function decodeImageData(imagem) {
     if (!imagem || !imagem.width || !imagem.height) return null;
+    /* A API é pública dentro da página: sem pixels (nem luma) não há quadro
+       para ler, e `cinzaDeRgba` estouraria num TypeError. */
+    if (!imagem.gray && !imagem.data) return null;
     var width = imagem.width;
     var height = imagem.height;
     var cinza = imagem.gray || cinzaDeRgba(imagem.data, width, height);
