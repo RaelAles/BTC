@@ -225,7 +225,6 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         let acoes = sair.into_iter().collect();
         (tela, conteudo, abas, acoes)
     };
-    desenhar_marca(f, tela, &t);
 
     /* A rolagem pertence à tela em vigor: trocar de tela volta ao topo, e o
     desenho de cada tela mede o que sobra para as setas ▲/▼. */
@@ -256,6 +255,9 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
             Aba::Assinar => tela_assinar(f, app, tela, &t),
         });
     };
+    /* A marca entra depois das telas: o `Paragraph` de cada uma pinta a área
+    toda com `--fg` e trocaria a cor do glifo se ele viesse antes. */
+    desenhar_marca(f, tela, &t);
     acoes.extend(desenhar_status(f, app, status, &t));
 
     /* As setas entram por último no desenho (ficam sobre a borda do conteúdo)
@@ -317,18 +319,22 @@ fn titulo(f: &mut Frame, area: Rect, texto: &str, t: &Tema) {
     );
 }
 
-/// A marca do sistema: ♠ diluído no canto inferior direito do conteúdo.
+/// A marca do sistema: ♠ diluído no canto inferior direito do conteúdo, só
+/// onde a tela não escreveu nada. Se o conteúdo ocupa a célula, a marca não
+/// aparece: ela fica atrás do texto, como no sistema.
 fn desenhar_marca(f: &mut Frame, conteudo: Rect, t: &Tema) {
-    if conteudo.width > 0 && conteudo.height > 0 {
-        f.render_widget(
-            Paragraph::new("♠").style(Style::new().fg(t.watermark)),
-            Rect::new(
-                conteudo.x + conteudo.width - 1,
-                conteudo.y + conteudo.height - 1,
-                1,
-                1,
-            ),
-        );
+    if conteudo.width == 0 || conteudo.height == 0 {
+        return;
+    }
+    let pos = Position::new(
+        conteudo.x + conteudo.width - 1,
+        conteudo.y + conteudo.height - 1,
+    );
+    if let Some(celula) = f.buffer_mut().cell_mut(pos) {
+        if celula.symbol() == " " {
+            celula.set_symbol("♠");
+            celula.set_fg(t.watermark);
+        }
     }
 }
 
@@ -1131,12 +1137,15 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let altura_texto = linhas.len() as u16;
     let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_texto);
     let topo = inicio + disponivel.saturating_sub(altura_texto) / 2;
+    /* Como no Sobre, o `Paragraph` pinta a área toda com `--fg`: o retângulo
+    para onde a janela para, senão a régua do rodapé herda a cor do texto. */
     if disponivel > 0 {
+        let altura = (inicio + disponivel).saturating_sub(topo);
         f.render_widget(
             Paragraph::new(linhas)
                 .scroll((rolagem, 0))
                 .style(Style::new().fg(t.fg)),
-            Rect::new(x, topo, largura, disponivel),
+            Rect::new(x, topo, largura, altura),
         );
     }
     Vec::new()
