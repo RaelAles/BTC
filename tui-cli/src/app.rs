@@ -722,6 +722,10 @@ pub struct App {
     pub chave: Option<Chave>,
     /// Rolagem vertical da tela Chave, em linhas. A tela limita ao conteúdo.
     pub rolagem_chave: Cell<u16>,
+    /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar e, no fim da
+    /// lista, 2 = Sair. As setas percorrem os três; os dois primeiros abrem a
+    /// aba na hora, o `sair` só se aciona com Enter, `3` ou clique.
+    pub foco_menu: usize,
     pub aviso: Option<String>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
     pub idioma_pendente: bool,
@@ -761,6 +765,7 @@ impl App {
             sem_cor: ambiente.mono,
             chave: None,
             rolagem_chave: Cell::new(0),
+            foco_menu: 0,
             aviso: None,
             idioma_pendente: false,
             foco_idioma: 0,
@@ -805,6 +810,24 @@ impl App {
             self.rolagem_chave.set(0);
         }
         self.aba = aba;
+        self.foco_menu = aba.indice();
+    }
+
+    /// O item em foco na coluna do menu é o `sair`, o último da lista.
+    pub fn sair_em_foco(&self) -> bool {
+        self.foco_menu >= Aba::TODAS.len()
+    }
+
+    /// Setas e Tab na coluna do menu: percorrem Chave, Assinar e o `sair` no
+    /// fim, circulando. Chegar numa aba já a abre; o `sair` só recebe o foco,
+    /// porque sair é ação, não aba.
+    pub fn mover_foco_menu(&mut self, passo: i32) {
+        let itens = Aba::TODAS.len() + 1;
+        let novo = (self.foco_menu.min(itens - 1) as i32 + passo).rem_euclid(itens as i32);
+        match Aba::TODAS.get(novo as usize) {
+            Some(aba) => self.ir_para(*aba),
+            None => self.foco_menu = novo as usize,
+        }
     }
 
     /// Rola a tela Chave `delta` linhas (PgUp/PgDn); a tela limita ao
@@ -1312,6 +1335,34 @@ mod testes {
         assert_eq!(Aba::Assinar.proxima(), Aba::Chave);
         assert_eq!(Aba::Chave.anterior(), Aba::Assinar);
         assert_eq!(Aba::Assinar.indice(), 1);
+    }
+
+    #[test]
+    fn as_setas_alcancam_o_sair_da_coluna() {
+        let mut app = App::novo();
+        app.ir_para(Aba::Chave);
+        assert!(!app.sair_em_foco(), "o foco nasce na aba em vigor");
+
+        /* Descer abre a próxima aba e depois entrega o foco ao `sair`. */
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(!app.sair_em_foco());
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Assinar, "o sair não troca a aba");
+        assert!(app.sair_em_foco());
+
+        /* A roda fecha: depois do sair vem a primeira aba. */
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Chave);
+        assert!(!app.sair_em_foco());
+
+        /* Subir também chega nele, pelo outro lado. */
+        app.mover_foco_menu(-1);
+        assert!(app.sair_em_foco());
+
+        /* Um clique (ou `1`/`2`) devolve o foco para a aba. */
+        app.ir_para(Aba::Assinar);
+        assert!(!app.sair_em_foco());
     }
 
     #[test]
