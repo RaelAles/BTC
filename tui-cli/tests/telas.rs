@@ -332,6 +332,67 @@ fn a_cor_segue_o_papel_do_token() {
 }
 
 #[test]
+fn o_ponteiro_acende_o_rotulo_sob_o_mouse_e_so_ele() {
+    /* Hover do sistema (VG-EFE-08) no terminal: o ponteiro acende o alvo que o
+    clique acertaria, e só ele. O item em vigor (`--support`) e o resto da
+    tela ficam como estão — o CSS também não dá hover ao item em vigor. */
+    let mut app = App::novo();
+    app.claro = false;
+    com_chave(&mut app);
+    let t = tema::escuro();
+    let (terminal, mapa) = desenhar(&app);
+
+    let (_, chave) = mapa.abas[0];
+    let (_, assinar) = mapa.abas[1];
+    let x_chave = coluna_do_rotulo(&terminal, chave, "CHAVE").expect("rótulo do chave");
+    let x_assinar = coluna_do_rotulo(&terminal, assinar, "ASSINAR").expect("rótulo do assinar");
+    let chave = Position::new(x_chave, chave.y);
+    let assinar = Position::new(x_assinar, assinar.y);
+    assert_eq!(cor_da_celula(&terminal, assinar), t.accent, "em repouso");
+
+    /* O ponteiro sobre a aba Assinar troca o rótulo para --fg; a aba em vigor
+    continua em --support. */
+    app.ponteiro = Some((assinar.x, assinar.y));
+    let (terminal, _) = desenhar(&app);
+    assert_eq!(cor_da_celula(&terminal, assinar), t.fg, "sob o ponteiro");
+    assert_eq!(
+        cor_da_celula(&terminal, chave),
+        t.support,
+        "o item em vigor não acende"
+    );
+
+    /* Fora de qualquer alvo, o rótulo volta ao repouso. */
+    app.ponteiro = Some((LARGURA - 1, ALTURA - 1));
+    let (terminal, _) = desenhar(&app);
+    assert_eq!(cor_da_celula(&terminal, assinar), t.accent, "sem hover");
+
+    /* O botão de tema é um alvo de uma célula e acende como os demais, sem
+    acender o sair, que continua em --accent. */
+    let (_, sair) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::Sair)
+        .expect("item sair");
+    let x_sair = coluna_do_rotulo(&terminal, *sair, "SAIR").expect("rótulo do sair");
+    let (_, tema) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::Tema)
+        .expect("botão de tema");
+    app.ponteiro = Some((tema.x, tema.y));
+    let (terminal, _) = desenhar(&app);
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(tema.x, tema.y)),
+        t.fg
+    );
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(x_sair, sair.y)),
+        t.accent,
+        "o sair fora do ponteiro fica em repouso"
+    );
+}
+
+#[test]
 fn sem_cor_a_moldura_fica_e_o_terminal_pinta() {
     /* `NO_COLOR` (o estado que o `App::novo()` guarda do ambiente): os papéis
     viram a cor do terminal e a moldura continua desenhada. A leitura da
