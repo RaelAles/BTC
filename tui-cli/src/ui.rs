@@ -4,7 +4,9 @@
 //! Adaptações ao terminal, e só estas (documentadas em `tui-cli/README.md`):
 //! o menu é uma coluna (pedido do produto) e a régua entre menu e conteúdo é
 //! vertical (`|`); não há grão, escala tipográfica, movimento nem foco visível
-//! por contorno — o foco é implícito, porque o terminal tem um só.
+//! por contorno — o foco é implícito, porque o terminal tem um só. O hover do
+//! sistema chega sem a transição: o rótulo sob o ponteiro troca de `--accent`
+//! para `--fg` (VG-EFE-08).
 //!
 //! O conteúdo que passa da altura rola em todas as telas com `PgUp`/`PgDn` e
 //! com as setas ▲/▼ do sistema (VG-BOT-03), na última coluna do conteúdo e só
@@ -132,6 +134,36 @@ impl Mapa {
 
 fn dentro(r: Rect, pos: Position) -> bool {
     pos.x >= r.x && pos.x < r.x + r.width && pos.y >= r.y && pos.y < r.y + r.height
+}
+
+/// O retângulo que o ponteiro acende. A precedência é a do clique: a aba do
+/// menu antes das ações, e as setas ▲/▼ já vêm primeiro no mapa (VG-BOT-03).
+fn alvo_apontado(mapa: &Mapa, ponteiro: Option<(u16, u16)>) -> Option<Rect> {
+    let pos = Position::new(ponteiro?.0, ponteiro?.1);
+    mapa.abas
+        .iter()
+        .map(|(_, r)| *r)
+        .chain(mapa.acoes.iter().map(|(_, r)| *r))
+        .find(|r| dentro(*r, pos))
+}
+
+/// Hover (VG-EFE-08) no terminal, onde não há transição: o rótulo sob o
+/// ponteiro troca de `--accent` para `--fg` no mesmo desenho. Só as células em
+/// `--accent` trocam, como o `:hover` do CSS, que não pinta o item em vigor
+/// (`--support`, sem hover) nem o que está fora de alcance (`--dim`, VG-BOT-09);
+/// o `►` do foco continua em `--support`, porque marca a posição, não a cor de
+/// estado.
+fn acender_apontado(f: &mut Frame, alvo: Rect, t: &Tema) {
+    let buf = f.buffer_mut();
+    for y in alvo.y..alvo.y.saturating_add(alvo.height) {
+        for x in alvo.x..alvo.x.saturating_add(alvo.width) {
+            if let Some(celula) = buf.cell_mut((x, y)) {
+                if celula.fg == t.accent {
+                    celula.set_fg(t.fg);
+                }
+            }
+        }
+    }
 }
 
 /// Retângulos dos itens do menu dentro da coluna. Puro: é o que o clique
@@ -265,7 +297,13 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     última do conteúdo, no respiro da direita, onde nenhum texto é escrito. */
     let mut setas = desenhar_setas(f, borda, &t, app);
     setas.extend(acoes);
-    Mapa { abas, acoes: setas }
+    let mapa = Mapa { abas, acoes: setas };
+    /* O hover é a última pincelada, sobre o retângulo do próprio mapa: o
+    ponteiro acende exatamente o que o clique acertaria. */
+    if let Some(alvo) = alvo_apontado(&mapa, app.ponteiro) {
+        acender_apontado(f, alvo, &t);
+    }
+    mapa
 }
 
 /// A tela que o desenho vai mostrar, na mesma ordem da escolha em `desenhar`.
