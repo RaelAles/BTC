@@ -32,6 +32,9 @@ pub struct Tema {
     pub accent: Color,
     /// `--support`: o que está em vigor.
     pub support: Color,
+    /// `--success`: recado positivo e valor que entra. Mesmo tom do
+    /// `--support`, em papel separado (o sistema proíbe usar um pelo outro).
+    pub success: Color,
     /// `--error`.
     pub error: Color,
     /// `--warning`.
@@ -87,6 +90,7 @@ pub fn escuro() -> Tema {
         sep: compor((255, 255, 255), 0.22, ESCURO_PANEL),
         accent: rgb(ESCURO_ACENTO),
         support: rgb(ESCURO_SUPORTE),
+        success: rgb(ESCURO_SUPORTE),
         error: rgb(ESCURO_ERRO),
         warning: rgb(ESCURO_AVISO),
         watermark: compor(ESCURO_ACENTO, 0.10, ESCURO_PANEL),
@@ -107,6 +111,7 @@ pub fn claro() -> Tema {
         sep: compor((0, 0, 0), 0.294, CLARO_PANEL),
         accent: rgb(CLARO_ACENTO),
         support: rgb(CLARO_SUPORTE),
+        success: rgb(CLARO_SUPORTE),
         error: rgb(CLARO_ERRO),
         warning: rgb(CLARO_AVISO),
         watermark: compor(CLARO_ACENTO, 0.10, CLARO_PANEL),
@@ -126,6 +131,7 @@ pub fn mono() -> Tema {
         sep: Color::DarkGray,
         accent: Color::Reset,
         support: Color::Reset,
+        success: Color::Reset,
         error: Color::Reset,
         warning: Color::Reset,
         watermark: Color::DarkGray,
@@ -167,6 +173,10 @@ mod testes {
         let t = escuro();
         assert_eq!(t.panel, Color::Rgb(0x26, 0x25, 0x24), "card sobre o --bg");
         assert_eq!(t.accent, Color::Rgb(0xe8, 0xc0, 0x7d), "--accent do CSS");
+        assert_eq!(
+            t.success, t.support,
+            "--success tem o tom do --support, em papel separado"
+        );
         assert!(!t.claro);
     }
 
