@@ -4,6 +4,7 @@
 pub mod app;
 pub mod contas;
 pub mod entropia;
+pub mod nucleo;
 pub mod psbt;
 pub mod tema;
 pub mod ui;
