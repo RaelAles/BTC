@@ -8,7 +8,7 @@
 //! O que existe é transportado: escuro é o padrão, claro é opção da sessão, e
 //! `NO_COLOR` desliga a cor sem quebrar a moldura.
 
-use ratatui::style::Color;
+use crate::tela::Color;
 
 /// Um conjunto de tokens do sistema.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
