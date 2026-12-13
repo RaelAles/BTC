@@ -83,11 +83,11 @@ Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
-seções (`## fingerprint`, `## mnemonic`, `## entropia`,
-`## privadas`, `## públicas`): o fingerprint (a impressão digital), a frase
-mnemônica, a passphrase — a seção `## passphrase` só aparece quando há
-passphrase —, os bits da entropia e as chaves privadas e públicas das
-quatro contas.
+seções e na ordem da derivação (`## entropia`, `## mnemonic`, `## fingerprint`,
+`## privadas`, `## públicas`): os bits da entropia, a frase mnemônica, a
+passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
+após a mnemonic —, o fingerprint (a impressão digital) e as chaves privadas e
+públicas das quatro contas.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
