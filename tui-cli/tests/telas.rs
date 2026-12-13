@@ -10,7 +10,7 @@ use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, L
 use cofre_tui::contas::Derivada;
 use cofre_tui::ui::{self, Acao};
 use cofre_tui::{contas, entropia, tema};
-use cofre_tui::tela::{Color, Position, Rect, Terminal, TestBackend};
+use cofre_tui::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -501,8 +501,9 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     app.abrir_idioma();
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
-    /* Os nomes não latinos são largos: o buffer de teste põe um espaço de
-    célula em cada glifo de duas colunas. A conferência ignora o respiro. */
+    /* Os nomes não latinos são largos: o ideograma ocupa duas colunas, e a
+    metade direita fica sem símbolo. A conferência ignora as células da
+    metade direita e o respiro. */
     let sem_respiro = corpo.replace(' ', "");
     for (_, nome) in ui::IDIOMAS {
         assert!(
@@ -663,6 +664,57 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
 }
 
 /* --------------------------------------------------------------- entropia */
+
+#[test]
+fn o_ideograma_ocupa_duas_colunas_e_a_metade_direita_fica_vazia() {
+    /* O nome não latino mede duas colunas por sinal, como no terminal. A
+    metade direita de cada ideograma fica sem símbolo próprio: é o terminal
+    que a preenche, e escrever nela apagaria metade do glifo — era o que
+    deixava o resto da lista de idiomas na tela de entropia. */
+    assert_eq!(Line::from("日本語").width(), 6);
+    assert_eq!(Line::from("PORTUGUÊS").width(), 9);
+
+    let mut app = App::novo();
+    app.abrir_idioma();
+    let (terminal, mapa) = desenhar(&app);
+    let buf = terminal.backend().buffer();
+    let linha = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::EscolherIdioma(Idioma::Japanese)).then_some(*r))
+        .expect("japonês na lista");
+    let inicio = coluna_do_rotulo(&terminal, linha, "日本語").expect("rótulo na linha");
+    let simbolos: Vec<&str> = (0..6)
+        .map(|i| {
+            buf.cell(Position::new(inicio + i, linha.y))
+                .map(|c| c.symbol())
+                .unwrap_or(" ")
+        })
+        .collect();
+    assert_eq!(
+        simbolos,
+        vec!["日", "", "本", "", "語", ""],
+        "cada ideograma em duas células, com a direita vazia"
+    );
+
+    /* A tela seguinte não herda nada da lista: a linha do voltar é só o
+    rótulo e espaço, sem ideograma no meio. */
+    app.escolher_idioma(Idioma::Japanese);
+    let (terminal, mapa) = desenhar(&app);
+    let voltar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::VoltarFonte).then_some(*r))
+        .expect("voltar da fonte");
+    let x = coluna_do_rotulo(&terminal, voltar, "VOLTAR").expect("rótulo na linha");
+    let linha: String = texto(&terminal, Rect::new(x, voltar.y, 6, 1));
+    assert_eq!(linha, "VOLTAR", "a linha do voltar na entropia");
+    let largos: Vec<char> = texto(&terminal, corpo_do_card())
+        .chars()
+        .filter(|c| largura_de(*c) == 2)
+        .collect();
+    assert!(largos.is_empty(), "ideograma na tela de entropia: {largos:?}");
+}
 
 #[test]
 fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
