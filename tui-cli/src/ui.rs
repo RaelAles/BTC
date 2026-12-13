@@ -552,15 +552,15 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
     let glifo = if app.claro { "●" } else { "○" };
     let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
 
-    /* A impressão digital da chave aberta, à esquerda do botão de tema: o
-    mesmo rótulo curto da saída de linha de comando, em `--dim` no rótulo e
-    `--fg-weak` no valor. Sem chave não há o que mostrar. */
-    let impressao = app.chave.as_ref().map(|chave| {
-        Line::from(vec![
-            Span::styled("fp ", Style::new().fg(t.dim)),
-            Span::styled(chave.fingerprint.clone(), Style::new().fg(t.fg_weak)),
-        ])
-    });
+    /* A impressão digital da chave aberta, à esquerda do botão de tema, só
+    com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. */
+    let impressao = app
+        .chave
+        .as_ref()
+        .map(|chave| Line::from(Span::styled(
+            chave.fingerprint.clone(),
+            Style::new().fg(t.fg_weak),
+        )));
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let reservado = if largura_impressao == 0 {
         0

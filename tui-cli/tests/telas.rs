@@ -1662,8 +1662,12 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     );
     let rodape = texto(&terminal, Rect::new(0, 70 - 2, LARGURA, 1));
     assert!(
-        rodape.contains("fp 73c5da0a"),
+        rodape.contains("73c5da0a"),
         "o fingerprint devia estar no rodapé: {rodape:?}"
+    );
+    assert!(
+        !rodape.contains("fp 73c5da0a"),
+        "o fingerprint vai só com os números: {rodape:?}"
     );
     assert!(
         !corpo.contains("## endereços"),
