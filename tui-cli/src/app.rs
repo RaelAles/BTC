@@ -792,6 +792,10 @@ pub struct App {
     pub rolagem_topo: Cell<u16>,
     /// Tela dona da rolagem: trocar de tela volta ao topo.
     pub rolagem_tela: Cell<Tela>,
+    /// Foco (tela, índice e altura da janela) do último desenho: a rolagem só
+    /// segue o foco quando ele anda ou a janela muda, para o PgUp/PgDn e a
+    /// roda continuarem rolando livres.
+    pub rolagem_foco: Cell<(Tela, usize, u16)>,
     /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar e, no fim da
     /// lista, 2 = Sair. As setas percorrem os três; os dois primeiros abrem a
     /// aba na hora, o `sair` só se aciona com Enter, `3` ou clique.
@@ -848,6 +852,7 @@ impl App {
             rolagem_altura: Cell::new(0),
             rolagem_topo: Cell::new(0),
             rolagem_tela: Cell::new(Tela::Inicial),
+            rolagem_foco: Cell::new((Tela::Inicial, usize::MAX, 0)),
             foco_menu: 0,
             aviso: None,
             idioma_pendente: false,
