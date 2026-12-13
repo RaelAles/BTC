@@ -1014,7 +1014,7 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
 fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
     /* Depois da entropia (e da coleta, quando houver), a frase fica à espera
     da passphrase: a janela mostra o campo, a legenda do vazio e as duas ações,
-    sem menu por baixo, e só o `continuar` deriva a chave. */
+    sem menu por baixo, e só o `derivar` gera a chave. */
     let frase = frase_valida();
     let mut app = App::novo();
     app.abrir_passfrase(
@@ -1030,7 +1030,7 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
         corpo.contains("[ vazio gera sem passphrase ]"),
         "legenda do vazio:\n{corpo}"
     );
-    assert!(corpo.contains("CONTINUAR"), "a ação que deriva:\n{corpo}");
+    assert!(corpo.contains("DERIVAR"), "a ação que gera a chave:\n{corpo}");
     assert!(corpo.contains("VOLTAR"), "a ação que volta:\n{corpo}");
     assert!(mapa.abas.is_empty(), "sem menu por baixo da janela");
 
@@ -1039,7 +1039,7 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
     for (acao, area) in &mapa.acoes {
         let desenhado = texto(&terminal, *area);
         let (esperado, outro) = match acao {
-            Acao::ConfirmarPassfrase => ("CONTINUAR".to_string(), None),
+            Acao::ConfirmarPassfrase => ("DERIVAR".to_string(), None),
             Acao::VoltarPassfrase => ("VOLTAR".to_string(), None),
             Acao::FocarPassfrase(CampoPassfrase::Texto) => {
                 ("passphrase".to_string(), Some("_".to_string()))
@@ -1053,8 +1053,8 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
         );
     }
 
-    /* O texto digitado aparece no lugar do `[ vazia ]`, e o `continuar` deriva
-    a chave com ele: a mesma frase com passphrase é outra carteira. */
+    /* O texto digitado aparece no lugar do `[ vazia ]`, e o `derivar` gera a
+    chave com ele: a mesma frase com passphrase é outra carteira. */
     for c in "senha".chars() {
         app.digitar_passfrase(c);
     }
@@ -1154,7 +1154,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
         Idioma::English,
         Fonte::Dado,
     );
-    let x_passfrase = coluna(&passfrase, Acao::ConfirmarPassfrase, "CONTINUAR");
+    let x_passfrase = coluna(&passfrase, Acao::ConfirmarPassfrase, "DERIVAR");
     let x_passfrase_voltar = coluna(&passfrase, Acao::VoltarPassfrase, "VOLTAR");
 
     assert_eq!(
@@ -1176,7 +1176,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     );
     assert_eq!(
         x_passfrase, x_inicial,
-        "o continuar da passphrase fica na coluna do gerar da abertura"
+        "o derivar da passphrase fica na coluna do gerar da abertura"
     );
     assert_eq!(
         x_passfrase_voltar, x_voltar,
