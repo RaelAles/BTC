@@ -7,7 +7,7 @@
 //!
 //! A normalização é NFKD em tudo o que entra: a frase (inclusive os
 //! separadores, então o espaço ideográfico japonês vira espaço comum) e a
-//! frase secreta. É o que o BIP39 exige e o que faz duas pessoas que digitam a
+//! passphrase. É o que o BIP39 exige e o que faz duas pessoas que digitam a
 //! mesma frase com acento chegarem à mesma seed.
 
 use super::bip39_tabela::*;
@@ -238,7 +238,7 @@ pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
         .find(|idioma| idioma.posicao(primeira).is_some())
 }
 
-/// Frase + frase secreta → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
+/// Frase + passphrase → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
 /// A seed fica num `Segredo`, que a apaga ao cair; a senha e o sal passam por
 /// `String`/`Vec` e também são zerados antes do retorno.
 pub fn frase_para_seed(frase: &str, frase_secreta: &str) -> Segredo<[u8; 64]> {

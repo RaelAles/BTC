@@ -135,7 +135,7 @@ pub fn impressao_digital(mestre: &Xpriv) -> String {
     impressao.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Frase + frase secreta viram a chave mestra e as quatro contas. A lista é
+/// Frase + passphrase viram a chave mestra e as quatro contas. A lista é
 /// deduzida da própria frase.
 pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
     let idioma =

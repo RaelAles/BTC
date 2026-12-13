@@ -1,6 +1,6 @@
 //! NFKD (Unicode Normalization Form KD), sem dependência externa.
 //!
-//! O BIP39 exige NFKD na frase secreta e nas palavras do mnemônico: duas
+//! O BIP39 exige NFKD na passphrase e nas palavras do mnemônico: duas
 //! pessoas que digitam a mesma frase com acento precisam chegar à mesma seed,
 //! doa a decomposição que o teclado/editor entrega. O `str::normalize` do
 //! JavaScript do Cofre faz isso; aqui a conta é escrita à mão sobre a tabela

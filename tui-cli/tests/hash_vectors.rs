@@ -157,10 +157,10 @@ fn hmac_rfc_4231() {
 
 #[test]
 fn pbkdf2_bip39_seed_oficial() {
-    // Frase e frase secreta do vetor oficial do BIP39; a seed é a do BIP.
+    // Frase e passphrase do vetor oficial do BIP39; a seed é a do BIP.
     let frase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
     let mut seed = [0u8; 64];
-    // PBKDF2(senha = mnemônico NFKD, sal = "mnemonic" + frase secreta NFKD)
+    // PBKDF2(senha = mnemônico NFKD, sal = "mnemonic" + passphrase NFKD)
     H::pbkdf2_hmac_sha512(frase.as_bytes(), b"mnemonicTREZOR", 2048, &mut seed);
     assert_eq!(
         hex(&seed),
