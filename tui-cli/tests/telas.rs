@@ -1634,16 +1634,15 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção e na
-    ordem da derivação: a entropia, a frase, o fingerprint, as privadas e as
-    públicas. Sem passphrase, a seção dela não aparece. */
+    ordem da derivação: a entropia, a frase, as privadas e as públicas. Sem
+    passphrase, a seção dela não aparece. O fingerprint não é seção: fica no
+    rodapé, ao lado do botão de tema. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
         Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
     );
     for trecho in [
-        "## fingerprint",
-        "73c5da0a",
         "## mnemonic",
         "abandon",
         "## entropia",
@@ -1657,6 +1656,15 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
             "a tela Chave perdeu {trecho:?}:\n{corpo}"
         );
     }
+    assert!(
+        !corpo.contains("## fingerprint") && !corpo.contains("73c5da0a"),
+        "o fingerprint saiu das seções:\n{corpo}"
+    );
+    let rodape = texto(&terminal, Rect::new(0, 70 - 2, LARGURA, 1));
+    assert!(
+        rodape.contains("fp 73c5da0a"),
+        "o fingerprint devia estar no rodapé: {rodape:?}"
+    );
     assert!(
         !corpo.contains("## endereços"),
         "a tela Chave não tem mais o bloco de endereços:\n{corpo}"
