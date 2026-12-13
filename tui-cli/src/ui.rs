@@ -1219,13 +1219,14 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         return Vec::new();
     };
 
-    /* Tudo o que a chave tem fica à vista: a impressão digital, a frase, a
-    entropia em binário e em hexadecimal e as chaves privadas e públicas das
-    quatro contas. Nada aqui depende de gesto; quando o conteúdo passa da
+    /* Tudo o que a chave tem fica à vista: o fingerprint (a impressão
+    digital), a frase, a frase secreta (só se está em uso, nunca o conteúdo),
+    a entropia em binário e em hexadecimal e as chaves privadas e públicas
+    das quatro contas. Nada aqui depende de gesto; quando o conteúdo passa da
     altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     linhas.push(Line::from(vec![
-        Span::styled("impressão digital  ", Style::new().fg(t.dim)),
+        Span::styled(format!("{:<17}  ", "fingerprint"), Style::new().fg(t.dim)),
         Span::styled(
             chave.fingerprint.clone(),
             Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
@@ -1237,6 +1238,18 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         chave.frase.to_string(),
         Style::new().fg(t.warning),
     )));
+    /* A frase secreta entra no PBKDF2 e, quando existe, muda a impressão
+    digital e as quatro contas: sem esta linha a tela não diz a qual das duas
+    chaves as xprv/xpub pertencem. O conteúdo não sai aqui — só o fato de
+    estar em uso. */
+    let em_uso = !chave.passphrase.is_empty();
+    linhas.push(Line::from(vec![
+        Span::styled(format!("{:<17}  ", "frase secreta"), Style::new().fg(t.dim)),
+        Span::styled(
+            if em_uso { "[ em uso ]" } else { "—" }.to_string(),
+            Style::new().fg(if em_uso { t.warning } else { t.dim }),
+        ),
+    ]));
     linhas.push(Line::from(""));
     secao(&mut linhas, "binários", t);
     linhas.push(Line::from(Span::styled(
