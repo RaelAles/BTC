@@ -1220,10 +1220,10 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     };
 
     /* Tudo o que a chave tem fica à vista, no mesmo molde das seções: o
-    fingerprint (a impressão digital), a frase, a passphrase, a entropia em
-    binário e em hexadecimal e as chaves privadas e públicas das quatro
-    contas. Nada aqui depende de gesto; quando o conteúdo passa da altura, a
-    tela rola com PgUp/PgDn em vez de cortar. */
+    fingerprint (a impressão digital), a frase, a passphrase, a entropia e as
+    chaves privadas e públicas das quatro contas. Nada aqui depende de gesto;
+    quando o conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de
+    cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     secao(&mut linhas, "fingerprint", t);
     linhas.push(Line::from(Span::styled(
@@ -1248,15 +1248,9 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     };
     linhas.push(Line::from(Span::styled(texto, Style::new().fg(cor))));
     linhas.push(Line::from(""));
-    secao(&mut linhas, "binários", t);
+    secao(&mut linhas, "entropia", t);
     linhas.push(Line::from(Span::styled(
         bits_da_entropia(&chave.entropia),
-        Style::new().fg(t.fg),
-    )));
-    linhas.push(Line::from(""));
-    secao(&mut linhas, "hex", t);
-    linhas.push(Line::from(Span::styled(
-        hex_da_entropia(&chave.entropia),
         Style::new().fg(t.fg),
     )));
     linhas.push(Line::from(""));
@@ -1312,11 +1306,6 @@ fn bits_da_entropia(entropia: &[u8]) -> String {
         }
     }
     texto
-}
-
-/// A mesma entropia em hexadecimal, dois dígitos por byte.
-fn hex_da_entropia(entropia: &[u8]) -> String {
-    entropia.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Transforma as células (sinal + estilo) de uma linha em `Line`, juntando os

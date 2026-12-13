@@ -1516,8 +1516,8 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção: o
-    fingerprint, a frase, a passphrase, os binários e o hex da entropia, as
-    privadas e as públicas. */
+    fingerprint, a frase, a passphrase, a entropia, as privadas e as
+    públicas. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -1529,8 +1529,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "## mnemonic",
         "abandon",
         "## passphrase",
-        "## binários",
-        "## hex",
+        "## entropia",
         "## privadas",
         "zprv",
         "## públicas",
@@ -1545,9 +1544,9 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         !corpo.contains("## endereços"),
         "a tela Chave não tem mais o bloco de endereços:\n{corpo}"
     );
-    /* A entropia de teste é 128 bits zero: binário e hex saem dos mesmos bits
-    da frase, e não de uma cópia guardada à parte. A seção inteira é conferida
-    (não uma substring): 128 sinais binários e 32 dígitos hex. */
+    /* A entropia de teste é 128 bits zero, tirada dos mesmos bits da frase e
+    não de uma cópia guardada à parte. A seção inteira é conferida (não uma
+    substring): 128 sinais binários, um por bit. */
     let linhas: Vec<&str> = corpo.lines().collect();
     let secao = |inicio: &str, fim: &str| {
         let i = linhas
@@ -1564,19 +1563,14 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
             .collect::<String>()
     };
     assert_eq!(
-        secao("## binários", "## hex"),
+        secao("## entropia", "## privadas"),
         "0".repeat(128),
-        "os binários da entropia não aparecem inteiros:\n{corpo}"
-    );
-    assert_eq!(
-        secao("## hex", "## privadas"),
-        "0".repeat(32),
-        "o hex da entropia não aparece inteiro:\n{corpo}"
+        "a entropia não aparece inteira:\n{corpo}"
     );
     /* A chave de teste não tem passphrase: a seção existe e diz isso sem
     inventar um segundo valor. */
     assert_eq!(
-        secao("## passphrase", "## binários"),
+        secao("## passphrase", "## entropia"),
         "—",
         "sem passphrase a seção devia mostrar o vazio:\n{corpo}"
     );
@@ -2008,7 +2002,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
     assert!(corpo.contains("## mnemonic"), "a frase importada aparece");
-    assert!(corpo.contains("## binários"), "e a entropia dela também");
+    assert!(corpo.contains("## entropia"), "e a entropia dela também");
 }
 
 #[test]

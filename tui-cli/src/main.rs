@@ -41,10 +41,9 @@ palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
 Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
 qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
-que passa da janela; na tela Chave ficam à vista a frase, os binários, o hex,
-as privadas e
-as públicas. Na tela
-Assinar, `f` abre o seletor de arquivo e Enter assina; o PSBT assinado é
+que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
+privadas e as públicas. Na tela Assinar, `f` abre o seletor de arquivo e
+Enter assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
 
