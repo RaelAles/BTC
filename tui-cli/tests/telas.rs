@@ -1633,9 +1633,9 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     com_chave(&mut app);
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
-    /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção: o
-    fingerprint, a frase, a entropia, as privadas e as públicas. Sem
-    passphrase, a seção dela não aparece. */
+    /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção e na
+    ordem da derivação: a entropia, a frase, o fingerprint, as privadas e as
+    públicas. Sem passphrase, a seção dela não aparece. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -1680,7 +1680,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
             .collect::<String>()
     };
     assert_eq!(
-        secao("## entropia", "## privadas"),
+        secao("## entropia", "## mnemonic"),
         "0".repeat(128),
         "a entropia não aparece inteira:\n{corpo}"
     );
