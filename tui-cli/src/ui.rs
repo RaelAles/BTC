@@ -480,11 +480,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
             ]
         }
     } else if app.passfrase.is_some() {
-        vec![
-            "[ ▲ ▼ ] mover",
-            "[ enter ] criar",
-            "[ esc ] voltar",
-        ]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
     } else if app.idioma_escolhido.is_some() {
         vec![
             "[ ▲ ▼ ] mover",
