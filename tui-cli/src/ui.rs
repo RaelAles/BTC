@@ -1383,15 +1383,16 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     )));
     /* A passphrase entra no PBKDF2 e, quando existe, muda a impressão
     digital e as quatro contas, então é tão necessária para recuperar a chave
-    quanto as 24 palavras. Vazia, a seção mostra o vazio do sistema. */
-    linhas.push(Line::from(""));
-    secao(&mut linhas, "passphrase", t);
-    let (texto, cor) = if chave.passphrase.is_empty() {
-        ("—".to_string(), t.dim)
-    } else {
-        (chave.passphrase.to_string(), t.warning)
-    };
-    linhas.push(Line::from(Span::styled(texto, Style::new().fg(cor))));
+    quanto as 24 palavras. Sem passphrase não há informação a mostrar: a
+    seção inteira sai da tela. */
+    if !chave.passphrase.is_empty() {
+        linhas.push(Line::from(""));
+        secao(&mut linhas, "passphrase", t);
+        linhas.push(Line::from(Span::styled(
+            chave.passphrase.to_string(),
+            Style::new().fg(t.warning),
+        )));
+    }
     linhas.push(Line::from(""));
     secao(&mut linhas, "entropia", t);
     linhas.push(Line::from(Span::styled(

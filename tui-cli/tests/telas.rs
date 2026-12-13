@@ -1634,8 +1634,8 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção: o
-    fingerprint, a frase, a passphrase, a entropia, as privadas e as
-    públicas. */
+    fingerprint, a frase, a entropia, as privadas e as públicas. Sem
+    passphrase, a seção dela não aparece. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -1646,7 +1646,6 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "73c5da0a",
         "## mnemonic",
         "abandon",
-        "## passphrase",
         "## entropia",
         "## privadas",
         "zprv",
@@ -1685,12 +1684,11 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "0".repeat(128),
         "a entropia não aparece inteira:\n{corpo}"
     );
-    /* A chave de teste não tem passphrase: a seção existe e diz isso sem
-    inventar um segundo valor. */
-    assert_eq!(
-        secao("## passphrase", "## entropia"),
-        "—",
-        "sem passphrase a seção devia mostrar o vazio:\n{corpo}"
+    /* A chave de teste não tem passphrase: a seção inteira fica oculta, sem
+    cabeçalho nem valor. */
+    assert!(
+        !corpo.contains("## passphrase"),
+        "sem passphrase a seção devia sumir:\n{corpo}"
     );
 }
 
