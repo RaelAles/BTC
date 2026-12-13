@@ -82,6 +82,25 @@ fn corpo_do_card() -> Rect {
     Rect::new(0, 1, LARGURA, ALTURA - 4)
 }
 
+/// Primeira célula de `agulha` dentro de `area`: o texto é desenhado célula a
+/// célula, então o índice do caractere é a coluna na tela.
+fn posicao_de(
+    terminal: &Terminal<TestBackend>,
+    area: Rect,
+    agulha: &str,
+) -> Option<Position> {
+    for y in area.y..area.y + area.height {
+        let linha = texto(terminal, Rect::new(area.x, y, area.width, 1));
+        if let Some(i) = linha.find(agulha) {
+            return Some(Position::new(
+                area.x + linha[..i].chars().count() as u16,
+                y,
+            ));
+        }
+    }
+    None
+}
+
 fn cor_da_celula(terminal: &Terminal<TestBackend>, pos: Position) -> Color {
     terminal
         .backend()
@@ -2491,6 +2510,98 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
         "não assina duas vezes"
     );
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
+    let v = vetores_psbt();
+    /* O caso com troco: entrada, pagamento, troco e taxa na mesma revisão. */
+    let caso = v["casos"]["com_troco"].clone();
+    let mut app = app_com_frase(&v);
+    /* O tema do arranque vem do ambiente; o teste fixa o escuro com cor. */
+    app.sem_cor = false;
+    app.claro = false;
+    let dir = pasta_temporaria("psbt-entradas");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+    app.abrir_psbt(&arquivo).expect("análise do PSBT");
+
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    let t = tema::escuro();
+    let linhas: Vec<&str> = corpo.lines().collect();
+
+    /* A entrada entra na revisão: tipo, valor que entra e endereço. */
+    let entrada = linhas
+        .iter()
+        .position(|l| l.contains("entrada") && l.contains("p2wpkh"))
+        .unwrap_or_else(|| panic!("a entrada aparece na revisão:\n{corpo}"));
+    assert!(
+        corpo.contains("+0.00200000 BTC"),
+        "o valor que entra leva `+`:\n{corpo}"
+    );
+    assert!(
+        !linhas[entrada + 1].trim().is_empty(),
+        "o endereço vem logo abaixo do valor:\n{corpo}"
+    );
+    assert!(
+        linhas[entrada + 2].trim().is_empty(),
+        "uma linha de espaço depois do endereço da entrada:\n{corpo}"
+    );
+
+    let saida = linhas
+        .iter()
+        .position(|l| l.contains("saída"))
+        .expect("a saída é revisada");
+    assert!(
+        saida > entrada + 2,
+        "as saídas ficam depois das entradas:\n{corpo}"
+    );
+    assert!(
+        corpo.contains("-0.00100000 BTC"),
+        "o pagamento leva `-`:\n{corpo}"
+    );
+    assert!(
+        linhas[saida + 2].trim().is_empty(),
+        "uma linha de espaço depois do endereço da saída:\n{corpo}"
+    );
+    let troco = linhas
+        .iter()
+        .position(|l| l.contains("troco") && l.contains("+0.00090000"))
+        .unwrap_or_else(|| panic!("o troco volta como `+`:\n{corpo}"));
+    assert!(
+        linhas[troco + 2].trim().is_empty(),
+        "uma linha de espaço depois do endereço do troco:\n{corpo}"
+    );
+
+    /* As cores são as do sistema: --success no que entra, --error no que sai. */
+    let mais = posicao_de(&terminal, conteudo(), "+0.00200000").expect("+ na revisão");
+    assert_eq!(
+        cor_da_celula(&terminal, mais),
+        t.success,
+        "a entrada usa o verde de sucesso"
+    );
+    let menos = posicao_de(&terminal, conteudo(), "-0.00100000").expect("- na revisão");
+    assert_eq!(
+        cor_da_celula(&terminal, menos),
+        t.error,
+        "a saída usa o vermelho de erro"
+    );
+    let volta = posicao_de(&terminal, conteudo(), "+0.00090000").expect("troco na revisão");
+    assert_eq!(
+        cor_da_celula(&terminal, volta),
+        t.success,
+        "o troco também entra"
+    );
+    let taxa = posicao_de(&terminal, conteudo(), "-0.00010000").expect("taxa na revisão");
+    assert_eq!(
+        cor_da_celula(&terminal, taxa),
+        t.error,
+        "a taxa também sai"
+    );
+    assert_ne!(t.success, t.error, "os dois papéis têm tons distintos");
+
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
