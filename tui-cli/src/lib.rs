@@ -5,10 +5,10 @@ pub mod app;
 pub mod entropia;
 pub mod nucleo;
 pub mod psbt;
-
-/// As quatro contas e a derivação, do núcleo.
-pub use crate::nucleo::contas;
 pub mod tela;
 pub mod tema;
 pub mod term;
 pub mod ui;
+
+/// As quatro contas e a derivação, do núcleo.
+pub use crate::nucleo::contas;

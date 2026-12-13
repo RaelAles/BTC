@@ -450,7 +450,9 @@ impl Buffer {
         for y in self.area.y..self.area.bottom() {
             for x in self.area.x..self.area.right() {
                 let posicao = Position::new(x, y);
-                let Some(celula) = self.cell(posicao) else { continue };
+                let Some(celula) = self.cell(posicao) else {
+                    continue;
+                };
                 /* A metade direita de um glifo largo não se escreve sozinha: o
                 terminal já a preencheu com o sinal da célula da esquerda. Se
                 ela deixa de ser metade, o glifo largo saiu da tela e a célula
@@ -523,9 +525,7 @@ impl std::ops::IndexMut<Position> for Buffer {
 pub fn largura_de(c: char) -> u16 {
     let u = c as u32;
     /* Marca combinante e sinal que não ocupa coluna. */
-    if c == '\0'
-        || matches!(u, 0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F | 0xFEFF)
-    {
+    if c == '\0' || matches!(u, 0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F | 0xFEFF) {
         return 0;
     }
     /* Leste Asiático largo ou de largura total. */
@@ -581,10 +581,7 @@ impl Span {
 
     fn glifos(&self, base: Style) -> Vec<Glifo> {
         let estilo = base.patch(self.style);
-        self.content
-            .chars()
-            .map(|c| Glifo { c, estilo })
-            .collect()
+        self.content.chars().map(|c| Glifo { c, estilo }).collect()
     }
 }
 
@@ -877,11 +874,7 @@ impl Quebrador {
             anterior_nao_espaco = !e_espaco;
         }
 
-        if pendente.is_empty()
-            && self.palavra.is_empty()
-            && !self.espacos.is_empty()
-            && self.trim
-        {
+        if pendente.is_empty() && self.palavra.is_empty() && !self.espacos.is_empty() && self.trim {
             self.prontas.push_back(Vec::new());
         }
         if !pendente.is_empty() || !self.trim {
@@ -954,7 +947,12 @@ impl<'a> Paragraph<'a> {
                     .text
                     .lines
                     .iter()
-                    .map(|linha| (linha.glifos(base), linha.alignment.unwrap_or(self.alignment)))
+                    .map(|linha| {
+                        (
+                            linha.glifos(base),
+                            linha.alignment.unwrap_or(self.alignment),
+                        )
+                    })
                     .collect();
                 let mut quebrador = Quebrador::nova(linhas, area.width, trim);
                 // A tupla de `scroll` é (vertical, horizontal), como no ratatui.
@@ -1016,7 +1014,7 @@ fn escrever_glifos(
 ) {
     let inicio = match alinhamento {
         Alignment::Left => 0,
-        Alignment::Center => (area.width / 2).saturating_sub(largura / 2),
+        Alignment::Center => area.width.saturating_sub(largura) / 2,
         Alignment::Right => area.width.saturating_sub(largura),
     };
     let mut x = inicio;
@@ -1210,12 +1208,19 @@ mod testes {
     #[test]
     fn texto_curto_fica_na_primeira_linha() {
         let buffer = desenhar(Paragraph::new("abc"), 10, 2);
-        assert_eq!(buffer.texto(Rect::new(0, 0, 10, 2)), "abc       \n          ");
+        assert_eq!(
+            buffer.texto(Rect::new(0, 0, 10, 2)),
+            "abc       \n          "
+        );
     }
 
     #[test]
     fn quebra_por_palavra() {
-        let buffer = desenhar(Paragraph::new("um dois tres").wrap(Wrap { trim: false }), 7, 3);
+        let buffer = desenhar(
+            Paragraph::new("um dois tres").wrap(Wrap { trim: false }),
+            7,
+            3,
+        );
         assert_eq!(
             buffer.texto(Rect::new(0, 0, 7, 3)),
             "um dois\ntres   \n       "
@@ -1225,13 +1230,21 @@ mod testes {
     #[test]
     fn quebra_do_ratatui_em_caso_estreito() {
         // Mesmo caso do teste do `ratatui`: largura 10.
-        let buffer = desenhar(Paragraph::new("abc def ghi").wrap(Wrap { trim: false }), 10, 3);
+        let buffer = desenhar(
+            Paragraph::new("abc def ghi").wrap(Wrap { trim: false }),
+            10,
+            3,
+        );
         assert_eq!(
             buffer.texto(Rect::new(0, 0, 10, 3)),
             "abc def   \nghi       \n          "
         );
         // Palavra maior que a linha é cortada.
-        let buffer = desenhar(Paragraph::new("abcdefghij").wrap(Wrap { trim: false }), 4, 4);
+        let buffer = desenhar(
+            Paragraph::new("abcdefghij").wrap(Wrap { trim: false }),
+            4,
+            4,
+        );
         assert_eq!(
             buffer.texto(Rect::new(0, 0, 4, 4)),
             "abcd\nefgh\nij  \n    "
@@ -1240,11 +1253,7 @@ mod testes {
 
     #[test]
     fn alinhamento() {
-        let buffer = desenhar(
-            Paragraph::new("abc").alignment(Alignment::Center),
-            7,
-            1,
-        );
+        let buffer = desenhar(Paragraph::new("abc").alignment(Alignment::Center), 7, 1);
         assert_eq!(buffer.texto(Rect::new(0, 0, 7, 1)), "  abc  ");
         let buffer = desenhar(Paragraph::new("abc").alignment(Alignment::Right), 7, 1);
         assert_eq!(buffer.texto(Rect::new(0, 0, 7, 1)), "    abc");
@@ -1262,9 +1271,13 @@ mod testes {
     #[test]
     fn estilo_do_paragrafo_atinge_nao_escrito() {
         let mut buffer = Buffer::novo(Rect::new(0, 0, 4, 1));
-        Paragraph::new("").style(Style::new().bg(Color::Rgb(1, 2, 3)))
+        Paragraph::new("")
+            .style(Style::new().bg(Color::Rgb(1, 2, 3)))
             .render(Rect::new(0, 0, 4, 1), &mut buffer);
-        assert_eq!(buffer.cell(Position::new(3, 0)).unwrap().bg, Color::Rgb(1, 2, 3));
+        assert_eq!(
+            buffer.cell(Position::new(3, 0)).unwrap().bg,
+            Color::Rgb(1, 2, 3)
+        );
     }
 
     #[test]
@@ -1273,7 +1286,11 @@ mod testes {
         assert_eq!(largura_de('▲'), 1, "sinal ambíguo do sistema em uma coluna");
         assert_eq!(largura_de('日'), 2);
         assert_eq!(largura_de('한'), 2);
-        assert_eq!(largura_de('\u{0301}'), 0, "marca combinante não ocupa coluna");
+        assert_eq!(
+            largura_de('\u{0301}'),
+            0,
+            "marca combinante não ocupa coluna"
+        );
         assert_eq!(Line::from("日本語").width(), 6);
         assert_eq!(Span::raw("日本語").width(), 6);
 
@@ -1308,6 +1325,9 @@ mod testes {
         terminal
             .draw(|f| f.render_widget(Paragraph::new("oi"), f.area()))
             .unwrap();
-        assert_eq!(terminal.backend().buffer().texto(Rect::new(0, 0, 5, 2)), "oi   \n     ");
+        assert_eq!(
+            terminal.backend().buffer().texto(Rect::new(0, 0, 5, 2)),
+            "oi   \n     "
+        );
     }
 }

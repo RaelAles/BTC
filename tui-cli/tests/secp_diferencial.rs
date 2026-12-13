@@ -190,13 +190,18 @@ fn ecdsa_igual_a_referencia_byte_a_byte() {
             hex(&deles.serialize_der()),
             "DER do caso {caso}"
         );
-        assert_eq!(assinatura::der_decodificar(&deles.serialize_der()), Some(nossa));
+        assert_eq!(
+            assinatura::der_decodificar(&deles.serialize_der()),
+            Some(nossa)
+        );
 
         // A referência aceita a nossa e nós aceitamos a dela.
         let pk = PublicKey::from_secret_key(&secp, &sk);
         let ponto = Ponto::de_sec1(&pk.serialize()).unwrap();
         assert!(assinatura::verificar(&msg, &ponto, &nossa));
-        assert!(secp.verify_ecdsa(&Message::from_digest(msg), &deles, &pk).is_ok());
+        assert!(secp
+            .verify_ecdsa(&Message::from_digest(msg), &deles, &pk)
+            .is_ok());
     }
 }
 
@@ -270,7 +275,10 @@ fn ajuste_de_chave_bate_com_a_referencia() {
         let pk = PublicKey::from_secret_key(&secp, &sk);
         let nosso_p = Ponto::de_sec1(&pk.serialize()).unwrap().ajustar(&t);
         let deles = pk.add_exp_tweak(&secp, &tweak).expect("soma de ponto");
-        assert_eq!(nosso_p.comprimido().unwrap().to_vec(), deles.serialize().to_vec());
+        assert_eq!(
+            nosso_p.comprimido().unwrap().to_vec(),
+            deles.serialize().to_vec()
+        );
 
         // x-only com y par, como o BIP341 faz.
         let (x_only, _) = pk.x_only_public_key();
@@ -378,8 +386,7 @@ fn schnorr_da_referencia_verifica_aqui() {
         let aux = sorteio.bytes32();
         let sk = SecretKey::from_slice(&d.bytes()).unwrap();
         let par = Keypair::from_secret_key(&secp, &sk);
-        let sig = secp
-            .sign_schnorr_with_aux_rand(&Message::from_digest(msg), &par, &aux);
+        let sig = secp.sign_schnorr_with_aux_rand(&Message::from_digest(msg), &par, &aux);
         let mut sig_bytes = [0u8; 64];
         sig_bytes.copy_from_slice(sig.as_ref());
         let (x_only, _) = par.x_only_public_key();

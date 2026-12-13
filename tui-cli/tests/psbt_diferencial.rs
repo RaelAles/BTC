@@ -48,7 +48,7 @@ fn mestre(v: &Value) -> Xpriv {
     // O vetor usa inglês; a frase inteira tem de fechar o checksum.
     assert!(bip39::validar(frase, idioma), "frase do vetor inválida");
     let seed = bip39::frase_para_seed(frase, senha);
-    Xpriv::mestre(&seed, cofre_tui::nucleo::bip32::XPRV).expect("chave mestra")
+    Xpriv::mestre(&seed[..], cofre_tui::nucleo::bip32::XPRV).expect("chave mestra")
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -63,14 +63,20 @@ fn chave_da_entrada(
     caminho: &str,
 ) -> ChaveDeEntrada {
     let indices = indices(caminho);
-    let no = mestre.derivar_caminho(caminho).expect("derivação do caminho");
+    let no = mestre
+        .derivar_caminho(caminho)
+        .expect("derivação do caminho");
     ChaveDeEntrada {
         indice,
         tipo,
         segredo: no.chave,
         caminho: indices,
         impressao,
-        publica: no.publica(cofre_tui::nucleo::bip32::XPUB).ponto.comprimido().expect("pública"),
+        publica: no
+            .publica(cofre_tui::nucleo::bip32::XPUB)
+            .ponto
+            .comprimido()
+            .expect("pública"),
     }
 }
 
@@ -98,7 +104,8 @@ fn assinatura_bate_byte_a_byte_com_o_cofre() {
 
     for (nome, caso) in v["casos"].as_object().expect("casos") {
         let bytes = decodificar_base64(caso["psbt"].as_str().expect("psbt")).expect("base64");
-        let mut psbt = psbt::ler(&bytes).unwrap_or_else(|e| panic!("{nome}: leitura recusada: {e}"));
+        let mut psbt =
+            psbt::ler(&bytes).unwrap_or_else(|e| panic!("{nome}: leitura recusada: {e}"));
 
         // Um PSBT que passa por aqui sem ser assinado sai idêntico.
         assert_eq!(psbt.escrever(), bytes, "{nome}: ida e volta mudou os bytes");
@@ -150,7 +157,11 @@ fn assinatura_bate_byte_a_byte_com_o_cofre() {
         );
         assert_eq!(
             psbt::taxa(&psbt).expect("taxa"),
-            caso["analise"]["fee"].as_str().expect("fee").parse::<u64>().unwrap(),
+            caso["analise"]["fee"]
+                .as_str()
+                .expect("fee")
+                .parse::<u64>()
+                .unwrap(),
             "{nome}: taxa"
         );
 
@@ -180,7 +191,10 @@ fn ler_texto_aceita_base64_e_hex() {
     assert_eq!(por_base64.escrever(), bytes);
     // Espaços e quebras de linha não atrapalham.
     let com_espacos = format!("  {}\n", base64);
-    assert_eq!(Psbt::de_texto(&com_espacos).expect("com espaços"), por_base64);
+    assert_eq!(
+        Psbt::de_texto(&com_espacos).expect("com espaços"),
+        por_base64
+    );
 }
 
 /* --------------------------------------------------- recusas que o núcleo aplica */
@@ -235,7 +249,10 @@ fn recusas_do_cofre_que_o_nucleo_tambem_aplica() {
         // Sem UTXO não há como assinar.
         let prevouts = psbt.prevouts();
         if prevouts.is_err() {
-            assert!(psbt.prevouts().is_err(), "{nome}: deveria recusar por falta de UTXO");
+            assert!(
+                psbt.prevouts().is_err(),
+                "{nome}: deveria recusar por falta de UTXO"
+            );
             vistas += 1;
             continue;
         }

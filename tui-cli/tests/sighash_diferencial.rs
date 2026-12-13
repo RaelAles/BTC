@@ -13,7 +13,7 @@
 use cofre_tui::nucleo::hash::sha256;
 use cofre_tui::nucleo::secp::assinatura;
 use cofre_tui::nucleo::sighash::{self, ALL, ANYONECANPAY, NONE, SINGLE};
-use cofre_tui::nucleo::tx::{Transacao, TxIn, TxOut, OutPoint};
+use cofre_tui::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
 
 use bitcoin::hashes::Hash as _;
 use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType};
@@ -62,7 +62,10 @@ fn bip341_mensagem_e_assinatura_oficiais() {
     let vetores: Value = serde_json::from_str(&texto).expect("JSON do BIP341");
     let mut verificados = 0;
 
-    for caso in vetores["keyPathSpending"].as_array().expect("keyPathSpending") {
+    for caso in vetores["keyPathSpending"]
+        .as_array()
+        .expect("keyPathSpending")
+    {
         let tx_bytes = de_hex(caso["given"]["rawUnsignedTx"].as_str().expect("tx"));
         let (tx, _) = Transacao::ler(&tx_bytes).expect("transação do BIP341");
         let utxos = caso["given"]["utxosSpent"].as_array().expect("utxos");
@@ -93,9 +96,7 @@ fn bip341_mensagem_e_assinatura_oficiais() {
 
             // 2. O digest do nosso sighash tem de validar a assinatura publicada.
             let digest = sighash::taproot(&tx, indice, &prevouts, tipo).expect("digest");
-            let testemunha = entrada["expected"]["witness"]
-                .as_array()
-                .expect("witness");
+            let testemunha = entrada["expected"]["witness"].as_array().expect("witness");
             let assinatura = de_hex(testemunha[0].as_str().expect("assinatura"));
             // Com tipo diferente de DEFAULT, o byte do tipo vai no fim.
             assert!(assinatura.len() == 64 || assinatura.len() == 65);
@@ -119,7 +120,11 @@ fn bip341_mensagem_e_assinatura_oficiais() {
 
 /* ------------------------------------------- diferencial com o crate */
 
-fn transacao_aleatoria(sorteio: &mut Sorteio, entradas: usize, saidas: usize) -> (Transacao, Vec<(u64, Vec<u8>)>) {
+fn transacao_aleatoria(
+    sorteio: &mut Sorteio,
+    entradas: usize,
+    saidas: usize,
+) -> (Transacao, Vec<(u64, Vec<u8>)>) {
     let mut tx = Transacao {
         versao: sorteio.u64() as i32,
         entradas: Vec::new(),
@@ -205,7 +210,14 @@ fn para_crate(tx: &Transacao) -> transaction::Transaction {
 #[test]
 fn legado_e_bip143_iguais_ao_crate() {
     let mut sorteio = Sorteio::novo(0x51a4_2e00_1234_5678);
-    let tipos = [ALL, NONE, SINGLE, ALL | ANYONECANPAY, NONE | ANYONECANPAY, SINGLE | ANYONECANPAY];
+    let tipos = [
+        ALL,
+        NONE,
+        SINGLE,
+        ALL | ANYONECANPAY,
+        NONE | ANYONECANPAY,
+        SINGLE | ANYONECANPAY,
+    ];
 
     for _ in 0..8 {
         let n_entradas = 1 + sorteio.faixa(4) as usize;
@@ -213,8 +225,8 @@ fn legado_e_bip143_iguais_ao_crate() {
         let (tx, prevouts) = transacao_aleatoria(&mut sorteio, n_entradas, n_saidas);
         let deles = para_crate(&tx);
 
-        for indice in 0..tx.entradas.len() {
-            let script_code = prevouts[indice].1.clone();
+        for (indice, prevout) in prevouts.iter().enumerate().take(tx.entradas.len()) {
+            let script_code = prevout.1.clone();
             let script_deles = bitcoin::ScriptBuf::from_bytes(script_code.clone());
             for tipo in tipos {
                 let tipo_deles = EcdsaSighashType::from_consensus(tipo);
@@ -231,7 +243,7 @@ fn legado_e_bip143_iguais_ao_crate() {
                     "legado, entrada {indice}, tipo {tipo}"
                 );
 
-                let nosso_v0 = sighash::segwit_v0(&tx, indice, &script_code, prevouts[indice].0, tipo)
+                let nosso_v0 = sighash::segwit_v0(&tx, indice, &script_code, prevout.0, tipo)
                     .expect("segwit v0");
                 let deles_v0 = {
                     let mut c = SighashCache::new(&deles);
@@ -240,7 +252,7 @@ fn legado_e_bip143_iguais_ao_crate() {
                     c.p2wsh_signature_hash(
                         indice,
                         &script_deles,
-                        bitcoin::Amount::from_sat(prevouts[indice].0),
+                        bitcoin::Amount::from_sat(prevout.0),
                         tipo_deles,
                     )
                     .expect("segwit v0 do crate")

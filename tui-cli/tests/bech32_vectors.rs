@@ -8,8 +8,8 @@ use cofre_tui::nucleo::bech32::{self, Variante};
 use serde_json::Value;
 
 fn vetores() -> Value {
-    let caminho = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/data/bech32-vectors.json");
+    let caminho =
+        std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/bech32-vectors.json");
     let texto = std::fs::read_to_string(caminho).expect("bech32-vectors.json ausente");
     serde_json::from_str(&texto).expect("JSON inválido")
 }
@@ -69,8 +69,15 @@ fn bech32_invalidas_sao_recusadas() {
     let v = vetores();
     for (caso, motivo) in texto(&v, "bech32_invalidas") {
         if e_nivel_de_endereco(&motivo) {
-            let hrp = if caso.to_ascii_lowercase().starts_with("tb1") { "tb" } else { "bc" };
-            assert!(com_hrp(hrp, &caso).is_none(), "aceitou endereço {caso:?} ({motivo})");
+            let hrp = if caso.to_ascii_lowercase().starts_with("tb1") {
+                "tb"
+            } else {
+                "bc"
+            };
+            assert!(
+                com_hrp(hrp, &caso).is_none(),
+                "aceitou endereço {caso:?} ({motivo})"
+            );
             continue;
         }
         match bech32::decodificar(&caso) {
@@ -104,8 +111,15 @@ fn bech32m_invalidas_sao_recusadas() {
     let v = vetores();
     for (caso, motivo) in texto(&v, "bech32m_invalidas") {
         if e_nivel_de_endereco(&motivo) {
-            let hrp = if caso.to_ascii_lowercase().starts_with("tb1") { "tb" } else { "bc" };
-            assert!(com_hrp(hrp, &caso).is_none(), "aceitou endereço {caso:?} ({motivo})");
+            let hrp = if caso.to_ascii_lowercase().starts_with("tb1") {
+                "tb"
+            } else {
+                "bc"
+            };
+            assert!(
+                com_hrp(hrp, &caso).is_none(),
+                "aceitou endereço {caso:?} ({motivo})"
+            );
             continue;
         }
         match bech32::decodificar(&caso) {

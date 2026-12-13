@@ -16,7 +16,10 @@ pub fn ler_varint(bytes: &[u8], pos: &mut usize) -> Option<u64> {
     let primeiro = *bytes.get(*pos)?;
     *pos += 1;
     let (valor, extra) = match primeiro {
-        0xfd => (u16::from_le_bytes([*bytes.get(*pos)?, *bytes.get(*pos + 1)?]) as u64, 2),
+        0xfd => (
+            u16::from_le_bytes([*bytes.get(*pos)?, *bytes.get(*pos + 1)?]) as u64,
+            2,
+        ),
         0xfe => (
             u32::from_le_bytes([
                 *bytes.get(*pos)?,
@@ -370,7 +373,16 @@ mod testes {
 
     #[test]
     fn varint_nas_fronteiras() {
-        for valor in [0u64, 1, 0xfc, 0xfd, 0xffff, 0x1_0000, 0xffff_ffff, 0x1_0000_0000] {
+        for valor in [
+            0u64,
+            1,
+            0xfc,
+            0xfd,
+            0xffff,
+            0x1_0000,
+            0xffff_ffff,
+            0x1_0000_0000,
+        ] {
             let bytes = escrever_varint(valor);
             let mut pos = 0;
             assert_eq!(ler_varint(&bytes, &mut pos), Some(valor), "{valor}");
@@ -416,7 +428,10 @@ mod testes {
         assert_eq!(transacao.txid_hex().len(), 64);
         // O peso tem de ser menor que 4× o tamanho antigo, senão não há witness.
         assert!(transacao.peso() < tx.len() * 4);
-        assert_eq!(transacao.txid(), Transacao::hash_duplo(&transacao.serializar_sem_testemunha()));
+        assert_eq!(
+            transacao.txid(),
+            Transacao::hash_duplo(&transacao.serializar_sem_testemunha())
+        );
     }
 
     #[test]

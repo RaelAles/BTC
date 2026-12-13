@@ -7,9 +7,9 @@
 
 pub mod base58;
 pub mod base64;
+pub mod bech32;
 pub mod bip32;
 pub mod bip39;
-pub mod bech32;
 pub mod contas;
 pub mod endereco;
 pub mod entropia;
@@ -21,5 +21,7 @@ pub mod segredo;
 pub mod sighash;
 pub mod tx;
 
+#[rustfmt::skip]
 mod bip39_tabela;
+#[rustfmt::skip]
 mod unicode_nfkd_tabela;
