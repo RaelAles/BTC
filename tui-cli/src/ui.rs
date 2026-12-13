@@ -878,8 +878,10 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
 /// no PBKDF2 junto com ela, e `gerar` deriva a chave. Vazia é o mesmo que não
 /// haver passphrase. O rótulo e o valor ficam centralizados, como a passphrase
-/// da importação, com a legenda do vazio embaixo e os dois botões um abaixo do
-/// outro. `voltar` fecha a janela e devolve à fonte de entropia.
+/// da importação; a legenda do vazio vem embaixo e as duas ações na coluna de
+/// referência do fluxo, alinhadas ao `GERAR` da abertura e ao `VOLTAR` da
+/// coleta, para a margem esquerda não pular de uma tela para outra. `voltar`
+/// fecha a janela e devolve à fonte de entropia.
 fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Passphrase", t);
     let mut acoes = Vec::new();
@@ -963,31 +965,40 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         );
     }
 
-    /* Os botões vêm depois da linha em branco, um abaixo do outro. */
+    /* As duas ações ficam na coluna de referência do fluxo, com o `►` do foco,
+    como os itens da abertura, do idioma, das fontes e da coleta: o olho segue
+    a mesma margem esquerda de uma tela para a outra. Uma linha em branco
+    separa a legenda das ações. */
     let y_acoes = y + 4;
-    if visivel(y_acoes) {
-        let gerar = botao(
-            f,
-            area,
-            y_acoes as u16,
-            "gerar",
-            true,
-            passfrase.campo == CampoPassfrase::BotaoGerar,
-            t,
+    let x_acoes = coluna_do_fluxo(area);
+    let itens = [
+        ("gerar", CampoPassfrase::BotaoGerar, Acao::ConfirmarPassfrase),
+        ("voltar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
+    ];
+    for (i, (rotulo, campo, acao)) in itens.iter().enumerate() {
+        let y = y_acoes + i as i32;
+        if !visivel(y) {
+            continue;
+        }
+        let y = y as u16;
+        let focado = passfrase.campo == *campo;
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
+            Rect::new(
+                x_acoes,
+                y,
+                area.width.saturating_sub(x_acoes - area.x),
+                1,
+            ),
         );
-        acoes.push((Acao::ConfirmarPassfrase, gerar));
-    }
-    if visivel(y_acoes + 1) {
-        let voltar = botao(
-            f,
-            area,
-            (y_acoes + 1) as u16,
-            "voltar",
-            true,
-            passfrase.campo == CampoPassfrase::BotaoVoltar,
-            t,
-        );
-        acoes.push((Acao::VoltarPassfrase, voltar));
+        if focado && x_acoes >= area.x + 2 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_acoes - 2, y, 1, 1),
+            );
+        }
+        acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
 }

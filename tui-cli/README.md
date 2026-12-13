@@ -63,10 +63,12 @@ passphrase ]` lembra o caso do campo vazio (a passphrase é opcional) e `Enter`,
 o `GERAR` ou o clique derivam a chave e abrem a tela Chave. `Esc` e o `VOLTAR`
 fecham a janela e devolvem à fonte de entropia, com o foco na fonte em que a
 frase nasceu: a frase pendente cai (e é zerada), e gerar de novo passa pela
-fonte. `↑↓`/`Tab` percorrem o campo, o `GERAR` e o `VOLTAR`, circulando; o
-texto só entra com o foco no campo, e `backspace` apaga. Nada é gravado em
-disco: a passphrase aparece na tela Chave e no desenho do terminal, como a
-frase.
+fonte. `↑↓`/`Tab` percorrem o campo, o `GERAR` e o `VOLTAR`, circulando. As duas
+ações ficam na coluna de referência do fluxo, alinhadas ao `GERAR` da abertura
+e ao `VOLTAR` da coleta, então a margem esquerda não pula de uma tela para a
+outra; o texto só entra com o foco no campo, e `backspace` apaga. Nada é
+gravado em disco: a passphrase aparece na tela Chave e no desenho do terminal,
+como a frase.
 
 `Restaurar` abre a importação das 24 palavras; `Esc` fecha sem importar.
 Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
