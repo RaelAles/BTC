@@ -5,7 +5,7 @@ mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
 botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
 são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use bip39::Language;
+use cofre_tui::nucleo::bip39::Idioma;
 use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, LANCAMENTOS};
 use cofre_tui::contas::Derivada;
 use cofre_tui::ui::{self, Acao};
@@ -15,7 +15,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use zeroize::Zeroizing;
+use cofre_tui::nucleo::segredo::Segredo as Zeroizing;
 
 const LARGURA: u16 = 100;
 const ALTURA: u16 = 30;
@@ -113,16 +113,16 @@ fn chave_de_teste() -> Chave {
     }
     };
     Chave {
-        frase: Zeroizing::new(
+        frase: Zeroizing::novo(
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
                 .to_string(),
         ),
-        passphrase: Zeroizing::new(String::new()),
+        passphrase: Zeroizing::novo(String::new()),
         fingerprint: "73c5da0a".to_string(),
         /* 128 bits zero: os bits da frase de 12 palavras acima. `com_chave`
         passa por `guardar`, que recalcula a entropia da frase; o valor aqui
         existe só para o tipo `Chave` ficar completo. */
-        entropia: Zeroizing::new(vec![0u8; 16]),
+        entropia: Zeroizing::novo(vec![0u8; 16]),
         contas: vec![
             conta("bip86", "m/86'/0'/0'", "p2tr", "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
             conta("bip84", "m/84'/0'/0'", "p2wpkh", "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"),
@@ -135,8 +135,8 @@ fn chave_de_teste() -> Chave {
 fn com_chave(app: &mut App) {
     let chave = chave_de_teste();
     app.guardar(
-        Zeroizing::new(chave.frase.to_string()),
-        Zeroizing::new(chave.passphrase.to_string()),
+        Zeroizing::novo(chave.frase.to_string()),
+        Zeroizing::novo(chave.passphrase.to_string()),
         chave.fingerprint,
         chave.contas,
     );
@@ -553,7 +553,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     );
     let largura_bloco = ui::IDIOMAS
         .iter()
-        .map(|(_, nome)| ratatui::text::Line::from(nome.to_uppercase()).width() as u16)
+        .map(|(_, nome)| cofre_tui::tela::Line::from(nome.to_uppercase()).width() as u16)
         .max()
         .expect("idiomas");
     let esquerda = (inicio[0] - ui::RESPIRO_H) as i32;
@@ -649,7 +649,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
 fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
     let mut app = App::novo();
     app.abrir_idioma();
-    app.escolher_idioma(Language::Portuguese);
+    app.escolher_idioma(Idioma::Portuguese);
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("ENTROPIA"), "título da tela:\n{corpo}");
@@ -742,7 +742,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
 fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
     let mut app = App::novo();
     app.abrir_idioma();
-    app.escolher_idioma(Language::English);
+    app.escolher_idioma(Idioma::English);
     app.iniciar_coleta(Fonte::Moeda);
 
     let (terminal, mapa) = desenhar(&app);
@@ -820,7 +820,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
 fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let mut app = App::novo();
     app.abrir_idioma();
-    app.escolher_idioma(Language::Portuguese);
+    app.escolher_idioma(Idioma::Portuguese);
     app.iniciar_coleta(Fonte::Dado);
 
     let (terminal, mapa) = desenhar(&app);
@@ -899,16 +899,16 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     }
     assert!(app.coleta_completa());
     let coleta = app.tomar_coleta().expect("coleta completa");
-    assert_eq!(coleta.idioma, Language::Portuguese);
+    assert_eq!(coleta.idioma, Idioma::Portuguese);
     assert_eq!(
         &coleta.bits[..],
         &[0xFFu8; 32][..],
         "só o 5, que registra 1"
     );
     /* 256 bits fecham uma frase BIP39 de 24 palavras. */
-    let frase = bip39::Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref())
+    let frase = cofre_tui::nucleo::bip39::entropia_para_frase(coleta.bits.as_ref(), coleta.idioma)
         .expect("entropia de 256 bits");
-    assert_eq!(frase.word_count(), 24);
+    assert_eq!(frase.split_whitespace().count(), 24);
 }
 
 #[test]
@@ -918,7 +918,7 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
     uma linha a mais contada, o bloco descia e ficava fora do centro (e, em
     terminal justo, o voltar caía fora da tela). */
     let mut app = App::novo();
-    app.escolher_idioma(Language::English);
+    app.escolher_idioma(Idioma::English);
     app.iniciar_coleta(Fonte::Dado);
     let altura = 29;
     let (terminal, _) = desenhar_em(&app, LARGURA, altura);
@@ -962,13 +962,13 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     idioma.abrir_idioma();
     let x_idioma = coluna(
         &idioma,
-        Acao::EscolherIdioma(Language::Portuguese),
+        Acao::EscolherIdioma(Idioma::Portuguese),
         "PORTUGUÊS",
     );
 
     let mut entropia = App::novo();
     entropia.abrir_idioma();
-    entropia.escolher_idioma(Language::English);
+    entropia.escolher_idioma(Idioma::English);
     let x_entropia = coluna(
         &entropia,
         Acao::EscolherFonte(Fonte::Automatico),
@@ -976,7 +976,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     );
 
     let mut moeda = App::novo();
-    moeda.escolher_idioma(Language::English);
+    moeda.escolher_idioma(Idioma::English);
     moeda.iniciar_coleta(Fonte::Moeda);
     let x_moeda = coluna(&moeda, Acao::RegistrarLancamento(0), "CARA");
     /* O voltar da moeda é mais largo que COROA e ainda assim entra na coluna
@@ -984,7 +984,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     let x_voltar = coluna(&moeda, Acao::CancelarColeta, "VOLTAR");
 
     let mut dado = App::novo();
-    dado.escolher_idioma(Language::English);
+    dado.escolher_idioma(Idioma::English);
     dado.iniciar_coleta(Fonte::Dado);
     let x_dado = coluna(&dado, Acao::RegistrarLancamento(0), "1");
 
@@ -1009,7 +1009,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
 
 #[test]
 fn a_coleta_usa_a_mesma_ordem_de_bits_do_nucleo() {
-    let mut c = Coleta::nova(Language::English, Fonte::Moeda);
+    let mut c = Coleta::nova(Idioma::English, Fonte::Moeda);
     c.registrar(1); // coroa = 1
     for _ in 0..255 {
         c.registrar(0); // cara = 0
@@ -1273,11 +1273,11 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
 
     let mut fonte = App::novo();
     fonte.abrir_idioma();
-    fonte.escolher_idioma(Language::English);
+    fonte.escolher_idioma(Idioma::English);
     casos.push(("fonte", fonte));
 
     let mut coleta = App::novo();
-    coleta.escolher_idioma(Language::English);
+    coleta.escolher_idioma(Idioma::English);
     coleta.iniciar_coleta(Fonte::Dado);
     casos.push(("coleta", coleta));
 
@@ -1580,11 +1580,11 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
 
     let mut fonte = App::novo();
     fonte.abrir_idioma();
-    fonte.escolher_idioma(Language::English);
+    fonte.escolher_idioma(Idioma::English);
     casos.push(("fonte", fonte, 12));
 
     let mut coleta = App::novo();
-    coleta.escolher_idioma(Language::English);
+    coleta.escolher_idioma(Idioma::English);
     coleta.iniciar_coleta(Fonte::Dado);
     casos.push(("coleta", coleta, 12));
 
@@ -1826,8 +1826,8 @@ fn app_com_frase(v: &Value) -> App {
     let (fingerprint, derivadas) = contas::derivar_frase(&mnemonic, passphrase).expect("derivação");
     let mut app = App::novo();
     app.guardar(
-        Zeroizing::new(mnemonic),
-        Zeroizing::new(passphrase.to_string()),
+        Zeroizing::novo(mnemonic),
+        Zeroizing::novo(passphrase.to_string()),
         fingerprint,
         derivadas,
     );
@@ -1957,12 +1957,12 @@ fn o_autocompletar_segue_o_idioma_das_palavras_anteriores() {
     app.digitar_importacao('a');
     app.digitar_importacao('b');
     let imp = app.importacao.as_ref().expect("importação");
-    assert_eq!(imp.listas_anteriores(1), vec![Language::Portuguese]);
+    assert_eq!(imp.listas_anteriores(1), vec![Idioma::Portuguese]);
     assert!(!imp.sugestoes.is_empty());
     assert!(
         imp.sugestoes
             .iter()
-            .all(|p| Language::Portuguese.find_word(p).is_some()),
+            .all(|p| Idioma::Portuguese.posicao(p).is_some()),
         "nenhuma sugestão de fora do português"
     );
     let (terminal, _) = desenhar(&app);
