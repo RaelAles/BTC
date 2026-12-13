@@ -81,7 +81,7 @@ assert.equal(C.bip39Mnemonic('1'.repeat(256)), 'zoo '.repeat(23) + 'vote');
 /* ---------------- vetor de 24 palavras por idioma ---------------- */
 {
   /* Entropia 7f7f… 7f do vectors.json do trezor/python-mnemonic: a frase de
-     cada lista e a seed que sai dela com a frase secreta "TREZOR", que é a
+     cada lista e a seed que sai dela com a passphrase "TREZOR", que é a
      dos vetores. A frase japonesa é escrita com espaço simples — o
      ideográfico do arquivo dá a mesma seed. */
   const bits = '01111111'.repeat(32);
@@ -155,21 +155,21 @@ for (const id of ['bip44', 'bip49', 'bip84', 'bip86']) {
 }
 console.log('ok   derivação HD idêntica à do btc-core');
 
-/* ---------------- frase secreta opcional (BIP39) ---------------- */
+/* ---------------- passphrase opcional (BIP39) ---------------- */
 {
-  /* Vetor oficial do BIP39: a mesma frase com a frase secreta "TREZOR"
+  /* Vetor oficial do BIP39: a mesma frase com a passphrase "TREZOR"
      muda a seed e, com ela, toda a árvore BIP32. */
   const words = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
   const seed = await BTC.bip39Seed(words, 'TREZOR');
   assert.equal(hex(seed),
     'c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04');
   assert.equal(hex(await C.bip39Seed(words, 'TREZOR')), hex(seed));
-  /* Sem a frase secreta, ou com ela vazia, a seed é a de antes. */
+  /* Sem a passphrase, ou com ela vazia, a seed é a de antes. */
   assert.equal(hex(await BTC.bip39Seed(words)), hex(await BTC.bip39Seed(words, '')));
   const comFrase = await BTC.deriveHD(bits, 'TREZOR');
   assert.notEqual(comFrase.fingerprint, hd.fingerprint);
   assert.equal(comFrase.fingerprint, (await C.deriveHD(bits, 'TREZOR')).fingerprint);
-  /* Vetor japonês do BIP39: a frase secreta só bate depois da normalização
+  /* Vetor japonês do BIP39: a passphrase só bate depois da normalização
      NFKD do sal (ex.: ㍍ vira メートル). Sem ela, o teste com "TREZOR"
      passaria mesmo que o nfkd do sal tivesse regredido. */
   const jpWords = 'あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あいこくしん あおぞら';
@@ -177,7 +177,7 @@ console.log('ok   derivação HD idêntica à do btc-core');
   const jpSeed = 'a262d6fb6122ecf45be09c50492b31f92e9beb7d9a845987a02cefda57a15f9c467a17872029a9e92299b5cbdf306e3a0ee620245cbd508959b6cb7ca637bd55';
   assert.equal(hex(await BTC.bip39Seed(jpWords, jpPass)), jpSeed);
   assert.equal(hex(await C.bip39Seed(jpWords, jpPass)), jpSeed);
-  console.log('ok   frase secreta entra no PBKDF2 e muda a derivação');
+  console.log('ok   passphrase entra no PBKDF2 e muda a derivação');
 }
 
 const cases = [
