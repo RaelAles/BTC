@@ -57,16 +57,16 @@ pub struct Chave {
     pub passphrase: Zeroizing<String>,
     pub fingerprint: String,
     pub contas: Vec<Derivada>,
-    /// Os bits que a frase codifica (BIP39), para a tela mostrar a entropia
-    /// em binário e em hexadecimal, inclusive quando a frase foi importada.
+    /// Os bits que a frase codifica (BIP39), para a tela mostrar a entropia,
+    /// inclusive quando a frase foi importada.
     pub entropia: Zeroizing<Vec<u8>>,
 }
 
 /// Entropia que a frase codifica (os bits do BIP39, já validados na
-/// derivação). Serve para a tela Chave mostrar o binário e o hexadecimal,
-/// inclusive de uma frase importada. Devolve `None` se a frase não reparsear:
-/// quem guarda a chave já validou a frase, então a falha aqui é erro de
-/// programação, não um estado a desenhar vazio.
+/// derivação). Serve para a tela Chave mostrar a entropia, inclusive de uma
+/// frase importada. Devolve `None` se a frase não reparsear: quem guarda a
+/// chave já validou a frase, então a falha aqui é erro de programação, não um
+/// estado a desenhar vazio.
 fn entropia_da_frase(frase: &str) -> Option<Zeroizing<Vec<u8>>> {
     let idioma = bip39::idioma_da_frase(frase)?;
     bip39::frase_para_entropia(frase, idioma).map(Zeroizing::novo)
