@@ -482,7 +482,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.passfrase.is_some() {
         vec![
             "[ ▲ ▼ ] mover",
-            "[ enter ] gerar",
+            "[ enter ] continuar",
             "[ esc ] voltar",
         ]
     } else if app.idioma_escolhido.is_some() {
@@ -876,12 +876,12 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 }
 
 /// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
-/// no PBKDF2 junto com ela, e `gerar` deriva a chave. Vazia é o mesmo que não
-/// haver passphrase. O rótulo e o valor ficam centralizados, como a passphrase
-/// da importação; a legenda do vazio vem embaixo e as duas ações na coluna de
-/// referência do fluxo, alinhadas ao `GERAR` da abertura e ao `VOLTAR` da
-/// coleta, para a margem esquerda não pular de uma tela para outra. `voltar`
-/// fecha a janela e devolve à fonte de entropia.
+/// no PBKDF2 junto com ela, e `continuar` deriva a chave. Vazia é o mesmo que
+/// não haver passphrase. O rótulo e o valor ficam centralizados, como a
+/// passphrase da importação; a legenda do vazio vem embaixo e as duas ações na
+/// coluna de referência do fluxo, alinhadas ao `GERAR` da abertura e ao
+/// `VOLTAR` da coleta, para a margem esquerda não pular de uma tela para a
+/// outra. `voltar` fecha a janela e devolve à fonte de entropia.
 fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Passphrase", t);
     let mut acoes = Vec::new();
@@ -972,7 +972,11 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     let y_acoes = y + 4;
     let x_acoes = coluna_do_fluxo(area);
     let itens = [
-        ("gerar", CampoPassfrase::BotaoGerar, Acao::ConfirmarPassfrase),
+        (
+            "continuar",
+            CampoPassfrase::BotaoContinuar,
+            Acao::ConfirmarPassfrase,
+        ),
         ("voltar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
     ];
     for (i, (rotulo, campo, acao)) in itens.iter().enumerate() {
