@@ -6,16 +6,11 @@
 //! chegar aos mesmos bytes e números. As recusas cobrem as validações que o
 //! Cofre aplica na importação.
 
-use bip39::{Language, Mnemonic};
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
-use bitcoin::bip32::Xpriv;
-use bitcoin::secp256k1::Secp256k1;
-use bitcoin::NetworkKind;
 use cofre_tui::contas;
 use cofre_tui::psbt::{self, Carteira, Destino, Tipo};
 use serde_json::Value;
-use zeroize::Zeroizing;
 
 fn vetores() -> Value {
     serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do Cofre")
@@ -24,12 +19,7 @@ fn vetores() -> Value {
 fn carteira(v: &Value) -> Carteira {
     let frase = v["mnemonic"].as_str().expect("frase");
     let passphrase = v["passphrase"].as_str().unwrap_or("");
-    let mnemonic = Mnemonic::parse_in(Language::English, frase).expect("frase do vetor");
-    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
-    let secp = Secp256k1::new();
-    let mestre = Xpriv::new_master(NetworkKind::Main, seed.as_ref()).expect("BIP32");
-    let fingerprint = contas::impressao_digital(&secp, &mestre);
-    let derivadas = contas::derivar(&secp, &mestre);
+    let (fingerprint, derivadas) = contas::derivar_frase(frase, passphrase).expect("derivação");
     Carteira::nova(frase, passphrase, &fingerprint, &derivadas).expect("carteira")
 }
 

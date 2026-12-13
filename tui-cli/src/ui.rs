@@ -22,7 +22,7 @@
 
 use crate::app::{Aba, App, CampoImportacao, Fonte, Tela, LANCAMENTOS, PALAVRAS};
 use crate::tema::Tema;
-use bip39::Language;
+use crate::nucleo::bip39::Idioma;
 use crate::tela::{
     Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
 };
@@ -47,17 +47,17 @@ pub const LARGURA_TEXTO: u16 = 72;
 /// As dez listas oficiais do BIP39, no próprio idioma. O português abre a
 /// lista; as outras seguem em ordem alfabética pelo nome exibido (os nomes não
 /// latinos vêm no fim). É a única lista: a tela e o teclado leem daqui.
-pub const IDIOMAS: [(Language, &str); 10] = [
-    (Language::Portuguese, "português"),
-    (Language::Czech, "čeština"),
-    (Language::English, "english"),
-    (Language::Spanish, "español"),
-    (Language::French, "français"),
-    (Language::Italian, "italiano"),
-    (Language::Japanese, "日本語"),
-    (Language::SimplifiedChinese, "简体中文"),
-    (Language::TraditionalChinese, "繁體中文"),
-    (Language::Korean, "한국어"),
+pub const IDIOMAS: [(Idioma, &str); 10] = [
+    (Idioma::Portuguese, "português"),
+    (Idioma::Czech, "čeština"),
+    (Idioma::English, "english"),
+    (Idioma::Spanish, "español"),
+    (Idioma::French, "français"),
+    (Idioma::Italian, "italiano"),
+    (Idioma::Japanese, "日本語"),
+    (Idioma::ChineseSimplified, "简体中文"),
+    (Idioma::ChineseTraditional, "繁體中文"),
+    (Idioma::Korean, "한국어"),
 ];
 
 /// Itens da tela de idioma: os dez nomes e o voltar, que fecha a lista.
@@ -77,7 +77,7 @@ pub enum Acao {
     Sair,
     Tema,
     /// Item da lista de idiomas escolhido: abre a fonte de entropia.
-    EscolherIdioma(Language),
+    EscolherIdioma(Idioma),
     /// Fecha a escolha sem gerar; os bits pendentes caem.
     VoltarIdioma,
     /// Fecha a escolha da fonte e volta à lista de idiomas.

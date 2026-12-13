@@ -6,21 +6,15 @@
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
 //! contra o Cofre (`npm run check:tui`).
 
-use bip39::{Language, Mnemonic};
-use bitcoin::bip32::Xpriv;
-use bitcoin::secp256k1::Secp256k1;
 use cofre_tui::app::{Aba, App, Fonte};
-use cofre_tui::ui::{self, Acao, Mapa};
-use cofre_tui::{contas, entropia};
-use crossterm::event::{
-    self, DisableBracketedPaste, DisableMouseCapture, EnableBracketedPaste, EnableMouseCapture,
-    Event, KeyCode, KeyEventKind, KeyModifiers, MouseButton, MouseEventKind,
-};
-use crossterm::execute;
-use ratatui::DefaultTerminal;
+use cofre_tui::nucleo::bip39::{self, Idioma};
+use cofre_tui::nucleo::entropia;
+use cofre_tui::nucleo::contas;
+use cofre_tui::nucleo::segredo::Segredo;
+use cofre_tui::tela::{Buffer, Frame, Position, Rect};
+use cofre_tui::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
+use cofre_tui::ui::{self, Acao};
 use std::io::{self, BufRead, Write};
-use std::time::Duration;
-use zeroize::Zeroizing;
 
 const USO: &str = "\
 cofre-tui — assinador offline (menu)
@@ -86,18 +80,13 @@ fn main() {
 fn menu() -> i32 {
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
     recado e o caminho de quem só quer a linha de comando. */
-    let mut terminal = match ratatui::try_init() {
-        Ok(t) => t,
-        Err(e) => {
-            eprintln!("erro: o menu precisa de um terminal interativo ({e})");
-            eprintln!("sem terminal, use: cofre-tui gerar | derivar | ajuda");
-            return 2;
-        }
+    let Some(mut sessao) = term::Sessao::entrar() else {
+        eprintln!("erro: o menu precisa de um terminal interativo");
+        eprintln!("sem terminal, use: cofre-tui gerar | derivar | ajuda");
+        return 2;
     };
-    let _ = execute!(io::stdout(), EnableMouseCapture, EnableBracketedPaste);
-    let resultado = laco(&mut terminal);
-    let _ = execute!(io::stdout(), DisableMouseCapture, DisableBracketedPaste);
-    ratatui::restore();
+    let resultado = laco(&mut sessao);
+    drop(sessao);
     match resultado {
         Ok(()) => 0,
         Err(e) => {
@@ -107,50 +96,52 @@ fn menu() -> i32 {
     }
 }
 
-fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
+fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
     let mut estado = App::novo();
-    let mut mapa = Mapa {
-        abas: Vec::new(),
-        acoes: Vec::new(),
-    };
+    let mut decodificador = Decodificador::novo();
 
     loop {
-        terminal.draw(|f| {
-            mapa = ui::desenhar(f, &estado);
-        })?;
+        let (largura, altura) = sessao.tamanho();
+        let mut quadro = Buffer::novo(Rect::new(0, 0, largura, altura));
+        let mapa = {
+            let mut moldura = Frame::sobre(&mut quadro);
+            ui::desenhar(&mut moldura, &estado)
+        };
+        sessao.desenhar(&quadro);
 
-        if !event::poll(Duration::from_millis(250))? {
+        let bytes = sessao.ler();
+        if bytes.is_empty() {
             continue;
         }
-        match event::read()? {
-            Event::Key(tecla) => {
-                if tecla.kind != KeyEventKind::Press {
-                    continue;
+        for evento in decodificador.decodificar(&bytes) {
+            match evento {
+                Evento::Tecla(tecla, mods) => {
+                    if teclado(&mut estado, tecla, mods) {
+                        return Ok(());
+                    }
+                    if estado.sair {
+                        return Ok(());
+                    }
                 }
-                if teclado(&mut estado, tecla.code, tecla.modifiers) {
-                    return Ok(());
-                }
-                if estado.sair {
-                    return Ok(());
-                }
-            }
-            Event::Mouse(mouse) => {
-                /* A roda anda de linha em linha; `rolar` já limita ao máximo
-                medido no último desenho, então quando tudo cabe ela não faz
-                nada. O movimento do ponteiro só guarda a posição: o próximo
-                desenho acende o alvo sob o mouse (VG-EFE-08). */
-                match mouse.kind {
-                    MouseEventKind::Moved => {
-                        let posicao = (mouse.column, mouse.row);
-                        if estado.ponteiro != Some(posicao) {
-                            estado.ponteiro = Some(posicao);
+                /* A roda anda de linha em linha; o movimento do ponteiro só
+                guarda a posição, e o próximo desenho acende o alvo sob o mouse
+                (VG-EFE-08). */
+                Evento::Mouse {
+                    botao,
+                    coluna,
+                    linha,
+                    ..
+                } => match botao {
+                    Botao::Movimento => {
+                        if estado.ponteiro != Some((coluna, linha)) {
+                            estado.ponteiro = Some((coluna, linha));
                         }
                     }
-                    MouseEventKind::ScrollUp => estado.rolar(-1),
-                    MouseEventKind::ScrollDown => estado.rolar(1),
-                    MouseEventKind::Down(MouseButton::Left) => {
-                        estado.ponteiro = Some((mouse.column, mouse.row));
-                        let pos = ratatui::layout::Position::new(mouse.column, mouse.row);
+                    Botao::RodarCima => estado.rolar(-1),
+                    Botao::RodarBaixo => estado.rolar(1),
+                    Botao::Esquerdo => {
+                        estado.ponteiro = Some((coluna, linha));
+                        let pos = Position::new(coluna, linha);
                         if let Some(aba) = mapa.aba_em(pos) {
                             estado.ir_para(aba);
                         } else if let Some(acao) = mapa.acao_em(pos) {
@@ -161,35 +152,33 @@ fn laco(terminal: &mut DefaultTerminal) -> io::Result<()> {
                         }
                     }
                     _ => {}
-                }
+                },
+                /* Colar a frase inteira é o caminho natural para restaurar uma
+                carteira; as palavras entram a partir do campo em foco. */
+                Evento::Colar(texto) => estado.colar_importacao(&texto),
+                _ => {}
             }
-            /* Colar a frase inteira é o caminho natural para restaurar uma
-            carteira; as palavras entram a partir do campo em foco. */
-            Event::Paste(texto) => {
-                estado.colar_importacao(&texto);
-            }
-            _ => {}
         }
     }
 }
 
 /// Devolve `true` quando o laço deve terminar.
-fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
+fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
     avança (confirma na frase secreta), Esc volta. */
     if estado.importacao.is_some() {
         match codigo {
-            KeyCode::Esc => estado.cancelar_importacao(),
-            KeyCode::Enter => estado.enter_importacao(),
-            KeyCode::Tab | KeyCode::Down => estado.seguinte_importacao(),
-            KeyCode::BackTab | KeyCode::Up => estado.anterior_importacao(),
-            KeyCode::Right => estado.avancar_importacao(),
-            KeyCode::Left => estado.retroceder_importacao(),
-            KeyCode::Backspace => estado.apagar_importacao(),
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Char(c) => estado.digitar_importacao(c),
+            Tecla::Esc => estado.cancelar_importacao(),
+            Tecla::Enter => estado.enter_importacao(),
+            Tecla::Tab | Tecla::Baixo => estado.seguinte_importacao(),
+            Tecla::BackTab | Tecla::Cima => estado.anterior_importacao(),
+            Tecla::Direita => estado.avancar_importacao(),
+            Tecla::Esquerda => estado.retroceder_importacao(),
+            Tecla::Backspace => estado.apagar_importacao(),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Caractere(c) => estado.digitar_importacao(c),
             _ => {}
         }
         return false;
@@ -198,14 +187,14 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     /* Navegador de arquivo: setas e Enter; Esc volta. */
     if estado.seletor.is_some() {
         match codigo {
-            KeyCode::Esc => estado.fechar_seletor(),
-            KeyCode::Enter => estado.escolher_no_seletor(),
-            KeyCode::Up => estado.mover_seletor(-1),
-            KeyCode::Down => estado.mover_seletor(1),
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('q') => return true,
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            Tecla::Esc => estado.fechar_seletor(),
+            Tecla::Enter => estado.escolher_no_seletor(),
+            Tecla::Cima => estado.mover_seletor(-1),
+            Tecla::Baixo => estado.mover_seletor(1),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('q') => return true,
+            Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
         }
         return false;
@@ -216,10 +205,10 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     Esc volta à fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Esc => estado.cancelar_coleta(),
-            KeyCode::Backspace => estado.desfazer_lancamento(),
-            KeyCode::Enter => {
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Esc => estado.cancelar_coleta(),
+            Tecla::Backspace => estado.desfazer_lancamento(),
+            Tecla::Enter => {
                 if estado.coleta_no_voltar() {
                     estado.cancelar_coleta();
                 } else {
@@ -227,13 +216,13 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                     registrar_lancamento(estado, foco);
                 }
             }
-            KeyCode::Up | KeyCode::BackTab => estado.mover_coleta(-1),
-            KeyCode::Down | KeyCode::Tab => estado.mover_coleta(1),
-            KeyCode::Left => estado.mover_coluna_coleta(-1),
-            KeyCode::Right => estado.mover_coluna_coleta(1),
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char(digito) => {
+            Tecla::Cima | Tecla::BackTab => estado.mover_coleta(-1),
+            Tecla::Baixo | Tecla::Tab => estado.mover_coleta(1),
+            Tecla::Esquerda => estado.mover_coluna_coleta(-1),
+            Tecla::Direita => estado.mover_coluna_coleta(1),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere(digito) => {
                 if let Some(n) = digito.to_digit(10) {
                     if n >= 1 {
                         /* A seta vai para a face apertada, além do bit. */
@@ -251,16 +240,16 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     voltar), Enter escolhe, Esc volta à lista de idiomas. */
     if estado.idioma_escolhido.is_some() {
         match codigo {
-            KeyCode::Esc => estado.voltar_idioma(),
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Up | KeyCode::BackTab => estado.mover_fonte(-1),
-            KeyCode::Down | KeyCode::Tab => estado.mover_fonte(1),
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('1') => escolher_fonte(estado, Fonte::Automatico),
-            KeyCode::Char('2') => escolher_fonte(estado, Fonte::Moeda),
-            KeyCode::Char('3') => escolher_fonte(estado, Fonte::Dado),
-            KeyCode::Enter => {
+            Tecla::Esc => estado.voltar_idioma(),
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Cima | Tecla::BackTab => estado.mover_fonte(-1),
+            Tecla::Baixo | Tecla::Tab => estado.mover_fonte(1),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('1') => escolher_fonte(estado, Fonte::Automatico),
+            Tecla::Caractere('2') => escolher_fonte(estado, Fonte::Moeda),
+            Tecla::Caractere('3') => escolher_fonte(estado, Fonte::Dado),
+            Tecla::Enter => {
                 if estado.fonte_no_voltar() {
                     estado.voltar_idioma();
                 } else {
@@ -276,8 +265,8 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     incluso; Esc volta. */
     if estado.idioma_pendente {
         match codigo {
-            KeyCode::Esc => estado.cancelar_idioma(),
-            KeyCode::Enter => {
+            Tecla::Esc => estado.cancelar_idioma(),
+            Tecla::Enter => {
                 if estado.foco_idioma == ui::IDIOMAS.len() {
                     estado.cancelar_idioma();
                 } else {
@@ -285,16 +274,16 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                     executar(estado, Acao::EscolherIdioma(lang));
                 }
             }
-            KeyCode::Up | KeyCode::BackTab => {
+            Tecla::Cima | Tecla::BackTab => {
                 estado.foco_idioma = (estado.foco_idioma + ui::ITENS_IDIOMA - 1) % ui::ITENS_IDIOMA;
             }
-            KeyCode::Down | KeyCode::Tab => {
+            Tecla::Baixo | Tecla::Tab => {
                 estado.foco_idioma = (estado.foco_idioma + 1) % ui::ITENS_IDIOMA;
             }
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('q') => return true,
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('q') => return true,
+            Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
         }
         return false;
@@ -304,11 +293,11 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     lido nem gravado. */
     if estado.sobre {
         match codigo {
-            KeyCode::Esc | KeyCode::Enter | KeyCode::Char('q') => estado.fechar_sobre(),
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Char('t') => estado.claro = !estado.claro,
+            Tecla::Esc | Tecla::Enter | Tecla::Caractere('q') => estado.fechar_sobre(),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Caractere('t') => estado.claro = !estado.claro,
             _ => {}
         }
         return false;
@@ -318,30 +307,30 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     foco; Enter escolhe; Esc e `q` saem. Nada é gravado. */
     if estado.inicial {
         match codigo {
-            KeyCode::Esc | KeyCode::Char('q') => return true,
-            KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-            KeyCode::Up | KeyCode::BackTab => {
+            Tecla::Esc | Tecla::Caractere('q') => return true,
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Cima | Tecla::BackTab => {
                 estado.foco_inicial = (estado.foco_inicial + 3) % 4;
             }
-            KeyCode::Down | KeyCode::Tab => {
+            Tecla::Baixo | Tecla::Tab => {
                 estado.foco_inicial = (estado.foco_inicial + 1) % 4;
             }
-            KeyCode::PageUp => estado.rolar_pagina(-1),
-            KeyCode::PageDown => estado.rolar_pagina(1),
-            KeyCode::Char('1') => {
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('1') => {
                 estado.foco_inicial = 0;
                 executar(estado, Acao::IniciarGerar);
             }
-            KeyCode::Char('2') => {
+            Tecla::Caractere('2') => {
                 estado.foco_inicial = 1;
                 executar(estado, Acao::IniciarRestaurar);
             }
-            KeyCode::Char('3') => {
+            Tecla::Caractere('3') => {
                 estado.foco_inicial = 2;
                 executar(estado, Acao::Sobre);
             }
-            KeyCode::Char('t') => estado.claro = !estado.claro,
-            KeyCode::Enter => {
+            Tecla::Caractere('t') => estado.claro = !estado.claro,
+            Tecla::Enter => {
                 let acao = match estado.foco_inicial {
                     0 => Acao::IniciarGerar,
                     1 => Acao::IniciarRestaurar,
@@ -356,15 +345,15 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
     }
 
     match codigo {
-        KeyCode::Char('q') => return true,
-        KeyCode::Esc => return true,
-        KeyCode::Char('c') if mods.contains(KeyModifiers::CONTROL) => return true,
-        KeyCode::Tab | KeyCode::Right | KeyCode::Down => estado.mover_foco_menu(1),
-        KeyCode::BackTab | KeyCode::Left | KeyCode::Up => estado.mover_foco_menu(-1),
-        KeyCode::Char('1') => estado.ir_para(Aba::Chave),
-        KeyCode::Char('2') => estado.ir_para(Aba::Assinar),
-        KeyCode::Char('3') => executar(estado, Acao::Sair),
-        KeyCode::Enter => {
+        Tecla::Caractere('q') => return true,
+        Tecla::Esc => return true,
+        Tecla::Caractere('c') if mods.ctrl => return true,
+        Tecla::Tab | Tecla::Direita | Tecla::Baixo => estado.mover_foco_menu(1),
+        Tecla::BackTab | Tecla::Esquerda | Tecla::Cima => estado.mover_foco_menu(-1),
+        Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
+        Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
+        Tecla::Caractere('3') => executar(estado, Acao::Sair),
+        Tecla::Enter => {
             /* Enter aciona o item em foco na coluna: o `sair`, a assinatura do
             PSBT na aba Assinar ou nada, na aba Chave. */
             if estado.sair_em_foco() {
@@ -376,12 +365,12 @@ fn teclado(estado: &mut App, codigo: KeyCode, mods: KeyModifiers) -> bool {
                 executar(estado, Acao::AssinarPsbt);
             }
         }
-        KeyCode::PageDown => estado.rolar_pagina(1),
-        KeyCode::PageUp => estado.rolar_pagina(-1),
-        KeyCode::Char('f') if estado.aba == Aba::Assinar && !estado.sair_em_foco() => {
+        Tecla::PageDown => estado.rolar_pagina(1),
+        Tecla::PageUp => estado.rolar_pagina(-1),
+        Tecla::Caractere('f') if estado.aba == Aba::Assinar && !estado.sair_em_foco() => {
             estado.abrir_seletor();
         }
-        KeyCode::Char('t') => estado.claro = !estado.claro,
+        Tecla::Caractere('t') => estado.claro = !estado.claro,
         _ => {}
     }
     false
@@ -454,9 +443,9 @@ fn gerar_automatico(estado: &mut App) {
         return;
     };
     let bits = entropia::do_sistema();
-    match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
-        Ok(m) => abrir_chave(estado, &m, ""),
-        Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
+    match bip39::entropia_para_frase(bits.as_ref(), lang) {
+        Some(frase) => abrir_chave(estado, &frase, ""),
+        None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
     }
 }
 
@@ -466,19 +455,18 @@ fn concluir_coleta(estado: &mut App) {
     let Some(coleta) = estado.tomar_coleta() else {
         return;
     };
-    match Mnemonic::from_entropy_in(coleta.idioma, coleta.bits.as_ref()) {
-        Ok(m) => abrir_chave(estado, &m, ""),
-        Err(e) => estado.aviso = Some(format!("entropia recusada pelo BIP39: {e}")),
+    match bip39::entropia_para_frase(coleta.bits.as_ref(), coleta.idioma) {
+        Some(frase) => abrir_chave(estado, &frase, ""),
+        None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
     }
 }
 
 /// Deriva a chave e leva para a tela Chave.
-fn abrir_chave(estado: &mut App, mnemonic: &Mnemonic, passphrase: &str) {
-    let frase = mnemonic.to_string();
-    match contas::derivar_frase(&frase, passphrase) {
+fn abrir_chave(estado: &mut App, frase: &str, passphrase: &str) {
+    match contas::derivar_frase(frase, passphrase) {
         Ok((fingerprint, derivadas)) => estado.guardar(
-            Zeroizing::new(frase),
-            Zeroizing::new(passphrase.to_string()),
+            Segredo::novo(frase.to_string()),
+            Segredo::novo(passphrase.to_string()),
             fingerprint,
             derivadas,
         ),
@@ -513,22 +501,8 @@ fn tem(args: &[String], nome: &str) -> bool {
     args.iter().any(|a| a == nome)
 }
 
-fn idioma(nome: &str) -> Result<Language, String> {
-    match nome {
-        "english" => Ok(Language::English),
-        "spanish" => Ok(Language::Spanish),
-        "french" => Ok(Language::French),
-        "italian" => Ok(Language::Italian),
-        "czech" => Ok(Language::Czech),
-        "portuguese" => Ok(Language::Portuguese),
-        "japanese" => Ok(Language::Japanese),
-        "korean" => Ok(Language::Korean),
-        "chinese-simplified" => Ok(Language::SimplifiedChinese),
-        "chinese-traditional" => Ok(Language::TraditionalChinese),
-        outro => Err(format!(
-            "idioma desconhecido: {outro} (BIP39 tem dez listas; ver a ajuda)"
-        )),
-    }
+fn idioma(nome: &str) -> Result<Idioma, String> {
+    contas::idioma_por_nome(nome)
 }
 
 fn gerar(args: &[String]) -> i32 {
@@ -557,14 +531,13 @@ fn gerar(args: &[String]) -> i32 {
             Ok(l) => l,
             Err(e) => return erro(&e),
         },
-        None => Language::English,
+        None => Idioma::English,
     };
 
-    let mnemonic = match Mnemonic::from_entropy_in(lang, bits.as_ref()) {
-        Ok(m) => m,
-        Err(e) => return erro(&format!("entropia recusada pelo BIP39: {e}")),
+    let Some(frase) = bip39::entropia_para_frase(bits.as_ref(), lang) else {
+        return erro("entropia recusada pelo BIP39");
     };
-    imprimir(&mnemonic, &passphrase, json)
+    imprimir(&frase, &passphrase, json)
 }
 
 fn derivar(args: &[String]) -> i32 {
@@ -585,19 +558,13 @@ fn derivar(args: &[String]) -> i32 {
         (None, None) => String::new(),
     };
 
-    let lang = match Mnemonic::language_of(frase) {
-        Ok(l) => l,
-        Err(e) => {
-            return erro(&format!(
-                "frase não reconhecida em nenhuma lista do BIP39: {e}"
-            ))
-        }
+    let Some(lang) = bip39::idioma_da_frase(frase) else {
+        return erro("frase não reconhecida em nenhuma lista do BIP39");
     };
-    let mnemonic = match Mnemonic::parse_in(lang, frase) {
-        Ok(m) => m,
-        Err(e) => return erro(&format!("frase inválida: {e}")),
-    };
-    imprimir(&mnemonic, &passphrase, json)
+    if !bip39::validar(frase, lang) {
+        return erro("frase inválida: palavra fora da lista ou checksum errado");
+    }
+    imprimir(frase, &passphrase, json)
 }
 
 fn erro(msg: &str) -> i32 {
@@ -621,16 +588,15 @@ fn escapar(s: &str) -> String {
     out
 }
 
-fn imprimir(mnemonic: &Mnemonic, passphrase: &str, json: bool) -> i32 {
-    let seed = Zeroizing::new(mnemonic.to_seed(passphrase));
-    let secp = Secp256k1::new();
-    let mestre = match Xpriv::new_master(bitcoin::NetworkKind::Main, seed.as_ref()) {
-        Ok(m) => m,
-        Err(e) => return erro(&format!("BIP32 recusou a seed: {e}")),
+fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
+    let seed = bip39::frase_para_seed(frase, passphrase);
+    let Some(mestre) =
+        cofre_tui::nucleo::bip32::Xpriv::mestre(&seed, cofre_tui::nucleo::bip32::XPRV)
+    else {
+        return erro("BIP32 recusou a seed");
     };
-    let fp = contas::impressao_digital(&secp, &mestre);
-    let derivadas = contas::derivar(&secp, &mestre);
-    let frase = mnemonic.to_string();
+    let fp = contas::impressao_digital(&mestre);
+    let derivadas = contas::derivar(&mestre);
 
     let mut saida = io::stdout().lock();
     if json {

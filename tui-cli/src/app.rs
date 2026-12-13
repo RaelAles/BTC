@@ -1,17 +1,16 @@
 //! Estado da interface. Nenhuma criptografia aqui: as transições só chamam o
 //! núcleo (`entropia` e `contas`) e guardam o resultado para a tela.
 
-use crate::contas::Derivada;
+use crate::nucleo::contas::Derivada;
 use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
-use bip39::Language;
-use std::borrow::Cow;
+use crate::nucleo::bip39::{self, Idioma as Language};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use zeroize::Zeroizing;
+use crate::nucleo::segredo::Segredo as Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
@@ -69,11 +68,12 @@ pub struct Chave {
 /// quem guarda a chave já validou a frase, então a falha aqui é erro de
 /// programação, não um estado a desenhar vazio.
 fn entropia_da_frase(frase: &str) -> Option<Zeroizing<Vec<u8>>> {
-    bip39::Mnemonic::language_of(frase)
-        .ok()
-        .and_then(|lang| bip39::Mnemonic::parse_in(lang, frase).ok())
-        .map(|mnemonic| Zeroizing::new(mnemonic.to_entropy()))
+    let idioma = bip39::idioma_da_frase(frase)?;
+    bip39::frase_para_entropia(frase, idioma).map(Zeroizing::novo)
 }
+
+/// As dez listas do BIP39, na ordem do núcleo.
+const TODAS: &[Language] = &bip39::IDIOMAS;
 
 /// Uma frase BIP39 de 256 bits tem 24 palavras.
 pub const PALAVRAS: usize = 24;
@@ -134,9 +134,7 @@ impl Progresso {
 /// A forma das listas do BIP39 é NFKD minúscula: normalizar aqui é o que faz
 /// "é" digitado (NFC) encontrar "e" + acento combinante da lista francesa.
 fn normalizar(texto: &str) -> String {
-    let mut texto = Cow::Borrowed(texto);
-    bip39::Mnemonic::normalize_utf8_cow(&mut texto);
-    texto.to_lowercase()
+    crate::nucleo::nfkd::nfkd(texto).to_lowercase()
 }
 
 /// Listas em que todas as palavras anteriores a `indice` cabem. Uma palavra
@@ -149,22 +147,22 @@ fn listas_para(palavras: &[String], indice: usize) -> Vec<Language> {
         .map(|p| normalizar(p.trim()))
         .filter(|p| !p.is_empty())
         .collect();
-    let mut listas: Vec<Language> = Language::ALL.to_vec();
+    let mut listas: Vec<Language> = TODAS.to_vec();
     for palavra in &anteriores {
         let exatas: Vec<Language> = listas
             .iter()
             .copied()
-            .filter(|lang| lang.find_word(palavra).is_some())
+            .filter(|lang| lang.posicao(palavra).is_some())
             .collect();
         if exatas.is_empty() {
             /* "about" é palavra do inglês e só começo de "aboutir" no
             francês: a palavra inteira não deve manter o francês. */
-            listas.retain(|lang| lang.words_by_prefix_iter(palavra).next().is_some());
+            listas.retain(|lang| !lang.com_prefixo(palavra, 1).is_empty());
         } else {
             listas = exatas;
         }
         if listas.is_empty() {
-            return Language::ALL.to_vec();
+            return TODAS.to_vec();
         }
     }
     listas
@@ -176,7 +174,7 @@ fn prefixo_aceito(palavras: &[String], indice: usize, prefixo: &str) -> bool {
     !prefixo.is_empty()
         && listas_para(palavras, indice)
             .iter()
-            .any(|lang| lang.words_by_prefix_iter(prefixo).next().is_some())
+            .any(|lang| !lang.com_prefixo(prefixo, 1).is_empty())
 }
 
 impl Importacao {
@@ -206,9 +204,9 @@ impl Importacao {
             .map(|p| p.trim())
             .collect::<Vec<_>>()
             .join(" ");
-        bip39::Mnemonic::language_of(&frase)
-            .and_then(|lang| bip39::Mnemonic::parse_in(lang, &frase))
-            .is_ok()
+        bip39::idioma_da_frase(&frase)
+            .map(|idioma| bip39::validar(&frase, idioma))
+            .unwrap_or(false)
     }
 
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
@@ -220,18 +218,18 @@ impl Importacao {
     /// não refaz `listas_para` por campo.
     fn progresso(&self) -> Progresso {
         let mut completa = [false; PALAVRAS];
-        let mut listas: Vec<Language> = Language::ALL.to_vec();
+        let mut listas: Vec<Language> = TODAS.to_vec();
         /* Uma palavra fora de todas as listas candidatas faz `listas_para`
         devolver as dez listas de novo; daí em diante todo campo consulta
         todas. */
         let mut todas = false;
         for i in 0..PALAVRAS {
             let palavra = normalizar(self.palavras[i].trim());
-            let candidatas: &[Language] = if todas { Language::ALL } else { &listas };
+            let candidatas: &[Language] = if todas { TODAS } else { listas.as_slice() };
             completa[i] = !palavra.is_empty()
                 && candidatas
                     .iter()
-                    .any(|lang| lang.find_word(&palavra).is_some());
+                    .any(|lang| lang.posicao(&palavra).is_some());
             /* Campo vazio não estreita as listas, como em `listas_para`. */
             if palavra.is_empty() || todas {
                 continue;
@@ -239,10 +237,10 @@ impl Importacao {
             let exatas: Vec<Language> = listas
                 .iter()
                 .copied()
-                .filter(|lang| lang.find_word(&palavra).is_some())
+                .filter(|lang| lang.posicao(&palavra).is_some())
                 .collect();
             if exatas.is_empty() {
-                listas.retain(|lang| lang.words_by_prefix_iter(&palavra).next().is_some());
+                listas.retain(|lang| !lang.com_prefixo(&palavra, 1).is_empty());
                 todas = listas.is_empty();
             } else {
                 listas = exatas;
@@ -290,7 +288,7 @@ impl Importacao {
                 palavras candidatas (na primeira, as dez listas). */
                 let mut vistos: HashSet<&'static str> = HashSet::new();
                 for lang in self.listas_anteriores(i) {
-                    for palavra in lang.words_by_prefix_iter(&prefixo) {
+                    for palavra in lang.com_prefixo(&prefixo, 2048) {
                         if vistos.insert(palavra) {
                             saida.push(palavra);
                         }
@@ -510,7 +508,7 @@ impl Coleta {
         Coleta {
             idioma,
             fonte,
-            bits: Zeroizing::new([0u8; 32]),
+            bits: Zeroizing::novo([0u8; 32]),
             n: 0,
             foco: 0,
         }
@@ -1244,8 +1242,8 @@ impl App {
             Ok((fingerprint, derivadas)) => {
                 self.importacao = None;
                 self.guardar(
-                    Zeroizing::new(frase),
-                    Zeroizing::new(passphrase),
+                    Zeroizing::novo(frase),
+                    Zeroizing::novo(passphrase),
                     fingerprint,
                     derivadas,
                 );
@@ -1324,7 +1322,7 @@ impl App {
         if self.assinado.is_some() {
             return Err("este PSBT já foi assinado nesta sessão.".into());
         }
-        let bytes = analise.psbt.serialize();
+        let bytes = analise.psbt.escrever();
         let carteira = self.carteira()?;
         let mut aux = psbt::aux_do_sistema;
         let assinado = psbt::assinar(&bytes, &carteira, &mut aux)?;
@@ -1656,7 +1654,7 @@ mod testes {
         assert!(
             i.sugestoes
                 .iter()
-                .all(|p| Language::Portuguese.find_word(p).is_some()),
+                .all(|p| Language::Portuguese.posicao(p).is_some()),
             "nenhuma sugestão de fora do português"
         );
     }
@@ -1739,7 +1737,7 @@ mod testes {
             i.palavras[0].push(c);
         }
         i.atualizar_sugestoes();
-        assert_eq!(i.listas_anteriores(0).len(), Language::ALL.len());
+        assert_eq!(i.listas_anteriores(0).len(), TODAS.len());
         assert!(i.sugestoes.contains(&"abandon"), "palavra do inglês");
         assert!(i.sugestoes.contains(&"abacate"), "palavra do português");
     }
@@ -1758,7 +1756,7 @@ mod testes {
         assert!(
             i.sugestoes
                 .iter()
-                .all(|p| Language::Portuguese.find_word(p).is_some()),
+                .all(|p| Language::Portuguese.posicao(p).is_some()),
             "nenhuma sugestão de fora do português"
         );
         assert!(!i.sugestoes.contains(&"abandon"), "o inglês não entra");
