@@ -5,7 +5,9 @@ mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
 botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
 são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, LANCAMENTOS};
+use cofre_tui::app::{
+    Aba, App, CampoImportacao, CampoPassfrase, Chave, Coleta, Fonte, Seletor, LANCAMENTOS,
+};
 use cofre_tui::contas::Derivada;
 use cofre_tui::nucleo::bip39::Idioma;
 use cofre_tui::nucleo::segredo::Segredo as Zeroizing;
@@ -1009,6 +1011,94 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
 }
 
 #[test]
+fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
+    /* Depois da entropia (e da coleta, quando houver), a frase fica à espera
+    da passphrase: a janela mostra o campo, a legenda do vazio e as duas ações,
+    sem menu por baixo, e só o `gerar` deriva a chave. */
+    let frase = frase_valida();
+    let mut app = App::novo();
+    app.abrir_passfrase(
+        Zeroizing::novo(frase.clone()),
+        Idioma::English,
+        Fonte::Automatico,
+    );
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("PASSPHRASE"), "título da janela:\n{corpo}");
+    assert!(corpo.contains("passphrase"), "rótulo do campo:\n{corpo}");
+    assert!(
+        corpo.contains("[ vazio gera sem passphrase ]"),
+        "legenda do vazio:\n{corpo}"
+    );
+    assert!(corpo.contains("GERAR"), "a ação que deriva:\n{corpo}");
+    assert!(corpo.contains("VOLTAR"), "a ação que volta:\n{corpo}");
+    assert!(mapa.abas.is_empty(), "sem menu por baixo da janela");
+
+    /* Cada retângulo clicável está sobre o próprio rótulo: as duas ações no
+    rótulo do botão, o campo no rótulo e no valor (o cursor). */
+    for (acao, area) in &mapa.acoes {
+        let desenhado = texto(&terminal, *area);
+        let (esperado, outro) = match acao {
+            Acao::ConfirmarPassfrase => ("GERAR".to_string(), None),
+            Acao::VoltarPassfrase => ("VOLTAR".to_string(), None),
+            Acao::FocarPassfrase(CampoPassfrase::Texto) => {
+                ("passphrase".to_string(), Some("_".to_string()))
+            }
+            Acao::Tema => ("○".to_string(), None),
+            outra => panic!("ação inesperada na janela da passphrase: {outra:?}"),
+        };
+        assert!(
+            desenhado.contains(&esperado) || outro.is_some_and(|o| desenhado.contains(&o)),
+            "o retângulo de {acao:?} não tem {esperado:?}"
+        );
+    }
+
+    /* O texto digitado aparece no lugar do `[ vazia ]`, e o `gerar` deriva a
+    chave com ele: a mesma frase com passphrase é outra carteira. */
+    for c in "senha".chars() {
+        app.digitar_passfrase(c);
+    }
+    let (terminal, _) = desenhar(&app);
+    assert!(
+        texto(&terminal, corpo_do_card()).contains("senha"),
+        "o valor digitado aparece na janela"
+    );
+    app.confirmar_passfrase();
+    let chave = app.chave.as_ref().expect("a chave nasce no gerar");
+    assert_eq!(chave.passphrase.as_str(), "senha");
+    assert_eq!(chave.frase.as_str(), frase);
+    let (com_senha, _) = contas::derivar_frase(&frase, "senha").expect("deriva");
+    assert_eq!(chave.fingerprint, com_senha);
+
+    /* A janela sai de cena: a tela em vigor é a Chave, com o menu de volta. */
+    let (terminal, mapa) = desenhar(&app);
+    assert!(app.passfrase.is_none());
+    assert!(!mapa.abas.is_empty(), "o menu volta com a chave");
+    assert!(
+        texto(&terminal, corpo_do_card()).contains("## mnemonic"),
+        "a tela Chave mostra a frase gerada"
+    );
+}
+
+#[test]
+fn a_passphrase_vazia_gera_a_carteira_sem_passphrase() {
+    /* Seguir com o campo vazio é o mesmo que não ter passphrase: a chave é a
+    da frase sozinha, e o `voltar` não deixa frase pendente para trás. */
+    let frase = frase_valida();
+    let mut app = App::novo();
+    app.abrir_passfrase(
+        Zeroizing::novo(frase.clone()),
+        Idioma::English,
+        Fonte::Automatico,
+    );
+    app.confirmar_passfrase();
+    let chave = app.chave.as_ref().expect("a chave nasce no gerar");
+    assert_eq!(chave.passphrase.as_str(), "");
+    let (sem_senha, _) = contas::derivar_frase(&frase, "").expect("deriva");
+    assert_eq!(chave.fingerprint, sem_senha);
+}
+
+#[test]
 fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     /* Idioma, entropia e coleta usam a mesma largura de referência: o primeiro
     item de cada uma começa na mesma coluna, então o menu não pula de uma
@@ -1348,6 +1438,14 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     coleta.iniciar_coleta(Fonte::Dado);
     casos.push(("coleta", coleta));
 
+    let mut passfrase = App::novo();
+    passfrase.abrir_passfrase(
+        Zeroizing::novo(frase_valida()),
+        Idioma::English,
+        Fonte::Automatico,
+    );
+    casos.push(("passfrase", passfrase));
+
     let mut importar = App::novo();
     importar.abrir_importacao();
     casos.push(("importar", importar));
@@ -1683,6 +1781,14 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     coleta.escolher_idioma(Idioma::English);
     coleta.iniciar_coleta(Fonte::Dado);
     casos.push(("coleta", coleta, 12));
+
+    let mut passfrase = App::novo();
+    passfrase.abrir_passfrase(
+        Zeroizing::novo(frase_valida()),
+        Idioma::English,
+        Fonte::Automatico,
+    );
+    casos.push(("passfrase", passfrase, 12));
 
     let mut importar = App::novo();
     importar.abrir_importacao();
