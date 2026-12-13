@@ -17,6 +17,24 @@ use cofre_tui::contas;
 use serde_json::Value;
 use std::path::PathBuf;
 
+/// Base58Check com o byte de versão trocado (o `contas::com_versao` de antes,
+/// agora local para o `src/` ficar sem o `bitcoin`).
+fn com_versao(mut bytes: [u8; 78], versao: u32) -> String {
+    bytes[0..4].copy_from_slice(&versao.to_be_bytes());
+    bitcoin::base58::encode_check(&bytes)
+}
+
+/// Endereço da referência, para comparar com o núcleo.
+fn endereco(kind: &str, secp: &Secp256k1<bitcoin::secp256k1::All>, pk: &bitcoin::key::CompressedPublicKey) -> bitcoin::Address {
+    match kind {
+        "p2pkh" => bitcoin::Address::p2pkh(pk, bitcoin::NetworkKind::Main),
+        "p2wpkh" => bitcoin::Address::p2wpkh(pk, bitcoin::KnownHrp::Mainnet),
+        "p2sh-p2wpkh" => bitcoin::Address::p2shwpkh(pk, bitcoin::NetworkKind::Main),
+        "p2tr" => bitcoin::Address::p2tr(secp, pk.0.x_only_public_key().0, None, bitcoin::KnownHrp::Mainnet),
+        outro => panic!("tipo de endereço desconhecido: {outro}"),
+    }
+}
+
 fn vetores() -> Value {
     let mut caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     caminho.pop();
@@ -131,7 +149,7 @@ fn bip39_seed_e_chave_mestre() {
         assert_eq!(hex(&seed), texto(caso, "seed"), "seed BIP39 de {frase}");
         let m = mestre(&mnemonic, texto(caso, "passphrase"));
         assert_eq!(
-            contas::com_versao(m.encode(), 0x0488_ade4),
+            com_versao(m.encode(), 0x0488_ade4),
             texto(caso, "xprv"),
             "xprv mestre de {frase}"
         );
@@ -148,13 +166,13 @@ fn conferir_bip(v: &Value, seccao: &str) {
     let secp = secp();
 
     assert_eq!(
-        contas::com_versao(m.encode(), versao(caso, "versaoXprv")),
+        com_versao(m.encode(), versao(caso, "versaoXprv")),
         texto(caso, "raizXprv"),
         "{seccao}: chave mestre"
     );
     let xpub_mestre = Xpub::from_priv(&secp, &m);
     assert_eq!(
-        contas::com_versao(xpub_mestre.encode(), versao(caso, "versaoXpub")),
+        com_versao(xpub_mestre.encode(), versao(caso, "versaoXpub")),
         texto(caso, "raizXpub"),
         "{seccao}: chave pública mestre"
     );
@@ -163,13 +181,13 @@ fn conferir_bip(v: &Value, seccao: &str) {
         .derive_priv(&secp, &caminho(texto(caso, "path")))
         .expect("derivação da conta");
     assert_eq!(
-        contas::com_versao(conta.encode(), versao(caso, "versaoXprv")),
+        com_versao(conta.encode(), versao(caso, "versaoXprv")),
         texto(caso, "contaXprv"),
         "{seccao}: xprv da conta"
     );
     let xpub_conta = Xpub::from_priv(&secp, &conta);
     assert_eq!(
-        contas::com_versao(xpub_conta.encode(), versao(caso, "versaoXpub")),
+        com_versao(xpub_conta.encode(), versao(caso, "versaoXpub")),
         texto(caso, "contaXpub"),
         "{seccao}: xpub da conta"
     );
@@ -181,9 +199,9 @@ fn conferir_bip(v: &Value, seccao: &str) {
             .derive_priv(&secp, &caminho(&completo))
             .expect("derivação");
         let pk = pk_do_no(&no);
-        let endereco = contas::endereco(kind, &secp, &pk).to_string();
+        let esperado = endereco(kind, &secp, &pk).to_string();
         assert_eq!(
-            endereco,
+            esperado,
             texto(alvo, "endereco"),
             "{seccao}: endereço {}",
             texto(alvo, "caminho")
@@ -203,7 +221,7 @@ fn conferir_bip(v: &Value, seccao: &str) {
             );
         }
         if alvo.get("scriptPubKey").is_some() {
-            let nosso = contas::endereco(kind, &secp, &pk);
+            let nosso = endereco(kind, &secp, &pk);
             assert_eq!(
                 hex(nosso.script_pubkey().as_bytes()),
                 texto(alvo, "scriptPubKey"),
@@ -232,7 +250,7 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
     let secp = secp();
 
     assert_eq!(
-        contas::com_versao(m.encode(), versao(caso, "versaoXprv")),
+        com_versao(m.encode(), versao(caso, "versaoXprv")),
         texto(caso, "raizXprv"),
         "bip49: uprv mestre"
     );
@@ -240,13 +258,13 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
         .derive_priv(&secp, &caminho(texto(caso, "path")))
         .expect("derivação da conta");
     assert_eq!(
-        contas::com_versao(conta.encode(), versao(caso, "versaoXprv")),
+        com_versao(conta.encode(), versao(caso, "versaoXprv")),
         texto(caso, "contaXprv"),
         "bip49: uprv da conta"
     );
     let xpub_conta = Xpub::from_priv(&secp, &conta);
     assert_eq!(
-        contas::com_versao(xpub_conta.encode(), versao(caso, "versaoXpub")),
+        com_versao(xpub_conta.encode(), versao(caso, "versaoXpub")),
         texto(caso, "contaXpub"),
         "bip49: upub da conta"
     );

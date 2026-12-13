@@ -11,26 +11,21 @@ publish = false
 description = "Assinador offline de PSBT v0"
 
 [dependencies]
-# BIP39: as dez listas oficiais de 2048 palavras (dados de bitcoin/bips).
-bip39 = { version = "=3.0.0", features = ["all-languages"] }
-# Tx, PSBT, BIP32, endereços e sighash: o que o Cofre implementa à mão.
-# `bitcoin` reexporta `secp256k1`, que liga no libsecp256k1 (C) — nenhuma
-# aritmética de curva é escrita aqui.
-# PSBT em base64 (o texto do .psbt) vem do próprio crate, com a feature
-# ligada; nenhuma codificação é escrita à mão.
-bitcoin = { version = "=0.32.102", features = ["base64"] }
-# Terminal: raw mode, eventos de teclado e de mouse (o menu é clicável).
-crossterm = "=0.29.0"
-# Entropia do CSPRNG do sistema, sem PRNG próprio.
-getrandom = "=0.4.4"
-# Desenho da tela e o cursor do menu.
-ratatui = "=0.30.2"
-# Zerar segredo em tipo próprio: o coletor não passa por aqui.
-zeroize = "=1.9.2"
+# Vazio de propósito: o binário não leva código de terceiro. Tudo o que o
+# assinador precisa (hash, base58/bech32/base64, secp256k1, BIP39, BIP32,
+# endereços, PSBT e sighash, terminal e segredo em memória) está em
+# `src/nucleo` e `src/term`, e o invariante `tests/nucleo_sem_dependencias.rs`
+# impede que isso mude sem alguém ver.
 
 [dev-dependencies]
-# Só nos testes: lê test/vectors/official-bip.json, o mesmo arquivo que o
-# test/official-bip.test.mjs usa. Uma fonte de verdade para os dois lados.
+# Só nos testes: os juízes. Nada disso entra no binário.
+#
+# `bitcoin` e `bip39` são as bibliotecas de referência usadas nos testes
+# diferenciais (secp256k1/libsecp256k1, BIP32, PSBT, endereços, mnemônico) e
+# nos vetores oficiais. `serde_json` lê os vetores, o mesmo arquivo que o
+# test/official-bip.test.mjs usa.
+bitcoin = { version = "=0.32.102", features = ["base64"] }
+bip39 = { version = "=3.0.0", features = ["all-languages"] }
 serde_json = "=1.0.157"
 
 [[bin]]
