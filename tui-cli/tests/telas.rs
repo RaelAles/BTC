@@ -1100,9 +1100,9 @@ fn a_passphrase_vazia_gera_a_carteira_sem_passphrase() {
 
 #[test]
 fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
-    /* Idioma, entropia e coleta usam a mesma largura de referência: o primeiro
-    item de cada uma começa na mesma coluna, então o menu não pula de uma
-    tela para outra. */
+    /* Idioma, entropia, coleta e passphrase usam a mesma largura de referência:
+    o primeiro item de cada uma começa na mesma coluna, então o menu não pula de
+    uma tela para outra. */
     let coluna = |app: &App, alvo: Acao, rotulo: &str| {
         let (terminal, mapa) = desenhar(app);
         let linha = mapa
@@ -1145,6 +1145,18 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     dado.iniciar_coleta(Fonte::Dado);
     let x_dado = coluna(&dado, Acao::RegistrarLancamento(0), "1");
 
+    /* A janela da passphrase é a última do fluxo: as duas ações começam na
+    coluna dos itens anteriores, no `GERAR` da abertura e no `VOLTAR` da
+    coleta. */
+    let mut passfrase = App::novo();
+    passfrase.abrir_passfrase(
+        Zeroizing::novo(frase_valida()),
+        Idioma::English,
+        Fonte::Dado,
+    );
+    let x_passfrase = coluna(&passfrase, Acao::ConfirmarPassfrase, "GERAR");
+    let x_passfrase_voltar = coluna(&passfrase, Acao::VoltarPassfrase, "VOLTAR");
+
     assert_eq!(
         x_inicial, x_idioma,
         "a abertura usa a mesma coluna da tela de idioma"
@@ -1161,6 +1173,14 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     assert_eq!(
         x_voltar, x_moeda,
         "o voltar da moeda fica na coluna das opções"
+    );
+    assert_eq!(
+        x_passfrase, x_inicial,
+        "o gerar da passphrase fica na coluna do gerar da abertura"
+    );
+    assert_eq!(
+        x_passfrase_voltar, x_voltar,
+        "o voltar da passphrase fica na coluna do voltar da coleta"
     );
 }
 
