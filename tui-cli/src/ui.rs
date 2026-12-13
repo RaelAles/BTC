@@ -1158,15 +1158,15 @@ fn escrever_rolado(
 }
 
 /// Limita a rolagem da tela em vigor ao conteúdo e guarda a medida que as
-/// setas e o PgUp/PgDn usam. Devolve a rolagem em vigor.
-fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) -> u16 {
+/// setas e o PgUp/PgDn usam. O efeito fica em `app.rolagem` (e nas demais
+/// células de medida); quem desenha lê o valor depois da chamada.
+fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) {
     let max = total.saturating_sub(altura);
     let rolagem = app.rolagem.get().min(max);
     app.rolagem.set(rolagem);
     app.rolagem_max.set(max);
     app.rolagem_topo.set(topo);
     app.rolagem_altura.set(altura);
-    rolagem
 }
 
 /// Rola o mínimo para a linha em foco ficar dentro da janela: as setas nunca
@@ -1175,7 +1175,7 @@ fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) -> u16 {
 /// roda continuarem rolando livremente. Com tudo à vista (`rolagem_max` zero)
 /// a rolagem fica onde está.
 fn rolar_ate_foco(app: &App, altura: u16, linha_foco: u16, indice_foco: usize) -> u16 {
-    let marca = (app.rolagem_tela.get(), indice_foco, altura);
+    let marca = (app.rolagem_tela.get(), indice_foco, linha_foco, altura);
     let atual = app.rolagem.get().min(app.rolagem_max.get());
     if app.rolagem_foco.get() == marca {
         return atual;
@@ -1194,6 +1194,19 @@ fn rolar_ate_foco(app: &App, altura: u16, linha_foco: u16, indice_foco: usize) -
     nova = nova.min(max);
     app.rolagem.set(nova);
     nova
+}
+
+/// Linha do bloco da importação em que o foco é desenhado. A conta é a do
+/// desenho (grade, passphrase, contador e o painel de sugestões, que empurra
+/// os botões), para mexer em `MAX_SUGESTOES` ou no `fixo` não desalinhar o
+/// foco da rolagem.
+fn linha_foco_importacao(campo: CampoImportacao, linhas: u16, altura_sug: u16) -> u16 {
+    match campo {
+        CampoImportacao::Palavra(i) => (i % linhas as usize) as u16,
+        CampoImportacao::Passphrase => linhas + 1,
+        CampoImportacao::BotaoImportar => linhas + 5 + altura_sug,
+        CampoImportacao::BotaoCancelar => linhas + 6 + altura_sug,
+    }
 }
 
 /// `y` está dentro da área que rola (o título e a régua ficam fixos). A
@@ -1365,7 +1378,8 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let disponivel = area.height.saturating_sub(2);
     let altura_texto = linhas.len() as u16;
     let total = altura_texto + 2;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, total);
+    ajustar_rolagem(app, inicio, disponivel, total);
+    let rolagem = app.rolagem.get();
     let topo = inicio + disponivel.saturating_sub(total) / 2;
     /* O texto rola dentro da janela fixa, sem passar por cima do título nem
     da régua: o `Paragraph` pinta a área toda com `--fg`, então o retângulo
@@ -1420,7 +1434,8 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let altura_texto = linhas.len() as u16;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_texto);
+    ajustar_rolagem(app, inicio, disponivel, altura_texto);
+    let rolagem = app.rolagem.get();
     let topo = inicio + disponivel.saturating_sub(altura_texto) / 2;
     /* Como no Sobre, o `Paragraph` pinta a área toda com `--fg`: o retângulo
     para onde a janela para, senão a régua do rodapé herda a cor do texto. */
@@ -1514,8 +1529,8 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let altura = (area.y + area.height).saturating_sub(topo);
     let linhas = quebrar_estilos(linhas, area.width);
     let total = linhas.len() as u16;
-    let rolagem = ajustar_rolagem(app, topo, altura, total);
-    escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
+    ajustar_rolagem(app, topo, altura, total);
+    escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
 
     Vec::new()
 }
@@ -1747,12 +1762,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         CampoImportacao::BotaoImportar => PALAVRAS + 1,
         CampoImportacao::BotaoCancelar => PALAVRAS + 2,
     };
-    let linha_foco = match imp.campo {
-        CampoImportacao::Palavra(i) => (i % linhas as usize) as u16,
-        CampoImportacao::Passphrase => linhas + 1,
-        CampoImportacao::BotaoImportar => linhas + 5,
-        CampoImportacao::BotaoCancelar => linhas + 6,
-    };
+    let linha_foco = linha_foco_importacao(imp.campo, linhas, altura_sug);
     let rolagem = rolar_ate_foco(app, altura_util, linha_foco, indice_foco);
     let mut y =
         (janela_topo + altura_util.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
@@ -2015,7 +2025,8 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let altura = y_hint.saturating_sub(inicio_lista);
     /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
     acompanha, como nas setas ▲/▼ do sistema. */
-    let rolagem = ajustar_rolagem(app, inicio_lista, altura, sel.entradas.len() as u16);
+    ajustar_rolagem(app, inicio_lista, altura, sel.entradas.len() as u16);
+    let rolagem = app.rolagem.get();
     let disponivel = altura as usize;
     let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
     let mut inicio = rolagem as usize;
@@ -2113,8 +2124,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let escrever_tela = |f: &mut Frame, linhas: Vec<Line>, altura: u16| {
         let linhas = quebrar_estilos(linhas, area.width);
         let total = linhas.len() as u16;
-        let rolagem = ajustar_rolagem(app, topo, altura, total);
-        escrever_rolado(f, area, topo, altura, linhas, rolagem, t);
+        ajustar_rolagem(app, topo, altura, total);
+        escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
     };
 
     /* Como na janela Chave, a de Assinar só existe com a chave na sessão;
@@ -2396,5 +2407,30 @@ mod testes {
         assert_eq!(abas_de(Rect::new(0, 0, 18, 3)).len(), 1);
         assert_eq!(abas_de(Rect::new(0, 0, 18, 4)).len(), 2);
         assert_eq!(abas_de(Rect::new(0, 0, 18, 0)).len(), 0);
+    }
+
+    #[test]
+    fn a_linha_do_foco_na_importacao_conta_o_painel_de_sugestoes() {
+        let linhas = PALAVRAS.div_ceil(3) as u16;
+        assert_eq!(
+            linha_foco_importacao(CampoImportacao::Palavra(4), linhas, 0),
+            (4 % linhas as usize) as u16
+        );
+        assert_eq!(
+            linha_foco_importacao(CampoImportacao::Passphrase, linhas, 0),
+            linhas + 1
+        );
+        for altura_sug in [0, 1, 8] {
+            assert_eq!(
+                linha_foco_importacao(CampoImportacao::BotaoImportar, linhas, altura_sug),
+                linhas + 5 + altura_sug,
+                "o importar vem depois do painel de sugestões"
+            );
+            assert_eq!(
+                linha_foco_importacao(CampoImportacao::BotaoCancelar, linhas, altura_sug),
+                linhas + 6 + altura_sug,
+                "o cancelar fica uma linha abaixo do importar"
+            );
+        }
     }
 }

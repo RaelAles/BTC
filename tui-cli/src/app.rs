@@ -792,10 +792,11 @@ pub struct App {
     pub rolagem_topo: Cell<u16>,
     /// Tela dona da rolagem: trocar de tela volta ao topo.
     pub rolagem_tela: Cell<Tela>,
-    /// Foco (tela, índice e altura da janela) do último desenho: a rolagem só
-    /// segue o foco quando ele anda ou a janela muda, para o PgUp/PgDn e a
-    /// roda continuarem rolando livres.
-    pub rolagem_foco: Cell<(Tela, usize, u16)>,
+    /// Foco (tela, índice, linha e altura da janela) do último desenho: a
+    /// rolagem só segue o foco quando ele anda ou a linha/janela muda, para o
+    /// PgUp/PgDn e a roda continuarem rolando livres. É escrita *durante* o
+    /// desenho, por `rolar_ate_foco`.
+    pub rolagem_foco: Cell<(Tela, usize, u16, u16)>,
     /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar e, no fim da
     /// lista, 2 = Sair. As setas percorrem os três; os dois primeiros abrem a
     /// aba na hora, o `sair` só se aciona com Enter, `3` ou clique.
@@ -852,7 +853,7 @@ impl App {
             rolagem_altura: Cell::new(0),
             rolagem_topo: Cell::new(0),
             rolagem_tela: Cell::new(Tela::Inicial),
-            rolagem_foco: Cell::new((Tela::Inicial, usize::MAX, 0)),
+            rolagem_foco: Cell::new((Tela::Inicial, usize::MAX, u16::MAX, 0)),
             foco_menu: 0,
             aviso: None,
             idioma_pendente: false,
@@ -1093,8 +1094,8 @@ impl App {
 
     /// Abre a janela da passphrase com a frase já gerada. É o último passo do
     /// `gerar`: a chave só nasce no `criar` da janela, com o texto que estiver
-    /// estiver nela. O idioma e a fonte vão junto, para o voltar devolver à tela
-    /// de entropia que gerou a frase.
+    /// nela. O idioma e a fonte vão junto, para o voltar devolver à tela de
+    /// entropia que gerou a frase.
     pub fn abrir_passfrase(&mut self, frase: Zeroizing<String>, idioma: Language, fonte: Fonte) {
         self.idioma_escolhido = None;
         self.frase_pendente = Some(frase);
@@ -1141,8 +1142,7 @@ impl App {
     pub fn colar_passfrase(&mut self, texto: &str) {
         if let Some(p) = self.passfrase.as_mut() {
             if p.no_texto() {
-                p.texto
-                    .push_str(&texto.chars().filter(|c| !c.is_control()).collect::<String>());
+                p.texto.extend(texto.chars().filter(|c| !c.is_control()));
             }
         }
     }
@@ -1162,6 +1162,11 @@ impl App {
             return;
         };
         let Some(frase) = self.frase_pendente.take() else {
+            /* Janela sem frase não é um estado possível: `abrir_passfrase`
+            cria os dois juntos. Devolve a janela em vez de fechá-la em
+            silêncio, para o texto digitado não sumir sem aviso. */
+            debug_assert!(false, "janela da passphrase sem frase pendente");
+            self.passfrase = Some(passfrase);
             return;
         };
         match crate::contas::derivar_frase(frase.as_str(), passfrase.texto.as_str()) {
@@ -1381,12 +1386,8 @@ impl App {
                 i.atualizar_sugestoes();
             }
             CampoImportacao::Passphrase => {
-                i.passphrase.push_str(
-                    &texto
-                        .chars()
-                        .filter(|c| !c.is_control())
-                        .collect::<String>(),
-                );
+                i.passphrase
+                    .extend(texto.chars().filter(|c| !c.is_control()));
             }
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
@@ -1625,13 +1626,13 @@ mod testes {
         );
         assert!(app.passfrase.is_some(), "a janela da passphrase abre");
         assert!(app.frase_pendente.is_some(), "a frase espera a passphrase");
-        assert!(app.chave.is_none(), "a chave só nasce no gerar");
+        assert!(app.chave.is_none(), "a chave só nasce no criar");
 
         /* A janela é uma tela no fluxo: trocar de aba por baixo não move. */
         app.ir_para(Aba::Assinar);
         assert_eq!(app.aba, Aba::Chave);
 
-        /* As setas percorrem texto, gerar e voltar, circulando. */
+        /* As setas percorrem texto, criar e voltar, circulando. */
         let campo = |app: &App| app.passfrase.as_ref().expect("aberta").campo;
         assert_eq!(campo(&app), CampoPassfrase::Texto);
         app.mover_passfrase(1);
@@ -1681,7 +1682,7 @@ mod testes {
         }
         app.confirmar_passfrase();
 
-        let chave = app.chave.as_ref().expect("a chave nasce no gerar");
+        let chave = app.chave.as_ref().expect("a chave nasce no criar");
         assert_eq!(chave.frase.as_str(), frase);
         assert_eq!(chave.passphrase.as_str(), "senha");
         assert!(app.passfrase.is_none(), "a janela fecha");
