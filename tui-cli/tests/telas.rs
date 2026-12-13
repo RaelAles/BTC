@@ -1914,6 +1914,119 @@ fn o_clique_na_seta_manda_na_propria_coluna_e_rola_a_pagina() {
 }
 
 #[test]
+fn as_setas_trazem_o_foco_para_dentro_da_janela() {
+    /* Idioma: na altura em que a lista não cabe, descer com as setas rola a
+    tela até o nome em foco, e o voltar no fim também entra. */
+    let mut app = App::novo();
+    app.abrir_idioma();
+    desenhar_em(&app, LARGURA, 14);
+    for _ in 0..6 {
+        app.foco_idioma += 1;
+    }
+    let (terminal, _) = desenhar_em(&app, LARGURA, 14);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 14));
+    let em_foco = ui::IDIOMAS[6].1.to_uppercase();
+    assert!(
+        tela.contains(&em_foco),
+        "o nome em foco devia aparecer:\n{tela}"
+    );
+    assert_eq!(app.rolagem.get(), 1, "a tela rola o mínimo para o foco");
+    for _ in 0..4 {
+        app.foco_idioma += 1;
+    }
+    let (terminal, _) = desenhar_em(&app, LARGURA, 14);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 14));
+    assert!(tela.contains("VOLTAR"), "o voltar em foco aparece:\n{tela}");
+    assert_eq!(app.rolagem.get(), 6, "a rolagem vai ao fim da lista");
+
+    /* PgUp/PgDn e a roda continuam livres: com o foco parado, o desenho não
+    puxa a rolagem de volta. */
+    let mut app = App::novo();
+    app.abrir_idioma();
+    desenhar_em(&app, LARGURA, 14);
+    app.rolar_pagina(1);
+    assert!(app.rolagem.get() > 0);
+    let (_, mapa) = desenhar_em(&app, LARGURA, 14);
+    assert!(!mapa.acoes.is_empty());
+    assert_eq!(
+        app.rolagem.get(),
+        4,
+        "o desenho preserva a rolagem do PgDn enquanto o foco não anda"
+    );
+
+    /* Fonte: o voltar, \u00faltimo item, entra com a rolagem. */
+    let mut app = App::novo();
+    app.abrir_idioma();
+    app.escolher_idioma(Idioma::Portuguese);
+    desenhar_em(&app, LARGURA, 12);
+    app.mover_fonte(-1);
+    let (terminal, _) = desenhar_em(&app, LARGURA, 12);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 12));
+    assert!(
+        tela.contains("VOLTAR"),
+        "o voltar da fonte aparece:\n{tela}"
+    );
+    assert!(app.rolagem.get() > 0);
+
+    /* Coleta: o voltar, depois da grade, entra com a rolagem. */
+    let mut app = App::novo();
+    app.abrir_idioma();
+    app.escolher_idioma(Idioma::Portuguese);
+    app.iniciar_coleta(Fonte::Dado);
+    desenhar_em(&app, LARGURA, 14);
+    for _ in 0..6 {
+        app.mover_coleta(1);
+    }
+    let (terminal, _) = desenhar_em(&app, LARGURA, 14);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 14));
+    assert!(
+        tela.contains("VOLTAR"),
+        "o voltar da coleta aparece:\n{tela}"
+    );
+    assert!(app.rolagem.get() > 0);
+
+    /* Tela inicial: o sair, uma linha abaixo dos itens, entra com a rolagem. */
+    let mut app = App::novo();
+    desenhar_em(&app, LARGURA, 12);
+    app.foco_inicial = 3;
+    let (terminal, _) = desenhar_em(&app, LARGURA, 12);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 12));
+    assert!(tela.contains("SAIR"), "o sair em foco aparece:\n{tela}");
+    assert_eq!(app.rolagem.get(), 1);
+
+    /* Passphrase: o voltar, \u00faltimo campo, entra com a rolagem. */
+    let mut app = App::novo();
+    app.abrir_passfrase(
+        Zeroizing::novo("frase pendente".to_string()),
+        Idioma::Portuguese,
+        Fonte::Automatico,
+    );
+    desenhar_em(&app, LARGURA, 12);
+    app.mover_passfrase(-1);
+    let (terminal, _) = desenhar_em(&app, LARGURA, 12);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 12));
+    assert!(
+        tela.contains("VOLTAR"),
+        "o voltar da passphrase aparece:\n{tela}"
+    );
+    assert!(app.rolagem.get() > 0);
+
+    /* Importar: o cancelar, depois da grade e da passphrase, entra com a
+    rolagem. */
+    let mut app = App::novo();
+    app.abrir_importacao();
+    desenhar_em(&app, LARGURA, 14);
+    app.focar_importacao(CampoImportacao::BotaoCancelar);
+    let (terminal, _) = desenhar_em(&app, LARGURA, 14);
+    let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 14));
+    assert!(
+        tela.contains("CANCELAR"),
+        "o cancelar em foco aparece:\n{tela}"
+    );
+    assert!(app.rolagem.get() > 0);
+}
+
+#[test]
 fn a_legenda_de_rolagem_so_aparece_quando_ha_conteudo_escondido() {
     /* Tela inicial alta: as quatro opções cabem e o atalho de página não
     entra na legenda. */

@@ -649,7 +649,15 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let altura_bloco = ITENS_IDIOMA as u16 + 1;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    /* As setas andam pelos nomes e pelo voltar, que fica uma linha depois do
+    último: a linha em foco manda na rolagem. */
+    let linha_foco = if app.foco_idioma >= IDIOMAS.len() {
+        IDIOMAS.len() as u16 + 1
+    } else {
+        app.foco_idioma as u16
+    };
+    let rolagem = rolar_ate_foco(app, disponivel, linha_foco, app.foco_idioma);
     let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     /* Largura do bloco: a de referência do fluxo, a mesma da entropia e da
@@ -720,7 +728,15 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let disponivel = area.height.saturating_sub(2);
     /* As fontes, a linha em branco e o voltar. */
     let altura_bloco = Fonte::TODAS.len() as u16 + 2;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    /* O foco das setas percorre as fontes e o voltar, uma linha depois da
+    última: a linha em foco manda na rolagem. */
+    let linha_foco = if app.foco_fonte >= Fonte::TODAS.len() {
+        Fonte::TODAS.len() as u16 + 1
+    } else {
+        app.foco_fonte as u16
+    };
+    let rolagem = rolar_ate_foco(app, disponivel, linha_foco, app.foco_fonte);
     let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     let largura_bloco = largura_bloco_fluxo();
@@ -795,7 +811,15 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* Contador, barra, uma linha em branco, as opções, outra linha em branco
     e o voltar. */
     let altura_bloco = 3 + linhas as u16 + 2;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    /* A grade começa na quarta linha do bloco e desce pelas colunas; o voltar
+    fica uma linha depois da última. A linha em foco manda na rolagem. */
+    let linha_foco = if coleta.no_voltar() {
+        linhas as u16 + 4
+    } else {
+        3 + (coleta.foco % linhas) as u16
+    };
+    let rolagem = rolar_ate_foco(app, disponivel, linha_foco, coleta.foco);
     let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
@@ -931,7 +955,15 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     const ALTURA_BLOCO: u16 = 6;
     let janela_topo = area.y + 2;
     let altura = area.height.saturating_sub(2);
-    let rolagem = ajustar_rolagem(app, janela_topo, altura, ALTURA_BLOCO);
+    ajustar_rolagem(app, janela_topo, altura, ALTURA_BLOCO);
+    /* O rótulo abre o bloco, o `criar` vem quatro linhas depois e o `voltar`
+    logo abaixo: o campo em foco manda na rolagem. */
+    let linha_foco = match passfrase.campo {
+        CampoPassfrase::Texto => 0,
+        CampoPassfrase::BotaoCriar => 4,
+        CampoPassfrase::BotaoVoltar => 5,
+    };
+    let rolagem = rolar_ate_foco(app, altura, linha_foco, passfrase.campo.indice());
     let y = (janela_topo + altura.saturating_sub(ALTURA_BLOCO) / 2) as i32 - rolagem as i32;
     let visivel = |y: i32| na_janela(y, janela_topo, altura);
 
@@ -1137,6 +1169,33 @@ fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) -> u16 {
     rolagem
 }
 
+/// Rola o mínimo para a linha em foco ficar dentro da janela: as setas nunca
+/// deixam o item focado fora da tela. O ajuste só acontece quando o foco (ou a
+/// altura da janela) muda em relação ao último desenho, para o PgUp/PgDn e a
+/// roda continuarem rolando livremente. Com tudo à vista (`rolagem_max` zero)
+/// a rolagem fica onde está.
+fn rolar_ate_foco(app: &App, altura: u16, linha_foco: u16, indice_foco: usize) -> u16 {
+    let marca = (app.rolagem_tela.get(), indice_foco, altura);
+    let atual = app.rolagem.get().min(app.rolagem_max.get());
+    if app.rolagem_foco.get() == marca {
+        return atual;
+    }
+    app.rolagem_foco.set(marca);
+    let max = app.rolagem_max.get();
+    if max == 0 || altura == 0 {
+        return atual;
+    }
+    let mut nova = atual;
+    if linha_foco < atual {
+        nova = linha_foco;
+    } else if linha_foco >= atual.saturating_add(altura) {
+        nova = linha_foco + 1 - altura;
+    }
+    nova = nova.min(max);
+    app.rolagem.set(nova);
+    nova
+}
+
 /// `y` está dentro da área que rola (o título e a régua ficam fixos). A
 /// coordenada é assinada porque o bloco pode subir além do topo do terminal
 /// antes de ser recortado.
@@ -1214,7 +1273,15 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let linhas = itens.len() as u16 + 1;
-    let rolagem = ajustar_rolagem(app, inicio, disponivel, linhas);
+    ajustar_rolagem(app, inicio, disponivel, linhas);
+    /* As setas percorrem os itens; o `sair` fica uma linha abaixo do `sobre`,
+    separado por uma em branco. A linha em foco manda na rolagem. */
+    let linha_foco = if app.foco_inicial + 1 == itens.len() {
+        app.foco_inicial as u16 + 1
+    } else {
+        app.foco_inicial as u16
+    };
+    let rolagem = rolar_ate_foco(app, disponivel, linha_foco, app.foco_inicial);
     let topo = (inicio + disponivel.saturating_sub(linhas) / 2) as i32 - rolagem as i32;
     /* Os itens alinham à esquerda na coluna de referência do fluxo, como os
     nomes do idioma e as fontes: rótulos de tamanhos diferentes não pulam de
@@ -1670,7 +1737,23 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     /* O bloco rola dentro da janela entre a régua do título e a linha da
     marca; as setas ▲/▼ aparecem do lado em que ainda há conteúdo. */
     let janela_topo = area.y + 2;
-    let rolagem = ajustar_rolagem(app, janela_topo, altura_util, altura_bloco);
+    ajustar_rolagem(app, janela_topo, altura_util, altura_bloco);
+    /* A grade ocupa as primeiras linhas, uma por linha da coluna; a
+    passphrase vem logo depois da grade e as ações, depois do contador. A
+    linha do bloco com o foco manda na rolagem. */
+    let indice_foco = match imp.campo {
+        CampoImportacao::Palavra(i) => i,
+        CampoImportacao::Passphrase => PALAVRAS,
+        CampoImportacao::BotaoImportar => PALAVRAS + 1,
+        CampoImportacao::BotaoCancelar => PALAVRAS + 2,
+    };
+    let linha_foco = match imp.campo {
+        CampoImportacao::Palavra(i) => (i % linhas as usize) as u16,
+        CampoImportacao::Passphrase => linhas + 1,
+        CampoImportacao::BotaoImportar => linhas + 5,
+        CampoImportacao::BotaoCancelar => linhas + 6,
+    };
+    let rolagem = rolar_ate_foco(app, altura_util, linha_foco, indice_foco);
     let mut y =
         (janela_topo + altura_util.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
     let janela_fim = janela_topo + altura_util;
