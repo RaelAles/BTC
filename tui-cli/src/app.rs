@@ -608,9 +608,8 @@ impl Coleta {
 pub enum CampoPassfrase {
     /// O campo de texto.
     Texto,
-    /// Ação de continuar com o texto em vigor: a chave nasce e a tela Chave
-    /// abre.
-    BotaoContinuar,
+    /// Ação de derivar a chave com o texto em vigor: a tela Chave abre.
+    BotaoDerivar,
     /// Ação de voltar à fonte de entropia; a frase pendente cai.
     BotaoVoltar,
 }
@@ -619,7 +618,7 @@ impl CampoPassfrase {
     /// Os três campos na ordem das setas e do Tab: o texto e, depois, as ações.
     pub const TODOS: [CampoPassfrase; 3] = [
         CampoPassfrase::Texto,
-        CampoPassfrase::BotaoContinuar,
+        CampoPassfrase::BotaoDerivar,
         CampoPassfrase::BotaoVoltar,
     ];
 
@@ -632,7 +631,7 @@ impl CampoPassfrase {
 }
 
 /// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
-/// no PBKDF2 junto com ela e a chave só nasce no `continuar`. Vazia é o mesmo
+/// no PBKDF2 junto com ela e a chave só nasce no `derivar`. Vazia é o mesmo
 /// que não haver passphrase. O texto é zerado ao cair, como os demais segredos.
 pub struct Passfrase {
     pub texto: Zeroizing<String>,
@@ -812,7 +811,7 @@ pub struct App {
     /// Janela da passphrase do keygen aberta (tela no fluxo).
     pub passfrase: Option<Passfrase>,
     /// Frase já gerada, à espera da passphrase: entra na derivação no
-    /// `continuar` e é zerada ao voltar para a fonte de entropia.
+    /// `derivar` e é zerada ao voltar para a fonte de entropia.
     pub frase_pendente: Option<Zeroizing<String>>,
     /// Importação de frase aberta (tela no fluxo).
     pub importacao: Option<Importacao>,
@@ -1088,7 +1087,7 @@ impl App {
     /* --------------------------------------------------------- passphrase */
 
     /// Abre a janela da passphrase com a frase já gerada. É o último passo do
-    /// `gerar`: a chave só nasce no `continuar` da janela, com o texto que
+    /// `gerar`: a chave só nasce no `derivar` da janela, com o texto que
     /// estiver nela. O idioma e a fonte vão junto, para o voltar devolver à tela
     /// de entropia que gerou a frase.
     pub fn abrir_passfrase(&mut self, frase: Zeroizing<String>, idioma: Language, fonte: Fonte) {
@@ -1098,7 +1097,7 @@ impl App {
         self.aviso = None;
     }
 
-    /// Move o foco na janela da passphrase, circulando: texto → continuar →
+    /// Move o foco na janela da passphrase, circulando: texto → derivar →
     /// voltar → texto.
     pub fn mover_passfrase(&mut self, delta: isize) {
         if let Some(p) = self.passfrase.as_mut() {
@@ -1112,11 +1111,11 @@ impl App {
         }
     }
 
-    /// Enter na janela: no texto e no `continuar`, a chave nasce; no `voltar`,
+    /// Enter na janela: no texto e no `derivar`, a chave nasce; no `voltar`,
     /// a janela fecha.
     pub fn enter_passfrase(&mut self) {
         match self.passfrase.as_ref().map(|p| p.campo) {
-            Some(CampoPassfrase::Texto | CampoPassfrase::BotaoContinuar) => {
+            Some(CampoPassfrase::Texto | CampoPassfrase::BotaoDerivar) => {
                 self.confirmar_passfrase()
             }
             Some(CampoPassfrase::BotaoVoltar) => self.voltar_passfrase(),
@@ -1631,7 +1630,7 @@ mod testes {
         let campo = |app: &App| app.passfrase.as_ref().expect("aberta").campo;
         assert_eq!(campo(&app), CampoPassfrase::Texto);
         app.mover_passfrase(1);
-        assert_eq!(campo(&app), CampoPassfrase::BotaoContinuar);
+        assert_eq!(campo(&app), CampoPassfrase::BotaoDerivar);
         app.mover_passfrase(1);
         assert_eq!(campo(&app), CampoPassfrase::BotaoVoltar);
         app.mover_passfrase(1);
