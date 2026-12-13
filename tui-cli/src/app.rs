@@ -1801,7 +1801,7 @@ mod testes {
     }
 
     #[test]
-    fn colar_prefixos_nao_pula_para_a_frase_secreta() {
+    fn colar_prefixos_nao_pula_para_a_passphrase() {
         let mut app = App::novo();
         app.abrir_importacao();
         let frase = std::iter::repeat_n("ab", PALAVRAS)
@@ -2050,7 +2050,7 @@ mod testes {
     }
 
     #[test]
-    fn a_frase_secreta_so_entra_com_a_lista_completa() {
+    fn a_passphrase_so_entra_com_a_lista_completa() {
         let mut app = App::novo();
         app.abrir_importacao();
         let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;

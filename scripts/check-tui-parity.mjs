@@ -52,8 +52,8 @@ if (!binario) {
 /* ------------------------------------------------------------ vetores */
 const oficial = JSON.parse(readFileSync(path.join(root, 'test/vectors/official-bip.json'), 'utf8'));
 
-/* Dois casos: a frase dos vetores oficiais (12 palavras, sem frase secreta) e
-   um caso de 256 bits com frase secreta, que é o caminho real do keygen. */
+/* Dois casos: a frase dos vetores oficiais (12 palavras, sem passphrase) e
+   um caso de 256 bits com passphrase, que é o caminho real do keygen. */
 const CASOS = [
   {
     nome: 'oficial (BIP84/86, 12 palavras)',
@@ -63,7 +63,7 @@ const CASOS = [
     fingerprint: '73c5da0a'
   },
   {
-    nome: 'keygen de 256 bits + frase secreta',
+    nome: 'keygen de 256 bits + passphrase',
     bits: '0000000000000000000000000000000000000000000000000000000000000000',
     passphrase: 'teste de paridade',
     fingerprint: null
