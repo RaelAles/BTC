@@ -112,6 +112,7 @@ pub type AlvoAba = (Aba, Rect);
 /// Retângulo clicável de uma ação da tela.
 pub type AlvoAcao = (Acao, Rect);
 
+#[derive(Default)]
 pub struct Mapa {
     pub abas: Vec<(Aba, Rect)>,
     pub acoes: Vec<(Acao, Rect)>,
