@@ -1,9 +1,11 @@
 # tui-cli — assinador offline em terminal
 
-Status: **fases 3 e 4 implementadas: revisão e assinatura de PSBT v0.**
-Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
-deduzida, frase secreta opcional), revisão do PSBT e assinatura ECDSA
-(RFC 6979) / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário.
+Status: **fases 3, 4 e 5 implementadas, com o binário sem dependência
+externa.** Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras
+(lista deduzida, frase secreta opcional), revisão do PSBT e assinatura ECDSA
+(RFC 6979) / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário,
+sobre código escrito no próprio crate: `[dependencies]` está vazio e o CI
+recusa qualquer coisa que apareça ali.
 A paridade do PSBT com o núcleo do Cofre é conferida byte a byte em
 `tests/psbt.rs`; a conferência no Bitcoin Core e a transmissão em regtest
 continuam pendentes (ver “Contrato de verificação”). O binário não participa
@@ -284,21 +286,37 @@ Não entra (depende de decisão explícita e de harness novo):
 
 ## Política de dependências
 
-Regra: **toda dependência tem de justificar o risco que remove**. Árvore rasa,
-versões exatas, `Cargo.lock` commitado, `cargo --locked` em todo build,
-`cargo deny`/`cargo audit` no CI e `cargo vendor` para o build de release.
+Regra: **o binário não leva código de terceiro**. `[dependencies]` está vazio:
+tudo o que o assinador precisa está em `src/nucleo` (primitivas, curva, BIP39,
+BIP32, endereços, transação, sighash, PSBT, segredo em memória) e em
+`src/term.rs` (modo bruto, eventos e ANSI, falando com `termios` por
+`extern "C"`).
 
-| Peça | Crate | Por que | Oficialidade |
-| --- | --- | --- | --- |
-| Curva, ECDSA, Schnorr | `secp256k1` (liga no `libsecp256k1` do Bitcoin Core) | é a implementação de referência; o resto é reimplementação | **referência de protocolo** |
-| Entropia | `getrandom` | CSPRNG do sistema, sem PRNG de usuário | plataforma |
-| Higiene de memória | `zeroize`, `secrecy` | zerar segredo em tipo próprio, sem coletor | de-fato |
-| Tx, PSBT, sighash | `bitcoin` | cobre BIP143/341 e PSBT v0 sem código manual | de-fato |
-| Terminal | `ratatui` + `crossterm` | UI; não toca em chave | de-fato |
+| Peça | De onde vem | Como é conferido |
+| --- | --- | --- |
+| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `src/nucleo/hash.rs`, escrito aqui | FIPS 180-4, RFC 4231, BIP39 oficial, diferencial contra `bitcoin_hashes` |
+| NFKD | `src/nucleo/nfkd.rs` + tabela gerada do UCD | o `NormalizationTest.txt` oficial (19 mil linhas) |
+| base58, bech32/bech32m, base64, hex | `src/nucleo/`, escrito aqui | vetores de BIP173/BIP350 e diferencial contra os crates |
+| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `src/nucleo/secp/`, escrito aqui | **vetores oficiais do BIP340** e diferencial byte a byte contra o `libsecp256k1` |
+| BIP39, BIP32, endereços | `src/nucleo/`, escrito aqui | vetores oficiais dos BIPs 32/39/49/84/86 e paridade com o Cofre |
+| Transação e sighash (legado, BIP143, BIP341) | `src/nucleo/tx.rs`, `sighash.rs` | vetores oficiais do BIP341 e diferencial contra o `bitcoin` |
+| PSBT v0 | `src/nucleo/psbt.rs` | paridade byte a byte com o `cofre-btc.html` e as 13 recusas do Cofre |
+| Terminal | `src/term.rs` | testes do decodificador (teclado, mouse, colagem) e do renderizador ANSI |
+| Segredo em memória | `src/nucleo/segredo.rs` | escrita volátil e barreira de compilação |
 
-Versões são **exatas** (`=`) e o `Cargo.lock` está commitado. Ele foi gerado numa
-compilação real (`rustc 1.100.1`, `cargo 1.100.1`); nenhuma versão foi escrita à
-mão. O build de release usa `cargo --locked`.
+As bibliotecas de referência (`bitcoin`, `bip39`) ficam em `[dev-dependencies]`:
+são os juízes dos testes e **não entram no binário**. O CI cobra o invariante:
+
+```sh
+cargo tree -e normal --prefix none | wc -l   # tem de ser 1
+cargo build --release --offline              # sem registry, sem rede
+```
+
+`tests/nucleo_sem_dependencias.rs` confere o mesmo no código: nenhum `use` nem
+caminho qualificado de crate externo dentro de `src/nucleo` e `src/term.rs`.
+
+Versões de *dev* são **exatas** (`=`) e o `Cargo.lock` está commitado; o build
+de release usa `cargo --locked --offline`.
 
 ## Contrato de verificação (critério de pronto, não sugestão)
 
@@ -345,9 +363,9 @@ operação, sem rede. O que muda:
 
 1. ~~**Esqueleto**~~: diretório, plano, `Cargo.toml`, `main.rs` que só dizia que
    não estava pronto.
-2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas, só com
-   `bitcoin`/`libsecp256k1`; critérios 1 e 3 verdes (`cargo test --locked` e
-   `npm run check:tui`).
+2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas; critérios 1 e
+   3 verdes (`cargo test --locked` e `npm run check:tui`). Hoje o núcleo é
+   escrito no crate; o `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
    clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.

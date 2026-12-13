@@ -69,3 +69,17 @@ jobs:
 
       - name: Testes do assinador em terminal
         run: cargo test --locked --manifest-path tui-cli/Cargo.toml
+
+      # O binário não leva código de terceiro: a árvore de dependências
+      # normais tem de ser só o próprio crate. Os juízes dos testes
+      # diferenciais ficam em `[dev-dependencies]` e não entram aqui.
+      - name: Zero dependências no binário
+        run: |
+          set -euo pipefail
+          total=$(cargo tree --locked --manifest-path tui-cli/Cargo.toml -e normal --prefix none | wc -l)
+          echo "pacotes na árvore de runtime: $total"
+          test "$total" -eq 1
+
+      # Se isso passa, o build de release não precisa de registry nem de rede.
+      - name: Build de release offline
+        run: cargo build --locked --offline --release --manifest-path tui-cli/Cargo.toml
