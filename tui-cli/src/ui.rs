@@ -1092,7 +1092,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     const TEXTO: [&str; 3] = [
         "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
         "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e o tamanho antes de assinar, e grava o assinado ao lado do original.",
-        "A frase e a frase secreta ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a frase secreta e as chaves privadas; limpe a tela ao terminar.",
+        "A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
     /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
@@ -1151,8 +1151,8 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sair", t);
     const TEXTO: [&str; 3] = [
-        "Esta ferramenta não guarda nada: a frase de 24 palavras, a frase secreta, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
-        "Sair apaga tudo da memória. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico da sessão deixam de existir: não há arquivo de carteira, banco de dados nem cache. O terminal, porém, guarda no scrollback o que foi desenhado, inclusive a frase e as chaves privadas; limpe a tela ao terminar.",
+        "Esta ferramenta não guarda nada: a frase de 24 palavras, a passphrase, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
+        "Sair apaga tudo da memória. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico da sessão deixam de existir: não há arquivo de carteira, banco de dados nem cache. O terminal, porém, guarda no scrollback o que foi desenhado, inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
         "O único arquivo que sai daqui é o PSBT assinado, gravado na pasta do original com o prefixo assinado- e só quando você pede.",
     ];
     let largura = area.width.min(LARGURA_TEXTO);
@@ -1220,7 +1220,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     };
 
     /* Tudo o que a chave tem fica à vista, no mesmo molde das seções: o
-    fingerprint (a impressão digital), a frase, a frase secreta, a entropia em
+    fingerprint (a impressão digital), a frase, a passphrase, a entropia em
     binário e em hexadecimal e as chaves privadas e públicas das quatro
     contas. Nada aqui depende de gesto; quando o conteúdo passa da altura, a
     tela rola com PgUp/PgDn em vez de cortar. */
@@ -1236,11 +1236,11 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         chave.frase.to_string(),
         Style::new().fg(t.warning),
     )));
-    /* A frase secreta entra no PBKDF2 e, quando existe, muda a impressão
+    /* A passphrase entra no PBKDF2 e, quando existe, muda a impressão
     digital e as quatro contas, então é tão necessária para recuperar a chave
     quanto as 24 palavras. Vazia, a seção mostra o vazio do sistema. */
     linhas.push(Line::from(""));
-    secao(&mut linhas, "passfrase", t);
+    secao(&mut linhas, "passphrase", t);
     let (texto, cor) = if chave.passphrase.is_empty() {
         ("—".to_string(), t.dim)
     } else {
@@ -1439,15 +1439,15 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 }
 
 /// Importação: 24 campos, um por palavra, em três colunas centralizadas (na
-/// ordem da frase), a frase secreta e o contador centralizados, e um painel de
+/// ordem da frase), a passphrase e o contador centralizados, e um painel de
 /// sugestões embaixo. O bloco todo é centralizado
 /// verticalmente e o painel reserva até oito linhas, para a tela não pular
 /// enquanto se digita. O painel consulta só as listas BIP39 em que as palavras
 /// anteriores cabem e, com o campo vazio, mostra as palavras dessas listas; a
 /// primeira palavra consulta as dez. Enter aceita a
-/// sugestão em destaque (também no campo vazio) e avança; na frase secreta,
+/// sugestão em destaque (também no campo vazio) e avança; na passphrase,
 /// Enter confirma. ↑/↓
-/// percorrem as sugestões e, no fim delas, as opções do menu (frase secreta →
+/// percorrem as sugestões e, no fim delas, as opções do menu (passphrase →
 /// importar → cancelar); ◄/► andam entre as palavras preenchidas e a última
 /// não preenchida. Com prefixo incompleto, ◄ não sai; na primeira palavra, ◄
 /// vai ao cancelar.
@@ -1488,7 +1488,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     continua na cor do texto — em vez de sumir com os 24 campos. */
     let com_marca = coluna > PREFIXO;
 
-    /* Centralização vertical: o bloco todo (grade, frase secreta, legendas,
+    /* Centralização vertical: o bloco todo (grade, passphrase, legendas,
     sugestões até oito linhas e botões) fica entre a régua do título e a
     linha da marca, com margens iguais. O painel tem altura fixa para a
     tela não pular enquanto se digita. */
@@ -1496,7 +1496,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     let altura_util = area.height.saturating_sub(3);
     let fixo = linhas
         + 1 /* respiro */
-        + 2 /* frase secreta: rótulo e valor */
+        + 2 /* passphrase: rótulo e valor */
         + 1 /* respiro */
         + 1 /* contador de palavras */
         + 2 /* botões, um abaixo do outro */;
@@ -1560,7 +1560,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     }
     y += linhas as i32;
 
-    /* Uma linha em branco separa a grade da frase secreta; o rótulo e o
+    /* Uma linha em branco separa a grade da passphrase; o rótulo e o
     valor ficam em linhas separadas, centralizados. O valor usa a mesma cor
     das palavras da lista. */
     let y_senha = y + 1;
@@ -1569,7 +1569,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►`
     entra à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y_senha) {
-        let rotulo = "frase secreta";
+        let rotulo = "passphrase";
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(

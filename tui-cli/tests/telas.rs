@@ -1516,7 +1516,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção: o
-    fingerprint, a frase, a passfrase, os binários e o hex da entropia, as
+    fingerprint, a frase, a passphrase, os binários e o hex da entropia, as
     privadas e as públicas. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
@@ -1528,7 +1528,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "73c5da0a",
         "## mnemonic",
         "abandon",
-        "## passfrase",
+        "## passphrase",
         "## binários",
         "## hex",
         "## privadas",
@@ -1573,20 +1573,20 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         "0".repeat(32),
         "o hex da entropia não aparece inteiro:\n{corpo}"
     );
-    /* A chave de teste não tem frase secreta: a seção existe e diz isso sem
+    /* A chave de teste não tem passphrase: a seção existe e diz isso sem
     inventar um segundo valor. */
     assert_eq!(
-        secao("## passfrase", "## binários"),
+        secao("## passphrase", "## binários"),
         "—",
-        "sem frase secreta a seção devia mostrar o vazio:\n{corpo}"
+        "sem passphrase a seção devia mostrar o vazio:\n{corpo}"
     );
 }
 
 #[test]
-fn a_tela_chave_mostra_a_passfrase_no_mesmo_molde() {
+fn a_tela_chave_mostra_a_passphrase_no_mesmo_molde() {
     let mut app = App::novo();
     com_chave(&mut app);
-    /* Mesma frase, outra frase secreta: a seed, a impressão digital e as
+    /* Mesma frase, outra passphrase: a seed, a impressão digital e as
     quatro contas mudam, então o valor precisa estar à vista como as 24
     palavras. */
     app.chave.as_mut().expect("chave").passphrase = Zeroizing::novo("segredo".to_string());
@@ -1595,16 +1595,16 @@ fn a_tela_chave_mostra_a_passfrase_no_mesmo_molde() {
         &terminal,
         Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
     );
-    assert!(corpo.contains("## passfrase"), "sem a seção:\n{corpo}");
+    assert!(corpo.contains("## passphrase"), "sem a seção:\n{corpo}");
     let linhas: Vec<&str> = corpo.lines().collect();
     let i = linhas
         .iter()
-        .position(|l| l.contains("## passfrase"))
-        .expect("seção da passfrase");
+        .position(|l| l.contains("## passphrase"))
+        .expect("seção da passphrase");
     assert_eq!(
         linhas[i + 1].trim(),
         "segredo",
-        "a passfrase devia sair logo abaixo do cabeçalho:\n{corpo}"
+        "a passphrase devia sair logo abaixo do cabeçalho:\n{corpo}"
     );
 }
 
@@ -1948,7 +1948,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert!(corpo.contains("IMPORTAR"), "título da tela em caixa alta");
     assert!(corpo.contains("01"), "um campo numerado por palavra");
     assert!(corpo.contains("24"), "o último campo aparece");
-    assert!(corpo.contains("frase secreta"), "campo da frase secreta");
+    assert!(corpo.contains("passphrase"), "campo da passphrase");
     assert!(
         corpo.contains("[ 0 de 24 palavras ]"),
         "o contador começa em zero"
@@ -1985,7 +1985,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     app.abrir_importacao();
     app.cancelar_importacao();
 
-    /* A frase inteira, com frase secreta, deriva e vai para Chave. */
+    /* A frase inteira, com passphrase, deriva e vai para Chave. */
     app.abrir_importacao();
     app.colar_importacao(frase);
     for c in "TREZOR".chars() {
@@ -2003,7 +2003,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     let (esperado, _) = contas::derivar_frase(frase, "TREZOR").expect("derivação de conferência");
     assert_eq!(
         chave.fingerprint, esperado,
-        "a frase secreta entra na derivação"
+        "a passphrase entra na derivação"
     );
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
@@ -2135,7 +2135,7 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     };
 
     /* Rótulo a uma linha da grade; valor na linha de baixo; contador depois. */
-    let senha = pos("frase secreta");
+    let senha = pos("passphrase");
     let valor = pos("[ vazia ]");
     let contador = pos("[ 0 de 24 palavras ]");
     assert!(
@@ -2166,7 +2166,7 @@ fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
     );
 
     /* Margens iguais dos dois lados: centralizado. */
-    for alvo in ["frase secreta", "[ vazia ]", "[ 0 de 24 palavras ]"] {
+    for alvo in ["passphrase", "[ vazia ]", "[ 0 de 24 palavras ]"] {
         let linha = linhas[pos(alvo)];
         let esquerda = linha.len() - linha.trim_start().len();
         let direita = linha.len() - linha.trim_end().len();
@@ -2353,9 +2353,9 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
     let linhas: Vec<&str> = corpo.lines().collect();
     let linha_rotulo = linhas
         .iter()
-        .find(|l| l.contains("frase secreta"))
+        .find(|l| l.contains("passphrase"))
         .expect("rótulo");
-    let x_rotulo = coluna(linha_rotulo, "frase secreta");
+    let x_rotulo = coluna(linha_rotulo, "passphrase");
     let linha_valor = linhas.iter().find(|l| l.contains("TREZOR")).expect("valor");
     let x_valor = coluna(linha_valor, "TREZOR");
     assert!(!linha_valor.contains("TREZOR_"), "sem cursor fora do foco");
@@ -2367,10 +2367,10 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
     let linhas: Vec<&str> = corpo.lines().collect();
     let linha_rotulo = linhas
         .iter()
-        .find(|l| l.contains("frase secreta"))
+        .find(|l| l.contains("passphrase"))
         .expect("rótulo");
     assert_eq!(
-        coluna(linha_rotulo, "frase secreta"),
+        coluna(linha_rotulo, "passphrase"),
         x_rotulo,
         "o rótulo fica fixo"
     );
@@ -2399,7 +2399,7 @@ fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
     };
     let rotulo = retangulo(Acao::FocarImportacao(CampoImportacao::Passphrase));
     let linha_rotulo = texto(&terminal, rotulo);
-    assert!(linha_rotulo.contains("frase secreta"));
+    assert!(linha_rotulo.contains("passphrase"));
     assert!(
         !linha_rotulo.contains("TREZOR"),
         "o valor não fica ao lado do rótulo"
@@ -2479,14 +2479,14 @@ fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
         Acao::CancelarImportacao
     );
 
-    /* O rótulo da frase secreta (e o valor digitado) seguem os botões. */
+    /* O rótulo da passphrase (e o valor digitado) seguem os botões. */
     let senha = botao(Acao::FocarImportacao(CampoImportacao::Passphrase));
     let linha = texto(&terminal, senha);
     let desloc = linha.len() - linha.trim_start().len();
     assert_eq!(
         cor_da_celula(&terminal, Position::new(senha.x + desloc as u16, senha.y)),
         t.accent,
-        "rótulo da frase secreta"
+        "rótulo da passphrase"
     );
 }
 
