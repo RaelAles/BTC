@@ -502,7 +502,7 @@ pub fn hmac_sha512(chave: &[u8], msg: &[u8]) -> [u8; 64] {
 /* -------------------------------------------------------------- PBKDF2 */
 
 /// PBKDF2-HMAC-SHA512 (RFC 8018), saída de tamanho arbitrário — o KDF do
-/// BIP39, com 2 048 iterações e sal "mnemonic" + frase secreta.
+/// BIP39, com 2 048 iterações e sal "mnemonic" + passphrase.
 pub fn pbkdf2_hmac_sha512(senha: &[u8], sal: &[u8], iteracoes: u32, saida: &mut [u8]) {
     let mut bloco_sal = sal.to_vec();
     bloco_sal.extend_from_slice(&[0u8; 4]);
