@@ -22,5 +22,6 @@ id_ed25519
 *.tfvars
 *.kdbx
 
-# Build do assinador em terminal (Cargo)
-tui-cli/
+# Build do assinador em terminal (Cargo); o código entra no repositório
+tui-cli/target/
+tui-cli/build/
