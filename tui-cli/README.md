@@ -77,7 +77,7 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | --- | --- | --- |
 | Chave | clique | `1`, `↑↓`, `Tab` |
 | Assinar | clique | `2` |
-| Sair | clique | `3`, `q`, `Esc` |
+| Sair | clique | `3`, `Esc` |
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.

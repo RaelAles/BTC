@@ -430,8 +430,8 @@ fn desenhar_menu(
         );
     }
     /* `sair` fecha a lista, na mesma coluna e no mesmo passo dos itens. Não é
-    uma aba: o foco das setas chega nele e só o Enter, o `3`, o `q`, o `Esc`
-    ou o clique o acionam. */
+    uma aba: o foco das setas chega nele e só o Enter, o `3`, o `Esc` ou o
+    clique o acionam. */
     let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
     let sair = if !modal && y < interno.y + interno.height {
         /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
@@ -508,7 +508,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     } else if app.sobre {
         vec!["[ esc ] voltar"]
     } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] sair", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ enter ] sair", "[ esc ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -520,21 +520,21 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     } else if app.aba == Aba::Chave {
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
-        vec!["[ ▲ ▼ ] mover", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.foco_na_lista() {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ ← esc ] voltar"]
     } else if app.seletor.is_some() {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
-        vec!["[ ▲ ▼ ] mover", "[ → enter ] arquivo", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ → enter ] arquivo", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
             "[ f ] arquivo",
             "[ enter ] assinar",
-            "[ q ] sair",
+            "[ esc ] sair",
         ]
     } else {
-        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ esc ] sair"]
     }
 }
 
@@ -2390,13 +2390,13 @@ mod testes {
         app.fechar_sobre();
         app.inicial = false;
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ q ] sair");
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ q ] sair"
+            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ esc ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
@@ -2405,7 +2405,7 @@ mod testes {
         app.aba = Aba::Assinar;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ f ] arquivo · [ q ] sair"
+            "[ ▲ ▼ ] mover · [ f ] arquivo · [ esc ] sair"
         );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
@@ -2415,7 +2415,7 @@ mod testes {
         assert!(app.sair_em_foco());
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ enter ] sair · [ q ] sair"
+            "[ ▲ ▼ ] mover · [ enter ] sair · [ esc ] sair"
         );
     }
 
