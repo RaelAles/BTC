@@ -275,16 +275,16 @@ o script. O apagamento é o possível em JavaScript: o Cofre zera os buffers que
 controla e corta as referências, sem prometer sobrescrever tudo.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`a284a06abc9d27937d94517c256af4a6eb3f472d2def04c8e73fb8e7ba3711bc` — rode
+`84318c807cf0485f3dc4ccaba7571932f1a1107da2d648e1440fb258366a2cca` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
 valor; o `npm test` acusa hash vencido.
 
-A tela “chave” tem um campo opcional **frase secreta**: ele entra no PBKDF2
+A tela “chave” tem um campo opcional **passphrase**: ele entra no PBKDF2
 do BIP39 depois das 24 palavras, não muda a frase e muda a seed, as contas e
 os endereços. Editar ou apagar o campo refaz a derivação; vazio, vale a
-passphrase vazia. Quem perder a frase secreta perde a carteira que ela
+passphrase vazia. Quem perder a passphrase perde a carteira que ela
 define.
 
 ## Requisitos
@@ -659,7 +659,7 @@ package.json
   invisíveis; uma varredura interrompida mostra “busca incompleta” em vez de
   apresentar o saldo como final.
 - **Mnemônica exibida em NFC.** O Cofre mostra a frase composta (NFC) e dobra a
-  frase e a frase secreta para NFKD na derivação da seed, como o BIP39 pede.
+  frase e a passphrase para NFKD na derivação da seed, como o BIP39 pede.
   Uma frase copiada para uma carteira que não normalize não gera a mesma seed.
 - **As assinaturas cobrem os scripthashes usados e a cauda da margem**, não a
   carteira inteira. Um pagamento além da cauda só aparece numa nova varredura.

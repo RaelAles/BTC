@@ -497,10 +497,10 @@ fn valor<'a>(args: &'a [String], nome: &str) -> Option<&'a str> {
         .map(String::as_str)
 }
 
-/// Frase secreta do keygen em `gerar`. O caminho normal é a variável de
+/// Passphrase do keygen em `gerar`. O caminho normal é a variável de
 /// ambiente; `--passphrase` continua atendendo o teste de paridade, mas fica
 /// visível em `ps` e no histórico do shell, então não é o caminho documentado.
-fn frase_secreta(args: &[String]) -> Result<String, String> {
+fn passphrase_do_keygen(args: &[String]) -> Result<String, String> {
     if let Some(p) = valor(args, "--passphrase") {
         return Ok(p.to_string());
     }
@@ -521,7 +521,7 @@ fn idioma(nome: &str) -> Result<Idioma, String> {
 
 fn gerar(args: &[String]) -> i32 {
     let json = tem(args, "--json");
-    let passphrase = match frase_secreta(args) {
+    let passphrase = match passphrase_do_keygen(args) {
         Ok(p) => p,
         Err(msg) => return erro(&msg),
     };
