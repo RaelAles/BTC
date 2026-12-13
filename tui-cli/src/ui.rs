@@ -1092,7 +1092,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     const TEXTO: [&str; 3] = [
         "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
         "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e o tamanho antes de assinar, e grava o assinado ao lado do original.",
-        "A frase e a frase secreta ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase e as chaves privadas; limpe a tela ao terminar.",
+        "A frase e a frase secreta ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a frase secreta e as chaves privadas; limpe a tela ao terminar.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
     /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
@@ -1219,19 +1219,17 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         return Vec::new();
     };
 
-    /* Tudo o que a chave tem fica à vista: o fingerprint (a impressão
-    digital), a frase, a frase secreta (só se está em uso, nunca o conteúdo),
-    a entropia em binário e em hexadecimal e as chaves privadas e públicas
-    das quatro contas. Nada aqui depende de gesto; quando o conteúdo passa da
-    altura, a tela rola com PgUp/PgDn em vez de cortar. */
+    /* Tudo o que a chave tem fica à vista, no mesmo molde das seções: o
+    fingerprint (a impressão digital), a frase, a frase secreta, a entropia em
+    binário e em hexadecimal e as chaves privadas e públicas das quatro
+    contas. Nada aqui depende de gesto; quando o conteúdo passa da altura, a
+    tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
-    linhas.push(Line::from(vec![
-        Span::styled(format!("{:<17}  ", "fingerprint"), Style::new().fg(t.dim)),
-        Span::styled(
-            chave.fingerprint.clone(),
-            Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
-        ),
-    ]));
+    secao(&mut linhas, "fingerprint", t);
+    linhas.push(Line::from(Span::styled(
+        chave.fingerprint.clone(),
+        Style::new().fg(t.fg),
+    )));
     linhas.push(Line::from(""));
     secao(&mut linhas, "mnemonic", t);
     linhas.push(Line::from(Span::styled(
@@ -1239,17 +1237,16 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         Style::new().fg(t.warning),
     )));
     /* A frase secreta entra no PBKDF2 e, quando existe, muda a impressão
-    digital e as quatro contas: sem esta linha a tela não diz a qual das duas
-    chaves as xprv/xpub pertencem. O conteúdo não sai aqui — só o fato de
-    estar em uso. */
-    let em_uso = !chave.passphrase.is_empty();
-    linhas.push(Line::from(vec![
-        Span::styled(format!("{:<17}  ", "frase secreta"), Style::new().fg(t.dim)),
-        Span::styled(
-            if em_uso { "[ em uso ]" } else { "—" }.to_string(),
-            Style::new().fg(if em_uso { t.warning } else { t.dim }),
-        ),
-    ]));
+    digital e as quatro contas, então é tão necessária para recuperar a chave
+    quanto as 24 palavras. Vazia, a seção mostra o vazio do sistema. */
+    linhas.push(Line::from(""));
+    secao(&mut linhas, "passfrase", t);
+    let (texto, cor) = if chave.passphrase.is_empty() {
+        ("—".to_string(), t.dim)
+    } else {
+        (chave.passphrase.to_string(), t.warning)
+    };
+    linhas.push(Line::from(Span::styled(texto, Style::new().fg(cor))));
     linhas.push(Line::from(""));
     secao(&mut linhas, "binários", t);
     linhas.push(Line::from(Span::styled(
