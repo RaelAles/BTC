@@ -35,8 +35,8 @@ depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
 256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
 Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
 `backspace` desfaz o último bit e Esc volta à fonte. Com a frase pronta, a
-janela da passphrase (opcional) vem antes da tela Chave: Enter ou `continuar`
-derivam a chave, Esc volta à fonte.
+janela da passphrase (opcional) vem antes da tela Chave: Enter ou `derivar`
+geram a chave, Esc volta à fonte.
 Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
@@ -202,8 +202,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
-    /* Passphrase do keygen: o campo recebe o texto e `Enter` (ou o `continuar`)
-    deriva a chave; Esc volta à fonte de entropia e a frase pendente cai. */
+    /* Passphrase do keygen: o campo recebe o texto e `Enter` (ou o `derivar`)
+    gera a chave; Esc volta à fonte de entropia e a frase pendente cai. */
     if estado.passfrase.is_some() {
         match codigo {
             Tecla::Esc => estado.voltar_passfrase(),
