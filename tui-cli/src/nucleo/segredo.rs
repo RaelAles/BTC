@@ -155,10 +155,10 @@ mod testes {
 
     #[test]
     fn string_some_ao_cair() {
-        let mut segredo = Segredo::novo(String::from("frase secreta"));
-        assert_eq!(&*segredo, "frase secreta");
+        let mut segredo = Segredo::novo(String::from("passphrase"));
+        assert_eq!(&*segredo, "passphrase");
         segredo.deref_mut().push('!');
-        assert_eq!(&*segredo, "frase secreta!");
+        assert_eq!(&*segredo, "passphrase!");
         drop(segredo); // sem pânico; o conteúdo foi sobrescrito
     }
 
