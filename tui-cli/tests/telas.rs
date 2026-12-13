@@ -1482,6 +1482,8 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
 
     let mut arquivo = App::novo();
     arquivo.inicial = false;
+    arquivo.aba = Aba::Assinar;
+    arquivo.foco_menu = Aba::Assinar.indice();
     arquivo.seletor = Some(Seletor::novo(pasta_temporaria("reguas-todas-as-telas")));
     casos.push(("arquivo", arquivo));
 
@@ -1831,12 +1833,16 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     let mut assinar = App::novo();
     com_chave(&mut assinar);
     assinar.ir_para(Aba::Assinar);
-    casos.push(("assinar", assinar, 13));
+    /* A aba Assinar com a chave abre a lista de arquivos, que precisa de
+    mais linhas que a introdução para a janela ficar menor que a pasta. */
+    casos.push(("assinar", assinar, 16));
 
     let dir = pasta_temporaria("setas-seletor");
     fs::write(dir.join("a.psbt"), "x").expect("arquivo");
     let mut arquivo = App::novo();
     arquivo.inicial = false;
+    arquivo.aba = Aba::Assinar;
+    arquivo.foco_menu = Aba::Assinar.indice();
     arquivo.seletor = Some(Seletor::novo(dir));
     casos.push(("arquivo", arquivo, 16));
 
@@ -2089,7 +2095,10 @@ fn a_seta_do_seletor_rola_a_lista_e_leva_o_cursor() {
     }
     let mut app = App::novo();
     app.inicial = false;
+    app.aba = Aba::Assinar;
+    app.foco_menu = Aba::Assinar.indice();
     app.seletor = Some(Seletor::novo(dir));
+    app.entrar_na_lista();
 
     let (_, mapa) = desenhar_em(&app, LARGURA, 18);
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)));
@@ -2106,7 +2115,7 @@ fn a_seta_do_seletor_rola_a_lista_e_leva_o_cursor() {
 }
 
 #[test]
-fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
+fn assinar_sem_chave_avisa_e_com_chave_abre_a_lista() {
     let mut app = App::novo();
     app.ir_para(Aba::Assinar);
     let (terminal, _) = desenhar(&app);
@@ -2129,10 +2138,19 @@ fn assinar_sem_chave_avisa_e_com_chave_oferece_o_arquivo() {
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
     assert!(
-        corpo.contains("ESCOLHER ARQUIVO"),
-        "com chave, oferece o arquivo:\n{corpo}"
+        corpo.contains("ASSINAR"),
+        "com chave, a aba abre com a lista de arquivos:\n{corpo}"
     );
-    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
+    assert!(
+        app.seletor.is_some(),
+        "a lista da pasta atual abre sem passar pelo `f`"
+    );
+    assert!(!app.foco_na_lista(), "o foco nasce na coluna do menu");
+    assert!(mapa.abas.iter().any(|(aba, _)| *aba == Aba::Assinar));
+    assert!(mapa
+        .acoes
+        .iter()
+        .any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
 }
 
 #[test]
@@ -2779,21 +2797,30 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
 
     let mut app = App::novo();
     app.inicial = false;
+    app.aba = Aba::Assinar;
+    app.foco_menu = Aba::Assinar.indice();
     app.seletor = Some(Seletor::novo(dir.clone()));
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains("ARQUIVO"), "título da tela");
+    assert!(corpo.contains("ASSINAR"), "a lista mora na aba Assinar");
     assert!(corpo.contains(".."), "voltar para a pasta de cima");
     assert!(corpo.contains("sub/"), "pasta marcada com barra");
     assert!(corpo.contains("a.psbt"), "arquivo listado");
-    assert!(corpo.contains("VOLTAR"), "ação de voltar");
-    assert!(mapa.abas.is_empty(), "o seletor segura a navegação");
+    assert!(
+        !corpo.contains("VOLTAR"),
+        "sem o foco na lista, não há o que voltar"
+    );
+    assert!(!mapa.abas.is_empty(), "o menu continua respondendo");
     assert!(mapa
         .acoes
         .iter()
         .any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
-    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::FecharSeletor));
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
+        "o voltar só entra com o foco na lista"
+    );
 
+    app.entrar_na_lista();
     app.mover_seletor(1);
     let (terminal, mapa) = desenhar(&app);
     let foco = mapa
@@ -2820,6 +2847,11 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
         !texto(&terminal, sem_foco).contains('►'),
         "só uma linha tem o marcador"
     );
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista));
+
+    app.sair_da_lista();
+    assert!(!app.foco_na_lista(), "← ou Esc devolvem o foco ao menu");
+    assert!(app.seletor.is_some(), "sem revisão por baixo, a lista fica");
     app.fechar_seletor();
     assert!(app.seletor.is_none());
     fs::remove_dir_all(dir).expect("limpeza");
