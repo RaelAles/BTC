@@ -27,14 +27,16 @@ USO
 
 A passphrase do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
 existe só para o teste de paridade, porque argv é público (`ps`, histórico do
-shell).
+shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 
 Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados. Gerar abre a escolha
 da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
 depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
 256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
 Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
-`backspace` desfaz o último bit e Esc volta à fonte.
+`backspace` desfaz o último bit e Esc volta à fonte. Com a frase pronta, a
+janela da passphrase (opcional) vem antes da tela Chave: Enter ou o gerar
+derivam a chave, Esc volta à fonte.
 Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
@@ -168,7 +170,10 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
                 },
                 /* Colar a frase inteira é o caminho natural para restaurar uma
                 carteira; as palavras entram a partir do campo em foco. */
-                Evento::Colar(texto) => estado.colar_importacao(&texto),
+                Evento::Colar(texto) => {
+                    estado.colar_importacao(&texto);
+                    estado.colar_passfrase(&texto);
+                }
                 _ => {}
             }
         }
@@ -192,6 +197,24 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
             Tecla::Caractere(c) => estado.digitar_importacao(c),
+            _ => {}
+        }
+        return false;
+    }
+
+    /* Passphrase do keygen: o campo recebe o texto e `Enter` (ou o `gerar`)
+    deriva a chave; Esc volta à fonte de entropia e a frase pendente cai. */
+    if estado.passfrase.is_some() {
+        match codigo {
+            Tecla::Esc => estado.voltar_passfrase(),
+            Tecla::Enter => estado.enter_passfrase(),
+            Tecla::Tab | Tecla::Baixo => estado.mover_passfrase(1),
+            Tecla::BackTab | Tecla::Cima => estado.mover_passfrase(-1),
+            Tecla::Backspace => estado.apagar_passfrase(),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Caractere(c) => estado.digitar_passfrase(c),
             _ => {}
         }
         return false;
@@ -407,6 +430,9 @@ fn executar(estado: &mut App, acao: Acao) {
             registrar_lancamento(estado, indice);
         }
         Acao::CancelarColeta => estado.cancelar_coleta(),
+        Acao::FocarPassfrase(campo) => estado.focar_passfrase(campo),
+        Acao::ConfirmarPassfrase => estado.confirmar_passfrase(),
+        Acao::VoltarPassfrase => estado.voltar_passfrase(),
         Acao::FocarImportacao(campo) => estado.focar_importacao(campo),
         Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
@@ -450,40 +476,33 @@ fn registrar_lancamento(estado: &mut App, indice: usize) {
 }
 
 /// Produz a frase no idioma escolhido com o CSPRNG do sistema. A entropia
-/// pendente cai (e é zerada pelo `Zeroizing`) assim que vira `Mnemonic`.
+/// pendente cai (e é zerada pelo `Zeroizing`) assim que vira a frase, que fica
+/// à espera da passphrase na janela seguinte.
 fn gerar_automatico(estado: &mut App) {
     let Some(lang) = estado.idioma_escolhido else {
         return;
     };
     let bits = entropia::do_sistema();
     match bip39::entropia_para_frase(bits.as_ref(), lang) {
-        Some(frase) => abrir_chave(estado, &frase, ""),
+        Some(frase) => {
+            estado.abrir_passfrase(Segredo::novo(frase), lang, Fonte::Automatico);
+        }
         None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
     }
 }
 
 /// Os 256 lançamentos completos viram frase: a coleta sai do estado (e os
-/// bits são zerados ao fim) e a chave é derivada no idioma escolhido.
+/// bits são zerados ao fim), a frase é gerada no idioma escolhido e fica à
+/// espera da passphrase.
 fn concluir_coleta(estado: &mut App) {
     let Some(coleta) = estado.tomar_coleta() else {
         return;
     };
     match bip39::entropia_para_frase(coleta.bits.as_ref(), coleta.idioma) {
-        Some(frase) => abrir_chave(estado, &frase, ""),
+        Some(frase) => {
+            estado.abrir_passfrase(Segredo::novo(frase), coleta.idioma, coleta.fonte);
+        }
         None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
-    }
-}
-
-/// Deriva a chave e leva para a tela Chave.
-fn abrir_chave(estado: &mut App, frase: &str, passphrase: &str) {
-    match contas::derivar_frase(frase, passphrase) {
-        Ok((fingerprint, derivadas)) => estado.guardar(
-            Segredo::novo(frase.to_string()),
-            Segredo::novo(passphrase.to_string()),
-            fingerprint,
-            derivadas,
-        ),
-        Err(e) => estado.aviso = Some(e),
     }
 }
 
