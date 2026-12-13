@@ -2121,7 +2121,7 @@ fn a_grade_numerada_desce_em_colunas_e_fica_centralizada() {
 }
 
 #[test]
-fn a_frase_secreta_e_o_contador_ficam_centralizados_em_sequencia() {
+fn a_passphrase_e_o_contador_ficam_centralizados_em_sequencia() {
     let mut app = App::novo();
     app.abrir_importacao();
     let (terminal, _) = desenhar(&app);
@@ -2332,7 +2332,7 @@ fn o_importar_fica_inativo_ate_a_frase_ficar_completa() {
 }
 
 #[test]
-fn o_foco_na_frase_secreta_nao_move_o_texto() {
+fn o_foco_na_passphrase_nao_move_o_texto() {
     let mut app = App::novo();
     app.abrir_importacao();
     app.colar_importacao(&frase_valida());
@@ -2380,7 +2380,7 @@ fn o_foco_na_frase_secreta_nao_move_o_texto() {
 }
 
 #[test]
-fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
+fn o_valor_da_passphrase_fica_abaixo_e_usa_a_cor_das_palavras() {
     let mut app = App::novo();
     app.claro = false;
     app.abrir_importacao();
@@ -2419,7 +2419,7 @@ fn o_valor_da_frase_secreta_fica_abaixo_e_usa_a_cor_das_palavras() {
 }
 
 #[test]
-fn numeros_e_frase_secreta_usam_a_cor_das_acoes() {
+fn numeros_e_passphrase_usam_a_cor_das_acoes() {
     let mut app = App::novo();
     app.claro = false;
     app.abrir_importacao();

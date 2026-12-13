@@ -241,11 +241,11 @@ pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
 /// Frase + passphrase → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
 /// A seed fica num `Segredo`, que a apaga ao cair; a senha e o sal passam por
 /// `String`/`Vec` e também são zerados antes do retorno.
-pub fn frase_para_seed(frase: &str, frase_secreta: &str) -> Segredo<[u8; 64]> {
+pub fn frase_para_seed(frase: &str, passphrase: &str) -> Segredo<[u8; 64]> {
     let mut senha = nfkd(frase);
-    let mut sal = Vec::with_capacity(8 + frase_secreta.len());
+    let mut sal = Vec::with_capacity(8 + passphrase.len());
     sal.extend_from_slice(b"mnemonic");
-    sal.extend_from_slice(nfkd(frase_secreta).as_bytes());
+    sal.extend_from_slice(nfkd(passphrase).as_bytes());
     let mut seed = [0u8; 64];
     pbkdf2_hmac_sha512(senha.as_bytes(), &sal, 2048, &mut seed);
     senha.zerar();
