@@ -131,9 +131,13 @@ lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
 avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
-Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
-grava `assinado-<nome>` (base64) na **mesma pasta** do PSBT importado. A coluna
-da esquerda fica sem marca enquanto a importação ou o seletor estão abertos.
+Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba;
+`→` ou `Enter` levam o foco do menu para a lista, `←` ou `Esc` devolvem o foco
+ao menu (ou à revisão, quando é o `f` que abriu a lista) e `f` reabre a lista
+já com o foco nela. `Enter` na revisão assina e grava `assinado-<nome>`
+(base64) na **mesma pasta** do PSBT importado. A coluna da esquerda fica sem
+marca apenas enquanto a importação ou as telas do fluxo estão abertas: a lista
+de arquivos mora dentro da aba Assinar.
 
 Quatro consequências do terminal que valem saber:
 
@@ -174,7 +178,7 @@ Transportado do CSS para o terminal:
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
-| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e o seletor em tela: pastas primeiro, `..` para voltar, foco em `--support` |
+| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
 | `.review-readout` / `.data-table` | revisão do PSBT: entrada/endereço (tipo, valor e endereço de cada UTXO), saída/destino, troco/endereço, taxa, vsize, locktime e sequência; uma linha em branco entre um endereço e o próximo bloco |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
@@ -201,8 +205,10 @@ Seis adaptações, e o motivo:
    24 palavras e a derivação. O `►` que no menu marca o item em vigor vira o
    foco do teclado na lista, e a escolha termina quando a tela fecha.
 5. **seletor de arquivo em tela** — o Cofre usa o seletor do sistema; no
-   terminal, a pasta e o arquivo viram uma tela no fluxo (menu sem marca), com
-   `..`, pastas antes dos arquivos e o mesmo `►` de foco.
+   terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
+   `..`, pastas antes dos arquivos e o mesmo `►` de foco. A lista já aparece
+   quando a aba abre; o `►` só passa do menu para ela com `→` ou `Enter`, e
+   `←`/`Esc` o devolvem ao menu.
 6. **importação em grade** — o Cofre usa um campo com as 24 palavras; o
    terminal mostra um campo por palavra em três colunas centralizadas, com a
    numeração descendo por coluna, e o painel de sugestões embaixo. O `►` marca

@@ -45,7 +45,6 @@ pub enum Tela {
     Coleta,
     Passfrase,
     Importar,
-    Arquivo,
     Chave,
     Assinar,
 }
@@ -681,6 +680,10 @@ pub struct Seletor {
     pub entradas: Vec<EntradaArquivo>,
     pub cursor: usize,
     pub erro: Option<String>,
+    /// O foco do teclado está na lista. Falso enquanto quem responde às
+    /// setas é a coluna do menu: a lista já aparece, mas só o `►` do menu
+    /// marca o foco.
+    pub em_foco: bool,
 }
 
 impl Seletor {
@@ -690,6 +693,7 @@ impl Seletor {
             entradas: Vec::new(),
             cursor: 0,
             erro: None,
+            em_foco: false,
         };
         s.recarregar();
         s
@@ -894,7 +898,6 @@ impl App {
             || self.coleta.is_some()
             || self.passfrase.is_some()
             || self.importacao.is_some()
-            || self.seletor.is_some()
             || self.sobre
         {
             return;
@@ -905,6 +908,60 @@ impl App {
         }
         self.aba = aba;
         self.foco_menu = aba.indice();
+        if aba == Aba::Assinar {
+            self.preparar_lista();
+        } else if let Some(seletor) = self.seletor.as_mut() {
+            /* A lista só responde na aba Assinar; nas outras o menu volta a
+            ser o dono das setas. */
+            seletor.em_foco = false;
+        }
+    }
+
+    /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
+    /// revisão nem assinado, a lista da pasta atual abre já na entrada da
+    /// aba; o foco continua na coluna do menu até o operador entrar nela com
+    /// → ou Enter. Com revisão (ou assinado) por baixo, a lista aberta por
+    /// `f` fecha e a revisão volta a ser a tela.
+    fn preparar_lista(&mut self) {
+        if self.analise.is_some() || self.assinado.is_some() {
+            self.seletor = None;
+            return;
+        }
+        if self.chave.is_none() {
+            return;
+        }
+        if self.seletor.is_none() {
+            let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            self.seletor = Some(Seletor::novo(dir));
+            self.rolagem.set(0);
+        }
+        if let Some(seletor) = self.seletor.as_mut() {
+            seletor.em_foco = false;
+        }
+    }
+
+    /// O foco do teclado está na lista de arquivos da aba Assinar.
+    pub fn foco_na_lista(&self) -> bool {
+        self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco)
+    }
+
+    /// → ou Enter na aba Assinar: o foco entra na lista.
+    pub fn entrar_na_lista(&mut self) {
+        if let Some(seletor) = self.seletor.as_mut() {
+            seletor.em_foco = true;
+        }
+    }
+
+    /// ← ou Esc na lista: com uma revisão (ou um assinado) por baixo — a
+    /// lista foi aberta por `f` —, ela fecha e a tela anterior volta; sem
+    /// isso, o foco retorna ao menu e a lista continua à vista.
+    pub fn sair_da_lista(&mut self) {
+        if self.analise.is_some() || self.assinado.is_some() {
+            self.seletor = None;
+            self.rolagem.set(0);
+        } else if let Some(seletor) = self.seletor.as_mut() {
+            seletor.em_foco = false;
+        }
     }
 
     /// O item em foco na coluna do menu é o `sair`, o último da lista.
@@ -1210,6 +1267,7 @@ impl App {
         self.passfrase = None;
         self.frase_pendente = None;
         self.importacao = None;
+        self.seletor = None;
         self.analise = None;
         self.assinado = None;
         self.assinado_em = None;
@@ -1444,8 +1502,14 @@ impl App {
     /* ------------------------------------------------------------ arquivo */
 
     pub fn abrir_seletor(&mut self) {
-        let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-        self.seletor = Some(Seletor::novo(dir));
+        if self.seletor.is_none() {
+            let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+            self.seletor = Some(Seletor::novo(dir));
+            self.rolagem.set(0);
+        }
+        /* `f` (e o clique em "escolher outro arquivo") pede a lista: o foco
+        entra nela direto, ao contrário da abertura da aba pelo menu. */
+        self.entrar_na_lista();
         self.aviso = None;
     }
 
@@ -1497,6 +1561,8 @@ impl App {
         self.psbt_caminho = Some(caminho.to_path_buf());
         self.aviso = None;
         self.aba = Aba::Assinar;
+        self.foco_menu = Aba::Assinar.indice();
+        self.rolagem.set(0);
         Ok(())
     }
 
@@ -2472,5 +2538,55 @@ mod testes {
         let i = app.importacao.as_ref().expect("importação");
         assert!(i.palavras.iter().all(|p| p.is_empty()), "nada foi inserido");
         assert_eq!(i.campo, CampoImportacao::Palavra(0));
+    }
+
+    /// Chave de teste: a mesma frase dos testes das telas.
+    fn com_chave(app: &mut App) {
+        let (fingerprint, contas) =
+            crate::contas::derivar_frase(&frase_valida(), "").expect("derivação");
+        app.guardar(
+            Zeroizing::novo(frase_valida()),
+            Zeroizing::novo(String::new()),
+            fingerprint,
+            contas,
+        );
+    }
+
+    #[test]
+    fn a_aba_assinar_ja_abre_a_lista_com_o_foco_no_menu() {
+        let mut app = App::novo();
+        com_chave(&mut app);
+        app.ir_para(Aba::Assinar);
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(app.seletor.is_some(), "a lista aparece junto com a aba");
+        assert!(!app.foco_na_lista(), "o foco nasce no menu");
+
+        /* → ou Enter entregam o foco à lista; ← ou Esc o devolvem. */
+        app.entrar_na_lista();
+        assert!(app.foco_na_lista());
+        app.sair_da_lista();
+        assert!(!app.foco_na_lista());
+        assert!(
+            app.seletor.is_some(),
+            "sem revisão por baixo, a lista fica à vista"
+        );
+
+        /* Trocar de aba larga o foco da lista; voltar reabre com o foco no
+        menu. */
+        app.entrar_na_lista();
+        app.ir_para(Aba::Chave);
+        assert!(!app.foco_na_lista());
+        app.ir_para(Aba::Assinar);
+        assert!(app.seletor.is_some());
+        assert!(!app.foco_na_lista());
+    }
+
+    #[test]
+    fn sem_chave_a_aba_assinar_nao_abre_a_lista() {
+        let mut app = App::novo();
+        app.ir_para(Aba::Assinar);
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(app.seletor.is_none(), "sem chave não há o que escolher");
+        assert!(!app.foco_na_lista());
     }
 }
