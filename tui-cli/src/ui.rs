@@ -1382,6 +1382,26 @@ fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line {
     ])
 }
 
+/// Valor com o sinal do resumo do Cofre (`.value-in`/`.value-out`): `+` no
+/// que entra (entrada e troco), `-` no que sai (pagamento e taxa), com o
+/// `--success` e o `--error` do sistema no valor em BTC.
+fn valor_com_sinal(sats: u64, entra: bool, t: &Tema) -> Vec<Span> {
+    vec![
+        Span::styled(format!("{sats} sat "), Style::new().fg(t.fg)),
+        Span::styled(
+            format!("{}{}", if entra { '+' } else { '-' }, btc(sats)),
+            Style::new().fg(if entra { t.success } else { t.error }),
+        ),
+    ]
+}
+
+/// Rótulo na coluna e o valor assinado ao lado, para o resumo do PSBT.
+fn linha_valor(rotulo: &str, sats: u64, entra: bool, t: &Tema) -> Line {
+    let mut spans = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(t.dim))];
+    spans.extend(valor_com_sinal(sats, entra, t));
+    Line::from(spans)
+}
+
 fn btc(sats: u64) -> String {
     format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
 }
@@ -1878,11 +1898,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
         linhas.push(linha_rotulo("vsize", format!("{} vB", a.vsize), t));
-        linhas.push(linha_rotulo(
-            "taxa",
-            format!("{} sat ({})", a.fee, btc(a.fee)),
-            t,
-        ));
+        linhas.push(linha_valor("taxa", a.fee, false, t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
         acoes.push((
             Acao::AbrirArquivo,
@@ -1902,18 +1918,31 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         linhas.push(linha_rotulo("arquivo", nome, t));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
+        /* Entradas: de onde vem o dinheiro. O tipo do script entra em --dim,
+        como metadado; o valor leva o `+` do que entra, e o endereço fica na
+        linha de baixo, com uma linha em branco depois do par. */
+        for e in &a.entradas {
+            let mut valor = vec![
+                Span::styled(format!("{:<10}", "entrada"), Style::new().fg(t.dim)),
+                Span::styled(format!("{:<12}", e.tipo.nome()), Style::new().fg(t.dim)),
+            ];
+            valor.extend(valor_com_sinal(e.valor, true, t));
+            linhas.push(Line::from(valor));
+            linhas.push(Line::from(vec![
+                Span::styled(" ".repeat(10), Style::new().fg(t.dim)),
+                Span::styled(e.endereco.clone(), Style::new().fg(t.fg)),
+            ]));
+            linhas.push(Line::from(""));
+        }
         for s in &a.saidas {
+            /* Troco volta para a carteira: entra, como no resumo do Cofre. */
+            let entra = s.destino == crate::psbt::Destino::Troco;
             let (rotulo, cor) = match s.destino {
                 crate::psbt::Destino::Troco => ("troco", t.support),
                 _ => ("saída", t.dim),
             };
-            let mut valor = vec![
-                Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor)),
-                Span::styled(
-                    format!("{} sat ({})", s.valor, btc(s.valor)),
-                    Style::new().fg(t.fg),
-                ),
-            ];
+            let mut valor = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor))];
+            valor.extend(valor_com_sinal(s.valor, entra, t));
             if s.destino == crate::psbt::Destino::Externo {
                 valor.push(Span::styled("  [ externo ]", Style::new().fg(t.warning)));
             }
@@ -1922,19 +1951,16 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 Span::styled(" ".repeat(10), Style::new().fg(t.dim)),
                 Span::styled(s.endereco.clone(), Style::new().fg(t.fg)),
             ]));
+            linhas.push(Line::from(""));
         }
         let pct = if a.total_in > 0 {
             a.fee as f64 * 100.0 / a.total_in as f64
         } else {
             0.0
         };
-        let mut taxa = vec![
-            Span::styled(format!("{:<10}", "taxa"), Style::new().fg(t.dim)),
-            Span::styled(
-                format!("{} sat ({}) · {pct:.2}%", a.fee, btc(a.fee)),
-                Style::new().fg(t.fg),
-            ),
-        ];
+        let mut taxa = vec![Span::styled(format!("{:<10}", "taxa"), Style::new().fg(t.dim))];
+        taxa.extend(valor_com_sinal(a.fee, false, t));
+        taxa.push(Span::styled(format!(" · {pct:.2}%"), Style::new().fg(t.fg)));
         if let Some(nota) = a.fee_nota {
             taxa.push(Span::styled(
                 format!("  [ {nota} ]"),
@@ -2000,8 +2026,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     }
 
     let mut linhas = vec![
-        Line::from("Importe o PSBT que veio do Monitor; a revisão mostra valor, destino, troco,"),
-        Line::from("taxa, vsize, sequência e avisos antes de assinar."),
+        Line::from("Importe o PSBT que veio do Monitor; a revisão mostra as entradas, valor,"),
+        Line::from("destino, troco, taxa, vsize, sequência e avisos antes de assinar."),
         Line::from(""),
         Line::from("O arquivo assinado é gravado na mesma pasta do original, com `assinado-`."),
     ];
