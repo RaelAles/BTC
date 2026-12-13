@@ -109,8 +109,8 @@ mod testes {
         // Zeros à esquerda viram '1' e voltam.
         assert_eq!(codificar(&[0, 0, 1]), "112");
         assert_eq!(decodificar("112").unwrap(), vec![0, 0, 1]);
-        assert_eq!(decodificar("0").is_none(), true);
-        assert_eq!(decodificar("l").is_none(), true);
+        assert!(decodificar("0").is_none());
+        assert!(decodificar("l").is_none());
     }
 
     #[test]

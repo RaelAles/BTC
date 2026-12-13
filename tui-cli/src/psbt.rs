@@ -18,7 +18,6 @@ use crate::nucleo::secp::curva::Ponto;
 use crate::nucleo::segredo::Segredo;
 use crate::nucleo::tx::{OutPoint, Transacao, TxOut};
 
-
 const ENDURECIDO: u32 = 0x8000_0000;
 
 /* ------------------------------------------------------------------ tipos */
@@ -141,7 +140,11 @@ fn fp_da_xpub(xpub: &Xpub) -> [u8; 4] {
 
 fn indices_do_texto(path: &str) -> Result<Vec<u32>, String> {
     let mut saida = Vec::new();
-    for parte in path.trim().split('/').skip(1) {
+    let mut partes = path.trim().split('/');
+    if partes.next().map(str::trim) != Some("m") {
+        return Err("caminho de conta malformado".into());
+    }
+    for parte in partes {
         let parte = parte.trim();
         if parte.is_empty() {
             return Err("caminho de conta malformado".into());
@@ -200,7 +203,7 @@ impl Carteira {
 
     fn privada(&self) -> Result<Xpriv, String> {
         let seed = bip39::frase_para_seed(&self.frase, &self.passphrase);
-        Xpriv::mestre(&seed, bip32::XPRV).ok_or_else(|| "BIP32 recusou a seed".to_string())
+        Xpriv::mestre(&seed[..], bip32::XPRV).ok_or_else(|| "BIP32 recusou a seed".to_string())
     }
 }
 
@@ -278,10 +281,7 @@ impl Classe {
 }
 
 fn classe_do_script(script: &[u8]) -> Classe {
-    if script.len() == 25
-        && script[..3] == [0x76, 0xa9, 0x14]
-        && script[23..] == [0x88, 0xac]
-    {
+    if script.len() == 25 && script[..3] == [0x76, 0xa9, 0x14] && script[23..] == [0x88, 0xac] {
         return Classe::P2pkh;
     }
     if script.len() == 23 && script[..2] == [0xa9, 0x14] && script[22] == 0x87 {
@@ -357,7 +357,9 @@ fn origens_bip32(mapa: &Mapa, campo: u8) -> Vec<Origem> {
             let mut impressao = [0u8; 4];
             impressao.copy_from_slice(&valor[..4]);
             let caminho = valor[4..]
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]))
                 .collect();
             Some(Origem {
@@ -378,13 +380,18 @@ fn origens_tap(mapa: &Mapa, campo: u8) -> Vec<Origem> {
             let mut pos = 0usize;
             let n = crate::nucleo::tx::ler_varint(valor, &mut pos)? as usize;
             pos += n * 32;
-            if pos > valor.len() || valor.len() - pos < 4 || (valor.len() - pos - 4) % 4 != 0 {
+            if pos > valor.len()
+                || valor.len() - pos < 4
+                || !(valor.len() - pos - 4).is_multiple_of(4)
+            {
                 return None;
             }
             let mut impressao = [0u8; 4];
             impressao.copy_from_slice(&valor[pos..pos + 4]);
             let caminho = valor[pos + 4..]
-                .chunks_exact(4)
+                .as_chunks::<4>()
+                .0
+                .iter()
                 .map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]))
                 .collect();
             Some(Origem {
@@ -647,8 +654,7 @@ fn prevout(psbt: &Psbt, i: usize) -> Result<(TxOut, bool), String> {
         let outpoint = &psbt.tx.entradas[i].anterior;
         if tx.txid() != outpoint.txid {
             return Err(
-                "uma entrada: non_witness_utxo não corresponde ao txid; PSBT inconsistente."
-                    .into(),
+                "uma entrada: non_witness_utxo não corresponde ao txid; PSBT inconsistente.".into(),
             );
         }
         let saida = tx
@@ -1006,20 +1012,28 @@ pub fn aux_do_sistema() -> [u8; 32] {
     *crate::nucleo::entropia::do_sistema()
 }
 
-/// Aceita o arquivo PSBT em base64 ou em hexadecimal.
+/// Aceita o arquivo PSBT em base64, hexadecimal ou no formato binário do
+/// BIP174 (`psbt\xff…`).
 pub fn decodificar_arquivo(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    // O `.psbt` canônico do BIP174 é binário; o seletor de arquivo entrega os
+    // bytes crus, então este atalho evita recusar o formato que a rede usa.
+    if bytes.starts_with(b"psbt\xff") {
+        return Ok(bytes.to_vec());
+    }
     let texto = std::str::from_utf8(bytes)
-        .map_err(|_| "o arquivo PSBT não é texto (base64 ou hex)".to_string())?;
+        .map_err(|_| "o arquivo PSBT não é texto (base64 ou hex) nem binário psbt".to_string())?;
     let compacto: String = texto.chars().filter(|c| !c.is_whitespace()).collect();
     if compacto.is_empty() {
         return Err("o arquivo PSBT está vazio.".into());
     }
-    if compacto.len() % 2 == 0 && compacto.bytes().all(|b| b.is_ascii_hexdigit()) {
-        crate::nucleo::base64::decodificar_hex(&compacto)
-            .ok_or_else(|| "não foi possível decodificar o arquivo como PSBT (hex inválido).".to_string())
+    if compacto.len().is_multiple_of(2) && compacto.bytes().all(|b| b.is_ascii_hexdigit()) {
+        crate::nucleo::base64::decodificar_hex(&compacto).ok_or_else(|| {
+            "não foi possível decodificar o arquivo como PSBT (hex inválido).".to_string()
+        })
     } else {
-        crate::nucleo::base64::decodificar_base64(&compacto)
-            .ok_or_else(|| "não foi possível decodificar o arquivo como PSBT (base64 inválido).".to_string())
+        crate::nucleo::base64::decodificar_base64(&compacto).ok_or_else(|| {
+            "não foi possível decodificar o arquivo como PSBT (base64 inválido).".to_string()
+        })
     }
 }
 
@@ -1029,7 +1043,17 @@ mod testes {
 
     #[test]
     fn o_tipo_so_existe_para_os_scripts_do_contrato() {
-        assert_eq!(classe_do_script(&[0x00, 0x14].iter().chain(&[0u8; 20]).copied().collect::<Vec<_>>()).tipo(), Some(Tipo::P2wpkh));
+        assert_eq!(
+            classe_do_script(
+                &[0x00, 0x14]
+                    .iter()
+                    .chain(&[0u8; 20])
+                    .copied()
+                    .collect::<Vec<_>>()
+            )
+            .tipo(),
+            Some(Tipo::P2wpkh)
+        );
         let p2wsh: Vec<u8> = [&[0x00u8, 0x20][..], &[0u8; 32]].concat();
         assert!(classe_do_script(&p2wsh).tipo().is_none());
         let op_return = [0x6au8, 0x01, 0x00];
@@ -1061,10 +1085,10 @@ mod testes {
             origem_declarada: false,
             path: None,
         };
-        let uma = estimar_vsize(&[entrada(Tipo::P2wpkh)], &[saida.clone()]);
+        let uma = estimar_vsize(&[entrada(Tipo::P2wpkh)], std::slice::from_ref(&saida));
         let duas = estimar_vsize(
             &[entrada(Tipo::P2wpkh), entrada(Tipo::P2wpkh)],
-            &[saida.clone()],
+            std::slice::from_ref(&saida),
         );
         assert!(duas > uma);
         // P2PKH pesa mais que P2WPKH na mesma transação.
@@ -1074,7 +1098,10 @@ mod testes {
 
     #[test]
     fn caminho_vira_texto_do_bip32() {
-        assert_eq!(path_text(&[ENDURECIDO | 84, ENDURECIDO, ENDURECIDO, 0, 7]), "m/84'/0'/0'/0/7");
+        assert_eq!(
+            path_text(&[ENDURECIDO | 84, ENDURECIDO, ENDURECIDO, 0, 7]),
+            "m/84'/0'/0'/0/7"
+        );
     }
 
     #[test]

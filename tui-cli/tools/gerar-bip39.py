@@ -3,7 +3,7 @@
 
 Ferramenta de desenvolvimento. As listas ficam em tests/data/bip39/*.txt,
 copiadas verbatim de https://github.com/bitcoin/bips/tree/master/bip-0039, e
-o teste `tests/bip39_integracao.rs` confere o sha256 de cada uma antes de
+o teste `tests/bip39_bip32_endereco.rs` confere o sha256 de cada uma antes de
 usar. A tabela gerada é dado commitado no repositório.
 
 Cada idioma gera dois arrays:
@@ -49,7 +49,7 @@ def main():
     print("//!")
     print("//! Fonte: https://github.com/bitcoin/bips/tree/master/bip-0039")
     print("//! Gerador: tui-cli/tools/gerar-bip39.py")
-    print("//! sha256 de cada arquivo (conferido em tests/bip39_integracao.rs):")
+    print("//! sha256 de cada arquivo (conferido em tests/bip39_bip32_endereco.rs):")
     hashes = []
     for _, nome in IDIOMAS:
         dados = open(os.path.join(raiz, nome + ".txt"), "rb").read()

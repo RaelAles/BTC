@@ -17,11 +17,19 @@ fn base58_e_base58check_iguais_ao_crate() {
     for tamanho in 0..=80usize {
         let bytes: Vec<u8> = (0..tamanho).map(|_| (proximo() & 0xff) as u8).collect();
         let nosso = codificar(&bytes);
-        assert_eq!(nosso, bitcoin::base58::encode(&bytes), "base58, {tamanho} bytes");
+        assert_eq!(
+            nosso,
+            bitcoin::base58::encode(&bytes),
+            "base58, {tamanho} bytes"
+        );
         assert_eq!(decodificar(&nosso).unwrap(), bytes);
 
         let nosso = codificar_check(&bytes);
-        assert_eq!(nosso, bitcoin::base58::encode_check(&bytes), "base58check, {tamanho} bytes");
+        assert_eq!(
+            nosso,
+            bitcoin::base58::encode_check(&bytes),
+            "base58check, {tamanho} bytes"
+        );
         assert_eq!(decodificar_check(&nosso).unwrap(), bytes);
     }
 }

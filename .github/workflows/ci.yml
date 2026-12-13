@@ -65,10 +65,21 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Toolchain estável
-        run: rustup toolchain install stable --profile minimal --no-self-update && rustup default stable
+        run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy --no-self-update && rustup default stable
+
+      - name: Formatação
+        run: cargo fmt --check --manifest-path tui-cli/Cargo.toml
+
+      - name: Clippy
+        run: cargo clippy --locked --all-targets --manifest-path tui-cli/Cargo.toml -- -D warnings
 
       - name: Testes do assinador em terminal
         run: cargo test --locked --manifest-path tui-cli/Cargo.toml
+
+      # Os testes em debug pegam estouro de aritmética; em release a mesma
+      # conta dá a volta. Rodar uma vez em release cobre os dois perfis.
+      - name: Testes em release
+        run: cargo test --locked --release --manifest-path tui-cli/Cargo.toml
 
       # O binário não leva código de terceiro: a árvore de dependências
       # normais tem de ser só o próprio crate. Os juízes dos testes

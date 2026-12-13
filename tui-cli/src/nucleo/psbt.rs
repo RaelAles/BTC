@@ -24,8 +24,8 @@ const MARCA: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
 
 /// Campos que o finalizador apaga depois de gerar os campos finais.
 const APAGAR_AO_FINALIZAR: &[u8] = &[
-    0x02, 0x03, 0x04, 0x05, 0x06, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x11, 0x12, 0x13, 0x14, 0x15,
-    0x16, 0x17, 0x18,
+    0x02, 0x03, 0x04, 0x05, 0x06, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16,
+    0x17, 0x18,
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -89,11 +89,13 @@ impl Mapa {
             if tamanho == 0 {
                 return Ok(mapa);
             }
-            let tamanho = tamanho as usize;
-            if *pos + tamanho > bytes.len() {
+            let Ok(tamanho) = usize::try_from(tamanho) else {
                 return Err("PSBT truncado ou incompleto".into());
-            }
-            let chave = bytes[*pos..*pos + tamanho].to_vec();
+            };
+            let Some(trecho) = ler_trecho(bytes, *pos, tamanho) else {
+                return Err("PSBT truncado ou incompleto".into());
+            };
+            let chave = trecho.to_vec();
             *pos += tamanho;
             if chave.is_empty() {
                 return Err("PSBT inválido: chave vazia em um mapa".into());
@@ -101,11 +103,14 @@ impl Mapa {
             if mapa.campos.iter().any(|c| c.chave == chave) {
                 return Err("PSBT inválido: chave repetida em um mapa".into());
             }
-            let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")? as usize;
-            if *pos + tamanho > bytes.len() {
+            let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")?;
+            let Ok(tamanho) = usize::try_from(tamanho) else {
                 return Err("PSBT truncado ou incompleto".into());
-            }
-            let valor = bytes[*pos..*pos + tamanho].to_vec();
+            };
+            let Some(trecho) = ler_trecho(bytes, *pos, tamanho) else {
+                return Err("PSBT truncado ou incompleto".into());
+            };
+            let valor = trecho.to_vec();
             *pos += tamanho;
             mapa.campos.push(Campo { chave, valor });
         }
@@ -133,6 +138,11 @@ pub struct Psbt {
 
 /* --------------------------------------------------------------- utilidades */
 
+/// Fatia `bytes[pos..pos + n]`, devolvendo `None` em vez de estourar.
+fn ler_trecho(bytes: &[u8], pos: usize, n: usize) -> Option<&[u8]> {
+    bytes.get(pos..pos.checked_add(n)?)
+}
+
 fn pubkey_valida(bytes: &[u8]) -> bool {
     matches!(bytes.len(), 33 | 65)
         && (bytes[0] == 0x02 || bytes[0] == 0x03 || bytes[0] == 0x04)
@@ -144,7 +154,7 @@ fn pubkey_valida(bytes: &[u8]) -> bool {
 }
 
 fn caminho_valido(valor: &[u8]) -> bool {
-    valor.len() >= 4 && (valor.len() - 4) % 4 == 0
+    valor.len() >= 4 && (valor.len() - 4).is_multiple_of(4)
 }
 
 /// Valor de `tap_bip32_derivation`: quantidade de hashes de folha, os hashes,
@@ -176,10 +186,13 @@ fn testemunha_valida(valor: &[u8]) -> bool {
         let Some(n) = ler_varint(valor, &mut pos) else {
             return false;
         };
-        if n == 0 || pos + n as usize > valor.len() {
+        let Ok(n) = usize::try_from(n) else {
+            return false;
+        };
+        if n == 0 || ler_trecho(valor, pos, n).is_none() {
             return false;
         }
-        pos += n as usize;
+        pos += n;
     }
     pos == valor.len()
 }
@@ -259,7 +272,9 @@ fn validar_mapa(mapa: &Mapa, escopo: &str) -> Result<(), String> {
                 }
                 0x04 | 0x05 | 0x07 | 0x09 => {
                     if !acoplado.is_empty() {
-                        return Err(format!("PSBT inválido: o campo {tipo:#04x} não leva dado na chave"));
+                        return Err(format!(
+                            "PSBT inválido: o campo {tipo:#04x} não leva dado na chave"
+                        ));
                     }
                 }
                 0x06 => {
@@ -321,17 +336,17 @@ fn validar_mapa(mapa: &Mapa, escopo: &str) -> Result<(), String> {
                         return Err("PSBT inválido: tap_bip32_derivation malformada".into());
                     }
                 }
-                0x17 | 0x18 => {
-                    if !acoplado.is_empty() || valor.len() != 32 {
-                        return Err("PSBT inválido: chave de 32 bytes malformada".into());
-                    }
+                0x17 | 0x18 if (!acoplado.is_empty() || valor.len() != 32) => {
+                    return Err("PSBT inválido: chave de 32 bytes malformada".into());
                 }
                 _ => {}
             },
             _ => match tipo {
                 0x00 | 0x01 => {
                     if !acoplado.is_empty() {
-                        return Err(format!("PSBT inválido: o campo {tipo:#04x} não leva dado na chave"));
+                        return Err(format!(
+                            "PSBT inválido: o campo {tipo:#04x} não leva dado na chave"
+                        ));
                     }
                 }
                 0x02 => {
@@ -354,10 +369,8 @@ fn validar_mapa(mapa: &Mapa, escopo: &str) -> Result<(), String> {
                         return Err("PSBT inválido: tap_tree não leva dado na chave".into());
                     }
                 }
-                0x07 => {
-                    if acoplado.len() != 32 || !derivacao_tap_valida(valor) {
-                        return Err("PSBT inválido: tap_bip32_derivation malformada".into());
-                    }
+                0x07 if (acoplado.len() != 32 || !derivacao_tap_valida(valor)) => {
+                    return Err("PSBT inválido: tap_bip32_derivation malformada".into());
                 }
                 _ => {}
             },
@@ -394,10 +407,15 @@ pub fn ler(bytes: &[u8]) -> Result<Psbt, String> {
         return Err("PSBT inválido: a transação não assinada tem bytes extras".into());
     }
     if !tx.testemunhas.is_empty() {
-        return Err("a transação não assinada veio no formato witness; PSBT v0 exige o formato antigo".into());
+        return Err(
+            "a transação não assinada veio no formato witness; PSBT v0 exige o formato antigo"
+                .into(),
+        );
     }
     if tx.entradas.iter().any(|e| !e.script_sig.is_empty()) {
-        return Err("a transação não assinada veio com scriptSig; PSBT v0 exige scriptSig vazio".into());
+        return Err(
+            "a transação não assinada veio com scriptSig; PSBT v0 exige scriptSig vazio".into(),
+        );
     }
 
     let mut entradas = Vec::with_capacity(tx.entradas.len());
@@ -453,7 +471,9 @@ impl Psbt {
         }
         // A marca psbt\xff em base64 começa sempre por "cHNidP8"; uma
         // sequência só hexadecimal é a outra forma.
-        let bytes = if compacto.len() % 2 == 0 && compacto.bytes().all(|b| b.is_ascii_hexdigit()) {
+        let bytes = if compacto.len().is_multiple_of(2)
+            && compacto.bytes().all(|b| b.is_ascii_hexdigit())
+        {
             decodificar_hex(&compacto)
         } else {
             decodificar_base64(&compacto)
@@ -534,13 +554,19 @@ fn script_p2wpkh(pubkey: &[u8; 33]) -> Vec<u8> {
 fn tipo_de_sighash(mapa: &Mapa, tipo: Tipo) -> Result<u32, String> {
     match mapa.simples(0x03) {
         Some(valor) => valor_u32(valor).ok_or("sighash_type com tamanho errado".into()),
-        None => Ok(if tipo == Tipo::P2tr { 0x00 } else { sighash::ALL }),
+        None => Ok(if tipo == Tipo::P2tr {
+            0x00
+        } else {
+            sighash::ALL
+        }),
     }
 }
 
 fn entradas_ja_assinadas(psbt: &Psbt) -> bool {
     psbt.entradas.iter().any(|mapa| {
-        mapa.simples(0x02).is_some() || mapa.simples(0x07).is_some() || mapa.simples(0x08).is_some()
+        mapa.simples(0x02).is_some()
+            || mapa.simples(0x07).is_some()
+            || mapa.simples(0x08).is_some()
             || mapa.simples(0x13).is_some()
     })
 }
@@ -556,15 +582,43 @@ where
     F: FnMut(usize) -> Result<[u8; 32], String>,
 {
     if entradas_ja_assinadas(psbt) {
-        return Err("este PSBT já tem assinatura (parcial ou final); o cofre só assina PSBT sem assinatura".into());
+        return Err(
+            "este PSBT já tem assinatura (parcial ou final); o cofre só assina PSBT sem assinatura"
+                .into(),
+        );
     }
     let prevouts = psbt.prevouts()?;
 
+    // Primeiro laço: só valida e assina em memória. Nada é escrito no PSBT
+    // antes de todas as entradas passarem, para uma falha na última não
+    // deixar as anteriores finalizadas pela metade.
+    enum Finalizada {
+        Taproot {
+            indice: usize,
+            assinatura: Vec<u8>,
+            testemunha: Vec<u8>,
+        },
+        Ecdsa {
+            indice: usize,
+            publica: [u8; 33],
+            der: Vec<u8>,
+            derivacao: Vec<u8>,
+            testemunha: Vec<u8>,
+            redeem: Option<Vec<u8>>,
+            script_final: Vec<u8>,
+            usa_testemunha: bool,
+        },
+    }
+
+    let mut finalizadas = Vec::with_capacity(chaves.len());
     for chave in chaves {
         let indice = chave.indice;
         let mapa = psbt
             .entradas
-            .get_mut(indice)
+            .get(indice)
+            .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
+        let prevout = prevouts
+            .get(indice)
             .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
         let tipo = tipo_de_sighash(mapa, chave.tipo)?;
 
@@ -579,7 +633,6 @@ where
                     "entrada {indice}: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido"
                 ));
             }
-            let prevout = &prevouts[indice];
             if prevout.1.len() != 34 || prevout.1[0] != 0x51 || prevout.1[1] != 0x20 {
                 return Err(format!("entrada {indice}: o UTXO não é uma saída Taproot"));
             }
@@ -594,11 +647,10 @@ where
             let x = par
                 .x_apenas()
                 .ok_or_else(|| format!("entrada {indice}: chave interna inválida"))?;
+            let tweak = Fn::de_bytes(&super::hash::tagged_hash("TapTweak", &x))
+                .ok_or_else(|| format!("entrada {indice}: tweak inválido"))?;
             let saida = par
-                .ajustar(
-                    &Fn::de_bytes(&super::hash::tagged_hash("TapTweak", &x))
-                        .ok_or_else(|| format!("entrada {indice}: tweak inválido"))?,
-                )
+                .ajustar(&tweak)
                 .com_y_par()
                 .ok_or_else(|| format!("entrada {indice}: chave de saída inválida"))?;
             if saida.x_apenas().map(|x| x.to_vec()) != Some(prevout.1[2..].to_vec()) {
@@ -612,27 +664,18 @@ where
             } else {
                 chave.segredo
             };
-            let tweak = Fn::de_bytes(&super::hash::tagged_hash("TapTweak", &x))
-                .ok_or_else(|| format!("entrada {indice}: tweak inválido"))?;
             let ajustada = base.somar(&tweak);
             let assinatura = assinatura::schnorr_assinar(&digest, &ajustada, &aux(indice)?)
                 .ok_or_else(|| format!("entrada {indice}: falha ao assinar no Taproot"))?;
 
-            mapa.definir_simples(0x13, assinatura.to_vec());
-            mapa.definir_simples(0x17, x.to_vec());
-            let mut derivacao = vec![0x00];
-            derivacao.extend_from_slice(&chave.impressao);
-            derivacao.extend_from_slice(&bytes_do_caminho(&chave.caminho));
-            mapa.definir({
-                let mut chave_mapa = vec![0x16];
-                chave_mapa.extend_from_slice(&x);
-                chave_mapa
-            }, derivacao);
-            mapa.definir_simples(0x07, Vec::new());
             let mut testemunha = escrever_varint(1);
             testemunha.extend(escrever_varint(assinatura.len() as u64));
             testemunha.extend_from_slice(&assinatura);
-            mapa.definir_simples(0x08, testemunha);
+            finalizadas.push(Finalizada::Taproot {
+                indice,
+                assinatura: assinatura.to_vec(),
+                testemunha,
+            });
         } else {
             if tipo != sighash::ALL {
                 return Err(format!(
@@ -647,7 +690,6 @@ where
                     "entrada {indice}: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido"
                 ));
             }
-            let prevout = &prevouts[indice];
             let (script_code, eh_segwit) = match chave.tipo {
                 Tipo::P2pkh => (prevout.1.clone(), false),
                 Tipo::P2shP2wpkh | Tipo::P2wpkh => (script_p2pkh(&chave.publica), true),
@@ -691,24 +733,8 @@ where
             let mut der = assinatura::der_codificar(&assinatura);
             der.push(tipo as u8);
 
-            mapa.definir(
-                {
-                    let mut chave_mapa = vec![0x02];
-                    chave_mapa.extend_from_slice(&chave.publica);
-                    chave_mapa
-                },
-                der.clone(),
-            );
             let mut derivacao = chave.impressao.to_vec();
             derivacao.extend_from_slice(&bytes_do_caminho(&chave.caminho));
-            mapa.definir(
-                {
-                    let mut chave_mapa = vec![0x06];
-                    chave_mapa.extend_from_slice(&chave.publica);
-                    chave_mapa
-                },
-                derivacao,
-            );
 
             let testemunha = {
                 let mut t = escrever_varint(2);
@@ -719,29 +745,94 @@ where
                 t
             };
 
-            match chave.tipo {
+            let (redeem, script_final) = match chave.tipo {
                 Tipo::P2pkh => {
                     let mut script = push_dados(&der);
                     script.extend(push_dados(&chave.publica));
-                    mapa.definir_simples(0x07, script);
+                    (None, script)
                 }
                 Tipo::P2shP2wpkh => {
                     let redeem = script_p2wpkh(&chave.publica);
-                    mapa.definir_simples(0x04, redeem.clone());
-                    mapa.definir_simples(0x07, push_dados(&redeem));
-                    mapa.definir_simples(0x08, testemunha);
+                    (Some(redeem.clone()), push_dados(&redeem))
                 }
-                Tipo::P2wpkh => {
-                    mapa.definir_simples(0x07, Vec::new());
-                    mapa.definir_simples(0x08, testemunha);
-                }
+                Tipo::P2wpkh => (None, Vec::new()),
                 Tipo::P2tr => unreachable!(),
-            }
-        }
+            };
 
-        // Os campos parciais caem: o PSBT finalizado leva só UTXO + finais.
-        for tipo in APAGAR_AO_FINALIZAR {
-            mapa.remover(*tipo);
+            finalizadas.push(Finalizada::Ecdsa {
+                indice,
+                publica: chave.publica,
+                der,
+                derivacao,
+                testemunha,
+                redeem,
+                script_final,
+                usa_testemunha: chave.tipo != Tipo::P2pkh,
+            });
+        }
+    }
+
+    // Segundo laço: tudo validado, agora escreve.
+    for finalizada in finalizadas {
+        match finalizada {
+            Finalizada::Taproot {
+                indice,
+                assinatura,
+                testemunha,
+            } => {
+                let mapa = psbt
+                    .entradas
+                    .get_mut(indice)
+                    .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
+                mapa.definir_simples(0x13, assinatura);
+                mapa.definir_simples(0x07, Vec::new());
+                mapa.definir_simples(0x08, testemunha);
+                for tipo in APAGAR_AO_FINALIZAR {
+                    mapa.remover(*tipo);
+                }
+            }
+            Finalizada::Ecdsa {
+                indice,
+                publica,
+                der,
+                derivacao,
+                testemunha,
+                redeem,
+                script_final,
+                usa_testemunha,
+            } => {
+                let mapa = psbt
+                    .entradas
+                    .get_mut(indice)
+                    .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
+                mapa.definir(
+                    {
+                        let mut chave_mapa = vec![0x02];
+                        chave_mapa.extend_from_slice(&publica);
+                        chave_mapa
+                    },
+                    der,
+                );
+                mapa.definir(
+                    {
+                        let mut chave_mapa = vec![0x06];
+                        chave_mapa.extend_from_slice(&publica);
+                        chave_mapa
+                    },
+                    derivacao,
+                );
+                if let Some(redeem) = redeem {
+                    mapa.definir_simples(0x04, redeem);
+                }
+                mapa.definir_simples(0x07, script_final);
+                if usa_testemunha {
+                    mapa.definir_simples(0x08, testemunha);
+                }
+                // Os campos parciais caem: o PSBT finalizado leva só UTXO + finais.
+                for tipo in APAGAR_AO_FINALIZAR {
+                    mapa.remover(*tipo);
+                }
+            }
         }
     }
     Ok(())
@@ -764,7 +855,8 @@ pub fn transacao_final(psbt: &Psbt) -> Result<Transacao, String> {
         if final_script.is_none() && final_testemunha.is_none() {
             return Err(format!("entrada {i}: não está finalizada"));
         }
-        let eh_segwit = prevout.script.first() == Some(&0x00) || prevout.script.first() == Some(&0x51);
+        let eh_segwit =
+            prevout.script.first() == Some(&0x00) || prevout.script.first() == Some(&0x51);
         let eh_p2sh = prevout.script.first() == Some(&0xa9) && prevout.script.len() == 23;
 
         let script_sig = final_script.map(|v| v.to_vec()).unwrap_or_default();
@@ -773,11 +865,14 @@ pub fn transacao_final(psbt: &Psbt) -> Result<Transacao, String> {
             let mut pos = 0usize;
             let itens = ler_varint(valor, &mut pos).ok_or("testemunha final inválida")?;
             for _ in 0..itens {
-                let n = ler_varint(valor, &mut pos).ok_or("testemunha final inválida")? as usize;
-                if pos + n > valor.len() {
+                let n = ler_varint(valor, &mut pos).ok_or("testemunha final inválida")?;
+                let Ok(n) = usize::try_from(n) else {
                     return Err(format!("entrada {i}: testemunha final truncada"));
-                }
-                pilha.push(valor[pos..pos + n].to_vec());
+                };
+                let Some(dado) = ler_trecho(valor, pos, n) else {
+                    return Err(format!("entrada {i}: testemunha final truncada"));
+                };
+                pilha.push(dado.to_vec());
                 pos += n;
             }
         }
@@ -801,8 +896,16 @@ pub fn transacao_final(psbt: &Psbt) -> Result<Transacao, String> {
 /// Taxa em satoshis: entradas menos saídas.
 pub fn taxa(psbt: &Psbt) -> Result<u64, String> {
     let prevouts = psbt.prevouts()?;
-    let entradas: u64 = prevouts.iter().map(|p| p.0).sum();
-    let saidas: u64 = psbt.tx.saidas.iter().map(|s| s.valor).sum();
+    let entradas = prevouts.iter().try_fold(0u64, |total, p| {
+        total
+            .checked_add(p.0)
+            .ok_or_else(|| "as entradas somam mais que o limite representável".to_string())
+    })?;
+    let saidas = psbt.tx.saidas.iter().try_fold(0u64, |total, s| {
+        total
+            .checked_add(s.valor)
+            .ok_or_else(|| "as saídas somam mais que o limite representável".to_string())
+    })?;
     entradas
         .checked_sub(saidas)
         .ok_or_else(|| "as saídas somam mais que as entradas".to_string())
@@ -820,12 +923,14 @@ pub fn digest_da_entrada(psbt: &Psbt, indice: usize, tipo: Tipo) -> Option<[u8; 
     let tipo_sighash = tipo_de_sighash(mapa, tipo).ok()?;
     match tipo {
         Tipo::P2tr => sighash::taproot(&psbt.tx, indice, &prevouts, tipo_sighash as u8),
-        Tipo::P2pkh => Some(sighash::legado(&psbt.tx, indice, &prevouts[indice].1, tipo_sighash)),
+        Tipo::P2pkh => Some(sighash::legado(
+            &psbt.tx,
+            indice,
+            &prevouts[indice].1,
+            tipo_sighash,
+        )),
         _ => {
-            let chave = mapa
-                .do_tipo(0x06)
-                .first()
-                .map(|c| c.chave[1..].to_vec())?;
+            let chave = mapa.do_tipo(0x06).first().map(|c| c.chave[1..].to_vec())?;
             let mut pubkey = [0u8; 33];
             if chave.len() != 33 {
                 return None;
@@ -847,7 +952,10 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
     let Ok(prevouts) = psbt.prevouts() else {
         return false;
     };
-    let mapa = &psbt.entradas[indice];
+    let mapa = match psbt.entradas.get(indice) {
+        Some(mapa) => mapa,
+        None => return false,
+    };
     let fonte = if tipo == Tipo::P2pkh { 0x07 } else { 0x08 };
     let (assinatura, pubkey) = match mapa.simples(fonte) {
         Some(script) if fonte == 0x07 => {
@@ -878,11 +986,14 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
                 let Some(n) = ler_varint(testemunha, &mut pos) else {
                     return false;
                 };
-                let Some(dado) = testemunha.get(pos..pos + n as usize) else {
+                let Ok(n) = usize::try_from(n) else {
+                    return false;
+                };
+                let Some(dado) = ler_trecho(testemunha, pos, n) else {
                     return false;
                 };
                 itens_lidos.push(dado.to_vec());
-                pos += n as usize;
+                pos += n;
             }
             (itens_lidos[0].clone(), itens_lidos[1].clone())
         }
@@ -902,16 +1013,23 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
         return false;
     }
     pubkey33.copy_from_slice(&pubkey);
+    let Some(prevout) = prevouts.get(indice) else {
+        return false;
+    };
     let digest = match tipo {
-        Tipo::P2pkh => sighash::legado(&psbt.tx, indice, &prevouts[indice].1, tipo_sighash),
-        _ => sighash::segwit_v0(
-            &psbt.tx,
-            indice,
-            &script_p2pkh(&pubkey33),
-            prevouts[indice].0,
-            tipo_sighash,
-        )
-        .unwrap_or_default(),
+        Tipo::P2pkh => sighash::legado(&psbt.tx, indice, &prevout.1, tipo_sighash),
+        _ => {
+            let Some(digest) = sighash::segwit_v0(
+                &psbt.tx,
+                indice,
+                &script_p2pkh(&pubkey33),
+                prevout.0,
+                tipo_sighash,
+            ) else {
+                return false;
+            };
+            digest
+        }
     };
     assinatura::verificar(&digest, &ponto, &parsed)
 }
@@ -921,7 +1039,10 @@ pub fn verificar_final_schnorr(psbt: &Psbt, indice: usize) -> bool {
     let Ok(prevouts) = psbt.prevouts() else {
         return false;
     };
-    let mapa = &psbt.entradas[indice];
+    let mapa = match psbt.entradas.get(indice) {
+        Some(mapa) => mapa,
+        None => return false,
+    };
     let Some(testemunha) = mapa.simples(0x08) else {
         return false;
     };
@@ -935,7 +1056,10 @@ pub fn verificar_final_schnorr(psbt: &Psbt, indice: usize) -> bool {
     let Some(n) = ler_varint(testemunha, &mut pos) else {
         return false;
     };
-    let Some(sig) = testemunha.get(pos..pos + n as usize) else {
+    let Ok(n) = usize::try_from(n) else {
+        return false;
+    };
+    let Some(sig) = ler_trecho(testemunha, pos, n) else {
         return false;
     };
     if sig.len() != 64 {
@@ -946,7 +1070,10 @@ pub fn verificar_final_schnorr(psbt: &Psbt, indice: usize) -> bool {
     let Some(digest) = sighash::taproot(&psbt.tx, indice, &prevouts, 0x00) else {
         return false;
     };
-    let script = &prevouts[indice].1;
+    let Some(prevout) = prevouts.get(indice) else {
+        return false;
+    };
+    let script = &prevout.1;
     if script.len() != 34 {
         return false;
     }
@@ -960,10 +1087,30 @@ pub fn script_da_saida(psbt: &Psbt, indice: usize) -> Vec<u8> {
     psbt.tx.saidas[indice].script.clone()
 }
 
-
 /// Identificador do PSBT finalizado, útil para comparar arquivos.
 pub fn impressao(psbt: &Psbt) -> String {
     let hash = sha256(&psbt.escrever());
     hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn mapa_com_tamanho_hostil_nao_entra_em_panico() {
+        // `0xff` + oito bytes manda `ler_varint` para u64::MAX; a soma com a
+        // posição não pode estourar nem no mapa nem no valor.
+        let mut bytes = MARCA.to_vec();
+        bytes.extend_from_slice(&[0xff; 9]);
+        assert!(ler(&bytes).is_err());
+    }
+
+    #[test]
+    fn testemunha_com_tamanho_hostil_nao_entra_em_panico() {
+        // Um item válido e, depois dele, um comprimento de u64::MAX.
+        let mut valor = vec![0x01];
+        valor.extend_from_slice(&[0xff; 9]);
+        assert!(!testemunha_valida(&valor));
+    }
+}

@@ -5,17 +5,17 @@ mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
 botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
 são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::nucleo::bip39::Idioma;
 use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, LANCAMENTOS};
 use cofre_tui::contas::Derivada;
+use cofre_tui::nucleo::bip39::Idioma;
+use cofre_tui::nucleo::segredo::Segredo as Zeroizing;
+use cofre_tui::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
 use cofre_tui::ui::{self, Acao};
 use cofre_tui::{contas, entropia, tema};
-use cofre_tui::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
-use cofre_tui::nucleo::segredo::Segredo as Zeroizing;
 
 const LARGURA: u16 = 100;
 const ALTURA: u16 = 30;
@@ -84,18 +84,11 @@ fn corpo_do_card() -> Rect {
 
 /// Primeira célula de `agulha` dentro de `area`: o texto é desenhado célula a
 /// célula, então o índice do caractere é a coluna na tela.
-fn posicao_de(
-    terminal: &Terminal<TestBackend>,
-    area: Rect,
-    agulha: &str,
-) -> Option<Position> {
+fn posicao_de(terminal: &Terminal<TestBackend>, area: Rect, agulha: &str) -> Option<Position> {
     for y in area.y..area.y + area.height {
         let linha = texto(terminal, Rect::new(area.x, y, area.width, 1));
         if let Some(i) = linha.find(agulha) {
-            return Some(Position::new(
-                area.x + linha[..i].chars().count() as u16,
-                y,
-            ));
+            return Some(Position::new(area.x + linha[..i].chars().count() as u16, y));
         }
     }
     None
@@ -713,7 +706,10 @@ fn o_ideograma_ocupa_duas_colunas_e_a_metade_direita_fica_vazia() {
         .chars()
         .filter(|c| largura_de(*c) == 2)
         .collect();
-    assert!(largos.is_empty(), "ideograma na tela de entropia: {largos:?}");
+    assert!(
+        largos.is_empty(),
+        "ideograma na tela de entropia: {largos:?}"
+    );
 }
 
 #[test]
@@ -2647,11 +2643,7 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         "o troco também entra"
     );
     let taxa = posicao_de(&terminal, conteudo(), "-0.00010000").expect("taxa na revisão");
-    assert_eq!(
-        cor_da_celula(&terminal, taxa),
-        t.error,
-        "a taxa também sai"
-    );
+    assert_eq!(cor_da_celula(&terminal, taxa), t.error, "a taxa também sai");
     assert_ne!(t.success, t.error, "os dois papéis têm tons distintos");
 
     fs::remove_dir_all(dir).expect("limpeza");
