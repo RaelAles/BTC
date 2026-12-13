@@ -23,8 +23,9 @@
 use crate::app::{Aba, App, CampoImportacao, Fonte, Tela, LANCAMENTOS, PALAVRAS};
 use crate::tema::Tema;
 use bip39::Language;
-use ratatui::prelude::*;
-use ratatui::widgets::{Paragraph, Wrap};
+use crate::tela::{
+    Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
+};
 
 /// Coluna do menu. Cabe o rótulo mais longo com o marcador e o respiro.
 pub const LARGURA_MENU: u16 = 18;
@@ -916,7 +917,7 @@ fn escrever(f: &mut Frame, area: Rect, y: u16, altura: u16, linhas: Vec<Line>, t
     );
 }
 
-fn metadado(texto: String, t: &Tema) -> Line<'static> {
+fn metadado(texto: String, t: &Tema) -> Line {
     Line::from(Span::styled(texto, Style::new().fg(t.dim)))
 }
 
@@ -1196,7 +1197,7 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 fn quebrar(texto: &str, largura: u16) -> Vec<String> {
     quebrar_estilos(vec![Line::from(texto.to_string())], largura)
         .into_iter()
-        .map(|linha| linha.spans.iter().map(|s| s.content.as_ref()).collect())
+        .map(|linha| linha.spans.iter().map(|s| s.content.as_str()).collect())
         .collect()
 }
 
@@ -1276,7 +1277,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 
 /// Cabeçalho de seção da tela Chave, no desenho da tela “chave” do Cofre:
 /// `##` em `--dim` e o título em `--fg-weak`.
-fn secao(linhas: &mut Vec<Line<'static>>, titulo: &str, t: &Tema) {
+fn secao(linhas: &mut Vec<Line>, titulo: &str, t: &Tema) {
     linhas.push(Line::from(vec![
         Span::styled("## ", Style::new().fg(t.dim)),
         Span::styled(titulo.to_string(), Style::new().fg(t.fg_weak)),
@@ -1286,7 +1287,7 @@ fn secao(linhas: &mut Vec<Line<'static>>, titulo: &str, t: &Tema) {
 /// `bip86  <chave>`: o rótulo curto em `--dim` e a chave na cor da seção. A
 /// chave estendida quebra na largura da janela, nunca no meio de uma linha
 /// escondida.
-fn chave_da_conta(rotulo: &str, valor: &str, t: &Tema, cor: Color) -> Line<'static> {
+fn chave_da_conta(rotulo: &str, valor: &str, t: &Tema, cor: Color) -> Line {
     Line::from(vec![
         Span::styled(format!("{rotulo:<6}"), Style::new().fg(t.dim)),
         Span::styled(valor.to_string(), Style::new().fg(cor)),
@@ -1317,8 +1318,8 @@ fn largura_do_char(c: char) -> usize {
 
 /// Transforma as células (sinal + estilo) de uma linha em `Line`, juntando os
 /// sinais vizinhos de mesmo estilo num `Span`.
-fn linha_das_celulas(celulas: Vec<(char, Style)>) -> Line<'static> {
-    let mut spans: Vec<Span<'static>> = Vec::new();
+fn linha_das_celulas(celulas: Vec<(char, Style)>) -> Line {
+    let mut spans: Vec<Span> = Vec::new();
     let mut texto = String::new();
     let mut estilo = Style::new();
     for (c, s) in celulas {
@@ -1341,7 +1342,7 @@ fn linha_das_celulas(celulas: Vec<(char, Style)>) -> Line<'static> {
 /// e — quando uma palavra sozinha passa da largura — dentro dela. A tela Chave
 /// desenha estas linhas já quebradas, sem `.wrap()`: a altura que a rolagem usa
 /// é `linhas.len()`, exatamente a mesma que o desenho escreve.
-fn quebrar_estilos(linhas: Vec<Line<'static>>, largura: u16) -> Vec<Line<'static>> {
+fn quebrar_estilos(linhas: Vec<Line>, largura: u16) -> Vec<Line> {
     let largura = largura.max(1) as usize;
     let mut saida = Vec::new();
     for linha in linhas {
@@ -1374,7 +1375,7 @@ fn quebrar_estilos(linhas: Vec<Line<'static>>, largura: u16) -> Vec<Line<'static
 
 /* --------------------------------------------------------------- importar */
 
-fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line<'static> {
+fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line {
     Line::from(vec![
         Span::styled(format!("{rotulo:<10}"), Style::new().fg(t.dim)),
         Span::styled(valor, Style::new().fg(t.fg)),
@@ -1832,7 +1833,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     /* O texto da revisão é quebrado na largura antes do desenho, como na tela
     Chave, para a rolagem saber a altura exata e as setas ▲/▼ aparecerem só
     quando há conteúdo escondido. */
-    let escrever_tela = |f: &mut Frame, linhas: Vec<Line<'static>>, altura: u16| {
+    let escrever_tela = |f: &mut Frame, linhas: Vec<Line>, altura: u16| {
         let linhas = quebrar_estilos(linhas, area.width);
         let total = linhas.len() as u16;
         let rolagem = ajustar_rolagem(app, topo, altura, total);

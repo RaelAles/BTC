@@ -6,6 +6,7 @@ pub mod contas;
 pub mod entropia;
 pub mod nucleo;
 pub mod psbt;
+pub mod tela;
 pub mod tema;
 pub mod term;
 pub mod ui;
