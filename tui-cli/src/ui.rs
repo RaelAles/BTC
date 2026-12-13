@@ -454,6 +454,19 @@ fn desenhar_menu(
 /// Atalhos da tela em vigor, do mais próprio ao mais geral. A legenda é
 /// metadado: caixa normal, colchetes e `--dim`, como o resto do rodapé.
 fn atalhos(app: &App) -> Vec<&'static str> {
+    let mut lista = atalhos_da_tela(app);
+    /* O passo de página só entra na legenda quando o desenho da tela em vigor
+    mediu conteúdo além da janela (`rolagem_max`): sem o que rolar, o atalho
+    não aparece. Fica logo depois do primeiro item, que é o de navegação. */
+    if app.rolagem_max.get() > 0 {
+        let posicao = usize::from(!lista.is_empty());
+        lista.insert(posicao, "[ pgup/pgdn ] rolar");
+    }
+    lista
+}
+
+/// Atalhos próprios de cada tela, sem o de rolagem, que depende do desenho.
+fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     if app.importacao.is_some() {
         vec![
             "[ ▲ ▼ ] sugestões",
@@ -506,7 +519,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.aba == Aba::Chave {
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
-        vec!["[ ▲ ▼ ] mover", "[ pgup/pgdn ] rolar", "[ q ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ q ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
@@ -2265,12 +2278,18 @@ mod testes {
 
         app.fechar_sobre();
         app.inicial = false;
+        /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ q ] sair");
+        /* Com conteúdo medido pelo último desenho, ele entra depois do
+        primeiro item. */
+        app.rolagem_max.set(3);
         assert_eq!(
             legenda(&app, 80),
             "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ q ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
+        app.rolagem_max.set(0);
 
         app.aba = Aba::Assinar;
         assert_eq!(
