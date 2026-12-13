@@ -1411,11 +1411,11 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     acoes
 }
 
-/// Janela central com o foco no `sair`: diz o que a ferramenta faz com os
-/// dados da sessão — nada é gravado e tudo é apagado ao fechar. O texto usa a
-/// mesma coluna de leitura do Sobre, centralizado na vertical; nenhuma ação
-/// nova nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `3`
-/// e ao clique.
+/// Janela com o foco no `sair`: diz o que a ferramenta faz com os dados da
+/// sessão — nada é gravado e tudo é apagado ao fechar. O texto começa no topo
+/// e na margem esquerda, como nas telas Chave e Assinar; nenhuma ação nova
+/// nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `3` e ao
+/// clique.
 fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sair", t);
     const TEXTO: [&str; 3] = [
@@ -1423,37 +1423,23 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         "Sair apaga tudo da memória. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico da sessão deixam de existir: não há arquivo de carteira, banco de dados nem cache. O terminal, porém, guarda no scrollback o que foi desenhado, inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
         "O único arquivo que sai daqui é o PSBT assinado, gravado na pasta do original com o prefixo assinado- e só quando você pede.",
     ];
-    let largura = area.width.min(LARGURA_TEXTO);
-    let x = area.x + area.width.saturating_sub(largura) / 2;
+    /* O texto começa na terceira linha, abaixo do título e da régua, e usa a
+    largura toda da tela, à esquerda: o mesmo molde das telas Chave e Assinar.
+    A quebra é feita antes do desenho, para a rolagem e as setas ▲/▼ medirem a
+    mesma altura que o `Paragraph` escreve. */
+    let topo = area.y + 3;
     let mut linhas: Vec<Line> = Vec::new();
     for (i, paragrafo) in TEXTO.iter().enumerate() {
         if i > 0 {
             linhas.push(Line::from(""));
         }
-        for linha in quebrar(paragrafo, largura) {
-            linhas.push(Line::from(linha));
-        }
+        linhas.push(Line::from(paragrafo.to_string()));
     }
-    /* Título e régua ocupam as duas primeiras linhas; o texto é centralizado
-    no que sobra e rola dentro da janela quando não cabe, com as setas ▲/▼ do
-    lado em que ainda há conteúdo. */
-    let inicio = area.y + 2;
-    let disponivel = area.height.saturating_sub(2);
-    let altura_texto = linhas.len() as u16;
-    ajustar_rolagem(app, inicio, disponivel, altura_texto);
-    let rolagem = app.rolagem.get();
-    let topo = inicio + disponivel.saturating_sub(altura_texto) / 2;
-    /* Como no Sobre, o `Paragraph` pinta a área toda com `--fg`: o retângulo
-    para onde a janela para, senão a régua do rodapé herda a cor do texto. */
-    if disponivel > 0 {
-        let altura = (inicio + disponivel).saturating_sub(topo);
-        f.render_widget(
-            Paragraph::new(linhas)
-                .scroll((rolagem, 0))
-                .style(Style::new().fg(t.fg)),
-            Rect::new(x, topo, largura, altura),
-        );
-    }
+    let altura = (area.y + area.height).saturating_sub(topo);
+    let linhas = quebrar_estilos(linhas, area.width);
+    let total = linhas.len() as u16;
+    ajustar_rolagem(app, topo, altura, total);
+    escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
     Vec::new()
 }
 
