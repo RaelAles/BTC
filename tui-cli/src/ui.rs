@@ -100,11 +100,13 @@ pub enum Acao {
     EscolherSugestao(usize),
     ConfirmarImportacao,
     CancelarImportacao,
-    /// Abre o navegador de arquivo do PSBT.
+    /// Abre o navegador de arquivo do PSBT (ou entra na lista já à vista).
     AbrirArquivo,
     /// Entrada do navegador; o índice é o da lista em vigor.
     EntradaArquivo(usize),
-    FecharSeletor,
+    /// Sai do foco da lista: volta ao menu (ou à revisão, se ela estiver
+    /// por baixo).
+    SairDaLista,
     /// Assina o PSBT em revisão e grava na pasta do original.
     AssinarPsbt,
     /// Seta de rolagem: sobe (`-1`) ou desce (`1`) uma página, como as setas
@@ -275,8 +277,6 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
 
     if app.importacao.is_some() {
         acoes.extend(tela_importar(f, app, tela, &t));
-    } else if app.seletor.is_some() {
-        acoes.extend(tela_arquivo(f, app, tela, &t));
     } else if app.coleta.is_some() {
         acoes.extend(tela_coleta(f, app, tela, &t));
     } else if app.passfrase.is_some() {
@@ -320,8 +320,6 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
 fn tela_em_vigor(app: &App) -> Tela {
     if app.importacao.is_some() {
         Tela::Importar
-    } else if app.seletor.is_some() {
-        Tela::Arquivo
     } else if app.coleta.is_some() {
         Tela::Coleta
     } else if app.passfrase.is_some() {
@@ -401,20 +399,25 @@ fn desenhar_menu(
         coluna.height.saturating_sub(RESPIRO_V),
     );
     let abas = abas_de(interno);
-    /* Com a escolha de idioma aberta, o menu fica sem marca e sem clique: a
-    tela nova é quem responde, como a tela de idiomas do sistema. */
+    /* Com uma tela em fluxo aberta (idioma, coleta, passphrase, importação ou
+    sobre), o menu fica sem marca e sem clique: a tela nova é quem responde.
+    A lista de arquivos não é uma delas: ela mora dentro da aba Assinar, e o
+    menu continua alcançável. */
     let modal = app.idioma_pendente
         || app.idioma_escolhido.is_some()
         || app.coleta.is_some()
         || app.passfrase.is_some()
         || app.importacao.is_some()
-        || app.seletor.is_some()
         || app.sobre;
+    let foco_na_lista = app.foco_na_lista();
     for (aba, r) in &abas {
-        /* Um só item da coluna fica verde: o que está em foco. Os demais são
-        --accent, como todo controle do sistema. Nada de fundo preenchido. */
-        let em_foco = !modal && Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
-        let cor = if em_foco { t.support } else { t.accent };
+        /* Um só item da coluna fica verde: o que está em foco. Com o foco na
+        lista de arquivos, a aba em vigor continua em --support (como o item
+        de página atual do sistema), mas sem o ►, que marca onde o teclado
+        está. Os demais são --accent. Nada de fundo preenchido. */
+        let atual = Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
+        let em_foco = !modal && !foco_na_lista && atual;
+        let cor = if !modal && atual { t.support } else { t.accent };
         let marcador = if em_foco { "►" } else { " " };
         f.render_widget(
             Paragraph::new(Line::from(format!(
@@ -433,7 +436,7 @@ fn desenhar_menu(
     let sair = if !modal && y < interno.y + interno.height {
         /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
         rótulo em --support, como o item selecionado de qualquer tela. */
-        let em_foco = app.sair_em_foco();
+        let em_foco = !foco_na_lista && app.sair_em_foco();
         let marcador = if em_foco { "►" } else { " " };
         let cor = if em_foco { t.support } else { t.accent };
         f.render_widget(
@@ -473,8 +476,6 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ◄ ► ] palavras",
             "[ esc ] voltar",
         ]
-    } else if app.seletor.is_some() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
     } else if let Some(coleta) = &app.coleta {
         if coleta.fonte == Fonte::Dado {
             vec![
@@ -520,6 +521,11 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         vec!["[ ▲ ▼ ] mover", "[ q ] sair"]
+    } else if app.foco_na_lista() {
+        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ ← esc ] voltar"]
+    } else if app.seletor.is_some() {
+        /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
+        vec!["[ ▲ ▼ ] mover", "[ → enter ] arquivo", "[ q ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
@@ -1999,13 +2005,16 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 
 /* ---------------------------------------------------------------- arquivo */
 
-fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Arquivo", t);
+/// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre, mas
+/// só recebe o foco do teclado com → ou Enter no menu: aí o `►` passa da
+/// coluna para o item em foco, e ←/Esc devolvem o foco ao menu.
+fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
     let Some(sel) = app.seletor.as_ref() else {
         return acoes;
     };
+    let em_foco = sel.em_foco;
 
     escrever(
         f,
@@ -2031,11 +2040,14 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
     let mut inicio = rolagem as usize;
     /* O cursor manda quando sai da janela (setas ↑↓); a rolagem das setas
-    ▲/▼ e do PgUp/PgDn leva o cursor junto. */
-    if sel.cursor < inicio {
-        inicio = sel.cursor;
-    } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
-        inicio = sel.cursor + 1 - disponivel;
+    ▲/▼ e do PgUp/PgDn leva o cursor junto. Sem o foco na lista, o cursor não
+    existe: a janela fica onde a rolagem a deixou. */
+    if em_foco {
+        if sel.cursor < inicio {
+            inicio = sel.cursor;
+        } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
+            inicio = sel.cursor + 1 - disponivel;
+        }
     }
     let inicio = inicio.min(max);
     app.rolagem.set(inicio as u16);
@@ -2048,7 +2060,7 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         .take(disponivel)
     {
         let y = inicio_lista + (i - inicio) as u16;
-        let (cor, marcador) = if i == sel.cursor {
+        let (cor, marcador) = if em_foco && i == sel.cursor {
             (t.support, "►")
         } else {
             (t.accent, " ")
@@ -2091,22 +2103,21 @@ fn tela_arquivo(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             t,
         );
     } else {
-        escrever(
-            f,
-            area,
-            y_hint,
-            1,
-            vec![metadado(
-                "setas e Enter escolhem; Esc volta.".to_string(),
-                t,
-            )],
-            t,
-        );
+        let dica = if em_foco {
+            "setas e Enter escolhem; ← ou Esc voltam ao menu."
+        } else {
+            "→ ou Enter entram na lista; ↑↓ mudam de aba."
+        };
+        escrever(f, area, y_hint, 1, vec![metadado(dica.to_string(), t)], t);
     }
-    acoes.push((
-        Acao::FecharSeletor,
-        acao(f, area, y_voltar, "voltar", "esc", t),
-    ));
+    /* O voltar só existe com o foco na lista: é ele que devolve o foco ao
+    menu (ou à revisão, quando foi o `f` que abriu a lista). */
+    if em_foco {
+        acoes.push((
+            Acao::SairDaLista,
+            acao(f, area, y_voltar, "voltar", "esc", t),
+        ));
+    }
     acoes
 }
 
@@ -2117,6 +2128,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let mut acoes = Vec::new();
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
+
+    /* A lista de arquivos é a tela da aba enquanto não há PSBT em revisão:
+    ela entra já no primeiro desenho, antes da introdução. */
+    if app.seletor.is_some() {
+        return lista_de_arquivos(f, app, area, t);
+    }
 
     /* O texto da revisão é quebrado na largura antes do desenho, como na tela
     Chave, para a rolagem saber a altura exata e as setas ▲/▼ aparecerem só
