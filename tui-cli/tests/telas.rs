@@ -10,10 +10,7 @@ use cofre_tui::app::{Aba, App, CampoImportacao, Chave, Coleta, Fonte, Seletor, L
 use cofre_tui::contas::Derivada;
 use cofre_tui::ui::{self, Acao};
 use cofre_tui::{contas, entropia, tema};
-use ratatui::backend::TestBackend;
-use ratatui::layout::{Position, Rect};
-use ratatui::style::Color;
-use ratatui::Terminal;
+use cofre_tui::tela::{Color, Position, Rect, Terminal, TestBackend};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
