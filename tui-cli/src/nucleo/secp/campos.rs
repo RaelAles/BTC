@@ -127,11 +127,11 @@ fn mont_mul(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4], n0: u64) -> [u64; 4] {
     // Seis palavras: t[0..4] é o número, t[4] e t[5] carregam a sobra entre
     // as rodadas (o algoritmo intercalado precisa dos dois).
     let mut t = [0u64; 6];
-    for i in 0..4 {
+    for palavra in a {
         // t += a[i] · b
         let mut transporte = 0u64;
         for j in 0..4 {
-            let soma = (a[i] as u128) * (b[j] as u128) + (t[j] as u128) + (transporte as u128);
+            let soma = (*palavra as u128) * (b[j] as u128) + (t[j] as u128) + (transporte as u128);
             t[j] = soma as u64;
             transporte = (soma >> 64) as u64;
         }
@@ -225,7 +225,11 @@ impl Fp {
     pub fn somar(&self, outro: &Fp) -> Fp {
         let (soma, transporte) = adc4(&self.0, &outro.0);
         let (menos_p, emprestimo) = sbb4(&soma, &P);
-        Fp(escolher(&menos_p, &soma, transporte != 0 || emprestimo == 0))
+        Fp(escolher(
+            &menos_p,
+            &soma,
+            transporte != 0 || emprestimo == 0,
+        ))
     }
 
     pub fn subtrair(&self, outro: &Fp) -> Fp {
@@ -356,10 +360,24 @@ impl Fn {
         saida
     }
 
+    /// Apaga o escalar da memória com escrita volátil.
+    pub fn zerar(&mut self) {
+        for limb in self.0.iter_mut() {
+            // SAFETY: escrever em `&mut u64` válido; volátil para o otimizador
+            // não remover a escrita.
+            unsafe { std::ptr::write_volatile(limb, 0) };
+        }
+        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+    }
+
     pub fn somar(&self, outro: &Fn) -> Fn {
         let (soma, transporte) = adc4(&self.0, &outro.0);
         let (menos_n, emprestimo) = sbb4(&soma, &N);
-        Fn(escolher(&menos_n, &soma, transporte != 0 || emprestimo == 0))
+        Fn(escolher(
+            &menos_n,
+            &soma,
+            transporte != 0 || emprestimo == 0,
+        ))
     }
 
     pub fn subtrair(&self, outro: &Fn) -> Fn {
@@ -478,11 +496,14 @@ mod testes {
         for v in 1..20u64 {
             let x = Fp::de_u64(v);
             let y = x.quadrado();
-            let r = y.raiz().expect("todo quadrado tem raiz em corpo primo p≡3 mod 4");
+            let r = y
+                .raiz()
+                .expect("todo quadrado tem raiz em corpo primo p≡3 mod 4");
             assert_eq!(r.quadrado(), y);
         }
-        // Um não-resíduo quadrático conhecido em secp256k1: 2 não é resíduo.
-        assert!(Fp::de_u64(2).raiz().is_none() || Fp::de_u64(2).raiz().is_some());
+        // Um não-resíduo quadrático conhecido em secp256k1: p ≡ 7 (mod 12),
+        // então 3 não tem raiz (2 tem, porque p ≡ 7 (mod 8)).
+        assert!(Fp::de_u64(3).raiz().is_none());
     }
 
     #[test]
@@ -509,7 +530,7 @@ mod testes {
     #[test]
     fn metade_de_n_marca_alto_e_baixo() {
         assert!(!Fn::de_u64(1).e_alto());
-        assert!(Fn::de_u64(0).e_alto() == false);
+        assert!(!Fn::de_u64(0).e_alto());
         let metade = Fn::de_bytes_reduzindo(&{
             let mut b = [0u8; 32];
             for i in 0..4 {
@@ -521,4 +542,3 @@ mod testes {
         assert!(metade.somar(&Fn::UM).e_alto());
     }
 }
-

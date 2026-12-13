@@ -42,12 +42,17 @@ fn valor_de(c: u8) -> Option<u32> {
 }
 
 pub fn decodificar_base64(texto: &str) -> Option<Vec<u8>> {
-    let bytes: Vec<u8> = texto.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let mut bytes: Vec<u8> = texto.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
     if bytes.is_empty() {
         return Some(Vec::new());
     }
-    if bytes.len() % 4 != 0 {
+    // O Cofre aceita base64 sem o `=` final: completamos o preenchimento em
+    // vez de recusar. Um resto de 1 caractere não é base64 válido.
+    if bytes.len() % 4 == 1 {
         return None;
+    }
+    while !bytes.len().is_multiple_of(4) {
+        bytes.push(b'=');
     }
     let mut saida = Vec::with_capacity(bytes.len() / 4 * 3);
     for (i, grupo) in bytes.chunks(4).enumerate() {
@@ -65,13 +70,10 @@ pub fn decodificar_base64(texto: &str) -> Option<Vec<u8>> {
             }
             valores[j] = valor_de(grupo[j])?;
         }
-        for k in uteis..4 {
-            if grupo[k] != b'=' {
-                return None;
-            }
+        if grupo[uteis..].iter().any(|b| *b != b'=') {
+            return None;
         }
-        let trio =
-            (valores[0] << 18) | (valores[1] << 12) | (valores[2] << 6) | valores[3];
+        let trio = (valores[0] << 18) | (valores[1] << 12) | (valores[2] << 6) | valores[3];
         saida.push((trio >> 16) as u8);
         if uteis > 2 {
             saida.push((trio >> 8) as u8);
@@ -102,7 +104,7 @@ pub fn codificar_hex(bytes: &[u8]) -> String {
 
 pub fn decodificar_hex(texto: &str) -> Option<Vec<u8>> {
     let texto: String = texto.chars().filter(|c| !c.is_whitespace()).collect();
-    if texto.len() % 2 != 0 || !texto.bytes().all(|b| b.is_ascii_hexdigit()) {
+    if !texto.len().is_multiple_of(2) || !texto.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     (0..texto.len() / 2)
@@ -134,8 +136,12 @@ mod testes {
 
     #[test]
     fn base64_estrito_recusa_lixo() {
-        assert!(decodificar_base64("Zg=").is_none());
+        // O `=` final é opcional (paridade com o Cofre).
+        assert_eq!(decodificar_base64("Zg=").as_deref(), Some(&b"f"[..]));
+        assert_eq!(decodificar_base64("Zg").as_deref(), Some(&b"f"[..]));
+        assert_eq!(decodificar_base64("Zm8").as_deref(), Some(&b"fo"[..]));
         assert!(decodificar_base64("Z===").is_none());
+        assert!(decodificar_base64("Z").is_none(), "resto de 1 não é base64");
         assert!(decodificar_base64("Zg==Zg==").is_none());
         assert!(decodificar_base64("Z!==").is_none());
         assert_eq!(decodificar_base64("").as_deref(), Some(&[][..]));
@@ -147,7 +153,10 @@ mod testes {
     fn hex_ida_e_volta() {
         let dados = [0x00u8, 0x0f, 0xff, 0xab];
         assert_eq!(codificar_hex(&dados), "000fffab");
-        assert_eq!(decodificar_hex("00 0F FF AB").as_deref(), Some(dados.as_slice()));
+        assert_eq!(
+            decodificar_hex("00 0F FF AB").as_deref(),
+            Some(dados.as_slice())
+        );
         assert!(decodificar_hex("abc").is_none());
         assert!(decodificar_hex("zz").is_none());
     }

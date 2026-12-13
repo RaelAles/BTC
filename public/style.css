@@ -2297,12 +2297,12 @@
      e não usa o alinhamento à direita dos botões de copiar. O progresso da
      varredura usa a própria linha de recado (#status). */
   #scan-continue { margin: var(--space-3) 0 0; }
-  /* Campo com o gatilho do leitor: duas colunas — o input elástico e o botão
-     no tamanho do próprio rótulo, que é a caixa dos outros botões de link (o
-     véu do ::after garante o alvo mínimo). A coluna do botão é automática,
-     então o input cede exatamente a largura do rótulo em qualquer idioma, sem
-     conta em ch, e as réguas atravessam as duas colunas. O alinhamento da
-     grade centra o botão na linha do input. */
+  /* Campo com o gatilho do leitor (VG-LAY-15): duas colunas — o input
+     elástico e o botão no tamanho do próprio rótulo, que é a caixa dos outros
+     botões de link (o véu do ::after garante o alvo mínimo). A coluna do botão
+     é automática, então o input cede exatamente a largura do rótulo em
+     qualquer idioma, sem conta em ch, e as réguas atravessam as duas colunas.
+     O alinhamento da grade centra o botão na linha do input. */
   .field-box.is-scan {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -2310,7 +2310,7 @@
   }
   .field-box.is-scan .edge { grid-column: 1 / -1; }
   /* Gatilho do leitor dentro do próprio campo, na ponta direita: em repouso o
-     rótulo é "qrcode", com a câmera aberta é "fechar". O texto herda a caixa
+     rótulo é "qr code", com a câmera aberta é "fechar". O texto herda a caixa
      alta e o corpo dos outros botões. */
   .scan-key {
     /* O respiro à direita iguala o vão entre o rótulo e a linha vertical do

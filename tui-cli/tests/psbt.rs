@@ -199,6 +199,34 @@ fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
 }
 
 #[test]
+fn base64_sem_padding_e_binario_psbt_sao_aceitos() {
+    let v = vetores();
+    let caso = &v["casos"].as_object().expect("casos")["p2wpkh"];
+    let b64 = caso["psbt"].as_str().expect("psbt em base64");
+    let esperado = bytes(&caso["psbt"]);
+    assert!(b64.ends_with('='), "o vetor precisa de preenchimento");
+
+    let sem_padding = b64.trim_end_matches('=');
+    assert_eq!(
+        psbt::decodificar_arquivo(sem_padding.as_bytes()).expect("base64 sem `=`"),
+        esperado,
+        "decodificar_arquivo aceita base64 sem padding"
+    );
+    assert_eq!(
+        cofre_tui::nucleo::psbt::Psbt::de_texto(sem_padding)
+            .expect("de_texto sem `=`")
+            .escrever(),
+        esperado,
+        "Psbt::de_texto aceita base64 sem padding"
+    );
+    assert_eq!(
+        psbt::decodificar_arquivo(&esperado).expect("formato binário psbt"),
+        esperado,
+        "o `.psbt` binário do BIP174 é aceito"
+    );
+}
+
+#[test]
 fn as_recusas_do_cofre_valem_no_tui() {
     let v = vetores();
     let c = carteira(&v);

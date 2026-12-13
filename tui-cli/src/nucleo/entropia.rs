@@ -82,7 +82,7 @@ mod testes {
         let b = do_sistema();
         assert_eq!(a.len(), 32);
         assert_ne!(&*a, &*b, "duas leituras iguais seriam um problema");
-        assert!(&*a != &[0u8; 32], "tudo zero seria um problema");
+        assert!(*a != [0u8; 32], "tudo zero seria um problema");
     }
 
     #[test]
@@ -118,7 +118,7 @@ mod testes {
     #[test]
     fn bits_e_hex_concordam() {
         for valor in [0u8, 1, 0x7f, 0x80, 0xff] {
-            let hex = format!("{}", format!("{valor:02x}").repeat(32));
+            let hex = format!("{valor:02x}").repeat(32).to_string();
             let binario: String = (0..256)
                 .map(|i| {
                     let byte = u8::from_str_radix(&hex[i / 8 * 2..i / 8 * 2 + 2], 16).unwrap();

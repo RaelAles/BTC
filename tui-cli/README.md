@@ -121,9 +121,8 @@ Quatro consequências do terminal que valem saber:
 - com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
 - as chaves estendidas têm 111 caracteres e quebram conforme a largura; as
   telas rolam com `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse, então o
-  conteúdo inteiro fica
-  alcançável — a rolagem anda de linha em linha, então a janela pode cortar
-  uma chave ao meio;
+  conteúdo inteiro fica alcançável — a rolagem anda de linha em linha, então
+  a janela pode cortar uma chave ao meio;
 - o que é desenhado fica no *scrollback* do terminal. A frase e as chaves
   privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
   digita — limpe o terminal ao terminar;

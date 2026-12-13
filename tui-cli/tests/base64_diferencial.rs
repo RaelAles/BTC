@@ -23,6 +23,9 @@ fn base64_igual_ao_crate_em_todos_os_tamanhos() {
             .collect();
         let nosso = codificar_base64(&dados);
         assert_eq!(nosso, DRE.encode(&dados), "tamanho {tamanho}");
-        assert_eq!(decodificar_base64(&nosso).as_deref(), Some(dados.as_slice()));
+        assert_eq!(
+            decodificar_base64(&nosso).as_deref(),
+            Some(dados.as_slice())
+        );
     }
 }

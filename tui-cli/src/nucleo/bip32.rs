@@ -11,9 +11,10 @@
 //! os vetores oficiais do BIP32 cobram.
 
 use super::base58;
+use super::hash::{hash160, hmac_sha512};
 use super::secp::campos::Fn;
 use super::secp::curva::Ponto;
-use super::hash::{hash160, hmac_sha512};
+use super::segredo::Zeravel;
 
 pub const XPRV: u32 = 0x0488_ade4;
 pub const XPUB: u32 = 0x0488_b21e;
@@ -45,6 +46,20 @@ pub struct Xpriv {
     pub chave: Fn,
 }
 
+impl Zeravel for Xpriv {
+    fn zerar(&mut self) {
+        self.chave.zerar();
+        self.cadeia.zerar();
+    }
+}
+
+/// A chave privada da mestra não fica na memória depois que o valor cai.
+impl Drop for Xpriv {
+    fn drop(&mut self) {
+        self.zerar();
+    }
+}
+
 /// Chave estendida pública.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Xpub {
@@ -63,7 +78,14 @@ pub enum ChaveEstendida {
     Publica(Xpub),
 }
 
-fn dados_do_filho(versao: u32, profundidade: u8, impressao_pai: [u8; 4], filho: u32, cadeia: [u8; 32], chave: [u8; 33]) -> [u8; 78] {
+fn dados_do_filho(
+    versao: u32,
+    profundidade: u8,
+    impressao_pai: [u8; 4],
+    filho: u32,
+    cadeia: [u8; 32],
+    chave: [u8; 33],
+) -> [u8; 78] {
     let mut bytes = [0u8; 78];
     bytes[0..4].copy_from_slice(&versao.to_be_bytes());
     bytes[4] = profundidade;
@@ -155,12 +177,20 @@ impl Xpriv {
     /// `m/84'/0'/0'/0/5` (ou só `m`). Aceita `'` e `h` como marca endurecida.
     pub fn derivar_caminho(&self, caminho: &str) -> Option<Xpriv> {
         let mut atual = self.clone();
-        for parte in caminho.trim().split('/').skip(1) {
+        let mut partes = caminho.trim().split('/');
+        if partes.next()?.trim() != "m" {
+            return None;
+        }
+        for parte in partes {
             let parte = parte.trim();
             if parte.is_empty() {
                 return None;
             }
-            let (numero, endurecido) = match parte.strip_suffix('\'').or_else(|| parte.strip_suffix('h')).or_else(|| parte.strip_suffix('H')) {
+            let (numero, endurecido) = match parte
+                .strip_suffix('\'')
+                .or_else(|| parte.strip_suffix('h'))
+                .or_else(|| parte.strip_suffix('H'))
+            {
                 Some(n) => (n, true),
                 None => (parte, false),
             };
@@ -345,7 +375,12 @@ mod testes {
             .publica(XPUB);
         let pela_publica = mestre.publica(XPUB).derivar(ENDURECIDO).is_none();
         assert!(pela_publica, "índice endurecido exige a privada");
-        let pela_publica = mestre.derivar(ENDURECIDO).unwrap().publica(XPUB).derivar(1).unwrap();
+        let pela_publica = mestre
+            .derivar(ENDURECIDO)
+            .unwrap()
+            .publica(XPUB)
+            .derivar(1)
+            .unwrap();
         assert_eq!(pela_privada, pela_publica);
     }
 
@@ -371,7 +406,10 @@ mod testes {
         let mut bytes = mestre.bytes();
         bytes[0..4].copy_from_slice(&XPUB.to_be_bytes());
         let falsa = base58::codificar_check(&bytes);
-        assert!(decodificar(&falsa).is_none(), "versão de pública com chave privada");
+        assert!(
+            decodificar(&falsa).is_none(),
+            "versão de pública com chave privada"
+        );
 
         // Versão desconhecida.
         let mut bytes = mestre.bytes();
@@ -387,7 +425,10 @@ mod testes {
         assert!(mestre.derivar_caminho("m/2147483648").is_none());
         assert!(mestre.derivar_caminho("m/1''").is_none());
         assert_eq!(mestre.derivar_caminho("m").unwrap(), mestre);
-        assert_eq!(mestre.derivar_caminho("m/0h").unwrap(), mestre.derivar(ENDURECIDO).unwrap());
+        assert_eq!(
+            mestre.derivar_caminho("m/0h").unwrap(),
+            mestre.derivar(ENDURECIDO).unwrap()
+        );
     }
 
     #[test]

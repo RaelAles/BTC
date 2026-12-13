@@ -8,8 +8,8 @@
 
 use cofre_tui::app::{Aba, App, Fonte};
 use cofre_tui::nucleo::bip39::{self, Idioma};
-use cofre_tui::nucleo::entropia;
 use cofre_tui::nucleo::contas;
+use cofre_tui::nucleo::entropia;
 use cofre_tui::nucleo::segredo::Segredo;
 use cofre_tui::tela::{Buffer, Frame, Position, Rect};
 use cofre_tui::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
@@ -605,7 +605,7 @@ fn escapar(s: &str) -> String {
 fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
     let seed = bip39::frase_para_seed(frase, passphrase);
     let Some(mestre) =
-        cofre_tui::nucleo::bip32::Xpriv::mestre(&seed, cofre_tui::nucleo::bip32::XPRV)
+        cofre_tui::nucleo::bip32::Xpriv::mestre(&seed[..], cofre_tui::nucleo::bip32::XPRV)
     else {
         return erro("BIP32 recusou a seed");
     };
@@ -627,7 +627,7 @@ fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
             saida,
             "{{\"fingerprint\":\"{}\",\"frase\":\"{}\",\"contas\":[{}]}}",
             fp,
-            escapar(&frase),
+            escapar(frase),
             contas_json.join(",")
         );
     } else {

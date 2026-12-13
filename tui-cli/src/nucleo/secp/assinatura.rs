@@ -12,6 +12,7 @@
 use super::campos::Fn;
 use super::curva::Ponto;
 use crate::nucleo::hash::hmac_sha256;
+use crate::nucleo::segredo::Zeravel;
 
 /// Assinatura ECDSA: dois escalares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +70,14 @@ impl Drbg {
         self.ja_pediu = true;
         self.v = hmac_sha256(&self.k, &self.v);
         self.v
+    }
+}
+
+/// O estado do DRBG (o nonce determinístico) não fica na memória ao cair.
+impl Drop for Drbg {
+    fn drop(&mut self) {
+        self.k.zerar();
+        self.v.zerar();
     }
 }
 
@@ -143,7 +152,10 @@ pub fn verificar(msg: &[u8; 32], chave: &Ponto, assinatura: &Assinatura) -> bool
 
 fn inteiro_der(valor: &Fn) -> Vec<u8> {
     let bytes = valor.bytes();
-    let inicio = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len() - 1);
+    let inicio = bytes
+        .iter()
+        .position(|b| *b != 0)
+        .unwrap_or(bytes.len() - 1);
     let mut corpo = bytes[inicio..].to_vec();
     if corpo[0] & 0x80 != 0 {
         corpo.insert(0, 0x00);
@@ -168,7 +180,7 @@ pub fn der_codificar(assinatura: &Assinatura) -> Vec<u8> {
 /// Lê DER estrito: comprimento curto, dois inteiros, sem enchimento extra.
 pub fn der_decodificar(bytes: &[u8]) -> Option<Assinatura> {
     let mut i = 0;
-    if bytes.get(0)? != &0x30 {
+    if bytes.first()? != &0x30 {
         return None;
     }
     let total = *bytes.get(1)? as usize;
@@ -186,8 +198,12 @@ pub fn der_decodificar(bytes: &[u8]) -> Option<Assinatura> {
             return None;
         }
         let corpo = bytes.get(*i + 2..*i + 2 + n)?;
-        // Sem zero à esquerda supérfluo e sem valor negativo.
+        // Sem zero à esquerda supérfluo e sem valor negativo: `02 02 00 7f`
+        // não é DER mínimo e o BIP66 o recusa.
         if corpo[0] & 0x80 != 0 {
+            return None;
+        }
+        if corpo[0] == 0 && n > 1 && corpo[1] & 0x80 == 0 {
             return None;
         }
         let comeco = if corpo[0] == 0 && n > 1 { 1 } else { 0 };
@@ -311,7 +327,7 @@ mod testes {
         let sig = assinar(&msg, &d).expect("assinatura");
         assert!(verificar(&msg, &chave, &sig));
         assert!(!verificar(&[0x43u8; 32], &chave, &sig));
-        assert!(sig.s.e_alto() == false, "s sempre baixo");
+        assert!(!sig.s.e_alto(), "s sempre baixo");
     }
 
     #[test]
@@ -332,6 +348,8 @@ mod testes {
         assert!(der_decodificar(&[]).is_none());
         assert!(der_decodificar(&[0x30, 0x00]).is_none());
         assert!(der_decodificar(&der[..der.len() - 1]).is_none());
+        // Zero à esquerda supérfluo: DER não mínimo, recusado pelo BIP66.
+        assert!(der_decodificar(&[0x30, 0x07, 0x02, 0x02, 0x00, 0x7f, 0x02, 0x01, 0x01]).is_none());
     }
 
     #[test]
@@ -348,7 +366,11 @@ mod testes {
         assert_ne!(sig, outro);
         assert!(schnorr_verificar(&msg, &x, &outro));
         // Mensagem trocada não verifica.
-        assert!(!schnorr_verificar(&crate::nucleo::hash::sha256(b"outra"), &x, &sig));
+        assert!(!schnorr_verificar(
+            &crate::nucleo::hash::sha256(b"outra"),
+            &x,
+            &sig
+        ));
         // Assinatura adulterada não verifica.
         let mut ruim = sig;
         ruim[63] ^= 1;

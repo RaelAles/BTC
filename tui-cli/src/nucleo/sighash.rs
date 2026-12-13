@@ -209,7 +209,11 @@ pub fn taproot_mensagem(
     }
 
     let anyone = tipo & ANYONECANPAY as u8 != 0;
-    let efetivo = if tipo_base == 0 { ALL } else { tipo_base as u32 };
+    let efetivo = if tipo_base == 0 {
+        ALL
+    } else {
+        tipo_base as u32
+    };
 
     let mut mensagem = Vec::with_capacity(206);
     mensagem.push(0x00); // sighash epoch
@@ -289,7 +293,8 @@ mod testes {
              9093510d000000001976a9143bde42dbee7e4dbe6a21b2d50ce2f0167faa815988ac11000000",
         );
         let (transacao, _) = Transacao::ler(&tx).expect("transação do BIP143");
-        let script_code = de_hex("1976a9141d0f172a0ecb48aee1be1f2687d2963ae33f71a188ac")[1..].to_vec();
+        let script_code =
+            de_hex("1976a9141d0f172a0ecb48aee1be1f2687d2963ae33f71a188ac")[1..].to_vec();
         let digest = segwit_v0(&transacao, 1, &script_code, 600_000_000, ALL).expect("sighash");
         assert_eq!(
             hex(&digest),
@@ -316,12 +321,14 @@ mod testes {
              19",
         );
         preimagem.extend_from_slice(&script_code);
-        preimagem.extend_from_slice(&de_hex("ffffffff\
+        preimagem.extend_from_slice(&de_hex(
+            "ffffffff\
              01\
              0100000000000000\
              00\
              00000000\
-             01000000"));
+             01000000",
+        ));
         assert_eq!(digest, hash_duplo(&preimagem));
     }
 
@@ -347,7 +354,10 @@ mod testes {
              0101000000000000000000000000",
         ))
         .unwrap();
-        let prevouts = vec![(1000u64, de_hex("51200000000000000000000000000000000000000000000000000000000000000001"))];
+        let prevouts = vec![(
+            1000u64,
+            de_hex("51200000000000000000000000000000000000000000000000000000000000000001"),
+        )];
         for tipo in [0u8, 1, 2, 3, 0x81, 0x82, 0x83] {
             assert!(taproot(&tx, 0, &prevouts, tipo).is_some(), "tipo {tipo}");
         }
@@ -371,12 +381,25 @@ mod testes {
         ))
         .unwrap();
         let script_code = de_hex("76a9141d0f172a0ecb48aee1be1f2687d2963ae33f71a188ac");
-        let tipos = [ALL, NONE, SINGLE, ALL | ANYONECANPAY, NONE | ANYONECANPAY, SINGLE | ANYONECANPAY];
+        let tipos = [
+            ALL,
+            NONE,
+            SINGLE,
+            ALL | ANYONECANPAY,
+            NONE | ANYONECANPAY,
+            SINGLE | ANYONECANPAY,
+        ];
         let mut vistos = std::collections::BTreeSet::new();
         for tipo in tipos {
-            vistos.insert(hex(&segwit_v0(&tx, 1, &script_code, 600_000_000, tipo).unwrap()));
+            vistos.insert(hex(
+                &segwit_v0(&tx, 1, &script_code, 600_000_000, tipo).unwrap()
+            ));
             vistos.insert(hex(&legado(&tx, 1, &script_code, tipo)));
         }
-        assert_eq!(vistos.len(), tipos.len() * 2, "cada tipo tem de dar um digest distinto");
+        assert_eq!(
+            vistos.len(),
+            tipos.len() * 2,
+            "cada tipo tem de dar um digest distinto"
+        );
     }
 }

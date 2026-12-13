@@ -235,10 +235,10 @@
     ["[ ... ] carregando transações...","[ ... ] loading transactions...","[ ... ] cargando transacciones...","[ ... ] chargement des transactions...","[ ... ] caricamento transazioni...","[ ... ] Transaktionen werden geladen...","[ ... ] transacties laden...","[ ... ] carregant transaccions...","[ ... ] cargando transaccións..."],
     ["[ erro ] não foi possível carregar o histórico.","[ error ] the history could not be loaded.","[ error ] no se pudo cargar el historial.","[ erreur ] impossible de charger l'historique.","[ errore ] non è stato possibile caricare la cronologia.","[ Fehler ] der Verlauf konnte nicht geladen werden.","[ fout ] de geschiedenis kon niet worden geladen.","[ error ] no s'ha pogut carregar l'historial.","[ erro ] non foi posible cargar o historial."],
     ["tentar de novo","try again","intentar de nuevo","réessayer","riprova","erneut versuchen","opnieuw proberen","tornar-ho a provar","tentar de novo"],
-    ["qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode","qrcode"],
-    ["ler qrcode","scan qrcode","leer qrcode","lire le qrcode","leggi qrcode","qrcode lesen","qrcode lezen","llegir qrcode","ler qrcode"],
+    ["qr code","qr code","qr code","qr code","qr code","qr-code","qr-code","qr code","qr code"],
+    ["ler qr code","scan qr code","leer qr code","lire le qr code","leggi qr code","qr-code lesen","qr-code lezen","llegir qr code","ler qr code"],
     ["fechar","close","cerrar","fermer","chiudi","schließen","sluiten","tancar","pechar"],
-    ["fechar o leitor","close the reader","cerrar el lector","fermer le lecteur","chiudi il lettore","leser schließen","lezer sluiten","tancar el lector","pechar o leitor"],
+    ["fechar o leitor","close the reader","cerrar el lector","fermer le lecteur","chiudi il lettore","qr-leser schließen","qr-lezer sluiten","tancar el lector","pechar o leitor"],
     ["leitor de qr","qr reader","lector de qr","lecteur de qr","lettore qr","qr-leser","qr-lezer","lector de qr","lector de qr"],
     ["aponte a câmera para o qr.","point the camera at the qr code.","apunta la cámara al qr.","pointez la caméra vers le qr.","inquadra il qr.","richte die kamera auf den qr-code.","richt de camera op de qr-code.","apunta la càmera al qr.","apunta a cámara ao qr."],
     ["sem câmera neste aparelho.","no camera on this device.","no hay cámara en este dispositivo.","pas de caméra sur cet appareil.","nessuna fotocamera su questo dispositivo.","keine kamera auf diesem gerät.","geen camera op dit toestel.","no hi ha càmera en aquest aparell.","non hai cámara neste aparello."],
@@ -4139,7 +4139,7 @@
     paintStatusTo(el);
   }
 
-  /* O mesmo botão dentro do campo abre e fecha o leitor: "qrcode" em repouso,
+  /* O mesmo botão dentro do campo abre e fecha o leitor: "qr code" em repouso,
      "fechar" enquanto a câmera está aberta. O rótulo visível é traduzido como o
      resto da tela; o nome inteiro vai no aria-label e as chaves ficam
      guardadas em `_i18nKind`/`_i18nAttr`, para a troca de idioma não devolver
@@ -4147,8 +4147,8 @@
   function scanButton(kind, aberto) {
     var botao = $(scanIds(kind).button);
     if (!botao) return;
-    var rotulo = aberto ? 'fechar' : 'qrcode';
-    var chave = aberto ? 'fechar o leitor' : 'ler qrcode';
+    var rotulo = aberto ? 'fechar' : 'qr code';
+    var chave = aberto ? 'fechar o leitor' : 'ler qr code';
     botao.textContent = t(rotulo);
     botao.setAttribute('aria-expanded', aberto ? 'true' : 'false');
     botao.setAttribute('aria-label', t(chave));

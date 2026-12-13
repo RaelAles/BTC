@@ -25,12 +25,21 @@ fn com_versao(mut bytes: [u8; 78], versao: u32) -> String {
 }
 
 /// Endereço da referência, para comparar com o núcleo.
-fn endereco(kind: &str, secp: &Secp256k1<bitcoin::secp256k1::All>, pk: &bitcoin::key::CompressedPublicKey) -> bitcoin::Address {
+fn endereco(
+    kind: &str,
+    secp: &Secp256k1<bitcoin::secp256k1::All>,
+    pk: &bitcoin::key::CompressedPublicKey,
+) -> bitcoin::Address {
     match kind {
         "p2pkh" => bitcoin::Address::p2pkh(pk, bitcoin::NetworkKind::Main),
         "p2wpkh" => bitcoin::Address::p2wpkh(pk, bitcoin::KnownHrp::Mainnet),
         "p2sh-p2wpkh" => bitcoin::Address::p2shwpkh(pk, bitcoin::NetworkKind::Main),
-        "p2tr" => bitcoin::Address::p2tr(secp, pk.0.x_only_public_key().0, None, bitcoin::KnownHrp::Mainnet),
+        "p2tr" => bitcoin::Address::p2tr(
+            secp,
+            pk.0.x_only_public_key().0,
+            None,
+            bitcoin::KnownHrp::Mainnet,
+        ),
         outro => panic!("tipo de endereço desconhecido: {outro}"),
     }
 }

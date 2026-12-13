@@ -126,9 +126,16 @@ impl Ponto {
             soma.somar(&soma) // 8C
         };
         let y3 = e.multiplicar(&d.subtrair(&x3)).subtrair(&oito_c);
-        let z3 = self.y.multiplicar(&self.z).somar(&self.y.multiplicar(&self.z));
+        let z3 = self
+            .y
+            .multiplicar(&self.z)
+            .somar(&self.y.multiplicar(&self.z));
 
-        let resultado = Ponto { x: x3, y: y3, z: z3 };
+        let resultado = Ponto {
+            x: x3,
+            y: y3,
+            z: z3,
+        };
         // Infinito dobra em infinito; y = 0 (2-torção) dobra em infinito.
         let caso = self.z.e_zero_mascara() | self.y.e_zero_mascara();
         escolher_ponto(&resultado, &Ponto::INFINITO, caso)
@@ -153,7 +160,9 @@ impl Ponto {
         let v = u1.multiplicar(&i);
         let x3 = dois_r.quadrado().subtrair(&j).subtrair(&v).subtrair(&v);
         let s1j = s1.multiplicar(&j);
-        let y3 = dois_r.multiplicar(&v.subtrair(&x3)).subtrair(&s1j.somar(&s1j));
+        let y3 = dois_r
+            .multiplicar(&v.subtrair(&x3))
+            .subtrair(&s1j.somar(&s1j));
         let z3 = self
             .z
             .somar(&outro.z)
@@ -161,7 +170,11 @@ impl Ponto {
             .subtrair(&z1z1)
             .subtrair(&z2z2)
             .multiplicar(&h);
-        let generico = Ponto { x: x3, y: y3, z: z3 };
+        let generico = Ponto {
+            x: x3,
+            y: y3,
+            z: z3,
+        };
 
         // h == 0: mesmo x. r == 0 junto é o mesmo ponto (dobra); separado, são
         // opostos (infinito).
@@ -331,11 +344,7 @@ mod testes {
         let a = g.multiplicar(&escalar(7));
         let b = g.multiplicar(&escalar(11));
         assert_eq!(a.somar(&b), g.multiplicar(&escalar(18)));
-        assert_eq!(
-            a.somar(&b).somar(&g),
-            a.somar(&b.somar(&g)),
-            "associativa"
-        );
+        assert_eq!(a.somar(&b).somar(&g), a.somar(&b.somar(&g)), "associativa");
         assert_eq!(g.somar(&g.multiplicar(&escalar(0))), g);
     }
 
@@ -348,7 +357,10 @@ mod testes {
             assert_eq!(Ponto::de_sec1(&comp).unwrap(), p);
             let cheio = p.sem_comprimir().unwrap();
             assert_eq!(Ponto::de_sec1(&cheio).unwrap(), p);
-            assert_eq!(Ponto::de_x_apenas(&p.x_apenas().unwrap()).unwrap(), p.com_y_par().unwrap());
+            assert_eq!(
+                Ponto::de_x_apenas(&p.x_apenas().unwrap()).unwrap(),
+                p.com_y_par().unwrap()
+            );
         }
     }
 

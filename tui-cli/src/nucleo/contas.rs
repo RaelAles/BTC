@@ -8,6 +8,7 @@
 use super::bip32::{self, Xpriv};
 use super::bip39::{self, Idioma};
 use super::endereco::{self, Rede, Tipo};
+use super::secp::curva::Ponto;
 
 /// Uma conta: caminho, tipo de endereço e versões de exibição.
 pub struct Conta {
@@ -137,8 +138,8 @@ pub fn impressao_digital(mestre: &Xpriv) -> String {
 /// Frase + frase secreta viram a chave mestra e as quatro contas. A lista é
 /// deduzida da própria frase.
 pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
-    let idioma = bip39::idioma_da_frase(frase)
-        .ok_or("frase não reconhecida em nenhuma lista do BIP39")?;
+    let idioma =
+        bip39::idioma_da_frase(frase).ok_or("frase não reconhecida em nenhuma lista do BIP39")?;
     if !bip39::validar(frase, idioma) {
         return Err(format!(
             "frase inválida: palavra fora da lista de {} ou checksum errado",
@@ -146,7 +147,7 @@ pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Deriv
         ));
     }
     let seed = bip39::frase_para_seed(frase, passphrase);
-    let mestre = Xpriv::mestre(&seed, bip32::XPRV).ok_or("BIP32 recusou a seed")?;
+    let mestre = Xpriv::mestre(&seed[..], bip32::XPRV).ok_or("BIP32 recusou a seed")?;
     let impressao = impressao_digital(&mestre);
     Ok((impressao, derivar(&mestre)))
 }
@@ -158,20 +159,24 @@ pub fn endereco_do_caminho(mestre: &Xpriv, caminho: &[u32]) -> Option<(String, T
     for indice in caminho {
         no = no.derivar(*indice)?;
     }
-    let conta = CONTAS.iter().find(|c| caminho[0] == c.proposito | bip32::ENDURECIDO)?;
+    let primeiro = *caminho.first()?;
+    let conta = CONTAS
+        .iter()
+        .find(|c| primeiro == c.proposito | bip32::ENDURECIDO)?;
     Some((
-        endereco::texto(conta.tipo, &Ponto::multiplicar_gerador(&no.chave), Rede::Principal)?,
+        endereco::texto(
+            conta.tipo,
+            &Ponto::multiplicar_gerador(&no.chave),
+            Rede::Principal,
+        )?,
         conta.tipo,
     ))
 }
 
-use super::secp::curva::Ponto;
-
 /// Nome de idioma aceito na linha de comando.
 pub fn idioma_por_nome(nome: &str) -> Result<Idioma, String> {
-    Idioma::de_nome(nome).ok_or_else(|| {
-        format!("idioma desconhecido: {nome} (BIP39 tem dez listas; ver a ajuda)")
-    })
+    Idioma::de_nome(nome)
+        .ok_or_else(|| format!("idioma desconhecido: {nome} (BIP39 tem dez listas; ver a ajuda)"))
 }
 
 #[cfg(test)]
@@ -181,7 +186,7 @@ mod testes {
     fn mestre() -> Xpriv {
         let frase = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
         let seed = bip39::frase_para_seed(frase, "");
-        Xpriv::mestre(&seed, bip32::XPRV).expect("mestre")
+        Xpriv::mestre(&seed[..], bip32::XPRV).expect("mestre")
     }
 
     #[test]
@@ -219,7 +224,13 @@ mod testes {
     #[test]
     fn endereco_do_caminho_confere_com_a_conta() {
         let m = mestre();
-        let caminho = vec![84 | bip32::ENDURECIDO, bip32::ENDURECIDO, bip32::ENDURECIDO, 0, 0];
+        let caminho = vec![
+            84 | bip32::ENDURECIDO,
+            bip32::ENDURECIDO,
+            bip32::ENDURECIDO,
+            0,
+            0,
+        ];
         let (endereco, tipo) = endereco_do_caminho(&m, &caminho).expect("endereço");
         assert_eq!(tipo, Tipo::P2wpkh);
         assert!(endereco.starts_with("bc1q"));

@@ -13,6 +13,7 @@
 use super::bip39_tabela::*;
 use super::hash::{pbkdf2_hmac_sha512, sha256};
 use super::nfkd::nfkd;
+use super::segredo::{Segredo, Zeravel};
 
 /// As dez listas oficiais do BIP39.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -158,7 +159,7 @@ fn formato_antigo(idioma: Idioma) -> &'static str {
 /// Entropia (128 a 256 bits, múltiplo de 32) → frase de 12 a 24 palavras.
 pub fn entropia_para_frase(entropia: &[u8], idioma: Idioma) -> Option<String> {
     let bits = entropia.len() * 8;
-    if !(128..=256).contains(&bits) || bits % 32 != 0 {
+    if !(128..=256).contains(&bits) || !bits.is_multiple_of(32) {
         return None;
     }
     let resumo = sha256(entropia);
@@ -238,14 +239,18 @@ pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
 }
 
 /// Frase + frase secreta → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
-pub fn frase_para_seed(frase: &str, frase_secreta: &str) -> [u8; 64] {
-    let senha = nfkd(frase);
+/// A seed fica num `Segredo`, que a apaga ao cair; a senha e o sal passam por
+/// `String`/`Vec` e também são zerados antes do retorno.
+pub fn frase_para_seed(frase: &str, frase_secreta: &str) -> Segredo<[u8; 64]> {
+    let mut senha = nfkd(frase);
     let mut sal = Vec::with_capacity(8 + frase_secreta.len());
     sal.extend_from_slice(b"mnemonic");
     sal.extend_from_slice(nfkd(frase_secreta).as_bytes());
     let mut seed = [0u8; 64];
     pbkdf2_hmac_sha512(senha.as_bytes(), &sal, 2048, &mut seed);
-    seed
+    senha.zerar();
+    sal.zerar();
+    Segredo::novo(seed)
 }
 
 #[cfg(test)]
@@ -303,7 +308,10 @@ mod testes {
             let entropia = vec![0xab; bytes];
             let frase = entropia_para_frase(&entropia, Idioma::English).unwrap();
             assert_eq!(frase.split_whitespace().count(), bytes * 3 / 4);
-            assert_eq!(frase_para_entropia(&frase, Idioma::English).unwrap(), entropia);
+            assert_eq!(
+                frase_para_entropia(&frase, Idioma::English).unwrap(),
+                entropia
+            );
         }
         assert!(entropia_para_frase(&[0u8; 15], Idioma::English).is_none());
         assert!(entropia_para_frase(&[0u8; 33], Idioma::English).is_none());

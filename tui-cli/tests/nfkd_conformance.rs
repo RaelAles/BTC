@@ -64,12 +64,20 @@ fn nfkd_concorda_com_o_teste_oficial() {
                 let chave = format!(
                     "c{}: entrada {:?}",
                     i + 1,
-                    entrada.chars().map(|c| format!("{:04X}", c as u32)).collect::<Vec<_>>()
+                    entrada
+                        .chars()
+                        .map(|c| format!("{:04X}", c as u32))
+                        .collect::<Vec<_>>()
                 );
-                falhas.entry(chave).or_insert_with(Vec::new).push(format!(
+                falhas.entry(chave).or_default().push(format!(
                     "esperado {:?}, obtido {:?}",
-                    c5.chars().map(|c| format!("{:04X}", c as u32)).collect::<Vec<_>>(),
-                    obtido.chars().map(|c| format!("{:04X}", c as u32)).collect::<Vec<_>>()
+                    c5.chars()
+                        .map(|c| format!("{:04X}", c as u32))
+                        .collect::<Vec<_>>(),
+                    obtido
+                        .chars()
+                        .map(|c| format!("{:04X}", c as u32))
+                        .collect::<Vec<_>>()
                 ));
             }
         }
