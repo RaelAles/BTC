@@ -88,7 +88,7 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema, como `fp <8 hex>`, e some quando não há chave na sessão.
+botão de tema, só com os 8 hex, e some quando não há chave na sessão.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
@@ -179,7 +179,7 @@ Transportado do CSS para o terminal:
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique; o `fp` da chave fica à esquerda dele |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique; o fingerprint da chave fica à esquerda dele |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
 a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
