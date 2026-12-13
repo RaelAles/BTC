@@ -1,0 +1,368 @@
+//! ECDSA (RFC 6979) e Schnorr (BIP340) sobre a curva deste diretório.
+//!
+//! O ECDSA é determinístico: o número temporário sai de HMAC-SHA256 sobre a
+//! chave e a mensagem, nunca de um sorteio, então assinar duas vezes a mesma
+//! transação dá exatamente a mesma assinatura — o que torna a comparação com
+//! `libsecp256k1` byte a byte possível. A assinatura é sempre normalizada para
+//! o `s` baixo, como o Bitcoin exige.
+//!
+//! O Schnorr do Taproot (BIP340) soma um `aux` sorteado; com o mesmo `aux`, a
+//! saída é determinística e igual à da implementação de referência.
+
+use super::campos::Fn;
+use super::curva::Ponto;
+use crate::nucleo::hash::hmac_sha256;
+
+/// Assinatura ECDSA: dois escalares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Assinatura {
+    pub r: Fn,
+    pub s: Fn,
+}
+
+/* --------------------------------------------------------------- RFC 6979 */
+
+/// Gerador determinístico da RFC 6979 §3.2 com HMAC-SHA256, na mesma forma que
+/// o `libsecp256k1` usa: a mensagem entra crua (sem reduzir módulo n) e, a
+/// cada novo pedido, o DRBG avança como a especificação manda.
+struct Drbg {
+    k: [u8; 32],
+    v: [u8; 32],
+    ja_pediu: bool,
+}
+
+impl Drbg {
+    fn novo(chave: &[u8; 32], msg: &[u8; 32]) -> Drbg {
+        let mut v = [0x01u8; 32];
+        let mut k = [0u8; 32];
+
+        let mut dados = Vec::with_capacity(97);
+        dados.extend_from_slice(&v);
+        dados.push(0x00);
+        dados.extend_from_slice(chave);
+        dados.extend_from_slice(msg);
+        k = hmac_sha256(&k, &dados);
+        v = hmac_sha256(&k, &v);
+
+        let mut dados = Vec::with_capacity(97);
+        dados.extend_from_slice(&v);
+        dados.push(0x01);
+        dados.extend_from_slice(chave);
+        dados.extend_from_slice(msg);
+        k = hmac_sha256(&k, &dados);
+        v = hmac_sha256(&k, &v);
+
+        Drbg {
+            k,
+            v,
+            ja_pediu: false,
+        }
+    }
+
+    fn proximo(&mut self) -> [u8; 32] {
+        if self.ja_pediu {
+            let mut dados = self.v.to_vec();
+            dados.push(0x00);
+            self.k = hmac_sha256(&self.k, &dados);
+            self.v = hmac_sha256(&self.k, &self.v);
+        }
+        self.ja_pediu = true;
+        self.v = hmac_sha256(&self.k, &self.v);
+        self.v
+    }
+}
+
+/* ------------------------------------------------------------------ ECDSA */
+
+/// Assina um hash de 32 bytes. Devolve `None` só nos casos que a especificação
+/// manda repetir e que não se repetem na prática.
+pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
+    let e = Fn::de_bytes_reduzindo(msg);
+    let mut drbg = Drbg::novo(&segredo.bytes(), msg);
+
+    for _ in 0..100 {
+        let pedaco = drbg.proximo();
+        // k >= n não é reduzido: a RFC manda pedir outro (é o que o
+        // libsecp256k1 faz com o "overflow").
+        let Some(k) = Fn::de_bytes(&pedaco) else {
+            continue;
+        };
+        if k.e_zero() {
+            continue;
+        }
+        let ponto = Ponto::multiplicar_gerador(&k);
+        let Some((x, _)) = ponto.afim() else {
+            continue;
+        };
+        let Some(r) = Fn::de_bytes(&x.bytes()) else {
+            continue;
+        };
+        if r.e_zero() {
+            continue;
+        }
+        let Some(k_inv) = k.inverter() else {
+            continue;
+        };
+        let s = k_inv.multiplicar(&e.somar(&r.multiplicar(segredo)));
+        if s.e_zero() {
+            continue;
+        }
+        return Some(Assinatura {
+            r,
+            s: s.normalizar_baixo(),
+        });
+    }
+    None
+}
+
+/// Verifica uma assinatura ECDSA.
+pub fn verificar(msg: &[u8; 32], chave: &Ponto, assinatura: &Assinatura) -> bool {
+    if assinatura.r.e_zero() || assinatura.s.e_zero() {
+        return false;
+    }
+    let Some(s_inv) = assinatura.s.inverter() else {
+        return false;
+    };
+    let e = Fn::de_bytes_reduzindo(msg);
+    let u1 = e.multiplicar(&s_inv);
+    let u2 = assinatura.r.multiplicar(&s_inv);
+
+    let ponto = Ponto::multiplicar_gerador(&u1).somar(&chave.multiplicar(&u2));
+    let Some((x, _)) = ponto.afim() else {
+        return false;
+    };
+    // x mod n: como x < p < 2n, uma subtração condicional basta.
+    let x_reduzido = match Fn::de_bytes(&x.bytes()) {
+        Some(v) => v,
+        None => Fn::de_bytes_reduzindo(&x.bytes()),
+    };
+    x_reduzido == assinatura.r
+}
+
+/* --------------------------------------------------------------- DER */
+
+fn inteiro_der(valor: &Fn) -> Vec<u8> {
+    let bytes = valor.bytes();
+    let inicio = bytes.iter().position(|b| *b != 0).unwrap_or(bytes.len() - 1);
+    let mut corpo = bytes[inicio..].to_vec();
+    if corpo[0] & 0x80 != 0 {
+        corpo.insert(0, 0x00);
+    }
+    let mut saida = vec![0x02, corpo.len() as u8];
+    saida.extend_from_slice(&corpo);
+    saida
+}
+
+/// Codificação DER da assinatura: `30 len 02 len r 02 len s`.
+pub fn der_codificar(assinatura: &Assinatura) -> Vec<u8> {
+    let r = inteiro_der(&assinatura.r);
+    let s = inteiro_der(&assinatura.s);
+    let mut saida = Vec::with_capacity(6 + r.len() + s.len());
+    saida.push(0x30);
+    saida.push((r.len() + s.len()) as u8);
+    saida.extend_from_slice(&r);
+    saida.extend_from_slice(&s);
+    saida
+}
+
+/// Lê DER estrito: comprimento curto, dois inteiros, sem enchimento extra.
+pub fn der_decodificar(bytes: &[u8]) -> Option<Assinatura> {
+    let mut i = 0;
+    if bytes.get(0)? != &0x30 {
+        return None;
+    }
+    let total = *bytes.get(1)? as usize;
+    if total != bytes.len() - 2 {
+        return None;
+    }
+    i += 2;
+
+    let ler_inteiro = |i: &mut usize| -> Option<Fn> {
+        if bytes.get(*i)? != &0x02 {
+            return None;
+        }
+        let n = *bytes.get(*i + 1)? as usize;
+        if n == 0 {
+            return None;
+        }
+        let corpo = bytes.get(*i + 2..*i + 2 + n)?;
+        // Sem zero à esquerda supérfluo e sem valor negativo.
+        if corpo[0] & 0x80 != 0 {
+            return None;
+        }
+        let comeco = if corpo[0] == 0 && n > 1 { 1 } else { 0 };
+        if corpo[0] == 0 && n == 1 {
+            return None;
+        }
+        let corpo = &corpo[comeco..];
+        if corpo.len() > 32 {
+            return None;
+        }
+        let mut cheio = [0u8; 32];
+        cheio[32 - corpo.len()..].copy_from_slice(corpo);
+        *i += 2 + n;
+        Fn::de_bytes(&cheio)
+    };
+
+    let r = ler_inteiro(&mut i)?;
+    let s = ler_inteiro(&mut i)?;
+    if i != bytes.len() {
+        return None;
+    }
+    Some(Assinatura { r, s })
+}
+
+/* --------------------------------------------------------------- Schnorr */
+
+/// Hash com tag do BIP340 sobre várias partes.
+fn tagged(tag: &str, partes: &[&[u8]]) -> [u8; 32] {
+    let mut dados = Vec::new();
+    for parte in partes {
+        dados.extend_from_slice(parte);
+    }
+    crate::nucleo::hash::tagged_hash(tag, &dados)
+}
+
+/// Assina no formato BIP340 (64 bytes: R.x || s). `aux` é o sorteio que o
+/// Taproot acrescenta; pode ser público, mas nunca repetido entre assinaturas.
+pub fn schnorr_assinar(msg: &[u8], segredo: &Fn, aux: &[u8; 32]) -> Option<[u8; 64]> {
+    let ponto = Ponto::multiplicar_gerador(segredo);
+    if ponto.e_infinito() {
+        return None;
+    }
+    let (x, y) = ponto.afim()?;
+    // d é o escalar cuja chave pública tem y par.
+    let d = if y.e_impar() {
+        segredo.negar()
+    } else {
+        *segredo
+    };
+    let x_bytes = x.bytes();
+
+    let t = {
+        let a = tagged("BIP0340/aux", &[aux]);
+        let mut d_bytes = d.bytes();
+        for (alvo, valor) in d_bytes.iter_mut().zip(a.iter()) {
+            *alvo ^= valor;
+        }
+        d_bytes
+    };
+    let sorteio = tagged("BIP0340/nonce", &[&t, &x_bytes, msg]);
+    let k0 = Fn::de_bytes_reduzindo(&sorteio);
+    if k0.e_zero() {
+        return None;
+    }
+    let r_ponto = Ponto::multiplicar_gerador(&k0);
+    if r_ponto.e_infinito() {
+        return None;
+    }
+    let (r_x, r_y) = r_ponto.afim()?;
+    let k = if r_y.e_impar() { k0.negar() } else { k0 };
+
+    let r_bytes = r_x.bytes();
+    let e = Fn::de_bytes_reduzindo(&tagged("BIP0340/challenge", &[&r_bytes, &x_bytes, msg]));
+    let s = k.somar(&e.multiplicar(&d));
+
+    let mut saida = [0u8; 64];
+    saida[..32].copy_from_slice(&r_bytes);
+    saida[32..].copy_from_slice(&s.bytes());
+    Some(saida)
+}
+
+/// Verifica uma assinatura BIP340 contra uma chave x-only.
+pub fn schnorr_verificar(msg: &[u8], chave_x: &[u8; 32], assinatura: &[u8; 64]) -> bool {
+    let Some(ponto) = Ponto::de_x_apenas(chave_x) else {
+        return false;
+    };
+    let mut r_bytes = [0u8; 32];
+    let mut s_bytes = [0u8; 32];
+    r_bytes.copy_from_slice(&assinatura[..32]);
+    s_bytes.copy_from_slice(&assinatura[32..]);
+    let Some(r) = Fn::de_bytes(&r_bytes) else {
+        return false;
+    };
+    let Some(s) = Fn::de_bytes(&s_bytes) else {
+        return false;
+    };
+    let e = Fn::de_bytes_reduzindo(&tagged("BIP0340/challenge", &[&r_bytes, chave_x, msg]));
+    let r_calculado = Ponto::multiplicar_gerador(&s).somar(&ponto.multiplicar(&e.negar()));
+    let Some((x, y)) = r_calculado.afim() else {
+        return false;
+    };
+    if y.e_impar() {
+        return false;
+    }
+    x.bytes() == r_bytes && r == Fn::de_bytes_reduzindo(&r_bytes)
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn escalar(v: u64) -> Fn {
+        Fn::de_u64(v)
+    }
+
+    #[test]
+    fn ecdsa_assina_e_verifica() {
+        let d = escalar(0x1234_5678);
+        let chave = Ponto::multiplicar_gerador(&d);
+        let msg = [0x42u8; 32];
+        let sig = assinar(&msg, &d).expect("assinatura");
+        assert!(verificar(&msg, &chave, &sig));
+        assert!(!verificar(&[0x43u8; 32], &chave, &sig));
+        assert!(sig.s.e_alto() == false, "s sempre baixo");
+    }
+
+    #[test]
+    fn ecdsa_e_deterministico() {
+        let d = escalar(99);
+        let msg = crate::nucleo::hash::sha256(b"mensagem");
+        assert_eq!(assinar(&msg, &d), assinar(&msg, &d));
+    }
+
+    #[test]
+    fn der_ida_e_volta() {
+        let d = escalar(7);
+        let sig = assinar(&crate::nucleo::hash::sha256(b"x"), &d).unwrap();
+        let der = der_codificar(&sig);
+        assert_eq!(der[0], 0x30);
+        assert_eq!(der_decodificar(&der), Some(sig));
+        // Lixo é recusado, não entra em pânico.
+        assert!(der_decodificar(&[]).is_none());
+        assert!(der_decodificar(&[0x30, 0x00]).is_none());
+        assert!(der_decodificar(&der[..der.len() - 1]).is_none());
+    }
+
+    #[test]
+    fn schnorr_assina_e_verifica() {
+        let d = escalar(0xabcdef);
+        let chave = Ponto::multiplicar_gerador(&d).com_y_par().unwrap();
+        let x = chave.x_apenas().unwrap();
+        let msg = crate::nucleo::hash::sha256(b"taproot");
+        let aux = [0x07u8; 32];
+        let sig = schnorr_assinar(&msg, &d, &aux).expect("assinatura");
+        assert!(schnorr_verificar(&msg, &x, &sig));
+        // Outro aux não muda a validade, só o valor.
+        let outro = schnorr_assinar(&msg, &d, &[0x08u8; 32]).unwrap();
+        assert_ne!(sig, outro);
+        assert!(schnorr_verificar(&msg, &x, &outro));
+        // Mensagem trocada não verifica.
+        assert!(!schnorr_verificar(&crate::nucleo::hash::sha256(b"outra"), &x, &sig));
+        // Assinatura adulterada não verifica.
+        let mut ruim = sig;
+        ruim[63] ^= 1;
+        assert!(!schnorr_verificar(&msg, &x, &ruim));
+    }
+
+    #[test]
+    fn schnorr_e_deterministico_com_o_mesmo_aux() {
+        let d = escalar(1234);
+        let msg = crate::nucleo::hash::sha256(b"mesma");
+        let aux = [0u8; 32];
+        assert_eq!(
+            schnorr_assinar(&msg, &d, &aux),
+            schnorr_assinar(&msg, &d, &aux)
+        );
+    }
+}

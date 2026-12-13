@@ -1,0 +1,331 @@
+//! BIP39: entropia ⇄ frase, e frase → seed. Sem dependência externa.
+//!
+//! As dez listas oficiais estão embutidas (`bip39_tabela.rs`, gerado dos
+//! arquivos de `bitcoin/bips`). A busca de palavra usa um índice ordenado por
+//! bytes, porque nem todas as listas oficiais estão em ordem de bytes — o
+//! francês e o espanhol seguem a ordem da língua, com acento.
+//!
+//! A normalização é NFKD em tudo o que entra: a frase (inclusive os
+//! separadores, então o espaço ideográfico japonês vira espaço comum) e a
+//! frase secreta. É o que o BIP39 exige e o que faz duas pessoas que digitam a
+//! mesma frase com acento chegarem à mesma seed.
+
+use super::bip39_tabela::*;
+use super::hash::{pbkdf2_hmac_sha512, sha256};
+use super::nfkd::nfkd;
+
+/// As dez listas oficiais do BIP39.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Idioma {
+    English,
+    Spanish,
+    French,
+    Italian,
+    Czech,
+    Portuguese,
+    Japanese,
+    Korean,
+    ChineseSimplified,
+    ChineseTraditional,
+}
+
+pub const IDIOMAS: [Idioma; 10] = [
+    Idioma::English,
+    Idioma::Spanish,
+    Idioma::French,
+    Idioma::Italian,
+    Idioma::Czech,
+    Idioma::Portuguese,
+    Idioma::Japanese,
+    Idioma::Korean,
+    Idioma::ChineseSimplified,
+    Idioma::ChineseTraditional,
+];
+
+impl Idioma {
+    pub fn nome(self) -> &'static str {
+        match self {
+            Idioma::English => "english",
+            Idioma::Spanish => "spanish",
+            Idioma::French => "french",
+            Idioma::Italian => "italian",
+            Idioma::Czech => "czech",
+            Idioma::Portuguese => "portuguese",
+            Idioma::Japanese => "japanese",
+            Idioma::Korean => "korean",
+            Idioma::ChineseSimplified => "chinese-simplified",
+            Idioma::ChineseTraditional => "chinese-traditional",
+        }
+    }
+
+    pub fn de_nome(nome: &str) -> Option<Idioma> {
+        let alvo = nome.trim().to_ascii_lowercase().replace('_', "-");
+        IDIOMAS
+            .into_iter()
+            .find(|idioma| idioma.nome() == alvo || formato_antigo(*idioma) == alvo)
+    }
+
+    /// As palavras na ordem oficial (é a ordem que define entropia → frase).
+    pub fn palavras(self) -> &'static [&'static str; 2048] {
+        match self {
+            Idioma::English => &PALAVRAS_EN,
+            Idioma::Spanish => &PALAVRAS_ES,
+            Idioma::French => &PALAVRAS_FR,
+            Idioma::Italian => &PALAVRAS_IT,
+            Idioma::Czech => &PALAVRAS_CS,
+            Idioma::Portuguese => &PALAVRAS_PT,
+            Idioma::Japanese => &PALAVRAS_JA,
+            Idioma::Korean => &PALAVRAS_KO,
+            Idioma::ChineseSimplified => &PALAVRAS_ZH_HANS,
+            Idioma::ChineseTraditional => &PALAVRAS_ZH_HANT,
+        }
+    }
+
+    fn indice(self) -> &'static [u16; 2048] {
+        match self {
+            Idioma::English => &INDICE_EN,
+            Idioma::Spanish => &INDICE_ES,
+            Idioma::French => &INDICE_FR,
+            Idioma::Italian => &INDICE_IT,
+            Idioma::Czech => &INDICE_CS,
+            Idioma::Portuguese => &INDICE_PT,
+            Idioma::Japanese => &INDICE_JA,
+            Idioma::Korean => &INDICE_KO,
+            Idioma::ChineseSimplified => &INDICE_ZH_HANS,
+            Idioma::ChineseTraditional => &INDICE_ZH_HANT,
+        }
+    }
+
+    /// Posição da palavra na ordem oficial, por busca binária no índice.
+    pub fn posicao(self, palavra: &str) -> Option<u16> {
+        let palavras = self.palavras();
+        let indice = self.indice();
+        let alvo = nfkd(palavra);
+        let mut baixo = 0usize;
+        let mut alto = 2048usize;
+        while baixo < alto {
+            let meio = (baixo + alto) / 2;
+            let candidata = palavras[indice[meio] as usize];
+            match candidata.cmp(alvo.as_str()) {
+                std::cmp::Ordering::Less => baixo = meio + 1,
+                std::cmp::Ordering::Greater => alto = meio,
+                std::cmp::Ordering::Equal => return Some(indice[meio]),
+            }
+        }
+        None
+    }
+
+    /// As palavras que começam com o prefixo, em ordem alfabética, para o
+    /// autocompletar da tela de restaurar.
+    pub fn com_prefixo(self, prefixo: &str, limite: usize) -> Vec<&'static str> {
+        let palavras = self.palavras();
+        let indice = self.indice();
+        let alvo = nfkd(prefixo);
+        let mut saida = Vec::new();
+        // Acha o começo por busca binária e anda enquanto o prefixo casar.
+        let (mut baixo, mut alto) = (0usize, 2048usize);
+        while baixo < alto {
+            let meio = (baixo + alto) / 2;
+            if palavras[indice[meio] as usize].as_bytes() < alvo.as_bytes() {
+                baixo = meio + 1;
+            } else {
+                alto = meio;
+            }
+        }
+        for pos in baixo..2048 {
+            let palavra = palavras[indice[pos] as usize];
+            if !palavra.starts_with(alvo.as_str()) {
+                break;
+            }
+            saida.push(palavra);
+            if saida.len() == limite {
+                break;
+            }
+        }
+        saida
+    }
+}
+
+/// Nome usado pelo crate `bip39` (com sublinhado), aceito na leitura.
+fn formato_antigo(idioma: Idioma) -> &'static str {
+    match idioma {
+        Idioma::ChineseSimplified => "chinese-simplified",
+        Idioma::ChineseTraditional => "chinese-traditional",
+        _ => idioma.nome(),
+    }
+}
+
+/// Entropia (128 a 256 bits, múltiplo de 32) → frase de 12 a 24 palavras.
+pub fn entropia_para_frase(entropia: &[u8], idioma: Idioma) -> Option<String> {
+    let bits = entropia.len() * 8;
+    if !(128..=256).contains(&bits) || bits % 32 != 0 {
+        return None;
+    }
+    let resumo = sha256(entropia);
+
+    // Bit a bit: a entropia inteira e, depois, os primeiros ENT/32 bits do
+    // SHA-256 da entropia (o checksum). Cada 11 bits viram uma palavra.
+    let mut fluxo: Vec<u16> = Vec::with_capacity(bits + bits / 32);
+    for byte in entropia {
+        for i in (0..8).rev() {
+            fluxo.push(((byte >> i) & 1) as u16);
+        }
+    }
+    for i in 0..bits / 32 {
+        fluxo.push(((resumo[i / 8] >> (7 - (i % 8))) & 1) as u16);
+    }
+
+    let palavras = idioma.palavras();
+    let mut saida: Vec<&str> = Vec::with_capacity(fluxo.len() / 11);
+    for grupo in fluxo.chunks(11) {
+        let mut indice = 0usize;
+        for bit in grupo {
+            indice = (indice << 1) | *bit as usize;
+        }
+        saida.push(palavras[indice]);
+    }
+    Some(saida.join(" "))
+}
+
+/// Frase → entropia. Recusa palavra fora da lista e checksum errado.
+pub fn frase_para_entropia(frase: &str, idioma: Idioma) -> Option<Vec<u8>> {
+    let normalizada = nfkd(frase);
+    let palavras: Vec<&str> = normalizada.split_whitespace().collect();
+    if !matches!(palavras.len(), 12 | 15 | 18 | 21 | 24) {
+        return None;
+    }
+    let total_bits = palavras.len() * 11;
+    let bits_entropia = total_bits * 32 / 33;
+
+    let mut fluxo: Vec<u16> = Vec::with_capacity(total_bits);
+    for palavra in &palavras {
+        let posicao = idioma.posicao(palavra)?;
+        for i in (0..11).rev() {
+            fluxo.push((posicao >> i) & 1);
+        }
+    }
+
+    let mut entropia = vec![0u8; bits_entropia / 8];
+    for (i, bit) in fluxo[..bits_entropia].iter().enumerate() {
+        if *bit == 1 {
+            entropia[i / 8] |= 0x80 >> (i % 8);
+        }
+    }
+
+    let resumo = sha256(&entropia);
+    for (i, bit) in fluxo[bits_entropia..].iter().enumerate() {
+        if *bit != ((resumo[i / 8] >> (7 - (i % 8))) & 1) as u16 {
+            return None;
+        }
+    }
+    Some(entropia)
+}
+
+/// Valida a frase sem devolver a entropia.
+pub fn validar(frase: &str, idioma: Idioma) -> bool {
+    frase_para_entropia(frase, idioma).is_some()
+}
+
+/// Descobre a lista da frase pela primeira palavra que casar. Duas listas
+/// podem compartilhar palavras; a frase inteira decide, e o chamador deve
+/// conferir o checksum depois (é o que `frase_para_entropia` faz).
+pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
+    let normalizada = nfkd(frase);
+    let primeira = normalizada.split_whitespace().next()?;
+    IDIOMAS
+        .into_iter()
+        .find(|idioma| idioma.posicao(primeira).is_some())
+}
+
+/// Frase + frase secreta → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
+pub fn frase_para_seed(frase: &str, frase_secreta: &str) -> [u8; 64] {
+    let senha = nfkd(frase);
+    let mut sal = Vec::with_capacity(8 + frase_secreta.len());
+    sal.extend_from_slice(b"mnemonic");
+    sal.extend_from_slice(nfkd(frase_secreta).as_bytes());
+    let mut seed = [0u8; 64];
+    pbkdf2_hmac_sha512(senha.as_bytes(), &sal, 2048, &mut seed);
+    seed
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    #[test]
+    fn entropia_zero_vira_a_frase_do_bip() {
+        let frase = entropia_para_frase(&[0u8; 16], Idioma::English).unwrap();
+        assert_eq!(
+            frase,
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        );
+        assert_eq!(
+            frase_para_entropia(&frase, Idioma::English).unwrap(),
+            vec![0u8; 16]
+        );
+    }
+
+    #[test]
+    fn ida_e_volta_nos_dez_idiomas() {
+        let entropia = [0x7fu8; 32];
+        for idioma in IDIOMAS {
+            let frase = entropia_para_frase(&entropia, idioma).expect("frase");
+            assert_eq!(frase.split_whitespace().count(), 24);
+            assert_eq!(
+                frase_para_entropia(&frase, idioma).expect("entropia"),
+                entropia.to_vec(),
+                "{}",
+                idioma.nome()
+            );
+            // Toda palavra gerada está na lista e é NFKD.
+            for palavra in frase.split_whitespace() {
+                assert_eq!(nfkd(palavra), palavra, "{} não está em NFKD", idioma.nome());
+                assert!(idioma.posicao(palavra).is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn checksum_errado_e_recusado() {
+        let frase = entropia_para_frase(&[0u8; 16], Idioma::English).unwrap();
+        // Trocar a última palavra por outra da lista quebra o checksum.
+        let trocada = frase.replace("about", "abandon");
+        assert!(!validar(&trocada, Idioma::English));
+        // Palavra fora da lista também.
+        assert!(!validar(&frase.replace("about", "xpto"), Idioma::English));
+        // Número de palavras inválido.
+        assert!(!validar("abandon abandon abandon", Idioma::English));
+    }
+
+    #[test]
+    fn todos_os_tamanhos_de_entropia() {
+        for bytes in [16usize, 20, 24, 28, 32] {
+            let entropia = vec![0xab; bytes];
+            let frase = entropia_para_frase(&entropia, Idioma::English).unwrap();
+            assert_eq!(frase.split_whitespace().count(), bytes * 3 / 4);
+            assert_eq!(frase_para_entropia(&frase, Idioma::English).unwrap(), entropia);
+        }
+        assert!(entropia_para_frase(&[0u8; 15], Idioma::English).is_none());
+        assert!(entropia_para_frase(&[0u8; 33], Idioma::English).is_none());
+    }
+
+    #[test]
+    fn autocompletar_respeita_o_prefixo() {
+        let sugestoes = Idioma::English.com_prefixo("aban", 10);
+        assert!(sugestoes.contains(&"abandon"));
+        assert!(sugestoes.iter().all(|p| p.starts_with("aban")));
+        assert_eq!(Idioma::English.com_prefixo("zzzz", 10).len(), 0);
+        assert_eq!(Idioma::English.com_prefixo("a", 5).len(), 5);
+    }
+
+    #[test]
+    fn espaco_ideografico_do_japones_vira_espaco() {
+        // U+3000 é compatibilidade NFKD para 0x20; a seed tem de bater.
+        let frase = entropia_para_frase(&[0x11u8; 16], Idioma::Japanese).unwrap();
+        let com_ideografico = frase.replace(' ', "\u{3000}");
+        assert_eq!(
+            frase_para_seed(&frase, "TREZOR"),
+            frase_para_seed(&com_ideografico, "TREZOR")
+        );
+    }
+}
