@@ -275,7 +275,7 @@ o script. O apagamento é o possível em JavaScript: o Cofre zera os buffers que
 controla e corta as referências, sem prometer sobrescrever tudo.
 
 Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`84318c807cf0485f3dc4ccaba7571932f1a1107da2d648e1440fb258366a2cca` — rode
+`7478d66d99f2795e853d960f5f198ca6446d92ebbdbd0cc0a2fd20dbfb1dc17e` — rode
 `sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
 esse nome fixo. A tela “sobre” do Cofre
 pede a mesma conferência. Qualquer edição no Cofre exige atualizar este

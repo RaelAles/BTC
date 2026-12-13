@@ -1954,7 +1954,7 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
         "o desenho preserva a rolagem do PgDn enquanto o foco não anda"
     );
 
-    /* Fonte: o voltar, \u00faltimo item, entra com a rolagem. */
+    /* Fonte: o voltar, último item, entra com a rolagem. */
     let mut app = App::novo();
     app.abrir_idioma();
     app.escolher_idioma(Idioma::Portuguese);
@@ -1994,7 +1994,7 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
     assert!(tela.contains("SAIR"), "o sair em foco aparece:\n{tela}");
     assert_eq!(app.rolagem.get(), 1);
 
-    /* Passphrase: o voltar, \u00faltimo campo, entra com a rolagem. */
+    /* Passphrase: o voltar, último campo, entra com a rolagem. */
     let mut app = App::novo();
     app.abrir_passfrase(
         Zeroizing::novo("frase pendente".to_string()),
