@@ -482,7 +482,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
     } else if app.passfrase.is_some() {
         vec![
             "[ ▲ ▼ ] mover",
-            "[ enter ] derivar",
+            "[ enter ] criar",
             "[ esc ] voltar",
         ]
     } else if app.idioma_escolhido.is_some() {
@@ -876,7 +876,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 }
 
 /// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
-/// no PBKDF2 junto com ela, e `derivar` gera a chave. Vazia é o mesmo que
+/// no PBKDF2 junto com ela, e `criar` gera a chave. Vazia é o mesmo que
 /// não haver passphrase. O rótulo e o valor ficam centralizados, como a
 /// passphrase da importação; a legenda do vazio vem embaixo e as duas ações na
 /// coluna de referência do fluxo, alinhadas ao `GERAR` da abertura e ao
@@ -972,11 +972,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     let y_acoes = y + 4;
     let x_acoes = coluna_do_fluxo(area);
     let itens = [
-        (
-            "derivar",
-            CampoPassfrase::BotaoDerivar,
-            Acao::ConfirmarPassfrase,
-        ),
+        ("criar", CampoPassfrase::BotaoCriar, Acao::ConfirmarPassfrase),
         ("voltar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
     ];
     for (i, (rotulo, campo, acao)) in itens.iter().enumerate() {
