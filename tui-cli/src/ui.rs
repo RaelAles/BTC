@@ -545,22 +545,49 @@ fn legenda(app: &App, largura: u16) -> String {
 }
 
 /// Rodapé esquerdo: a legenda dos atalhos da tela, no lugar da contagem de
-/// contas. A coluna do tema fica livre à direita.
+/// contas. A coluna do tema fica livre à direita e, com uma chave na sessão, a
+/// impressão digital dela fica entre a legenda e o botão de tema.
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    let largura = status.width.saturating_sub(RESPIRO_H * 2 + 2);
+    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
+    let glifo = if app.claro { "●" } else { "○" };
+    let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
+
+    /* A impressão digital da chave aberta, à esquerda do botão de tema: o
+    mesmo rótulo curto da saída de linha de comando, em `--dim` no rótulo e
+    `--fg-weak` no valor. Sem chave não há o que mostrar. */
+    let impressao = app.chave.as_ref().map(|chave| {
+        Line::from(vec![
+            Span::styled("fp ", Style::new().fg(t.dim)),
+            Span::styled(chave.fingerprint.clone(), Style::new().fg(t.fg_weak)),
+        ])
+    });
+    let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
+    let reservado = if largura_impressao == 0 {
+        0
+    } else {
+        largura_impressao + 1
+    };
+    if let Some(linha) = impressao {
+        let x = x_tema.saturating_sub(largura_impressao + 1);
+        f.render_widget(
+            Paragraph::new(linha),
+            Rect::new(x, status.y, largura_impressao, 1),
+        );
+    }
+
+    /* A legenda usa o que sobra à esquerda da impressão digital e do botão de
+    tema, para nenhum atalho ficar sob eles. */
+    let largura = status.width.saturating_sub(RESPIRO_H * 2 + 2 + reservado);
     f.render_widget(
         Paragraph::new(Line::from(legenda(app, largura))).style(Style::new().fg(t.dim)),
         Rect::new(status.x + RESPIRO_H, status.y, largura, 1),
     );
 
-    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
-    let glifo = if app.claro { "●" } else { "○" };
-    let x = status.x + status.width.saturating_sub(RESPIRO_H + 1);
     f.render_widget(
         Paragraph::new(Line::from(glifo)).style(Style::new().fg(t.accent)),
-        Rect::new(x, status.y, 1, 1),
+        Rect::new(x_tema, status.y, 1, 1),
     );
-    vec![(Acao::Tema, Rect::new(x, status.y, 1, 1))]
+    vec![(Acao::Tema, Rect::new(x_tema, status.y, 1, 1))]
 }
 
 /* ------------------------------------------------- blocos do fluxo (menu) */
@@ -1361,10 +1388,10 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     };
 
     /* Tudo o que a chave tem fica à vista, no mesmo molde das seções e na
-    ordem da derivação: a entropia, a frase, a passphrase, o fingerprint (a
-    impressão digital) e as chaves privadas e públicas das quatro contas.
-    Nada aqui depende de gesto; quando o conteúdo passa da altura, a tela rola
-    com PgUp/PgDn em vez de cortar. */
+    ordem da derivação: a entropia, a frase, a passphrase e as chaves privadas
+    e públicas das quatro contas. O fingerprint, derivado da raiz, fica no
+    rodapé, ao lado do botão de tema. Nada aqui depende de gesto; quando o
+    conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     secao(&mut linhas, "entropia", t);
     linhas.push(Line::from(Span::styled(
@@ -1389,12 +1416,6 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
             Style::new().fg(t.warning),
         )));
     }
-    linhas.push(Line::from(""));
-    secao(&mut linhas, "fingerprint", t);
-    linhas.push(Line::from(Span::styled(
-        chave.fingerprint.clone(),
-        Style::new().fg(t.fg),
-    )));
     linhas.push(Line::from(""));
     secao(&mut linhas, "privadas", t);
     for c in &chave.contas {
