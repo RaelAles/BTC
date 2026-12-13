@@ -447,7 +447,6 @@ fn atalhos(app: &App) -> Vec<&'static str> {
         vec![
             "[ ▲ ▼ ] sugestões",
             "[ ◄ ► ] palavras",
-            "[ enter ] aceitar",
             "[ esc ] voltar",
         ]
     } else if app.seletor.is_some() {
