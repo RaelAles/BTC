@@ -22,10 +22,10 @@ cofre-tui — assinador offline (menu)
 USO
   cofre-tui [menu]                                   (sem argumento abre o menu)
   cofre-tui gerar   [--idioma <nome>] [--entropia <256 bits>] [--hex <64 hex>] [--json]
-  cofre-tui derivar [--json]                         (frase e frase secreta da entrada padrão)
+  cofre-tui derivar [--json]                         (frase e passphrase da entrada padrão)
   cofre-tui ajuda
 
-A frase secreta do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
+A passphrase do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
 existe só para o teste de paridade, porque argv é público (`ps`, histórico do
 shell).
 
@@ -49,7 +49,7 @@ gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
-segunda, a frase secreta (vazia quando não houver). Nada de frase por argv.
+segunda, a passphrase (vazia quando não houver). Nada de frase por argv.
 
 Idiomas: english, spanish, french, italian, czech, portuguese, japanese,
 korean, chinese-simplified, chinese-traditional.
@@ -179,7 +179,7 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
-    avança (confirma na frase secreta), Esc volta. */
+    avança (confirma na passphrase), Esc volta. */
     if estado.importacao.is_some() {
         match codigo {
             Tecla::Esc => estado.cancelar_importacao(),

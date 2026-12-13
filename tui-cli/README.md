@@ -2,7 +2,7 @@
 
 Status: **fases 3, 4 e 5 implementadas, com o binário sem dependência
 externa.** Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras
-(lista deduzida, frase secreta opcional), revisão do PSBT e assinatura ECDSA
+(lista deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA
 (RFC 6979) / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário,
 sobre código escrito no próprio crate: `[dependencies]` está vazio e o CI
 recusa qualquer coisa que apareça ali.
@@ -69,9 +69,9 @@ Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
-seções (`## fingerprint`, `## mnemonic`, `## passfrase`, `## binários`,
+seções (`## fingerprint`, `## mnemonic`, `## passphrase`, `## binários`,
 `## hex`, `## privadas`, `## públicas`): o fingerprint (a impressão digital),
-a frase mnemônica, a frase secreta (o `—` quando vazia), os 256 bits da
+a frase mnemônica, a passphrase (o `—` quando vazia), os 256 bits da
 entropia em binário e em hexadecimal, as chaves privadas e públicas das
 quatro contas.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
@@ -81,14 +81,15 @@ atalhos.
 `Restaurar`, na abertura, importa uma carteira existente: as 24 palavras em 24
 campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
 (1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
-a frase secreta opcional (que entra no PBKDF2), com o rótulo e o valor em
+a passphrase opcional (que entra no PBKDF2), com o rótulo e o valor em
 linhas separadas; depois de outra linha em branco, vem o contador
 `[ n de 24 palavras ]`.
-As faixas ficam centralizadas, o número de cada palavra e o rótulo da frase
-secreta usam a cor dos botões, e o valor digitado usa a mesma cor das palavras
+As faixas ficam centralizadas, o número de cada palavra e o rótulo da
+passphrase usam a cor dos botões, e o valor digitado usa a mesma cor das
+palavras
 da lista. O foco não desloca o rótulo nem o valor: o `►` e o cursor aparecem
 nas laterais, sem mudar a posição centralizada. O bloco todo —
-grade, frase secreta, legendas, sugestões (até oito linhas) e botões — fica
+grade, passphrase, legendas, sugestões (até oito linhas) e botões — fica
 centralizado verticalmente entre o título e a marca, com margens iguais. Os
 botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
 entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
@@ -105,14 +106,14 @@ só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
 minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
 nada: se uma palavra não couber na lista, nada é alterado. `↑`/`↓` (e
 `Tab`/`Shift+Tab`) percorrem as sugestões; no fim delas, com a palavra
-preenchida, descem para as opções do menu (frase secreta → importar →
+preenchida, descem para as opções do menu (passphrase → importar →
 cancelar), e `↑` faz o inverso. `←`/`→` andam entre as palavras — só as
 preenchidas e a última não preenchida; com prefixo incompleto, `←` não sai; na
 palavra vazia/incompleta, `→` sai para o `cancelar`
 e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` aceita a
 sugestão em destaque e avança — no campo vazio, escolhe a palavra marcada na
 lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
-avança. Na frase secreta, `Enter` confirma. A frase secreta só é
+avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, `f` abre o seletor de arquivo; `Enter` na revisão assina e
@@ -130,7 +131,7 @@ Quatro consequências do terminal que valem saber:
   privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
   digita — limpe o terminal ao terminar;
 - o PSBT assinado é um arquivo público gravado na pasta do original; a frase e
-  a frase secreta nunca são gravadas em disco.
+  a passphrase nunca são gravadas em disco.
 
 ## Visual: o sistema ASCII UI no terminal
 
@@ -231,11 +232,11 @@ Outros comandos:
 ```bash
 cargo run --locked --quiet -- gerar                    # 256 bits do CSPRNG do sistema
 cargo run --locked --quiet -- gerar --idioma portuguese
-COFRE_PASSPHRASE='<frase secreta>' cargo run --locked --quiet -- gerar --hex <64 hex> --json
+COFRE_PASSPHRASE='<passphrase>' cargo run --locked --quiet -- gerar --hex <64 hex> --json
 cargo run --locked --quiet -- ajuda
 ```
 
-A frase secreta do `gerar` vem de `COFRE_PASSPHRASE`, não de `argv`: o que
+A passphrase do `gerar` vem de `COFRE_PASSPHRASE`, não de `argv`: o que
 passa por argumento fica visível em `ps` e no histórico do shell. O
 `--passphrase` continua aceito para o teste de paridade (`npm run check:tui`),
 que roda o binário sem terminal.
@@ -274,7 +275,7 @@ Entra:
   ou os dois), com as dez listas oficiais do BIP39;
 - derivação das mesmas quatro contas do Cofre (`m/86'/0'/0'`, `m/84'/0'/0'`,
   `m/49'/0'/0'`, `m/44'/0'/0'`);
-- importação das 24 palavras do BIP39, com a lista deduzida e a frase secreta
+- importação das 24 palavras do BIP39, com a lista deduzida e a passphrase
   opcional, como a tela “chave” do Cofre;
 - revisão e assinatura de **PSBT v0** montado pelo Monitor (o Monitor continua
   sendo quem monta e transmite), com o seletor de arquivo na TUI e o assinado
@@ -359,7 +360,7 @@ operação, sem rede. O que muda:
   comando; a frase entra digitada ou colada no formulário, e não fica no
   histórico do shell;
 - o TUI lê o PSBT e grava o assinado (público) na pasta do original; a frase e
-  a frase secreta nunca são gravadas. A frase importada aparece na tela
+  a passphrase nunca são gravadas. A frase importada aparece na tela
   enquanto é digitada, como no `r` do Cofre.
 
 ## Fases
