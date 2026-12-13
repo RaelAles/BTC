@@ -99,20 +99,34 @@ fn menu() -> i32 {
 fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
     let mut estado = App::novo();
     let mut decodificador = Decodificador::novo();
+    /* O tamanho do último quadro e o mapa de alvos que o clique usa. Guardar
+    os dois fora do desenho deixa o quadro ser montado só quando precisa: o
+    laço acorda no `poll` de `Sessao::ler` (a cada `ESPERA_MS`) e confere o
+    tamanho da janela — sem isso, o redimensionamento só apareceria no próximo
+    evento de teclado ou mouse. */
+    let mut desenhado: Option<(u16, u16)> = None;
+    let mut mapa = ui::Mapa::default();
+    let mut precisa = true;
 
     loop {
-        let (largura, altura) = sessao.tamanho();
-        let mut quadro = Buffer::novo(Rect::new(0, 0, largura, altura));
-        let mapa = {
-            let mut moldura = Frame::sobre(&mut quadro);
-            ui::desenhar(&mut moldura, &estado)
-        };
-        sessao.desenhar(&quadro);
+        let tamanho = sessao.tamanho();
+        if precisa || desenhado != Some(tamanho) {
+            let (largura, altura) = tamanho;
+            let mut quadro = Buffer::novo(Rect::new(0, 0, largura, altura));
+            mapa = {
+                let mut moldura = Frame::sobre(&mut quadro);
+                ui::desenhar(&mut moldura, &estado)
+            };
+            sessao.desenhar(&quadro);
+            desenhado = Some(tamanho);
+            precisa = false;
+        }
 
         let bytes = sessao.ler();
         if bytes.is_empty() {
             continue;
         }
+        precisa = true;
         for evento in decodificador.decodificar(&bytes) {
             match evento {
                 Evento::Tecla(tecla, mods) => {
