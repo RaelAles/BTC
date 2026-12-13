@@ -384,18 +384,16 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     match codigo {
-        Tecla::Caractere('q') => return true,
         Tecla::Esc => return true,
         Tecla::Caractere('c') if mods.ctrl => return true,
         Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
         Tecla::BackTab | Tecla::Cima => estado.mover_foco_menu(-1),
-        /* Na aba Assinar, → entra na lista de arquivos à vista; fora dela (ou
-        com a revisão no lugar da lista), anda no menu como antes. */
+        /* → só funciona com a aba Assinar selecionada: entra na lista de
+        arquivos à vista. Nas outras abas (e com a revisão no lugar da
+        lista), não faz nada. */
         Tecla::Direita => {
             if estado.aba == Aba::Assinar && !estado.sair_em_foco() && estado.seletor.is_some() {
                 estado.entrar_na_lista();
-            } else {
-                estado.mover_foco_menu(1);
             }
         }
         Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
