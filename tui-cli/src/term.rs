@@ -65,7 +65,7 @@ const TCSAFLUSH: i32 = 2;
 const TIOCGWINSZ: u64 = 0x5413;
 
 /* Espera de `ler` por bytes, em milissegundos: sem byte nesse tempo ela
-   devolve vazio e o laço de desenho confere se a janela mudou de tamanho. */
+devolve vazio e o laço de desenho confere se a janela mudou de tamanho. */
 const ESPERA_MS: i32 = 100;
 const POLLIN: i16 = 0x0001;
 
@@ -214,11 +214,13 @@ pub enum Evento {
     Foco(bool),
 }
 
-/// Estado do decodificador: colagem entre eventos exige memória.
+/// Estado do decodificador: colagem entre eventos exige memória, e uma
+/// sequência partida entre duas leituras fica pendente até completar.
 #[derive(Default)]
 pub struct Decodificador {
     colando: bool,
     acumulado: String,
+    resto: Vec<u8>,
 }
 
 impl Decodificador {
@@ -233,6 +235,17 @@ impl Decodificador {
     /// Consome o máximo de eventos que os bytes permitem, na ordem.
     pub fn decodificar(&mut self, bytes: &[u8]) -> Vec<Evento> {
         let mut eventos = Vec::new();
+        // Bytes que sobraram de uma leitura anterior entram na frente: uma
+        // sequência pode chegar partida entre dois `read`.
+        let combinado;
+        let bytes: &[u8] = if self.resto.is_empty() {
+            bytes
+        } else {
+            let mut juntos = std::mem::take(&mut self.resto);
+            juntos.extend_from_slice(bytes);
+            combinado = juntos;
+            &combinado
+        };
         let mut pos = 0usize;
         while pos < bytes.len() {
             // Dentro de uma colagem, tudo é texto até a marca de fim; o texto
@@ -265,7 +278,12 @@ impl Decodificador {
                     0xf0..=0xf7 => 4,
                     _ => 1,
                 };
-                let fim = (pos + largura).min(bytes.len());
+                if pos + largura > bytes.len() {
+                    // Caractere partido: guarda para a próxima leitura.
+                    self.resto = bytes[pos..].to_vec();
+                    break;
+                }
+                let fim = pos + largura;
                 if let Ok(texto) = std::str::from_utf8(&bytes[pos..fim]) {
                     for c in texto.chars() {
                         eventos.push(Evento::Tecla(Tecla::Caractere(c), Modificadores::NENHUM));
@@ -291,23 +309,29 @@ impl Decodificador {
                                 pos += usado;
                             }
                             None => {
-                                // Sequência incompleta: guarda para a próxima
-                                // leitura não é necessário — o terminal entrega
-                                // a sequência inteira de uma vez.
-                                eventos.push(Evento::Tecla(Tecla::Esc, Modificadores::NENHUM));
-                                pos += 1;
+                                // Sequência CSI incompleta: guarda os bytes
+                                // para a próxima leitura em vez de perdê-los
+                                // como `Esc` + literais.
+                                self.resto = bytes[pos..].to_vec();
+                                break;
                             }
                         },
-                        b'O' => match self.sequencia_ss3(&bytes[pos..]) {
-                            Some((evento, usado)) => {
-                                eventos.push(evento);
-                                pos += usado;
+                        b'O' => {
+                            if pos + 3 > bytes.len() {
+                                self.resto = bytes[pos..].to_vec();
+                                break;
                             }
-                            None => {
-                                eventos.push(Evento::Tecla(Tecla::Esc, Modificadores::NENHUM));
-                                pos += 1;
+                            match self.sequencia_ss3(&bytes[pos..]) {
+                                Some((evento, usado)) => {
+                                    eventos.push(evento);
+                                    pos += usado;
+                                }
+                                None => {
+                                    eventos.push(Evento::Tecla(Tecla::Esc, Modificadores::NENHUM));
+                                    pos += 1;
+                                }
                             }
-                        },
+                        }
                         0x1b => {
                             eventos.push(Evento::Tecla(Tecla::Esc, Modificadores::NENHUM));
                             pos += 1;
@@ -416,7 +440,7 @@ impl Decodificador {
                 let numero = numeros.first().copied().unwrap_or(0);
                 let modificador = numeros
                     .get(1)
-                    .map(|m| Modificadores::de_bits((m - 1) as u8))
+                    .map(|m| Modificadores::de_bits(m.saturating_sub(1) as u8))
                     .unwrap_or(Modificadores::NENHUM);
                 match numero {
                     1 | 7 => Some(Evento::Tecla(Tecla::Home, modificador)),
@@ -538,7 +562,8 @@ impl Sessao {
         let mut saida = io::stdout();
         // Tela alternativa, esconde cursor, liga colagem e mouse SGR com
         // movimento (1003), para o hover saber onde o ponteiro está.
-        let _ = saida.write_all(b"\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1000h\x1b[?1003h\x1b[?1006h");
+        let _ =
+            saida.write_all(b"\x1b[?1049h\x1b[?25l\x1b[?2004h\x1b[?1000h\x1b[?1003h\x1b[?1006h");
         let _ = saida.flush();
         Some(Sessao {
             _bruto: bruto,
@@ -603,7 +628,9 @@ fn precisa_limpar(anterior: Option<&Buffer>, quadro: &Buffer) -> bool {
 
 impl Drop for Sessao {
     fn drop(&mut self) {
-        let _ = self.saida.write_all(b"\x1b[?1006l\x1b[?1003l\x1b[?1000l\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l");
+        let _ = self
+            .saida
+            .write_all(b"\x1b[?1006l\x1b[?1003l\x1b[?1000l\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l");
         let _ = self.saida.flush();
     }
 }
@@ -621,7 +648,10 @@ mod testes {
         let igual = Buffer::novo(Rect::new(0, 0, 80, 24));
         let menor = Buffer::novo(Rect::new(0, 0, 60, 20));
         assert!(!precisa_limpar(None, &antes), "o primeiro quadro não limpa");
-        assert!(!precisa_limpar(Some(&antes), &igual), "mesmo tamanho, só diff");
+        assert!(
+            !precisa_limpar(Some(&antes), &igual),
+            "mesmo tamanho, só diff"
+        );
         assert!(precisa_limpar(Some(&antes), &menor), "encolheu");
         assert!(precisa_limpar(Some(&menor), &antes), "cresceu");
     }
@@ -661,6 +691,31 @@ mod testes {
                 Evento::Tecla(Tecla::Home, Modificadores::NENHUM),
                 Evento::Tecla(Tecla::End, Modificadores::NENHUM),
             ]
+        );
+    }
+
+    #[test]
+    fn csi_com_parametro_zero_nao_entra_em_panico() {
+        let mut d = Decodificador::novo();
+        assert_eq!(
+            d.decodificar(b"\x1b[5;0~"),
+            vec![Evento::Tecla(Tecla::PageUp, Modificadores::NENHUM)]
+        );
+    }
+
+    #[test]
+    fn sequencia_partida_entre_leituras_e_reprocessada() {
+        let mut d = Decodificador::novo();
+        assert!(d.decodificar(b"\x1b[").is_empty());
+        assert_eq!(
+            d.decodificar(b"A"),
+            vec![Evento::Tecla(Tecla::Cima, Modificadores::NENHUM)]
+        );
+        // UTF-8 partido: o primeiro byte fica pendente até o segundo chegar.
+        assert!(d.decodificar(&"ç".as_bytes()[..1]).is_empty());
+        assert_eq!(
+            d.decodificar(&"ç".as_bytes()[1..]),
+            vec![Evento::Tecla(Tecla::Caractere('ç'), Modificadores::NENHUM)]
         );
     }
 

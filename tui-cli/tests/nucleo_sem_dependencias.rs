@@ -1,10 +1,9 @@
 //! Invariante: `src/nucleo` não importa crate de terceiro.
 //!
 //! É o teste que impede a promessa de "zero dependências" de apodrecer. Ele
-//! não olha o `Cargo.toml` (que ainda tem as deps do resto do programa
-//! enquanto a migração acontece); olha o código do núcleo, que é o que vai
-//! virar binário. Qualquer `use` de raiz diferente de `std`, `core`, `alloc`,
-//! `super`, `self` ou `crate` falha aqui.
+//! olha o código do núcleo, que é o que vira binário (as dependências de teste
+//! ficam em `[dev-dependencies]`). Qualquer `use` de raiz diferente de `std`,
+//! `core`, `alloc`, `super`, `self` ou `crate` falha aqui.
 
 use std::path::{Path, PathBuf};
 
@@ -35,7 +34,11 @@ fn raiz_do_use(linha: &str) -> Option<String> {
 fn conferir(raiz: &Path, minimo: usize) {
     let mut lista = Vec::new();
     arquivos(raiz, &mut lista);
-    assert!(lista.len() >= minimo, "esperava os módulos de {}", raiz.display());
+    assert!(
+        lista.len() >= minimo,
+        "esperava os módulos de {}",
+        raiz.display()
+    );
 
     // Módulos do próprio núcleo: quem importa `bip39::…` apontando para
     // `super::bip39` está falando do nosso, não do crate.
@@ -52,7 +55,14 @@ fn conferir(raiz: &Path, minimo: usize) {
         }
     }
     const EXTERNOS: &[&str] = &[
-        "bitcoin", "bip39", "ratatui", "crossterm", "getrandom", "zeroize", "serde", "serde_json",
+        "bitcoin",
+        "bip39",
+        "ratatui",
+        "crossterm",
+        "getrandom",
+        "zeroize",
+        "serde",
+        "serde_json",
     ];
     let mut achados = Vec::new();
     for arquivo in &lista {
@@ -100,11 +110,17 @@ fn conferir(raiz: &Path, minimo: usize) {
 
 #[test]
 fn nucleo_so_usa_std_e_o_proprio_crate() {
-    conferir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/nucleo"), 5);
+    conferir(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/nucleo"),
+        5,
+    );
 }
 
 #[test]
 fn o_terminal_tambem_nao_usa_crate_de_terceiro() {
     // A camada de terminal fala com `termios` por `extern "C"`, não por crate.
-    conferir(&PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/term.rs"), 0);
+    conferir(
+        &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/term.rs"),
+        0,
+    );
 }

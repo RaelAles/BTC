@@ -197,7 +197,9 @@ mod testes {
                     assert!(endereco.texto.starts_with("tb1"), "{}", endereco.texto);
                 } else {
                     assert!(
-                        endereco.texto.starts_with('m') || endereco.texto.starts_with('n') || endereco.texto.starts_with('2'),
+                        endereco.texto.starts_with('m')
+                            || endereco.texto.starts_with('n')
+                            || endereco.texto.starts_with('2'),
                         "{}",
                         endereco.texto
                     );
@@ -226,7 +228,9 @@ mod testes {
         // A mesma chave interna e a negada dão o mesmo endereço Taproot.
         assert_eq!(
             de_chave(Tipo::P2tr, &chave, Rede::Principal).unwrap().texto,
-            de_chave(Tipo::P2tr, &negada, Rede::Principal).unwrap().texto
+            de_chave(Tipo::P2tr, &negada, Rede::Principal)
+                .unwrap()
+                .texto
         );
     }
 }

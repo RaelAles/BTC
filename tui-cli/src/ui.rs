@@ -21,11 +21,11 @@
 //! tela é o que o clique acerta.
 
 use crate::app::{Aba, App, CampoImportacao, Fonte, Tela, LANCAMENTOS, PALAVRAS};
-use crate::tema::Tema;
 use crate::nucleo::bip39::Idioma;
 use crate::tela::{
     Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
 };
+use crate::tema::Tema;
 
 /// Coluna do menu. Cabe o rótulo mais longo com o marcador e o respiro.
 pub const LARGURA_MENU: u16 = 18;
@@ -1312,11 +1312,6 @@ fn hex_da_entropia(entropia: &[u8]) -> String {
     entropia.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Largura de um sinal na tela (coreano e japonês ocupam duas colunas).
-fn largura_do_char(c: char) -> usize {
-    Line::from(c.to_string()).width()
-}
-
 /// Transforma as células (sinal + estilo) de uma linha em `Line`, juntando os
 /// sinais vizinhos de mesmo estilo num `Span`.
 fn linha_das_celulas(celulas: Vec<(char, Style)>) -> Line {
@@ -1351,7 +1346,7 @@ fn quebrar_estilos(linhas: Vec<Line>, largura: u16) -> Vec<Line> {
         let mut usado = 0usize;
         for span in linha.spans {
             for c in span.content.chars() {
-                let medida = largura_do_char(c);
+                let medida = crate::tela::largura_de(c) as usize;
                 if usado + medida > largura && !atual.is_empty() {
                     /* Quebra no último espaço da linha; sem espaço (palavra
                     maior que a coluna), quebra dentro da palavra. */
@@ -1363,7 +1358,10 @@ fn quebrar_estilos(linhas: Vec<Line>, largura: u16) -> Vec<Line> {
                         }
                         None => saida.push(linha_das_celulas(std::mem::take(&mut atual))),
                     }
-                    usado = atual.iter().map(|(c, _)| largura_do_char(*c)).sum();
+                    usado = atual
+                        .iter()
+                        .map(|(c, _)| crate::tela::largura_de(*c) as usize)
+                        .sum();
                 }
                 atual.push((c, span.style));
                 usado += medida;
@@ -1398,7 +1396,10 @@ fn valor_com_sinal(sats: u64, entra: bool, t: &Tema) -> Vec<Span> {
 
 /// Rótulo na coluna e o valor assinado ao lado, para o resumo do PSBT.
 fn linha_valor(rotulo: &str, sats: u64, entra: bool, t: &Tema) -> Line {
-    let mut spans = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(t.dim))];
+    let mut spans = vec![Span::styled(
+        format!("{rotulo:<10}"),
+        Style::new().fg(t.dim),
+    )];
     spans.extend(valor_com_sinal(sats, entra, t));
     Line::from(spans)
 }
@@ -1959,7 +1960,10 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         } else {
             0.0
         };
-        let mut taxa = vec![Span::styled(format!("{:<10}", "taxa"), Style::new().fg(t.dim))];
+        let mut taxa = vec![Span::styled(
+            format!("{:<10}", "taxa"),
+            Style::new().fg(t.dim),
+        )];
         taxa.extend(valor_com_sinal(a.fee, false, t));
         taxa.push(Span::styled(format!(" · {pct:.2}%"), Style::new().fg(t.fg)));
         if let Some(nota) = a.fee_nota {

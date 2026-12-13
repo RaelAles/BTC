@@ -46,16 +46,46 @@ fn as_dez_listas_sao_as_do_bips() {
     // sha256 das cópias em tests/data/bip39, transcritas de
     // github.com/bitcoin/bips/tree/master/bip-0039.
     let esperados: &[(&str, &str)] = &[
-        ("english", "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda"),
-        ("spanish", "46846a5a0139d1e3cb77293e521c2865f7bcdb82c44e8d0a06a2cd0ecba48c0b"),
-        ("french", "ebc3959ab7801a1df6bac4fa7d970652f1df76b683cd2f4003c941c63d517e59"),
-        ("italian", "d392c49fdb700a24cd1fceb237c1f65dcc128f6b34a8aacb58b59384b5c648c2"),
-        ("czech", "7e80e161c3e93d9554c2efb78d4e3cebf8fc727e9c52e03b83b94406bdcc95fc"),
-        ("portuguese", "2685e9c194c82ae67e10ba59d9ea5345a23dc093e92276fc5361f6667d79cd3f"),
-        ("japanese", "2eed0aef492291e061633d7ad8117f1a2b03eb80a29d0e4e3117ac2528d05ffd"),
-        ("korean", "9e95f86c167de88f450f0aaf89e87f6624a57f973c67b516e338e8e8b8897f60"),
-        ("chinese_simplified", "5c5942792bd8340cb8b27cd592f1015edf56a8c5b26276ee18a482428e7c5726"),
-        ("chinese_traditional", "417b26b3d8500a4ae3d59717d7011952db6fc2fb84b807f3f94ac734e89c1b5f"),
+        (
+            "english",
+            "2f5eed53a4727b4bf8880d8f3f199efc90e58503646d9ff8eff3a2ed3b24dbda",
+        ),
+        (
+            "spanish",
+            "46846a5a0139d1e3cb77293e521c2865f7bcdb82c44e8d0a06a2cd0ecba48c0b",
+        ),
+        (
+            "french",
+            "ebc3959ab7801a1df6bac4fa7d970652f1df76b683cd2f4003c941c63d517e59",
+        ),
+        (
+            "italian",
+            "d392c49fdb700a24cd1fceb237c1f65dcc128f6b34a8aacb58b59384b5c648c2",
+        ),
+        (
+            "czech",
+            "7e80e161c3e93d9554c2efb78d4e3cebf8fc727e9c52e03b83b94406bdcc95fc",
+        ),
+        (
+            "portuguese",
+            "2685e9c194c82ae67e10ba59d9ea5345a23dc093e92276fc5361f6667d79cd3f",
+        ),
+        (
+            "japanese",
+            "2eed0aef492291e061633d7ad8117f1a2b03eb80a29d0e4e3117ac2528d05ffd",
+        ),
+        (
+            "korean",
+            "9e95f86c167de88f450f0aaf89e87f6624a57f973c67b516e338e8e8b8897f60",
+        ),
+        (
+            "chinese_simplified",
+            "5c5942792bd8340cb8b27cd592f1015edf56a8c5b26276ee18a482428e7c5726",
+        ),
+        (
+            "chinese_traditional",
+            "417b26b3d8500a4ae3d59717d7011952db6fc2fb84b807f3f94ac734e89c1b5f",
+        ),
     ];
     use bitcoin::hashes::{sha256, Hash as _};
     for (nome, esperado) in esperados {
@@ -76,7 +106,9 @@ fn as_dez_listas_sao_as_do_bips() {
 #[test]
 fn bip39_vetores_do_projeto() {
     let vetores = json("test/vectors/official-bip.json");
-    let casos = vetores["bip39"].as_array().expect("lista de vetores do BIP39");
+    let casos = vetores["bip39"]
+        .as_array()
+        .expect("lista de vetores do BIP39");
     assert!(casos.len() >= 3);
     for caso in casos {
         let idioma = Idioma::de_nome(caso["lang"].as_str().expect("lang")).expect("idioma");
@@ -88,7 +120,11 @@ fn bip39_vetores_do_projeto() {
         // alguns idiomas. Comparar depois da normalização é comparar o que o
         // BIP39 define.
         assert_eq!(
-            nfkd(bip39::entropia_para_frase(&entropia, idioma).as_deref().unwrap()),
+            nfkd(
+                bip39::entropia_para_frase(&entropia, idioma)
+                    .as_deref()
+                    .unwrap()
+            ),
             nfkd(frase),
             "entropia → frase ({})",
             idioma.nome()
@@ -100,12 +136,13 @@ fn bip39_vetores_do_projeto() {
             idioma.nome()
         );
         assert_eq!(
-            hex(&bip39::frase_para_seed(frase, senha)),
+            hex(&bip39::frase_para_seed(frase, senha)[..]),
             caso["seed"].as_str().expect("seed"),
             "seed ({})",
             idioma.nome()
         );
-        let mestre = Xpriv::mestre(&bip39::frase_para_seed(frase, senha), XPRV).expect("mestra");
+        let mestre =
+            Xpriv::mestre(&bip39::frase_para_seed(frase, senha)[..], XPRV).expect("mestra");
         assert_eq!(
             mestre.codificar(),
             caso["xprv"].as_str().expect("xprv"),
@@ -156,7 +193,12 @@ fn bip39_igual_ao_crate_de_referencia() {
             let deles_seed = ::bip39::Mnemonic::parse_in(do_crate, &nossa)
                 .expect("mnemônico")
                 .to_seed(senha);
-            assert_eq!(nosso_seed.to_vec(), deles_seed, "seed em {}", idioma.nome());
+            assert_eq!(
+                nosso_seed[..].to_vec(),
+                deles_seed,
+                "seed em {}",
+                idioma.nome()
+            );
             assert_eq!(
                 bip39::frase_para_entropia(&nossa, idioma).as_deref(),
                 Some(entropia.as_slice()),
@@ -176,7 +218,7 @@ fn bip32_vetores_oficiais() {
     let mut cadeias = 0;
     for vetor in validos {
         let seed = de_hex(vetor["seed"].as_str().expect("seed"));
-        let mestre = Xpriv::mestre(&seed, XPRV).expect("mestra");
+        let mestre = Xpriv::mestre(&seed[..], XPRV).expect("mestra");
         for cadeia in vetor["cadeias"].as_array().expect("cadeias") {
             let caminho = cadeia["path"].as_str().expect("path");
             let no = mestre.derivar_caminho(caminho).expect("derivação");
@@ -231,7 +273,7 @@ fn bip32_igual_ao_crate_de_referencia() {
         for _ in 0..32 {
             seed.push((proximo() & 0xff) as u8);
         }
-        let mestre = Xpriv::mestre(&seed, XPRV).expect("mestra");
+        let mestre = Xpriv::mestre(&seed[..], XPRV).expect("mestra");
         let deles = XprivDeles::new_master(NetworkKind::Main, &seed).expect("mestra deles");
         assert_eq!(mestre.codificar(), deles.to_string());
 
@@ -249,12 +291,15 @@ fn bip32_igual_ao_crate_de_referencia() {
             } else {
                 ChildNumber::from_normal_idx(bruto).expect("normal")
             };
-            deles_atual = deles_atual.derive_priv(&bitcoin::secp256k1::Secp256k1::new(), &[child]).expect("derivação deles");
+            deles_atual = deles_atual
+                .derive_priv(&bitcoin::secp256k1::Secp256k1::new(), &[child])
+                .expect("derivação deles");
         }
         assert_eq!(nosso.codificar(), deles_atual.to_string());
         assert_eq!(
             nosso.publica(XPUB).codificar(),
-            bitcoin::bip32::Xpub::from_priv(&bitcoin::secp256k1::Secp256k1::new(), &deles_atual).to_string()
+            bitcoin::bip32::Xpub::from_priv(&bitcoin::secp256k1::Secp256k1::new(), &deles_atual)
+                .to_string()
         );
 
         // E a leitura do texto deles dá a nossa chave.
@@ -278,13 +323,13 @@ fn enderecos_das_contas_do_projeto() {
     // BIP84: caminho da conta + uma lista de filhos com pub/endereço.
     for (secao, tipo, rede) in [("bip84", Tipo::P2wpkh, Rede::Principal)] {
         let caso = &vetores[secao];
-        let idioma = bip39::idioma_da_frase(caso["mnemonic"].as_str().expect("mnemonic"))
-            .expect("idioma");
+        let idioma =
+            bip39::idioma_da_frase(caso["mnemonic"].as_str().expect("mnemonic")).expect("idioma");
         let seed = bip39::frase_para_seed(
             caso["mnemonic"].as_str().expect("mnemonic"),
             caso["passphrase"].as_str().unwrap_or(""),
         );
-        let mestre = Xpriv::mestre(&seed, XPRV).expect("mestra");
+        let mestre = Xpriv::mestre(&seed[..], XPRV).expect("mestra");
         let conta = mestre
             .derivar_caminho(caso["path"].as_str().expect("path"))
             .expect("conta");
@@ -313,7 +358,7 @@ fn enderecos_das_contas_do_projeto() {
             caso["mnemonic"].as_str().expect("mnemonic"),
             caso["passphrase"].as_str().unwrap_or(""),
         );
-        let conta = Xpriv::mestre(&seed, XPRV)
+        let conta = Xpriv::mestre(&seed[..], XPRV)
             .unwrap()
             .derivar_caminho(caso["path"].as_str().expect("path"))
             .expect("conta bip49");
@@ -337,8 +382,14 @@ fn enderecos_das_contas_do_projeto() {
         redeem.extend_from_slice(&cofre_tui::nucleo::hash::hash160(
             &ponto.comprimido().unwrap(),
         ));
-        assert_eq!(hex(&redeem), caso["redeemScript"].as_str().expect("redeemScript"));
-        assert_eq!(hex(&completo.script), format!("a914{}87", caso["hashDoRedeem"].as_str().unwrap()));
+        assert_eq!(
+            hex(&redeem),
+            caso["redeemScript"].as_str().expect("redeemScript")
+        );
+        assert_eq!(
+            hex(&completo.script),
+            format!("a914{}87", caso["hashDoRedeem"].as_str().unwrap())
+        );
     }
 
     // BIP86: além do endereço, a chave interna e a de saída do Taproot.
@@ -347,7 +398,7 @@ fn enderecos_das_contas_do_projeto() {
         caso["mnemonic"].as_str().expect("mnemonic"),
         caso["passphrase"].as_str().unwrap_or(""),
     );
-    let conta = Xpriv::mestre(&seed, XPRV)
+    let conta = Xpriv::mestre(&seed[..], XPRV)
         .unwrap()
         .derivar_caminho(caso["path"].as_str().expect("path"))
         .expect("conta bip86");
@@ -361,8 +412,8 @@ fn enderecos_das_contas_do_projeto() {
             filho["internalKey"].as_str().expect("internalKey"),
             "{caminho} chave interna"
         );
-        let endereco_completo = endereco::de_chave(Tipo::P2tr, &ponto, Rede::Principal)
-            .expect("endereço taproot");
+        let endereco_completo =
+            endereco::de_chave(Tipo::P2tr, &ponto, Rede::Principal).expect("endereço taproot");
         assert_eq!(
             hex(&endereco_completo.script),
             filho["scriptPubKey"].as_str().expect("scriptPubKey"),
@@ -436,7 +487,10 @@ fn enderecos_iguais_aos_do_crate_de_referencia() {
             );
             // E o script que produzimos é o mesmo do crate.
             let nosso = endereco::de_chave(tipo, &ponto, Rede::Principal).unwrap();
-            let deles = esperado.parse::<Address<bitcoin::address::NetworkUnchecked>>().expect("endereço deles").assume_checked();
+            let deles = esperado
+                .parse::<Address<bitcoin::address::NetworkUnchecked>>()
+                .expect("endereço deles")
+                .assume_checked();
             assert_eq!(hex(&nosso.script), hex(deles.script_pubkey().as_bytes()));
         }
 

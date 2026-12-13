@@ -1,16 +1,16 @@
 //! Estado da interface. Nenhuma criptografia aqui: as transições só chamam o
 //! núcleo (`entropia` e `contas`) e guardam o resultado para a tela.
 
+use crate::nucleo::bip39::{self, Idioma as Language};
 use crate::nucleo::contas::Derivada;
+use crate::nucleo::segredo::Segredo as Zeroizing;
 use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
-use crate::nucleo::bip39::{self, Idioma as Language};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use crate::nucleo::segredo::Segredo as Zeroizing;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
@@ -201,7 +201,7 @@ impl Importacao {
         let frase = self
             .palavras
             .iter()
-            .map(|p| p.trim())
+            .map(|p| normalizar(p.trim()))
             .collect::<Vec<_>>()
             .join(" ");
         bip39::idioma_da_frase(&frase)
@@ -2145,6 +2145,21 @@ mod testes {
         app.abrir_importacao();
         app.colar_importacao(&frase_valida());
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+    }
+
+    #[test]
+    fn o_importar_aceita_palavras_em_maiuscula() {
+        // `pode_importar` normaliza como o resto do formulário: quem digitou
+        // (ou colou) em caixa alta vê a sugestão certa e libera o botão.
+        let mut importacao = Importacao::nova();
+        importacao.palavras = std::array::from_fn(|n| {
+            if n == PALAVRAS - 1 {
+                "ART".to_string()
+            } else {
+                "ABANDON".to_string()
+            }
+        });
+        assert!(importacao.pode_importar());
     }
 
     #[test]

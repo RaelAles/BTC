@@ -103,6 +103,21 @@ impl<T: Zeravel + Vazio> Zeravel for Segredo<T> {
     }
 }
 
+impl<T: Zeravel + Vazio + PartialEq> PartialEq for Segredo<T> {
+    fn eq(&self, outro: &Self) -> bool {
+        self.valor == outro.valor
+    }
+}
+
+impl<T: Zeravel + Vazio + Eq> Eq for Segredo<T> {}
+
+/// Nunca imprime o conteúdo: um segredo não vaza por `{:?}`.
+impl<T: Zeravel + Vazio> std::fmt::Debug for Segredo<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<segredo>")
+    }
+}
+
 impl<T: Zeravel + Vazio> Drop for Segredo<T> {
     fn drop(&mut self) {
         self.valor.zerar();
@@ -124,17 +139,13 @@ impl<T: Zeravel + Vazio> DerefMut for Segredo<T> {
 
 impl Clone for Segredo<[u8; 32]> {
     fn clone(&self) -> Self {
-        Segredo {
-            valor: self.valor,
-        }
+        Segredo { valor: self.valor }
     }
 }
 
 impl Clone for Segredo<[u8; 64]> {
     fn clone(&self) -> Self {
-        Segredo {
-            valor: self.valor,
-        }
+        Segredo { valor: self.valor }
     }
 }
 
