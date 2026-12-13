@@ -20,7 +20,7 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao, Fonte, Tela, LANCAMENTOS, PALAVRAS};
+use crate::app::{Aba, App, CampoImportacao, CampoPassfrase, Fonte, Tela, LANCAMENTOS, PALAVRAS};
 use crate::nucleo::bip39::Idioma;
 use crate::tela::{
     Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
@@ -88,6 +88,12 @@ pub enum Acao {
     RegistrarLancamento(usize),
     /// Fecha a coleta sem gerar; os bits pendentes caem.
     CancelarColeta,
+    /// Foca um campo da janela da passphrase do keygen.
+    FocarPassfrase(CampoPassfrase),
+    /// Gera a chave com a passphrase em vigor.
+    ConfirmarPassfrase,
+    /// Fecha a passphrase e devolve à fonte de entropia.
+    VoltarPassfrase,
     /// Foca um campo da importação.
     FocarImportacao(CampoImportacao),
     /// Sugestão do autocompletar escolhida pelo clique.
@@ -273,6 +279,8 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         acoes.extend(tela_arquivo(f, app, tela, &t));
     } else if app.coleta.is_some() {
         acoes.extend(tela_coleta(f, app, tela, &t));
+    } else if app.passfrase.is_some() {
+        acoes.extend(tela_passfrase(f, app, tela, &t));
     } else if app.idioma_escolhido.is_some() {
         acoes.extend(tela_fonte(f, app, tela, &t));
     } else if app.idioma_pendente {
@@ -316,6 +324,8 @@ fn tela_em_vigor(app: &App) -> Tela {
         Tela::Arquivo
     } else if app.coleta.is_some() {
         Tela::Coleta
+    } else if app.passfrase.is_some() {
+        Tela::Passfrase
     } else if app.idioma_escolhido.is_some() {
         Tela::Fonte
     } else if app.idioma_pendente {
@@ -396,6 +406,7 @@ fn desenhar_menu(
     let modal = app.idioma_pendente
         || app.idioma_escolhido.is_some()
         || app.coleta.is_some()
+        || app.passfrase.is_some()
         || app.importacao.is_some()
         || app.seletor.is_some()
         || app.sobre;
@@ -468,6 +479,12 @@ fn atalhos(app: &App) -> Vec<&'static str> {
                 "[ esc ] voltar",
             ]
         }
+    } else if app.passfrase.is_some() {
+        vec![
+            "[ ▲ ▼ ] mover",
+            "[ enter ] gerar",
+            "[ esc ] voltar",
+        ]
     } else if app.idioma_escolhido.is_some() {
         vec![
             "[ ▲ ▼ ] mover",
@@ -855,6 +872,123 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         acoes.push((Acao::CancelarColeta, Rect::new(area.x, y, area.width, 1)));
     }
 
+    acoes
+}
+
+/// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
+/// no PBKDF2 junto com ela, e `gerar` deriva a chave. Vazia é o mesmo que não
+/// haver passphrase. O rótulo e o valor ficam centralizados, como a passphrase
+/// da importação, com a legenda do vazio embaixo e os dois botões um abaixo do
+/// outro. `voltar` fecha a janela e devolve à fonte de entropia.
+fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    titulo(f, area, "Passphrase", t);
+    let mut acoes = Vec::new();
+    let Some(passfrase) = app.passfrase.as_ref() else {
+        return acoes;
+    };
+
+    /* O bloco (rótulo, valor, legenda, linha em branco e os dois botões) tem
+    altura fixa e fica centralizado no que sobra abaixo da régua do título: a
+    tela não pula enquanto se digita. */
+    const ALTURA_BLOCO: u16 = 6;
+    let janela_topo = area.y + 2;
+    let altura = area.height.saturating_sub(2);
+    let rolagem = ajustar_rolagem(app, janela_topo, altura, ALTURA_BLOCO);
+    let y = (janela_topo + altura.saturating_sub(ALTURA_BLOCO) / 2) as i32 - rolagem as i32;
+    let visivel = |y: i32| na_janela(y, janela_topo, altura);
+
+    let no_texto = passfrase.no_texto();
+
+    /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►` entra
+    à esquerda dele e o cursor é desenhado depois do valor. */
+    if visivel(y) {
+        let rotulo = "passphrase";
+        let largura = Line::from(rotulo).width() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(rotulo, Style::new().fg(t.accent)))),
+            Rect::new(x, y as u16, largura, 1),
+        );
+        if no_texto && x > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x - 2, y as u16, 1, 1),
+            );
+        }
+        acoes.push((
+            Acao::FocarPassfrase(CampoPassfrase::Texto),
+            Rect::new(area.x, y as u16, area.width, 1),
+        ));
+    }
+    if visivel(y + 1) {
+        let placeholder = !no_texto && passfrase.texto.is_empty();
+        let mut valor = if placeholder {
+            "[ vazia ]".to_string()
+        } else {
+            passfrase.texto.as_str().to_string()
+        };
+        /* Reserva sempre a coluna do cursor, para o valor não andar ao focar. */
+        valor = encurtar_inicio(&valor, area.width.saturating_sub(1) as usize);
+        let largura = Line::from(valor.as_str()).width() as u16;
+        let x = area.x + area.width.saturating_sub(largura) / 2;
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                valor,
+                Style::new().fg(if placeholder { t.dim } else { t.fg }),
+            ))),
+            Rect::new(x, (y + 1) as u16, largura.max(1).min(area.width), 1),
+        );
+        if no_texto && x.saturating_add(largura) < area.x + area.width {
+            f.render_widget(
+                Paragraph::new("_").style(Style::new().fg(t.fg)),
+                Rect::new(x + largura, (y + 1) as u16, 1, 1),
+            );
+        }
+        acoes.push((
+            Acao::FocarPassfrase(CampoPassfrase::Texto),
+            Rect::new(area.x, (y + 1) as u16, area.width, 1),
+        ));
+    }
+
+    /* Legenda do vazio: explica, sem gesto, que seguir com o campo vazio gera
+    a carteira sem passphrase. */
+    if visivel(y + 2) {
+        f.render_widget(
+            Paragraph::new(Line::from(Span::styled(
+                "[ vazio gera sem passphrase ]",
+                Style::new().fg(t.dim),
+            )))
+            .alignment(Alignment::Center),
+            Rect::new(area.x, (y + 2) as u16, area.width, 1),
+        );
+    }
+
+    /* Os botões vêm depois da linha em branco, um abaixo do outro. */
+    let y_acoes = y + 4;
+    if visivel(y_acoes) {
+        let gerar = botao(
+            f,
+            area,
+            y_acoes as u16,
+            "gerar",
+            true,
+            passfrase.campo == CampoPassfrase::BotaoGerar,
+            t,
+        );
+        acoes.push((Acao::ConfirmarPassfrase, gerar));
+    }
+    if visivel(y_acoes + 1) {
+        let voltar = botao(
+            f,
+            area,
+            (y_acoes + 1) as u16,
+            "voltar",
+            true,
+            passfrase.campo == CampoPassfrase::BotaoVoltar,
+            t,
+        );
+        acoes.push((Acao::VoltarPassfrase, voltar));
+    }
     acoes
 }
 
