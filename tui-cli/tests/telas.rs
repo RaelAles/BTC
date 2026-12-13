@@ -1515,7 +1515,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     com_chave(&mut app);
     assert_eq!(app.aba, Aba::Chave, "guardar leva para a tela Chave");
 
-    /* Na janela alta, tudo cabe de uma vez: impressão digital, frase, os
+    /* Na janela alta, tudo cabe de uma vez: o fingerprint, frase, os
     binários e o hex da entropia, as privadas e as públicas. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
@@ -1523,10 +1523,11 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
     );
     for trecho in [
-        "impressão digital",
+        "fingerprint",
         "73c5da0a",
         "## mnemonic",
         "abandon",
+        "frase secreta",
         "## binários",
         "## hex",
         "## privadas",
@@ -1570,6 +1571,36 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
         secao("## hex", "## privadas"),
         "0".repeat(32),
         "o hex da entropia não aparece inteiro:\n{corpo}"
+    );
+    /* A chave de teste não tem frase secreta: a linha existe e diz isso sem
+    inventar um segundo valor. */
+    let fp = linhas
+        .iter()
+        .position(|l| l.contains("frase secreta"))
+        .expect("a linha da frase secreta sumiu");
+    assert!(
+        linhas[fp].trim_end().ends_with('—'),
+        "sem frase secreta a linha devia mostrar o vazio:\n{corpo}"
+    );
+}
+
+#[test]
+fn a_tela_chave_avisa_que_a_frase_secreta_esta_em_uso() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+    /* Mesma frase, outra frase secreta: as contas e a impressão digital
+    mudam, então a tela precisa dizer qual das duas chaves ela mostra. O
+    conteúdo da frase secreta nunca é desenhado. */
+    app.chave.as_mut().expect("chave").passphrase = Zeroizing::novo("segredo".to_string());
+    let (terminal, _) = desenhar_em(&app, LARGURA, 70);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 70 - 4),
+    );
+    assert!(corpo.contains("[ em uso ]"), "sem o aviso:\n{corpo}");
+    assert!(
+        !corpo.contains("segredo"),
+        "a frase secreta não pode ser desenhada:\n{corpo}"
     );
 }
 

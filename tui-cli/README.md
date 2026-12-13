@@ -68,9 +68,9 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
 
-A tela **Chave** mostra tudo o que a sessão tem, sem gesto: a impressão
-digital, a frase mnemônica, os 256 bits da entropia em binário e em
-hexadecimal, as chaves privadas e públicas das quatro contas.
+A tela **Chave** mostra tudo o que a sessão tem, sem gesto: o `fingerprint`
+(a impressão digital), a frase mnemônica, os 256 bits da entropia em binário
+e em hexadecimal, as chaves privadas e públicas das quatro contas.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
