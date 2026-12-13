@@ -141,7 +141,7 @@ Transportado do CSS para o terminal:
 
 | Do sistema | Aqui |
 | --- | --- |
-| `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, com os valores do `:root` e a composição alfa sobre o `--panel` que o navegador faz; nada de hex solto no desenho |
+| `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--success`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, com os valores do `:root` e a composição alfa sobre o `--panel` que o navegador faz; nada de hex solto no desenho |
 | `.edge` (`+---+`) | régua em cima, entre conteúdo e rodapé, e embaixo |
 | `.menu` / `.status` (`padding: 8px 16px`) | menu com uma linha em branco antes do primeiro item; rodapé em uma linha entre réguas; duas colunas de respiro nas laterais |
 | `.content` (`padding: var(--content-pad)`) | uma linha em branco no topo e no fim, duas colunas em cada lado: a tela não encosta na moldura nem na régua vertical |
@@ -157,7 +157,8 @@ Transportado do CSS para o terminal:
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e o seletor em tela: pastas primeiro, `..` para voltar, foco em `--support` |
-| `.review-readout` / `.data-table` | revisão do PSBT: saída/destino, troco/endereço, taxa, vsize, locktime e sequência |
+| `.review-readout` / `.data-table` | revisão do PSBT: entrada/endereço (tipo, valor e endereço de cada UTXO), saída/destino, troco/endereço, taxa, vsize, locktime e sequência; uma linha em branco entre um endereço e o próximo bloco |
+| `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
 | botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique |
@@ -369,8 +370,8 @@ operação, sem rede. O que muda:
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
    clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
-3. ✅ **Leitura de PSBT v0 e revisão**: valor, destino, troco, taxa, vsize,
-   locktime, sequência e as recusas do `analyzePsbt`, com `tests/psbt.rs`
+3. ✅ **Leitura de PSBT v0 e revisão**: entrada, valor, destino, troco, taxa,
+   vsize, locktime, sequência e as recusas do `analyzePsbt`, com `tests/psbt.rs`
    comparando com os vetores do Cofre.
 4. ✅ **Assinatura**: ECDSA RFC 6979 e BIP 340 com `aux` novo por entrada,
    finalização, txid/vsize reais e o arquivo `assinado-` gravado ao lado do
