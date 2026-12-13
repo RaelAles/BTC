@@ -281,7 +281,7 @@ the buffers it controls and drops the references, without promising to
 overwrite everything.
 
 Before opening it, compare the published hash: the sha256 of the published
-file is `84318c807cf0485f3dc4ccaba7571932f1a1107da2d648e1440fb258366a2cca` —
+file is `7478d66d99f2795e853d960f5f198ca6446d92ebbdbd0cc0a2fd20dbfb1dc17e` —
 run `sha256sum cofre-btc.html` on the downloaded file; the release asset
 always has this fixed name. The Cofre's about
 screen asks for the same check. Any edit to the Cofre requires updating this
