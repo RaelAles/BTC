@@ -1914,6 +1914,44 @@ fn o_clique_na_seta_manda_na_propria_coluna_e_rola_a_pagina() {
 }
 
 #[test]
+fn a_legenda_de_rolagem_so_aparece_quando_ha_conteudo_escondido() {
+    /* Tela inicial alta: as quatro opções cabem e o atalho de página não
+    entra na legenda. */
+    let app = App::novo();
+    let (terminal, _) = desenhar(&app);
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(
+        !rodape.contains("pgup/pgdn"),
+        "sem o que rolar, o atalho fica fora:\n{rodape}"
+    );
+
+    /* A mesma tela baixa: o bloco passa da janela e o atalho aparece. */
+    let (terminal, _) = desenhar_em(&app, LARGURA, 10);
+    let rodape = texto(&terminal, Rect::new(0, 8, LARGURA, 1));
+    assert!(
+        rodape.contains("[ pgup/pgdn ] rolar"),
+        "com conteúdo escondido, o atalho entra:\n{rodape}"
+    );
+
+    /* Fora da tela inicial também: a janela Chave, que rola, anuncia o passo
+    de página na própria legenda. */
+    let mut app = App::novo();
+    com_chave(&mut app);
+    let (terminal, _) = desenhar(&app);
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(
+        rodape.contains("[ pgup/pgdn ] rolar"),
+        "a Chave rola e anuncia o atalho:\n{rodape}"
+    );
+    let (terminal, _) = desenhar_em(&app, LARGURA, 60);
+    let rodape = texto(&terminal, Rect::new(0, 58, LARGURA, 1));
+    assert!(
+        !rodape.contains("pgup/pgdn"),
+        "com tudo visível, o atalho sai:\n{rodape}"
+    );
+}
+
+#[test]
 fn a_rolagem_volta_ao_topo_quando_a_tela_muda() {
     let mut app = App::novo();
     app.abrir_sobre();
