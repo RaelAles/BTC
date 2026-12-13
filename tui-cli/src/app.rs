@@ -43,6 +43,7 @@ pub enum Tela {
     Idioma,
     Fonte,
     Coleta,
+    Passfrase,
     Importar,
     Arquivo,
     Chave,
@@ -602,6 +603,71 @@ impl Coleta {
     }
 }
 
+/// Campos da janela da passphrase do keygen: o texto e as duas ações.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum CampoPassfrase {
+    /// O campo de texto.
+    Texto,
+    /// Ação de gerar a chave com o texto em vigor.
+    BotaoGerar,
+    /// Ação de voltar à fonte de entropia; a frase pendente cai.
+    BotaoVoltar,
+}
+
+impl CampoPassfrase {
+    /// Os três campos na ordem das setas e do Tab: o texto e, depois, as ações.
+    pub const TODOS: [CampoPassfrase; 3] = [
+        CampoPassfrase::Texto,
+        CampoPassfrase::BotaoGerar,
+        CampoPassfrase::BotaoVoltar,
+    ];
+
+    pub fn indice(self) -> usize {
+        CampoPassfrase::TODOS
+            .iter()
+            .position(|c| *c == self)
+            .unwrap_or(0)
+    }
+}
+
+/// Janela da passphrase do keygen, aberta com a frase já gerada: o texto entra
+/// no PBKDF2 junto com ela e a chave só nasce no `gerar`. Vazia é o mesmo que
+/// não haver passphrase. O texto é zerado ao cair, como os demais segredos.
+pub struct Passfrase {
+    pub texto: Zeroizing<String>,
+    /// Campo em foco.
+    pub campo: CampoPassfrase,
+    /// Idioma da frase pendente: o voltar devolve à fonte de entropia com ele
+    /// em vigor.
+    pub idioma: Language,
+    /// Fonte de entropia em que a frase nasceu: o foco volta nela.
+    pub fonte: Fonte,
+}
+
+impl Passfrase {
+    pub fn nova(idioma: Language, fonte: Fonte) -> Self {
+        Passfrase {
+            texto: Zeroizing::novo(String::new()),
+            campo: CampoPassfrase::Texto,
+            idioma,
+            fonte,
+        }
+    }
+
+    /// ↑/↓ e Tab: o campo seguinte, circulando do último ao texto.
+    pub fn mover(&mut self, delta: isize) {
+        let total = CampoPassfrase::TODOS.len() as isize;
+        let i = (self.campo.indice() as isize + delta).rem_euclid(total) as usize;
+        self.campo = CampoPassfrase::TODOS[i];
+    }
+
+    /// O campo em foco recebe texto? Só o campo de texto; nas ações, a tecla
+    /// é ignorada.
+    pub fn no_texto(&self) -> bool {
+        self.campo == CampoPassfrase::Texto
+    }
+}
+
 pub struct EntradaArquivo {
     pub nome: String,
     pub caminho: PathBuf,
@@ -742,6 +808,11 @@ pub struct App {
     pub foco_fonte: usize,
     /// Coleta manual dos 256 bits aberta (tela no fluxo).
     pub coleta: Option<Coleta>,
+    /// Janela da passphrase do keygen aberta (tela no fluxo).
+    pub passfrase: Option<Passfrase>,
+    /// Frase já gerada, à espera da passphrase: entra na derivação no `gerar`
+    /// e é zerada ao voltar para a fonte de entropia.
+    pub frase_pendente: Option<Zeroizing<String>>,
     /// Importação de frase aberta (tela no fluxo).
     pub importacao: Option<Importacao>,
     /// Navegador de arquivo do PSBT aberto (tela no fluxo).
@@ -784,6 +855,8 @@ impl App {
             idioma_escolhido: None,
             foco_fonte: 0,
             coleta: None,
+            passfrase: None,
+            frase_pendente: None,
             importacao: None,
             seletor: None,
             analise: None,
@@ -813,6 +886,7 @@ impl App {
         if self.idioma_pendente
             || self.idioma_escolhido.is_some()
             || self.coleta.is_some()
+            || self.passfrase.is_some()
             || self.importacao.is_some()
             || self.seletor.is_some()
             || self.sobre
@@ -900,6 +974,8 @@ impl App {
         self.idioma_pendente = true;
         self.foco_idioma = 0;
         self.idioma_escolhido = None;
+        self.passfrase = None;
+        self.frase_pendente = None;
         self.aviso = None;
     }
 
@@ -943,6 +1019,8 @@ impl App {
             return;
         };
         self.idioma_escolhido = None;
+        self.passfrase = None;
+        self.frase_pendente = None;
         self.coleta = Some(Coleta::nova(idioma, fonte));
         self.aviso = None;
     }
@@ -1006,6 +1084,109 @@ impl App {
         self.coleta.take()
     }
 
+    /* --------------------------------------------------------- passphrase */
+
+    /// Abre a janela da passphrase com a frase já gerada. É o último passo do
+    /// `gerar`: a chave só nasce no `gerar` da janela, com o texto que estiver
+    /// nela. O idioma e a fonte vão junto, para o voltar devolver à tela de
+    /// entropia que gerou a frase.
+    pub fn abrir_passfrase(&mut self, frase: Zeroizing<String>, idioma: Language, fonte: Fonte) {
+        self.idioma_escolhido = None;
+        self.frase_pendente = Some(frase);
+        self.passfrase = Some(Passfrase::nova(idioma, fonte));
+        self.aviso = None;
+    }
+
+    /// Move o foco na janela da passphrase, circulando: texto → gerar →
+    /// voltar → texto.
+    pub fn mover_passfrase(&mut self, delta: isize) {
+        if let Some(p) = self.passfrase.as_mut() {
+            p.mover(delta);
+        }
+    }
+
+    pub fn focar_passfrase(&mut self, campo: CampoPassfrase) {
+        if let Some(p) = self.passfrase.as_mut() {
+            p.campo = campo;
+        }
+    }
+
+    /// Enter na janela: no texto e no `gerar`, a chave nasce; no `voltar`,
+    /// a janela fecha.
+    pub fn enter_passfrase(&mut self) {
+        match self.passfrase.as_ref().map(|p| p.campo) {
+            Some(CampoPassfrase::Texto | CampoPassfrase::BotaoGerar) => {
+                self.confirmar_passfrase()
+            }
+            Some(CampoPassfrase::BotaoVoltar) => self.voltar_passfrase(),
+            None => {}
+        }
+    }
+
+    /// A tecla só entra no campo de texto; nas ações, é ignorada.
+    pub fn digitar_passfrase(&mut self, c: char) {
+        if let Some(p) = self.passfrase.as_mut() {
+            if p.no_texto() {
+                p.texto.push(c);
+            }
+        }
+    }
+
+    /// Colar no campo de texto. O controle não entra: a passphrase é uma linha.
+    pub fn colar_passfrase(&mut self, texto: &str) {
+        if let Some(p) = self.passfrase.as_mut() {
+            if p.no_texto() {
+                p.texto
+                    .push_str(&texto.chars().filter(|c| !c.is_control()).collect::<String>());
+            }
+        }
+    }
+
+    pub fn apagar_passfrase(&mut self) {
+        if let Some(p) = self.passfrase.as_mut() {
+            if p.no_texto() {
+                p.texto.pop();
+            }
+        }
+    }
+
+    /// Gera a chave com a frase pendente e o texto em vigor (vazio = sem
+    /// passphrase). A frase e o texto saem da janela e são zerados ao fim.
+    pub fn confirmar_passfrase(&mut self) {
+        let Some(passfrase) = self.passfrase.take() else {
+            return;
+        };
+        let Some(frase) = self.frase_pendente.take() else {
+            return;
+        };
+        match crate::contas::derivar_frase(frase.as_str(), passfrase.texto.as_str()) {
+            Ok((fingerprint, derivadas)) => {
+                self.guardar(frase, passfrase.texto, fingerprint, derivadas)
+            }
+            Err(e) => {
+                /* Devolve os dois à janela: a derivação não tem o que recusar
+                numa frase válida, mas o aviso não pode custar o que já foi
+                digitado. */
+                self.frase_pendente = Some(frase);
+                self.passfrase = Some(passfrase);
+                self.aviso = Some(e);
+            }
+        }
+    }
+
+    /// Volta da passphrase para a fonte de entropia, com o foco na fonte em que
+    /// a frase nasceu. A frase pendente cai (e é zerada): quem decide gerar de
+    /// novo passa pela fonte outra vez.
+    pub fn voltar_passfrase(&mut self) {
+        let Some(passfrase) = self.passfrase.take() else {
+            return;
+        };
+        self.frase_pendente = None;
+        self.foco_fonte = passfrase.fonte.indice();
+        self.idioma_escolhido = Some(passfrase.idioma);
+        self.aviso = None;
+    }
+
     pub fn guardar(
         &mut self,
         frase: Zeroizing<String>,
@@ -1016,6 +1197,8 @@ impl App {
         self.idioma_pendente = false;
         self.idioma_escolhido = None;
         self.coleta = None;
+        self.passfrase = None;
+        self.frase_pendente = None;
         self.importacao = None;
         self.analise = None;
         self.assinado = None;
@@ -1424,6 +1607,119 @@ mod testes {
         app.ir_para(Aba::Assinar);
         assert!(!app.inicial);
         assert_eq!(app.aba, Aba::Assinar);
+    }
+
+    #[test]
+    fn a_passphrase_do_keygen_fica_entre_a_entropia_e_a_chave() {
+        let mut app = App::novo();
+        let frase = frase_valida();
+        app.abrir_passfrase(
+            Zeroizing::novo(frase.clone()),
+            Language::English,
+            Fonte::Dado,
+        );
+        assert!(app.passfrase.is_some(), "a janela da passphrase abre");
+        assert!(app.frase_pendente.is_some(), "a frase espera a passphrase");
+        assert!(app.chave.is_none(), "a chave só nasce no gerar");
+
+        /* A janela é uma tela no fluxo: trocar de aba por baixo não move. */
+        app.ir_para(Aba::Assinar);
+        assert_eq!(app.aba, Aba::Chave);
+
+        /* As setas percorrem texto, gerar e voltar, circulando. */
+        let campo = |app: &App| app.passfrase.as_ref().expect("aberta").campo;
+        assert_eq!(campo(&app), CampoPassfrase::Texto);
+        app.mover_passfrase(1);
+        assert_eq!(campo(&app), CampoPassfrase::BotaoGerar);
+        app.mover_passfrase(1);
+        assert_eq!(campo(&app), CampoPassfrase::BotaoVoltar);
+        app.mover_passfrase(1);
+        assert_eq!(campo(&app), CampoPassfrase::Texto, "o ciclo fecha");
+
+        /* O texto só entra no campo; nas ações, a tecla é ignorada. */
+        app.digitar_passfrase('a');
+        app.mover_passfrase(-1);
+        assert_eq!(campo(&app), CampoPassfrase::BotaoVoltar);
+        app.digitar_passfrase('x');
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "a",
+            "a tecla na ação não vira texto"
+        );
+        app.apagar_passfrase();
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "a",
+            "backspace também só age no campo"
+        );
+        app.mover_passfrase(1);
+        assert_eq!(campo(&app), CampoPassfrase::Texto);
+        app.apagar_passfrase();
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "",
+            "no campo, backspace apaga"
+        );
+    }
+
+    #[test]
+    fn gerar_com_passphrase_deriva_a_chave_com_ela() {
+        let frase = frase_valida();
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Zeroizing::novo(frase.clone()),
+            Language::English,
+            Fonte::Automatico,
+        );
+        for c in "senha".chars() {
+            app.digitar_passfrase(c);
+        }
+        app.confirmar_passfrase();
+
+        let chave = app.chave.as_ref().expect("a chave nasce no gerar");
+        assert_eq!(chave.frase.as_str(), frase);
+        assert_eq!(chave.passphrase.as_str(), "senha");
+        assert!(app.passfrase.is_none(), "a janela fecha");
+        assert!(
+            app.frase_pendente.is_none(),
+            "a frase pendente vira chave, sem cópia à parte"
+        );
+        assert!(!app.inicial, "a sessão entra no menu com a chave");
+
+        /* A mesma frase com passphrase é outra carteira. */
+        let (com_senha, _) = crate::contas::derivar_frase(&frase, "senha").expect("deriva");
+        let (sem_senha, _) = crate::contas::derivar_frase(&frase, "").expect("deriva");
+        assert_eq!(chave.fingerprint, com_senha);
+        assert_ne!(chave.fingerprint, sem_senha);
+    }
+
+    #[test]
+    fn voltar_da_passphrase_devolve_a_fonte_e_zera_a_frase() {
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Zeroizing::novo(frase_valida()),
+            Language::English,
+            Fonte::Dado,
+        );
+        app.digitar_passfrase('s');
+
+        app.voltar_passfrase();
+        assert!(app.passfrase.is_none(), "a janela fecha");
+        assert!(
+            app.frase_pendente.is_none(),
+            "a frase pendente cai e é zerada"
+        );
+        assert_eq!(
+            app.idioma_escolhido,
+            Some(Language::English),
+            "a fonte volta com o idioma da frase"
+        );
+        assert_eq!(
+            app.foco_fonte,
+            Fonte::Dado.indice(),
+            "o foco fica na fonte em que a frase nasceu"
+        );
+        assert!(app.chave.is_none(), "voltar não gera chave");
     }
 
     #[test]
