@@ -44,8 +44,10 @@ da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
 Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
 qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
 que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
-privadas e as públicas. Na tela Assinar, `f` abre o seletor de arquivo e
-Enter assina; o PSBT assinado é
+privadas e as públicas. Na tela Assinar, a lista de arquivos da pasta atual
+abre junto com a aba: `→` ou `Enter` levam o foco do menu para a lista, `←`
+ou `Esc` devolvem ao menu (ou à revisão), e `f` reabre a lista com o foco
+nela. `Enter` na revisão assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
 
@@ -220,10 +222,11 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
-    /* Navegador de arquivo: setas e Enter; Esc volta. */
-    if estado.seletor.is_some() {
+    /* Lista de arquivos em foco (aba Assinar): setas e Enter escolhem;
+    ← ou Esc saem da lista e devolvem o foco ao menu (ou à revisão). */
+    if estado.foco_na_lista() {
         match codigo {
-            Tecla::Esc => estado.fechar_seletor(),
+            Tecla::Esc | Tecla::Esquerda => estado.sair_da_lista(),
             Tecla::Enter => estado.escolher_no_seletor(),
             Tecla::Cima => estado.mover_seletor(-1),
             Tecla::Baixo => estado.mover_seletor(1),
@@ -384,16 +387,28 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         Tecla::Caractere('q') => return true,
         Tecla::Esc => return true,
         Tecla::Caractere('c') if mods.ctrl => return true,
-        Tecla::Tab | Tecla::Direita | Tecla::Baixo => estado.mover_foco_menu(1),
-        Tecla::BackTab | Tecla::Esquerda | Tecla::Cima => estado.mover_foco_menu(-1),
+        Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
+        Tecla::BackTab | Tecla::Cima => estado.mover_foco_menu(-1),
+        /* Na aba Assinar, → entra na lista de arquivos à vista; fora dela (ou
+        com a revisão no lugar da lista), anda no menu como antes. */
+        Tecla::Direita => {
+            if estado.aba == Aba::Assinar && !estado.sair_em_foco() && estado.seletor.is_some() {
+                estado.entrar_na_lista();
+            } else {
+                estado.mover_foco_menu(1);
+            }
+        }
         Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
         Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
         Tecla::Caractere('3') => executar(estado, Acao::Sair),
         Tecla::Enter => {
-            /* Enter aciona o item em foco na coluna: o `sair`, a assinatura do
-            PSBT na aba Assinar ou nada, na aba Chave. */
+            /* Enter aciona o item em foco na coluna: a lista de arquivos (que
+            recebe o foco, como o →), a assinatura do PSBT na aba Assinar, o
+            `sair` ou nada, na aba Chave. */
             if estado.sair_em_foco() {
                 executar(estado, Acao::Sair);
+            } else if estado.aba == Aba::Assinar && estado.seletor.is_some() {
+                estado.entrar_na_lista();
             } else if estado.aba == Aba::Assinar
                 && estado.analise.is_some()
                 && estado.assinado.is_none()
@@ -403,7 +418,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         }
         Tecla::PageDown => estado.rolar_pagina(1),
         Tecla::PageUp => estado.rolar_pagina(-1),
-        Tecla::Caractere('f') if estado.aba == Aba::Assinar && !estado.sair_em_foco() => {
+        Tecla::Caractere('f')
+            if estado.aba == Aba::Assinar && estado.chave.is_some() && !estado.sair_em_foco() =>
+        {
             estado.abrir_seletor();
         }
         Tecla::Caractere('t') => estado.claro = !estado.claro,
@@ -444,7 +461,7 @@ fn executar(estado: &mut App, acao: Acao) {
             }
             estado.escolher_no_seletor();
         }
-        Acao::FecharSeletor => estado.fechar_seletor(),
+        Acao::SairDaLista => estado.sair_da_lista(),
         Acao::AssinarPsbt => {
             if let Err(e) = estado.assinar_psbt() {
                 estado.aviso = Some(e);
@@ -661,4 +678,53 @@ fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
     }
     let _ = saida.flush();
     0
+}
+
+#[cfg(test)]
+mod testes {
+    use super::*;
+
+    fn com_chave(app: &mut App) {
+        let frase = std::iter::repeat_n("abandon", 23)
+            .chain(["art"])
+            .collect::<Vec<_>>()
+            .join(" ");
+        let (fingerprint, contas) = contas::derivar_frase(&frase, "").expect("derivação");
+        app.guardar(
+            Segredo::novo(frase),
+            Segredo::novo(String::new()),
+            fingerprint,
+            contas,
+        );
+    }
+
+    fn tecla(app: &mut App, tecla: Tecla) -> bool {
+        teclado(app, tecla, Modificadores::NENHUM)
+    }
+
+    #[test]
+    fn a_lista_abre_com_a_aba_e_o_foco_entra_com_seta_ou_enter() {
+        let mut app = App::novo();
+        com_chave(&mut app);
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(app.seletor.is_some(), "a lista abre junto com a aba");
+        assert!(!app.foco_na_lista(), "o foco nasce no menu");
+
+        assert!(!tecla(&mut app, Tecla::Direita));
+        assert!(app.foco_na_lista(), "→ entra na lista");
+
+        assert!(!tecla(&mut app, Tecla::Esquerda));
+        assert!(!app.foco_na_lista(), "← sai da lista");
+
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.foco_na_lista(), "Enter também entra na lista");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.foco_na_lista(), "Esc sai da lista");
+        assert!(!app.sair, "Esc na lista não encerra a sessão");
+
+        assert!(!tecla(&mut app, Tecla::Baixo));
+        assert!(app.sair_em_foco(), "fora da lista, as setas andam no menu");
+    }
 }
