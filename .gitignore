@@ -23,4 +23,4 @@ id_ed25519
 *.kdbx
 
 # Build do assinador em terminal (Cargo)
-tui-cli/target/
+tui-cli/
