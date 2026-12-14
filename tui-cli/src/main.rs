@@ -6,7 +6,7 @@
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
 //! contra o Cofre (`npm run check:tui`).
 
-use cofre_tui::app::{Aba, App, Fonte};
+use cofre_tui::app::{Aba, App, Contexto, Fonte};
 use cofre_tui::nucleo::bip39::{self, Idioma};
 use cofre_tui::nucleo::contas;
 use cofre_tui::nucleo::entropia;
@@ -29,29 +29,30 @@ A passphrase do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
 existe só para o teste de paridade, porque argv é público (`ps`, histórico do
 shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 
-Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados. Gerar abre a escolha
-da lista BIP39 (as dez oficiais, com setas e Enter ou clique; Esc volta) e
-depois a fonte de entropia: automático (CSPRNG do sistema), moeda (cara/coroa,
-256 lançamentos) ou dado (1–6, com 1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos).
-Na coleta, as setas percorrem a grade (◄ ► trocam de coluna no dado),
-`backspace` desfaz o último bit e Esc volta à fonte. Com a frase pronta, a
-janela da passphrase (opcional) vem antes da tela Chave: Enter ou `criar`
-geram a chave, Esc volta à fonte.
-Restaurar abre a importação das 24 palavras, um campo
-por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
-palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
-da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
-Enter aciona o item em foco (as setas alcançam o sair), e Esc sai. Em
-qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
-que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
-privadas e as públicas. Na tela Assinar, a lista de arquivos da pasta atual
-abre junto com a aba: `Enter` (ou o clique numa entrada) leva o foco do menu
-para a lista e `Esc` devolve
-o foco ao menu (ou fecha a lista, quando ela está à vista e sem foco); as
-setas ◄/► não entram nem saem dela. `Enter` na
-revisão assina; o PSBT assinado é
-gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
-a sessão é amnésica.
+Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
+  - Gerar: escolha da lista BIP39 (as dez oficiais, com setas e Enter ou
+    clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
+    sistema), moeda (cara/coroa, 256 lançamentos) ou dado (1–6, com
+    1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos). Na coleta, as setas percorrem a
+    grade (◄ ► trocam de coluna no dado), `backspace` desfaz o último bit e
+    Esc volta à fonte. Com a frase pronta, a janela da passphrase (opcional)
+    vem antes da tela Chave: Enter ou `criar` geram a chave, Esc volta à
+    fonte.
+  - Restaurar: importação das 24 palavras, um campo por palavra em três
+    colunas, com autocompletar pela lista (ou listas) em que as palavras
+    anteriores cabem.
+  - Sobre: explica o que é a ferramenta.
+Depois da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3,
+clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
+Em qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o
+conteúdo que passa da janela; na tela Chave ficam à vista a frase, a
+entropia, as privadas e as públicas.
+Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba:
+`Enter` (ou o clique numa entrada) leva o foco do menu para a lista e `Esc`
+devolve o foco ao menu (ou fecha a lista, quando ela está à vista e sem
+foco); as setas ◄/► não entram nem saem dela. `Enter` na revisão assina; o
+PSBT assinado é gravado na mesma pasta, com `assinado-` no nome.
+Nada é gravado no sistema: a sessão é amnésica.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
 segunda, a passphrase (vazia quando não houver). Nada de frase por argv.
@@ -225,11 +226,11 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
-    Esc devolve o foco ao menu. As setas ◄/► não agem aqui: a lista só é
-    aberta pelo Enter. */
+    Esc e Tab devolvem o foco ao menu. As setas ◄/► não agem aqui: a lista só
+    é aberta pelo Enter ou pelo clique. */
     if estado.foco_na_lista() {
         match codigo {
-            Tecla::Esc => estado.sair_da_lista(),
+            Tecla::Esc | Tecla::Tab | Tecla::BackTab => estado.sair_da_lista(),
             Tecla::Enter => estado.escolher_no_seletor(),
             Tecla::Cima => estado.mover_seletor(-1),
             Tecla::Baixo => estado.mover_seletor(1),
@@ -391,19 +392,19 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     match codigo {
         /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
-        devolve a lista de arquivos, em vez de encerrar a sessão. */
-        Tecla::Esc if estado.aba == Aba::Assinar && estado.analise.is_some() => {
-            estado.cancelar_analise();
+        devolve a lista de arquivos, em vez de encerrar a sessão. Lista à
+        vista e sem foco: o Esc fecha a lista em vez de encerrar a sessão.
+        Com o foco no `sair`, a tela visível é a do sair, e o Esc segue
+        encerrando. */
+        Tecla::Esc => {
+            if estado.em_revisao() {
+                estado.cancelar_analise();
+            } else if estado.contexto() == Contexto::ListaSemFoco {
+                estado.fechar_seletor();
+            } else {
+                return true;
+            }
         }
-        /* Lista à vista e sem foco: o Esc fecha a lista em vez de encerrar a
-        sessão. Com o foco no `sair`, a tela visível é a do sair, e o Esc
-        segue encerrando. */
-        Tecla::Esc
-            if estado.aba == Aba::Assinar && estado.seletor.is_some() && !estado.sair_em_foco() =>
-        {
-            estado.fechar_seletor();
-        }
-        Tecla::Esc => return true,
         Tecla::Caractere('c') if mods.ctrl => return true,
         Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
         Tecla::BackTab | Tecla::Cima => estado.mover_foco_menu(-1),
@@ -413,16 +414,16 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         Tecla::Enter => {
             /* Enter aciona o item em foco na coluna: a lista de arquivos
             (única porta de entrada dela), a assinatura do PSBT na aba
-            Assinar, o `sair` ou nada, na aba Chave. */
-            if estado.sair_em_foco() {
-                executar(estado, Acao::Sair);
-            } else if estado.aba == Aba::Assinar && estado.seletor.is_some() {
-                estado.entrar_na_lista();
-            } else if estado.aba == Aba::Assinar
-                && estado.analise.is_some()
-                && estado.assinado.is_none()
-            {
-                executar(estado, Acao::AssinarPsbt);
+            Assinar, o `sair` ou, no estado vazio da aba Assinar, reabre a
+            lista. Na aba Chave, nada. */
+            match estado.contexto() {
+                Contexto::Sair => executar(estado, Acao::Sair),
+                Contexto::ListaSemFoco => estado.entrar_na_lista(),
+                Contexto::Revisao | Contexto::RevisaoSemAssinar => {
+                    executar(estado, Acao::AssinarPsbt);
+                }
+                Contexto::Assinar => estado.abrir_lista(),
+                _ => {}
             }
         }
         Tecla::PageDown => estado.rolar_pagina(1),
@@ -718,20 +719,6 @@ mod testes {
         }
     }
 
-    fn com_chave(app: &mut App) {
-        let frase = std::iter::repeat_n("abandon", 23)
-            .chain(["art"])
-            .collect::<Vec<_>>()
-            .join(" ");
-        let (fingerprint, contas) = contas::derivar_frase(&frase, "").expect("derivação");
-        app.guardar(
-            Segredo::novo(frase),
-            Segredo::novo(String::new()),
-            fingerprint,
-            contas,
-        );
-    }
-
     fn tecla(app: &mut App, tecla: Tecla) -> bool {
         teclado(app, tecla, Modificadores::NENHUM)
     }
@@ -739,7 +726,7 @@ mod testes {
     #[test]
     fn a_lista_abre_com_a_aba_e_o_foco_entra_so_com_enter() {
         let mut app = App::novo();
-        com_chave(&mut app);
+        app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista abre junto com a aba");
@@ -768,7 +755,7 @@ mod testes {
         let sub = dir.path().join("sub");
         std::fs::create_dir_all(&sub).expect("subpasta");
         let mut app = App::novo();
-        com_chave(&mut app);
+        app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
         app.seletor = Some(cofre_tui::app::Seletor::novo(dir.path().to_path_buf()));
         assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
@@ -791,7 +778,7 @@ mod testes {
     #[test]
     fn o_esc_na_lista_sem_foco_fecha_a_lista_em_vez_de_sair() {
         let mut app = App::novo();
-        com_chave(&mut app);
+        app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert!(app.seletor.is_some(), "a aba abre a lista");
         assert!(!app.foco_na_lista(), "o foco ainda é do menu");
@@ -799,6 +786,24 @@ mod testes {
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.sair, "Esc com a lista à vista não encerra a sessão");
         assert!(app.seletor.is_none(), "o Esc fecha a lista");
+
+        /* No estado vazio que o Esc deixa, o Enter reabre a lista. */
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.seletor.is_some(), "o Enter reabre a lista");
+        assert!(!app.foco_na_lista(), "o foco continua no menu");
+    }
+
+    #[test]
+    fn o_tab_na_lista_devolve_o_foco_ao_menu() {
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.foco_na_lista(), "Enter entra na lista");
+
+        assert!(!tecla(&mut app, Tecla::Tab));
+        assert!(!app.foco_na_lista(), "Tab devolve o foco ao menu");
+        assert!(app.seletor.is_some(), "a lista fica à vista");
     }
 
     #[test]
