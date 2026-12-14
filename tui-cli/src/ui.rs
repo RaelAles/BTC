@@ -20,7 +20,9 @@
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
 
-use crate::app::{Aba, App, CampoImportacao, CampoPassfrase, Fonte, Tela, LANCAMENTOS, PALAVRAS};
+use crate::app::{
+    Aba, App, CampoImportacao, CampoPassfrase, Contexto, Fonte, Tela, LANCAMENTOS, PALAVRAS,
+};
 use crate::nucleo::bip39::Idioma;
 use crate::tela::{
     Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
@@ -275,28 +277,23 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     app.rolagem_topo.set(tela.y);
     app.rolagem_altura.set(tela.height);
 
-    if app.importacao.is_some() {
-        acoes.extend(tela_importar(f, app, tela, &t));
-    } else if app.coleta.is_some() {
-        acoes.extend(tela_coleta(f, app, tela, &t));
-    } else if app.passfrase.is_some() {
-        acoes.extend(tela_passfrase(f, app, tela, &t));
-    } else if app.idioma_escolhido.is_some() {
-        acoes.extend(tela_fonte(f, app, tela, &t));
-    } else if app.idioma_pendente {
-        acoes.extend(tela_idioma(f, app, tela, &t));
-    } else if app.sobre {
-        acoes.extend(tela_sobre(f, app, tela, &t));
-    } else if app.inicial {
-        acoes.extend(tela_inicial(f, app, tela, &t));
-    } else if app.sair_em_foco() {
-        acoes.extend(tela_sair(f, app, tela, &t));
-    } else {
-        acoes.extend(match app.aba {
-            Aba::Chave => tela_chave(f, app, tela, &t),
-            Aba::Assinar => tela_assinar(f, app, tela, &t),
-        });
-    };
+    match app.contexto() {
+        Contexto::Importacao => acoes.extend(tela_importar(f, app, tela, &t)),
+        Contexto::Coleta => acoes.extend(tela_coleta(f, app, tela, &t)),
+        Contexto::Passfrase => acoes.extend(tela_passfrase(f, app, tela, &t)),
+        Contexto::IdiomaEscolhido => acoes.extend(tela_fonte(f, app, tela, &t)),
+        Contexto::IdiomaPendente => acoes.extend(tela_idioma(f, app, tela, &t)),
+        Contexto::Sobre => acoes.extend(tela_sobre(f, app, tela, &t)),
+        Contexto::Inicial => acoes.extend(tela_inicial(f, app, tela, &t)),
+        Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
+        Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
+        Contexto::Lista
+        | Contexto::ListaSemFoco
+        | Contexto::Revisao
+        | Contexto::RevisaoAssinada
+        | Contexto::RevisaoSemAssinar
+        | Contexto::Assinar => acoes.extend(tela_assinar(f, app, tela, &t)),
+    }
     /* A marca entra depois das telas: o `Paragraph` de cada uma pinta a área
     toda com `--fg` e trocaria a cor do glifo se ele viesse antes. */
     desenhar_marca(f, tela, &t);
@@ -318,27 +315,24 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
 
 /// A tela que o desenho vai mostrar, na mesma ordem da escolha em `desenhar`.
 fn tela_em_vigor(app: &App) -> Tela {
-    if app.importacao.is_some() {
-        Tela::Importar
-    } else if app.coleta.is_some() {
-        Tela::Coleta
-    } else if app.passfrase.is_some() {
-        Tela::Passfrase
-    } else if app.idioma_escolhido.is_some() {
-        Tela::Fonte
-    } else if app.idioma_pendente {
-        Tela::Idioma
-    } else if app.sobre {
-        Tela::Sobre
-    } else if app.inicial {
-        Tela::Inicial
-    } else if app.sair_em_foco() {
-        Tela::Sair
-    } else {
-        match app.aba {
-            Aba::Chave => Tela::Chave,
-            Aba::Assinar => Tela::Assinar,
-        }
+    match app.contexto() {
+        Contexto::Importacao => Tela::Importar,
+        Contexto::Coleta => Tela::Coleta,
+        Contexto::Passfrase => Tela::Passfrase,
+        Contexto::IdiomaEscolhido => Tela::Fonte,
+        Contexto::IdiomaPendente => Tela::Idioma,
+        Contexto::Sobre => Tela::Sobre,
+        Contexto::Inicial => Tela::Inicial,
+        Contexto::Sair => Tela::Sair,
+        Contexto::Chave => Tela::Chave,
+        /* Lista e revisão têm rolagens de unidades diferentes (itens e
+        linhas): cada uma tem a sua `Tela`, e a troca entre elas zera a
+        rolagem sem depender de reset manual. */
+        Contexto::Lista | Contexto::ListaSemFoco => Tela::Lista,
+        Contexto::Revisao
+        | Contexto::RevisaoAssinada
+        | Contexto::RevisaoSemAssinar
+        | Contexto::Assinar => Tela::Revisao,
     }
 }
 
@@ -470,75 +464,60 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 
 /// Atalhos próprios de cada tela, sem o de rolagem, que depende do desenho.
 fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
-    if app.importacao.is_some() {
-        vec![
-            "[ ▲ ▼ ] sugestões",
-            "[ ◄ ► ] palavras",
-            "[ esc ] voltar",
-        ]
-    } else if let Some(coleta) = &app.coleta {
-        if coleta.fonte == Fonte::Dado {
-            vec![
-                "[ ▲ ▼ ◄ ► ] mover",
-                "[ 1-6 ] registrar",
-                "[ backspace ] desfazer",
-                "[ esc ] voltar",
-            ]
-        } else {
-            vec![
-                "[ ▲ ▼ ] mover",
-                "[ 1 ] cara",
-                "[ 2 ] coroa",
-                "[ backspace ] desfazer",
-                "[ esc ] voltar",
-            ]
+    match app.contexto() {
+        Contexto::Importacao => vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras", "[ esc ] voltar"],
+        Contexto::Coleta => {
+            if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
+                vec![
+                    "[ ▲ ▼ ◄ ► ] mover",
+                    "[ 1-6 ] registrar",
+                    "[ backspace ] desfazer",
+                    "[ esc ] voltar",
+                ]
+            } else {
+                vec![
+                    "[ ▲ ▼ ] mover",
+                    "[ 1 ] cara",
+                    "[ 2 ] coroa",
+                    "[ backspace ] desfazer",
+                    "[ esc ] voltar",
+                ]
+            }
         }
-    } else if app.passfrase.is_some() {
-        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
-    } else if app.idioma_escolhido.is_some() {
-        vec![
+        Contexto::Passfrase => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
+        Contexto::IdiomaEscolhido => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] automático",
             "[ 2 ] moeda",
             "[ 3 ] dado",
             "[ esc ] voltar",
-        ]
-    } else if app.idioma_pendente {
-        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
-    } else if app.sobre {
-        vec!["[ esc ] voltar"]
-    } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
-    } else if app.inicial {
-        vec![
+        ],
+        Contexto::IdiomaPendente => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
+        Contexto::Sobre => vec!["[ esc ] voltar"],
+        Contexto::Sair => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
+        Contexto::Inicial => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] gerar",
             "[ 2 ] restaurar",
             "[ 3 ] sobre",
             "[ esc ] sair",
-        ]
-    } else if app.aba == Aba::Chave {
+        ],
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
-        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
-    } else if app.foco_na_lista() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
-    } else if app.aba == Aba::Assinar && app.seletor.is_some() {
+        Contexto::Chave => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
+        Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter é a
-        porta de entrada dela, e o Esc a fecha sem encerrar a sessão. */
-        vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"]
-    } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"]
-    } else if app.assinado.is_some() {
+        porta de entrada dela (buscar o arquivo), e o Esc a fecha sem
+        encerrar a sessão. */
+        Contexto::ListaSemFoco => vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"],
+        Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"],
         /* Revisão de confirmação, depois de assinar: não há mais o que
         cancelar; o Esc volta à lista de arquivos. */
-        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
-    } else if app.analise.is_some() {
+        Contexto::RevisaoAssinada => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
         Esc descarta o carregamento e volta à lista. */
-        vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"]
-    } else {
-        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
+        Contexto::RevisaoSemAssinar => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
+        Contexto::Assinar => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
     }
 }
 
@@ -2005,7 +1984,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     let Some(sel) = app.seletor.as_ref() else {
         return acoes;
     };
-    let em_foco = sel.em_foco;
+    let em_foco = sel.em_foco();
 
     escrever(
         f,
@@ -2024,23 +2003,10 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     let inicio_lista = topo + 2;
     let altura = y_hint.saturating_sub(inicio_lista);
     /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
-    acompanha, como nas setas ▲/▼ do sistema. */
+    acompanha, como nas setas ▲/▼ do sistema. O cálculo é puro em
+    `App::janela_da_lista`; o desenho só grava o início em `rolagem`. */
     ajustar_rolagem(app, inicio_lista, altura, sel.entradas.len() as u16);
-    let rolagem = app.rolagem.get();
-    let disponivel = altura as usize;
-    let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
-    let mut inicio = rolagem as usize;
-    /* O cursor manda quando sai da janela (setas ↑↓); a rolagem das setas
-    ▲/▼ e do PgUp/PgDn leva o cursor junto. Sem o foco na lista, o cursor não
-    existe: a janela fica onde a rolagem a deixou. */
-    if em_foco {
-        if sel.cursor < inicio {
-            inicio = sel.cursor;
-        } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
-            inicio = sel.cursor + 1 - disponivel;
-        }
-    }
-    let inicio = inicio.min(max);
+    let (inicio, disponivel) = app.janela_da_lista(altura);
     app.rolagem.set(inicio as u16);
 
     for (i, e) in sel

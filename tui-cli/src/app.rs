@@ -46,6 +46,38 @@ pub enum Tela {
     Passfrase,
     Importar,
     Chave,
+    /// Lista de arquivos da aba Assinar: a rolagem conta itens, não linhas.
+    Lista,
+    /// Revisão do PSBT na aba Assinar: a rolagem conta linhas.
+    Revisao,
+}
+
+/// Contexto de interação da tela em vigor: quem responde ao teclado, à
+/// legenda e à escolha de `Tela`. Derivado do estado em um só lugar para o
+/// teclado, a legenda, a rolagem e o desenho do menu não redizerem a mesma
+/// condição em cada arquivo.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Contexto {
+    Importacao,
+    Coleta,
+    Passfrase,
+    IdiomaEscolhido,
+    IdiomaPendente,
+    Sobre,
+    Inicial,
+    Sair,
+    Chave,
+    /// Lista de arquivos com o foco do teclado nela.
+    Lista,
+    /// Lista de arquivos à vista, mas o foco ainda é do menu.
+    ListaSemFoco,
+    /// Revisão do PSBT que ainda pode ser assinada.
+    Revisao,
+    /// Revisão depois de assinar: só o `voltar` (Esc).
+    RevisaoAssinada,
+    /// Revisão de um PSBT que já chegou assinado: só o `cancelar` (Esc).
+    RevisaoSemAssinar,
+    /// Aba Assinar sem lista e sem revisão (estado vazio).
     Assinar,
 }
 
@@ -720,10 +752,25 @@ pub struct Seletor {
     /// O foco do teclado está na lista. Falso enquanto quem responde às
     /// setas é a coluna do menu: a lista já aparece, mas só o `►` do menu
     /// marca o foco.
-    pub em_foco: bool,
+    em_foco: bool,
 }
 
 impl Seletor {
+    /// O foco do teclado está na lista.
+    pub fn em_foco(&self) -> bool {
+        self.em_foco
+    }
+
+    /// O foco do teclado entra na lista.
+    pub fn focar(&mut self) {
+        self.em_foco = true;
+    }
+
+    /// O foco do teclado devolve-se à coluna do menu.
+    pub fn desfocar(&mut self) {
+        self.em_foco = false;
+    }
+
     pub fn novo(dir: PathBuf) -> Self {
         let mut s = Seletor {
             dir,
@@ -800,6 +847,23 @@ impl Seletor {
         self.recarregar();
         true
     }
+}
+
+/// Pasta atual com fallback para `.` quando o sistema não a informa.
+fn pasta_atual() -> PathBuf {
+    std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))
+}
+
+/// Mnemônico de 256 bits zero: 23 × "abandon" + "art" (inglês, válido).
+/// Público (fora de `#[cfg(test)]`) porque os testes de integração e do
+/// binário linkam a biblioteca sem `cfg(test)`; fora dos testes ninguém a
+/// chama.
+#[doc(hidden)]
+pub fn frase_de_teste() -> String {
+    std::iter::repeat_n("abandon", 23)
+        .chain(["art"])
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 pub struct App {
@@ -930,7 +994,7 @@ impl App {
     pub fn ir_para(&mut self, aba: Aba) {
         /* A revisão do PSBT é modal: com ela na tela, as setas do menu não
         trocam de aba nem alcançam o `sair` — o Esc é o cancelar. */
-        if (self.aba == Aba::Assinar && self.analise.is_some())
+        if self.em_revisao()
             || self.idioma_pendente
             || self.idioma_escolhido.is_some()
             || self.coleta.is_some()
@@ -941,17 +1005,76 @@ impl App {
             return;
         }
         self.inicial = false;
-        if self.aba != aba {
-            self.rolagem.set(0);
-        }
-        self.aba = aba;
-        self.foco_menu = aba.indice();
         if aba == Aba::Assinar {
+            self.entrar_aba_assinar();
             self.preparar_lista();
-        } else if let Some(seletor) = self.seletor.as_mut() {
-            /* A lista só responde na aba Assinar; nas outras o menu volta a
-            ser o dono das setas. */
-            seletor.em_foco = false;
+        } else {
+            if self.aba != aba {
+                self.rolagem.set(0);
+            }
+            self.aba = aba;
+            self.foco_menu = aba.indice();
+            if let Some(seletor) = self.seletor.as_mut() {
+                /* A lista só responde na aba Assinar; nas outras o menu volta a
+                ser o dono das setas. */
+                seletor.desfocar();
+            }
+        }
+    }
+
+    /// Coloca a sessão na aba Assinar, com o foco da coluna nela e a rolagem
+    /// no topo. Não mexe na lista nem na revisão.
+    fn entrar_aba_assinar(&mut self) {
+        self.rolagem.set(0);
+        self.aba = Aba::Assinar;
+        self.foco_menu = Aba::Assinar.indice();
+    }
+
+    /// A revisão do PSBT ocupa a aba Assinar (é modal).
+    pub fn em_revisao(&self) -> bool {
+        self.aba == Aba::Assinar && self.analise.is_some()
+    }
+
+    /// Contexto de interação em vigor: a fonte única para teclado, legenda,
+    /// rolagem e desenho do menu.
+    pub fn contexto(&self) -> Contexto {
+        if self.importacao.is_some() {
+            Contexto::Importacao
+        } else if self.coleta.is_some() {
+            Contexto::Coleta
+        } else if self.passfrase.is_some() {
+            Contexto::Passfrase
+        } else if self.idioma_escolhido.is_some() {
+            Contexto::IdiomaEscolhido
+        } else if self.idioma_pendente {
+            Contexto::IdiomaPendente
+        } else if self.sobre {
+            Contexto::Sobre
+        } else if self.inicial {
+            Contexto::Inicial
+        } else if self.sair_em_foco() {
+            Contexto::Sair
+        } else {
+            match self.aba {
+                Aba::Chave => Contexto::Chave,
+                Aba::Assinar => {
+                    if self.foco_na_lista() {
+                        Contexto::Lista
+                    } else if self.seletor.is_some() {
+                        Contexto::ListaSemFoco
+                    } else if self.assinado.is_none()
+                        && self.analise.as_ref().is_some_and(|a| !a.ja_assinado)
+                    {
+                        Contexto::Revisao
+                    } else if self.assinado.is_some() {
+                        Contexto::RevisaoAssinada
+                    } else if self.analise.is_some() {
+                        Contexto::RevisaoSemAssinar
+                    } else {
+                        Contexto::Assinar
+                    }
+                }
+            }
         }
     }
 
@@ -971,24 +1094,29 @@ impl App {
         }
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.recarregar();
-            seletor.em_foco = false;
+            seletor.desfocar();
         } else {
-            let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            self.seletor = Some(Seletor::novo(dir));
+            self.seletor = Some(Seletor::novo(pasta_atual()));
         }
         self.rolagem.set(0);
     }
 
+    /// Reabre a lista de arquivos da aba Assinar depois que ela foi fechada
+    /// com Esc: o `Enter` no estado vazio reabre, em vez de não fazer nada.
+    pub fn abrir_lista(&mut self) {
+        self.preparar_lista();
+    }
+
     /// O foco do teclado está na lista de arquivos da aba Assinar.
     pub fn foco_na_lista(&self) -> bool {
-        self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco)
+        self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco())
     }
 
     /// Enter na aba Assinar, ou clique numa entrada da lista: o foco entra
     /// na lista e o `►` e o `VOLTAR` aparecem.
     pub fn entrar_na_lista(&mut self) {
         if let Some(seletor) = self.seletor.as_mut() {
-            seletor.em_foco = true;
+            seletor.focar();
         }
     }
 
@@ -997,8 +1125,28 @@ impl App {
     /// fecha o seletor nesse caso, então quem responde ali é a revisão.
     pub fn sair_da_lista(&mut self) {
         if let Some(seletor) = self.seletor.as_mut() {
-            seletor.em_foco = false;
+            seletor.desfocar();
         }
+    }
+
+    /// Janela visível da lista de arquivos para uma altura em itens: devolve
+    /// `(início, quantidade)` sem escrever no `App`. Quem desenha grava o
+    /// início em `rolagem` depois, e o cursor manda quando sai da janela.
+    pub fn janela_da_lista(&self, altura: u16) -> (usize, usize) {
+        let Some(sel) = self.seletor.as_ref() else {
+            return (0, 0);
+        };
+        let disponivel = altura as usize;
+        let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
+        let mut inicio = self.rolagem.get().min(max as u16) as usize;
+        if sel.em_foco() {
+            if sel.cursor < inicio {
+                inicio = sel.cursor;
+            } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
+                inicio = sel.cursor + 1 - disponivel;
+            }
+        }
+        (inicio.min(max), disponivel)
     }
 
     /// O item em foco na coluna do menu é o `sair`, o último da lista.
@@ -1012,7 +1160,7 @@ impl App {
     pub fn mover_foco_menu(&mut self, passo: i32) {
         /* A revisão do PSBT é modal: enquanto ela ocupa a aba Assinar, as
         setas não levam o foco ao `sair` nem trocam de aba. */
-        if self.aba == Aba::Assinar && self.analise.is_some() {
+        if self.em_revisao() {
             return;
         }
         let itens = Aba::TODAS.len() + 1;
@@ -1594,9 +1742,7 @@ impl App {
         self.assinado_em = None;
         self.psbt_caminho = Some(caminho.to_path_buf());
         self.aviso = None;
-        self.aba = Aba::Assinar;
-        self.foco_menu = Aba::Assinar.indice();
-        self.rolagem.set(0);
+        self.entrar_aba_assinar();
         Ok(())
     }
 
@@ -1608,7 +1754,7 @@ impl App {
         let dir = caminho
             .as_ref()
             .and_then(|p| p.parent().map(Path::to_path_buf))
-            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+            .unwrap_or_else(pasta_atual);
         self.analise = None;
         self.assinado = None;
         self.assinado_em = None;
@@ -1670,19 +1816,26 @@ impl App {
         self.aviso = None;
         Ok(())
     }
+
+    /// Abre a sessão com a chave da frase de teste, para os testes de tela.
+    #[doc(hidden)]
+    pub fn com_chave_de_teste(&mut self) {
+        let frase = frase_de_teste();
+        let (fingerprint, derivadas) =
+            crate::nucleo::contas::derivar_frase(&frase, "").expect("derivação");
+        self.guardar(
+            Zeroizing::novo(frase),
+            Zeroizing::novo(String::new()),
+            fingerprint,
+            derivadas,
+        );
+    }
 }
 
 #[cfg(test)]
 mod testes {
+    use super::frase_de_teste as frase_valida;
     use super::*;
-
-    /// Mnemônico de 256 bits zero: 23 × "abandon" + "art" (inglês, válido).
-    fn frase_valida() -> String {
-        std::iter::repeat_n("abandon", 23)
-            .chain(["art"])
-            .collect::<Vec<_>>()
-            .join(" ")
-    }
 
     #[test]
     fn a_entropia_da_frase_e_os_bits_que_ela_codifica() {
@@ -2682,22 +2835,10 @@ mod testes {
         assert_eq!(i.campo, CampoImportacao::Palavra(0));
     }
 
-    /// Chave de teste: a mesma frase dos testes das telas.
-    fn com_chave(app: &mut App) {
-        let (fingerprint, contas) =
-            crate::contas::derivar_frase(&frase_valida(), "").expect("derivação");
-        app.guardar(
-            Zeroizing::novo(frase_valida()),
-            Zeroizing::novo(String::new()),
-            fingerprint,
-            contas,
-        );
-    }
-
     #[test]
     fn a_aba_assinar_ja_abre_a_lista_com_o_foco_no_menu() {
         let mut app = App::novo();
-        com_chave(&mut app);
+        app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista aparece junto com a aba");
@@ -2730,5 +2871,47 @@ mod testes {
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_none(), "sem chave não há o que escolher");
         assert!(!app.foco_na_lista());
+    }
+
+    #[test]
+    fn a_janela_da_lista_segue_o_cursor_sem_escrever_no_app() {
+        let mut app = App::novo();
+        app.seletor = Some(Seletor {
+            dir: PathBuf::from("."),
+            entradas: (0..10)
+                .map(|i| EntradaArquivo {
+                    nome: format!("f{i}"),
+                    caminho: PathBuf::from(format!("f{i}")),
+                    dir: false,
+                })
+                .collect(),
+            cursor: 7,
+            erro: None,
+            em_foco: false,
+        });
+
+        /* Sem foco, o cursor não mexe na janela. */
+        app.rolagem.set(0);
+        assert_eq!(app.janela_da_lista(3), (0, 3));
+        assert_eq!(app.rolagem.get(), 0, "a janela não escreve no App");
+
+        /* Com foco, o cursor fora da janela puxa o início. */
+        app.entrar_na_lista();
+        assert_eq!(app.janela_da_lista(3), (5, 3));
+        assert_eq!(app.rolagem.get(), 0, "a janela não escreve no App");
+    }
+
+    #[test]
+    fn abrir_lista_reabre_depois_de_fechar() {
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        app.ir_para(Aba::Assinar);
+        app.fechar_seletor();
+        assert!(app.seletor.is_none());
+        assert_eq!(app.contexto(), Contexto::Assinar);
+
+        app.abrir_lista();
+        assert!(app.seletor.is_some(), "a lista volta");
+        assert!(!app.foco_na_lista(), "o foco continua no menu");
     }
 }
