@@ -2922,6 +2922,15 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
         "não assina duas vezes"
     );
+    /* Depois de assinar, a legenda é a de voltar: nada mais a cancelar. */
+    assert!(
+        tudo(&terminal).contains("[ esc ] voltar"),
+        "a revisão de confirmação pede `[ esc ] voltar`"
+    );
+    assert!(
+        !tudo(&terminal).contains("[ esc ] cancelar"),
+        "o assinado não fala mais em cancelar"
+    );
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
