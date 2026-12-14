@@ -508,7 +508,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     } else if app.sobre {
         vec!["[ esc ] voltar"]
     } else if app.sair_em_foco() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] sair", "[ esc ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.inicial {
         vec![
             "[ ▲ ▼ ] mover",
@@ -522,7 +522,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.foco_na_lista() {
-        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ ← esc ] voltar"]
+        vec!["[ ▲ ▼ ] mover", "[ ← esc ] voltar"]
     } else if app.seletor.is_some() {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
         vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
@@ -2384,10 +2384,7 @@ mod testes {
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
-        assert_eq!(
-            legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ enter ] sair · [ esc ] sair"
-        );
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
     }
 
     #[test]
