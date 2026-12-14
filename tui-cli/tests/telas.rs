@@ -2883,6 +2883,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         "a sequência autorizada aparece"
     );
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt));
+    assert!(
+        tudo(&terminal).contains("[ esc ] cancelar"),
+        "o Esc descarta o carregamento e devolve a lista"
+    );
 
     app.assinar_psbt().expect("assinatura");
     let assinado_em = app.assinado_em.as_ref().expect("caminho do assinado");

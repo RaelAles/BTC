@@ -531,8 +531,12 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ f ] arquivo",
             "[ enter ] assinar",
-            "[ esc ] sair",
+            "[ esc ] cancelar",
         ]
+    } else if app.analise.is_some() {
+        /* Revisão sem o que assinar (PSBT já assinado, ou assinado nesta
+        sessão): o Esc descarta o carregamento e volta à lista. */
+        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ esc ] cancelar"]
     } else {
         vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ esc ] sair"]
     }
