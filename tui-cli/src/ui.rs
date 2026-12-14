@@ -102,11 +102,13 @@ pub enum Acao {
     CancelarImportacao,
     /// Entrada do navegador; o índice é o da lista em vigor.
     EntradaArquivo(usize),
-    /// Sai do foco da lista: volta ao menu (ou à revisão, se ela estiver
-    /// por baixo).
+    /// Sai do foco da lista: volta ao menu. A revisão não fica por baixo
+    /// dela — quando há PSBT carregado, a lista fecha.
     SairDaLista,
     /// Assina o PSBT em revisão e grava na pasta do original.
     AssinarPsbt,
+    /// Descarta o PSBT em revisão e devolve a lista da pasta dele.
+    CancelarAnalise,
     /// Seta de rolagem: sobe (`-1`) ou desce (`1`) uma página, como as setas
     /// ▲/▼ do sistema (VG-BOT-03 e VG-EFE-04).
     Rolar(i32),
@@ -520,7 +522,11 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.foco_na_lista() {
-        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
+        vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"]
+    } else if app.aba == Aba::Assinar && app.seletor.is_some() {
+        /* A lista está à vista, mas o foco ainda é do menu: o Enter é a
+        porta de entrada dela, e o Esc a fecha sem encerrar a sessão. */
+        vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"]
     } else if app.assinado.is_some() {
@@ -1073,6 +1079,21 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
+}
+
+/// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
+/// como metadado em colchetes ao lado. Devolve o retângulo do rótulo.
+fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema) -> Rect {
+    let texto = rotulo.to_uppercase();
+    let largura = (texto.chars().count() as u16).min(area.width);
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled(texto, Style::new().fg(t.accent)),
+            Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
+        ])),
+        Rect::new(area.x, y, area.width, 1),
+    );
+    Rect::new(area.x, y, largura, 1)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
@@ -2073,6 +2094,14 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
             t,
         );
     }
+    /* O voltar só existe com o foco na lista: sem ele, quem responde ao Esc
+    e às setas é a coluna do menu. */
+    if em_foco {
+        acoes.push((
+            Acao::SairDaLista,
+            acao(f, area, y_voltar, "voltar", "esc", t),
+        ));
+    }
     acoes
 }
 
@@ -2080,7 +2109,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
 
 fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Assinar", t);
-    let acoes = Vec::new();
+    let mut acoes = Vec::new();
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
 
@@ -2245,6 +2274,22 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             ]));
         }
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
+
+        if !a.ja_assinado {
+            acoes.push((
+                Acao::AssinarPsbt,
+                acao(f, area, y_acoes, "assinar", "enter", t),
+            ));
+            acoes.push((
+                Acao::CancelarAnalise,
+                acao(f, area, y_acoes + 1, "cancelar", "esc", t),
+            ));
+        } else {
+            acoes.push((
+                Acao::CancelarAnalise,
+                acao(f, area, y_acoes, "cancelar", "esc", t),
+            ));
+        }
         return acoes;
     }
 

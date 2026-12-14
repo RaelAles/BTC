@@ -41,12 +41,13 @@ Restaurar abre a importação das 24 palavras, um campo
 por palavra em três colunas, com autocompletar pela lista (ou listas) em que as
 palavras anteriores cabem. Sobre explica o que é a ferramenta. Depois
 da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3, clique;
-Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
+Enter aciona o item em foco (as setas alcançam o sair), e Esc sai. Em
 qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
 que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
 privadas e as públicas. Na tela Assinar, a lista de arquivos da pasta atual
 abre junto com a aba: `Enter` leva o foco do menu para a lista e `Esc` devolve
-ao menu (ou à revisão); as setas ◄/► não entram nem saem dela. `Enter` na
+o foco ao menu (ou fecha a lista, quando ela está à vista e sem foco); as
+setas ◄/► não entram nem saem dela. `Enter` na
 revisão assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
@@ -223,8 +224,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
-    Esc sai da lista e devolve o foco ao menu (ou à revisão). As setas
-    ◄/► não agem aqui: a lista só é aberta pelo Enter. */
+    Esc devolve o foco ao menu. As setas ◄/► não agem aqui: a lista só é
+    aberta pelo Enter. */
     if estado.foco_na_lista() {
         match codigo {
             Tecla::Esc => estado.sair_da_lista(),
@@ -233,7 +234,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Baixo => estado.mover_seletor(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('q') => return true,
+            Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
+            Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
+            Tecla::Caractere('3') => executar(estado, Acao::Sair),
+            Tecla::Caractere('t') => estado.claro = !estado.claro,
             Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
         }
@@ -387,12 +391,16 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     match codigo {
         /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
         devolve a lista de arquivos, em vez de encerrar a sessão. */
-        Tecla::Esc
-            if estado.aba == Aba::Assinar
-                && estado.analise.is_some()
-                && !estado.sair_em_foco() =>
-        {
+        Tecla::Esc if estado.aba == Aba::Assinar && estado.analise.is_some() => {
             estado.cancelar_analise();
+        }
+        /* Lista à vista e sem foco: o Esc fecha a lista em vez de encerrar a
+        sessão. Com o foco no `sair`, a tela visível é a do sair, e o Esc
+        segue encerrando. */
+        Tecla::Esc
+            if estado.aba == Aba::Assinar && estado.seletor.is_some() && !estado.sair_em_foco() =>
+        {
+            estado.fechar_seletor();
         }
         Tecla::Esc => return true,
         Tecla::Caractere('c') if mods.ctrl => return true,
@@ -456,6 +464,7 @@ fn executar(estado: &mut App, acao: Acao) {
             estado.escolher_no_seletor();
         }
         Acao::SairDaLista => estado.sair_da_lista(),
+        Acao::CancelarAnalise => estado.cancelar_analise(),
         Acao::AssinarPsbt => {
             if let Err(e) = estado.assinar_psbt() {
                 estado.aviso = Some(e);
@@ -678,6 +687,33 @@ fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
 mod testes {
     use super::*;
 
+    /// Pasta temporária que se apaga no fim do teste, mesmo quando um
+    /// `assert` falha.
+    struct PastaTemporaria(std::path::PathBuf);
+
+    impl PastaTemporaria {
+        fn nova(nome: &str) -> Self {
+            let carimbo = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("relógio")
+                .as_nanos();
+            let dir = std::env::temp_dir()
+                .join(format!("cofre-tui-{nome}-{}-{carimbo}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("pasta temporária");
+            PastaTemporaria(dir)
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for PastaTemporaria {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     fn com_chave(app: &mut App) {
         let frase = std::iter::repeat_n("abandon", 23)
             .chain(["art"])
@@ -723,6 +759,19 @@ mod testes {
     }
 
     #[test]
+    fn o_esc_na_lista_sem_foco_fecha_a_lista_em_vez_de_sair() {
+        let mut app = App::novo();
+        com_chave(&mut app);
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert!(app.seletor.is_some(), "a aba abre a lista");
+        assert!(!app.foco_na_lista(), "o foco ainda é do menu");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.sair, "Esc com a lista à vista não encerra a sessão");
+        assert!(app.seletor.is_none(), "o Esc fecha a lista");
+    }
+
+    #[test]
     fn o_esc_na_revisao_descarta_o_carregamento_e_volta_a_lista() {
         let v: serde_json::Value =
             serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
@@ -736,33 +785,41 @@ mod testes {
             fingerprint,
             derivadas,
         );
-        let dir = std::env::temp_dir().join(format!(
-            "cofre-tui-revisao-esc-{}-{:?}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .expect("relógio")
-                .as_nanos()
-        ));
-        std::fs::create_dir_all(&dir).expect("pasta temporária");
-        let arquivo = dir.join("teste.psbt");
-        std::fs::write(&arquivo, v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"))
-            .expect("arquivo");
+        let dir = PastaTemporaria::nova("revisao-esc");
+        let arquivo = dir.path().join("teste.psbt");
+        std::fs::write(
+            &arquivo,
+            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
+        )
+        .expect("arquivo");
+        /* A aba Assinar abre a lista; o PSBT importado a fecha, para a revisão
+        não ser escondida por ela. */
+        app.ir_para(Aba::Assinar);
+        assert!(app.seletor.is_some(), "a aba abre a lista de arquivos");
         app.abrir_psbt(&arquivo).expect("análise do PSBT");
         assert!(app.analise.is_some(), "a revisão ocupa a tela");
         assert!(app.seletor.is_none(), "sem lista por baixo da revisão");
+
+        /* A revisão é modal: as setas do menu não levam ao `sair` nem trocam
+        de aba — sem isso, um ↓ mudaria o Esc de cancelar para encerrar. */
+        assert!(!tecla(&mut app, Tecla::Baixo));
+        assert!(!app.sair_em_foco(), "a revisão mantém o foco na aba");
+        assert_eq!(app.aba, Aba::Assinar, "a revisão não troca de aba");
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.sair, "Esc na revisão não encerra a sessão");
         assert!(app.analise.is_none(), "o carregamento é descartado");
         assert!(app.psbt_caminho.is_none(), "o caminho cai junto");
         let sel = app.seletor.as_ref().expect("a lista volta");
-        assert_eq!(sel.dir, dir, "a pasta é a do PSBT importado");
+        assert_eq!(
+            sel.dir.as_path(),
+            dir.path(),
+            "a pasta é a do PSBT importado"
+        );
         assert!(
             sel.entradas.iter().any(|e| e.nome == "teste.psbt"),
             "o arquivo importado aparece na lista"
         );
         assert!(app.foco_na_lista(), "o foco entra na lista");
-        std::fs::remove_dir_all(&dir).expect("limpeza");
     }
 }
