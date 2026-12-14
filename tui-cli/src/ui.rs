@@ -522,7 +522,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.foco_na_lista() {
-        vec!["[ ▲ ▼ ] mover", "[ ← esc ] voltar"]
+        vec!["[ ▲ ▼ ] mover", "[ ◄ esc ] voltar"]
     } else if app.seletor.is_some() {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
         vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
