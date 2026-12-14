@@ -525,7 +525,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ ← esc ] voltar"]
     } else if app.seletor.is_some() {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
-        vec!["[ ▲ ▼ ] mover", "[ ► ] arquivo", "[ esc ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
@@ -2088,21 +2088,6 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
             ])],
             t,
         );
-    } else {
-        let dica = if em_foco {
-            "setas e Enter escolhem; ← ou Esc voltam ao menu."
-        } else {
-            "→ ou Enter entram na lista; ↑↓ mudam de aba."
-        };
-        escrever(f, area, y_hint, 1, vec![metadado(dica.to_string(), t)], t);
-    }
-    /* O voltar só existe com o foco na lista: é ele que devolve o foco ao
-    menu (ou à revisão, quando foi o `f` que abriu a lista). */
-    if em_foco {
-        acoes.push((
-            Acao::SairDaLista,
-            acao(f, area, y_voltar, "voltar", "esc", t),
-        ));
     }
     acoes
 }
