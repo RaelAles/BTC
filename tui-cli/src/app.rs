@@ -280,6 +280,17 @@ impl Importacao {
         CampoImportacao::Palavra(self.ultima_palavra.min(PALAVRAS - 1))
     }
 
+    /// Depois das opções do menu, ► fecha o ciclo voltando ao campo em que a
+    /// digitação continua: a primeira palavra não preenchida (a fronteira,
+    /// única incompleta que recebe foco) e, com as 24 inteiras, a passphrase —
+    /// a 25ª palavra da sequência.
+    fn campo_de_continuacao(&self, progresso: &Progresso) -> CampoImportacao {
+        match progresso.fronteira {
+            Some(i) => CampoImportacao::Palavra(i),
+            None => CampoImportacao::Passphrase,
+        }
+    }
+
     pub fn atualizar_sugestoes(&mut self) {
         self.sugestoes = match self.campo {
             CampoImportacao::Palavra(i) => {
@@ -316,7 +327,9 @@ impl Importacao {
     /// ►: anda entre as palavras preenchidas e a fronteira (a última não
     /// preenchida) e, depois da 24ª, desce à passphrase — a 25ª palavra da
     /// sequência. Na palavra incompleta, sai para o cancelar; depois da
-    /// passphrase, desce para as opções do menu (como ↓ no fim das sugestões).
+    /// passphrase, desce para as opções do menu (como ↓ no fim das sugestões)
+    /// e, no fim delas, volta ao campo de continuação (◄ faz o mesmo caminho
+    /// ao contrário): a seta dá a volta no lugar de parar.
     pub fn avancar(&mut self) {
         let progresso = self.progresso();
         self.campo = match self.campo {
@@ -331,7 +344,8 @@ impl Importacao {
             CampoImportacao::Passphrase if self.pode_importar() => CampoImportacao::BotaoImportar,
             CampoImportacao::Passphrase => CampoImportacao::BotaoCancelar,
             CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
-            CampoImportacao::BotaoCancelar => CampoImportacao::BotaoCancelar,
+            /* No fim do caminho, ► dá a volta como ◄ na primeira palavra. */
+            CampoImportacao::BotaoCancelar => self.campo_de_continuacao(&progresso),
         };
         self.atualizar_sugestoes();
     }
@@ -2300,10 +2314,21 @@ mod testes {
         );
         app.avancar_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.avancar_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Passphrase,
+            "► depois do cancelar volta à sequência"
+        );
         app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::BotaoImportar, "◄ no menu");
+        assert_eq!(campo(&app), CampoImportacao::Palavra(23), "◄ da 25ª à 24ª");
+        app.avancar_importacao();
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoImportar, "► no menu");
         app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Passphrase);
+        assert_eq!(campo(&app), CampoImportacao::Passphrase, "◄ no menu");
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(23));
     }
 
     #[test]
@@ -2402,6 +2427,17 @@ mod testes {
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(0));
+
+        /* ► no cancelar fecha o ciclo voltando à fronteira (o campo em que a
+        digitação continua), como ◄ volta ao cancelar na primeira palavra. */
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.avancar_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(0),
+            "► no fim da sequência dá a volta"
+        );
 
         /* ◄ na primeira palavra vai ao cancelar; e de lá volta. */
         app.retroceder_importacao();
@@ -2516,6 +2552,14 @@ mod testes {
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Passphrase, "◄ volta à 25ª");
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.avancar_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Passphrase,
+            "as 24 estão inteiras: o ► volta à passphrase"
+        );
         app.retroceder_importacao();
         assert_eq!(campo(&app), CampoImportacao::Palavra(PALAVRAS - 1));
     }
