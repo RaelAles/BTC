@@ -957,8 +957,8 @@ impl App {
     /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
     /// revisão nem assinado, a lista da pasta atual abre já na entrada da
     /// aba; o foco continua na coluna do menu até o operador entrar nela com
-    /// → ou Enter. Com revisão (ou assinado) por baixo, a lista aberta por
-    /// `f` fecha e a revisão volta a ser a tela.
+    /// → ou Enter. Com revisão (ou assinado) por baixo, a lista fecha e a
+    /// revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
@@ -989,9 +989,9 @@ impl App {
         }
     }
 
-    /// ← ou Esc na lista: com uma revisão (ou um assinado) por baixo — a
-    /// lista foi aberta por `f` —, ela fecha e a tela anterior volta; sem
-    /// isso, o foco retorna ao menu e a lista continua à vista.
+    /// ◄ ou Esc na lista: com uma revisão (ou um assinado) por baixo, ela
+    /// fecha e a tela anterior volta; sem isso, o foco retorna ao menu e a
+    /// lista continua à vista.
     pub fn sair_da_lista(&mut self) {
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
@@ -1538,18 +1538,6 @@ impl App {
 
     /* ------------------------------------------------------------ arquivo */
 
-    pub fn abrir_seletor(&mut self) {
-        if self.seletor.is_none() {
-            let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
-            self.seletor = Some(Seletor::novo(dir));
-            self.rolagem.set(0);
-        }
-        /* `f` (e o clique em "escolher outro arquivo") pede a lista: o foco
-        entra nela direto, ao contrário da abertura da aba pelo menu. */
-        self.entrar_na_lista();
-        self.aviso = None;
-    }
-
     pub fn fechar_seletor(&mut self) {
         self.seletor = None;
     }
@@ -1604,8 +1592,8 @@ impl App {
     }
 
     /// Esc na revisão: descarta o PSBT carregado e devolve a lista de
-    /// arquivos da pasta dele, com o foco nela — o caminho de volta de
-    /// `escolher arquivo`. Nada é gravado.
+    /// arquivos da pasta dele, com o foco nela — a volta da revisão para a
+    /// lista. Nada é gravado.
     pub fn cancelar_analise(&mut self) {
         let dir = self
             .psbt_caminho

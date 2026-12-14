@@ -2143,7 +2143,7 @@ fn assinar_sem_chave_avisa_e_com_chave_abre_a_lista() {
     );
     assert!(
         app.seletor.is_some(),
-        "a lista da pasta atual abre sem passar pelo `f`"
+        "a lista da pasta atual abre junto com a aba"
     );
     assert!(!app.foco_na_lista(), "o foco nasce na coluna do menu");
     assert!(mapa.abas.iter().any(|(aba, _)| *aba == Aba::Assinar));
@@ -2882,7 +2882,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         corpo.contains("sequência"),
         "a sequência autorizada aparece"
     );
-    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt));
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
+        "a revisão é só leitura: quem assina é o Enter"
+    );
     assert!(
         tudo(&terminal).contains("[ esc ] cancelar"),
         "o Esc descarta o carregamento e devolve a lista"
@@ -2908,7 +2911,13 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("[ ok ]"), "estado de sucesso");
     assert!(corpo.contains("PSBT assinado"), "diz o que aconteceu");
     assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
-    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirArquivo));
+    assert!(
+        !mapa
+            .acoes
+            .iter()
+            .any(|(a, _)| !matches!(a, Acao::Tema | Acao::Sair | Acao::Rolar(_))),
+        "a tela do assinado não tem botão: só o Esc volta à lista"
+    );
     assert!(
         !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
         "não assina duas vezes"

@@ -100,8 +100,6 @@ pub enum Acao {
     EscolherSugestao(usize),
     ConfirmarImportacao,
     CancelarImportacao,
-    /// Abre o navegador de arquivo do PSBT (ou entra na lista já à vista).
-    AbrirArquivo,
     /// Entrada do navegador; o índice é o da lista em vigor.
     EntradaArquivo(usize),
     /// Sai do foco da lista: volta ao menu (ou à revisão, se ela estiver
@@ -527,18 +525,13 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
         vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
-        vec![
-            "[ ▲ ▼ ] mover",
-            "[ f ] arquivo",
-            "[ enter ] assinar",
-            "[ esc ] cancelar",
-        ]
+        vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"]
     } else if app.analise.is_some() {
         /* Revisão sem o que assinar (PSBT já assinado, ou assinado nesta
         sessão): o Esc descarta o carregamento e volta à lista. */
-        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ esc ] cancelar"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"]
     } else {
-        vec!["[ ▲ ▼ ] mover", "[ f ] arquivo", "[ esc ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     }
 }
 
@@ -1079,21 +1072,6 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
     acoes
-}
-
-/// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
-/// como metadado em colchetes ao lado. Devolve o retângulo do rótulo.
-fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema) -> Rect {
-    let texto = rotulo.to_uppercase();
-    let largura = (texto.chars().count() as u16).min(area.width);
-    f.render_widget(
-        Paragraph::new(Line::from(vec![
-            Span::styled(texto, Style::new().fg(t.accent)),
-            Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
-        ])),
-        Rect::new(area.x, y, area.width, 1),
-    );
-    Rect::new(area.x, y, largura, 1)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
@@ -2100,12 +2078,12 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
 
 fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Assinar", t);
-    let mut acoes = Vec::new();
+    let acoes = Vec::new();
     let topo = area.y + 3;
     let y_acoes = area.y + area.height.saturating_sub(3);
 
     /* A lista de arquivos é a tela da aba enquanto não há PSBT em revisão:
-    ela entra já no primeiro desenho, antes da introdução. */
+    ela entra já no primeiro desenho, antes da revisão. */
     if app.seletor.is_some() {
         return lista_de_arquivos(f, app, area, t);
     }
@@ -2160,10 +2138,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         linhas.push(linha_rotulo("vsize", format!("{} vB", a.vsize), t));
         linhas.push(linha_valor("taxa", a.fee, false, t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
-        acoes.push((
-            Acao::AbrirArquivo,
-            acao(f, area, y_acoes, "escolher outro arquivo", "f", t),
-        ));
         return acoes;
     }
 
@@ -2269,43 +2243,9 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             ]));
         }
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
-
-        if !a.ja_assinado {
-            acoes.push((
-                Acao::AssinarPsbt,
-                acao(f, area, y_acoes, "assinar", "enter", t),
-            ));
-            acoes.push((
-                Acao::AbrirArquivo,
-                acao(f, area, y_acoes + 1, "escolher outro arquivo", "f", t),
-            ));
-        } else {
-            acoes.push((
-                Acao::AbrirArquivo,
-                acao(f, area, y_acoes, "escolher outro arquivo", "f", t),
-            ));
-        }
         return acoes;
     }
 
-    let mut linhas = vec![
-        Line::from("Importe o PSBT que veio do Monitor; a revisão mostra as entradas, valor,"),
-        Line::from("destino, troco, taxa, vsize, sequência e avisos antes de assinar."),
-        Line::from(""),
-        Line::from("O arquivo assinado é gravado na mesma pasta do original, com `assinado-`."),
-    ];
-    if let Some(aviso) = &app.aviso {
-        linhas.push(Line::from(""));
-        linhas.push(Line::from(vec![
-            Span::styled("[ erro ] ", Style::new().fg(t.error)),
-            Span::styled(aviso.clone(), Style::new().fg(t.error)),
-        ]));
-    }
-    escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
-    acoes.push((
-        Acao::AbrirArquivo,
-        acao(f, area, y_acoes, "escolher arquivo", "f", t),
-    ));
     acoes
 }
 
@@ -2380,7 +2320,7 @@ mod testes {
         app.aba = Aba::Assinar;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ f ] arquivo · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ esc ] sair"
         );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como

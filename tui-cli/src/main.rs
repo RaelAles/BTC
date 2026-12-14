@@ -425,11 +425,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         }
         Tecla::PageDown => estado.rolar_pagina(1),
         Tecla::PageUp => estado.rolar_pagina(-1),
-        Tecla::Caractere('f')
-            if estado.aba == Aba::Assinar && estado.chave.is_some() && !estado.sair_em_foco() =>
-        {
-            estado.abrir_seletor();
-        }
         Tecla::Caractere('t') => estado.claro = !estado.claro,
         _ => {}
     }
@@ -461,7 +456,6 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::EscolherSugestao(i) => estado.escolher_sugestao_importacao(i),
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
         Acao::CancelarImportacao => estado.cancelar_importacao(),
-        Acao::AbrirArquivo => estado.abrir_seletor(),
         Acao::EntradaArquivo(i) => {
             if let Some(s) = estado.seletor.as_mut() {
                 s.cursor = i;
