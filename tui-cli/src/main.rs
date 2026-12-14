@@ -45,9 +45,9 @@ Enter aciona o item em foco (as setas alcançam o sair), e `q` ou Esc saem. Em
 qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
 que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
 privadas e as públicas. Na tela Assinar, a lista de arquivos da pasta atual
-abre junto com a aba: `→` ou `Enter` levam o foco do menu para a lista, `←`
-ou `Esc` devolvem ao menu (ou à revisão), e `f` reabre a lista com o foco
-nela. `Enter` na revisão assina; o PSBT assinado é
+abre junto com a aba: `Enter` leva o foco do menu para a lista e `Esc` devolve
+ao menu (ou à revisão); as setas ◄/► não entram nem saem dela. `Enter` na
+revisão assina; o PSBT assinado é
 gravado na mesma pasta, com `assinado-` no nome. Nada é gravado no sistema:
 a sessão é amnésica.
 
@@ -222,11 +222,12 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
-    /* Lista de arquivos em foco (aba Assinar): setas e Enter escolhem;
-    ◄ ou Esc saem da lista e devolvem o foco ao menu (ou à revisão). */
+    /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
+    Esc sai da lista e devolve o foco ao menu (ou à revisão). As setas
+    ◄/► não agem aqui: a lista só é aberta pelo Enter. */
     if estado.foco_na_lista() {
         match codigo {
-            Tecla::Esc | Tecla::Esquerda => estado.sair_da_lista(),
+            Tecla::Esc => estado.sair_da_lista(),
             Tecla::Enter => estado.escolher_no_seletor(),
             Tecla::Cima => estado.mover_seletor(-1),
             Tecla::Baixo => estado.mover_seletor(1),
@@ -397,21 +398,13 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         Tecla::Caractere('c') if mods.ctrl => return true,
         Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
         Tecla::BackTab | Tecla::Cima => estado.mover_foco_menu(-1),
-        /* → só funciona com a aba Assinar selecionada: entra na lista de
-        arquivos à vista. Nas outras abas (e com a revisão no lugar da
-        lista), não faz nada. */
-        Tecla::Direita => {
-            if estado.aba == Aba::Assinar && !estado.sair_em_foco() && estado.seletor.is_some() {
-                estado.entrar_na_lista();
-            }
-        }
         Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
         Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
         Tecla::Caractere('3') => executar(estado, Acao::Sair),
         Tecla::Enter => {
-            /* Enter aciona o item em foco na coluna: a lista de arquivos (que
-            recebe o foco, como o →), a assinatura do PSBT na aba Assinar, o
-            `sair` ou nada, na aba Chave. */
+            /* Enter aciona o item em foco na coluna: a lista de arquivos
+            (única porta de entrada dela), a assinatura do PSBT na aba
+            Assinar, o `sair` ou nada, na aba Chave. */
             if estado.sair_em_foco() {
                 executar(estado, Acao::Sair);
             } else if estado.aba == Aba::Assinar && estado.seletor.is_some() {
@@ -704,7 +697,7 @@ mod testes {
     }
 
     #[test]
-    fn a_lista_abre_com_a_aba_e_o_foco_entra_com_seta_ou_enter() {
+    fn a_lista_abre_com_a_aba_e_o_foco_entra_so_com_enter() {
         let mut app = App::novo();
         com_chave(&mut app);
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
@@ -713,13 +706,13 @@ mod testes {
         assert!(!app.foco_na_lista(), "o foco nasce no menu");
 
         assert!(!tecla(&mut app, Tecla::Direita));
-        assert!(app.foco_na_lista(), "→ entra na lista");
-
-        assert!(!tecla(&mut app, Tecla::Esquerda));
-        assert!(!app.foco_na_lista(), "← sai da lista");
+        assert!(!app.foco_na_lista(), "→ não entra mais na lista");
 
         assert!(!tecla(&mut app, Tecla::Enter));
-        assert!(app.foco_na_lista(), "Enter também entra na lista");
+        assert!(app.foco_na_lista(), "Enter entra na lista");
+
+        assert!(!tecla(&mut app, Tecla::Esquerda));
+        assert!(app.foco_na_lista(), "← não sai mais da lista");
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.foco_na_lista(), "Esc sai da lista");

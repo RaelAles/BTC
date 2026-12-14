@@ -142,8 +142,9 @@ avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba;
-`→` ou `Enter` levam o foco do menu para a lista e `←` ou `Esc` devolvem o foco
-ao menu. `Enter` na revisão assina e grava `assinado-<nome>`
+`Enter` leva o foco do menu para a lista e `Esc` devolve o foco ao menu — as
+setas `←`/`→` não entram nem saem dela. `Enter` na revisão assina e grava
+`assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; `Esc` na revisão descarta o
 carregamento e devolve a lista da pasta do PSBT, já com o foco nela. A coluna
 da esquerda fica sem
@@ -218,8 +219,8 @@ Seis adaptações, e o motivo:
 5. **seletor de arquivo em tela** — o Cofre usa o seletor do sistema; no
    terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
    `..`, pastas antes dos arquivos e o mesmo `►` de foco. A lista já aparece
-   quando a aba abre; o `►` só passa do menu para ela com `→` ou `Enter`, e
-   `←`/`Esc` o devolvem ao menu.
+   quando a aba abre; o `►` só passa do menu para ela com `Enter`, e `Esc` o
+   devolve ao menu.
 6. **importação em grade** — o Cofre usa um campo com as 24 palavras; o
    terminal mostra um campo por palavra em três colunas centralizadas, com a
    numeração descendo por coluna, e o painel de sugestões embaixo. O `►` marca
