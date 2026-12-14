@@ -142,10 +142,11 @@ avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba;
-`→` ou `Enter` levam o foco do menu para a lista, `←` ou `Esc` devolvem o foco
-ao menu (ou à revisão, quando é o `f` que abriu a lista) e `f` reabre a lista
-já com o foco nela. `Enter` na revisão assina e grava `assinado-<nome>`
-(base64) na **mesma pasta** do PSBT importado. A coluna da esquerda fica sem
+`→` ou `Enter` levam o foco do menu para a lista e `←` ou `Esc` devolvem o foco
+ao menu. `Enter` na revisão assina e grava `assinado-<nome>`
+(base64) na **mesma pasta** do PSBT importado; `Esc` na revisão descarta o
+carregamento e devolve a lista da pasta do PSBT, já com o foco nela. A coluna
+da esquerda fica sem
 marca apenas enquanto a importação ou as telas do fluxo estão abertas: a lista
 de arquivos mora dentro da aba Assinar.
 
