@@ -128,7 +128,10 @@ palavra vazia/incompleta, `→` sai para o `cancelar`
 e, na primeira palavra, `←` também vai ao `cancelar`. A passphrase entra nessa
 sequência como a 25ª palavra: `→` da 24ª desce a ela e, dela, para a primeira
 opção do menu (`importar` quando ativo, senão `cancelar`); `←` desfaz o mesmo
-caminho (`cancelar` → `importar` → passphrase → 24ª). Sem a lista completa a
+caminho (`cancelar` → `importar` → passphrase → 24ª). No fim do caminho, `→`
+dá a volta ao campo em que a digitação continua — a primeira palavra não
+preenchida e, com as 24 inteiras, a passphrase —, como `←` na primeira palavra
+volta ao `cancelar`. Sem a lista completa a
 passphrase fica fora da sequência e `←` nas opções volta à palavra de onde se
 saiu. `Enter` aceita a
 sugestão em destaque e avança — no campo vazio, escolhe a palavra marcada na
