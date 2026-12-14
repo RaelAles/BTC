@@ -353,8 +353,9 @@ impl Importacao {
     /// ◄: volta à palavra preenchida anterior (pulando buracos); com prefixo
     /// incompleto, fica (não deixa palavra inválida para trás); na primeira
     /// palavra, vai ao cancelar. A passphrase é a 25ª palavra: ◄ nela volta à
-    /// 24ª e ◄ nas opções do menu desfaz o mesmo caminho (cancelar → importar
-    /// → passphrase → 24ª).
+    /// 24ª. Nas opções do menu, ◄ desfaz o caminho: com o `importar` ativo,
+    /// cancelar → importar → passphrase → 24ª; sem ele, cancelar volta à 1ª
+    /// palavra — o mesmo "limite" de onde ◄ entra no cancelar.
     pub fn retroceder(&mut self) {
         let progresso = self.progresso();
         self.campo = match self.campo {
@@ -376,8 +377,11 @@ impl Importacao {
             CampoImportacao::BotaoCancelar if self.pode_importar() => {
                 CampoImportacao::BotaoImportar
             }
+            /* Importar inativo com as 24 palavras completas: ◄ sai do menu
+            pela 1ª palavra, e não pela passphrase — a volta fecha o ciclo do
+            "limite" esquerdo, de onde ◄ leva ao cancelar. */
             CampoImportacao::BotaoCancelar if progresso.lista_completa() => {
-                CampoImportacao::Passphrase
+                CampoImportacao::Palavra(0)
             }
             /* Sem a passphrase na sequência, ◄ volta à palavra de onde se
             saiu (o cancelar é alcançável desde o começo). */
@@ -2550,18 +2554,35 @@ mod testes {
 
         app.avancar_importacao();
         assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        /* Sem o importar, ◄ no cancelar volta à 1ª palavra (o limite da
+        esquerda), não à passphrase. */
         app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Passphrase, "◄ volta à 25ª");
-        app.avancar_importacao();
-        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::Palavra(0),
+            "◄ volta ao limite esquerdo"
+        );
+        app.retroceder_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::BotaoCancelar,
+            "e fecha o ciclo"
+        );
+
+        /* ► no cancelar volta ao campo que falta; com as 24 inteiras, a
+        passphrase, e dela (importar inativo) de novo ao cancelar. */
         app.avancar_importacao();
         assert_eq!(
             campo(&app),
             CampoImportacao::Passphrase,
             "as 24 estão inteiras: o ► volta à passphrase"
         );
-        app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Palavra(PALAVRAS - 1));
+        app.avancar_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::BotaoCancelar,
+            "sem importar, ► para no cancelar"
+        );
     }
 
     #[test]
