@@ -710,8 +710,8 @@ pub struct EntradaArquivo {
     pub dir: bool,
 }
 
-/// Navegador de arquivos do PSBT. A tela é uma tela no fluxo, como a tela de
-/// idioma: o menu perde a marca e o clique enquanto ela está aberta.
+/// Navegador de arquivos do PSBT: a lista mora dentro da aba Assinar, e o menu
+/// continua ativo enquanto ela está aberta. O `►` marca onde está o teclado.
 pub struct Seletor {
     pub dir: PathBuf,
     pub entradas: Vec<EntradaArquivo>,
@@ -861,7 +861,7 @@ pub struct App {
     pub frase_pendente: Option<Zeroizing<String>>,
     /// Importação de frase aberta (tela no fluxo).
     pub importacao: Option<Importacao>,
-    /// Navegador de arquivo do PSBT aberto (tela no fluxo).
+    /// Lista de arquivos da aba Assinar, aberta junto com a aba.
     pub seletor: Option<Seletor>,
     /// PSBT analisado: a revisão em vigor.
     pub analise: Option<Analise>,
@@ -928,9 +928,10 @@ impl App {
 
     /// Troca de aba; sair da tela inicial é o que entra no menu.
     pub fn ir_para(&mut self, aba: Aba) {
-        /* A escolha de idioma é uma tela em fluxo: só Esc, o voltar ou um item
-        a fecham. Trocar de aba por baixo dela perderia a entropia pendente. */
-        if self.idioma_pendente
+        /* A revisão do PSBT é modal: com ela na tela, as setas do menu não
+        trocam de aba nem alcançam o `sair` — o Esc é o cancelar. */
+        if (self.aba == Aba::Assinar && self.analise.is_some())
+            || self.idioma_pendente
             || self.idioma_escolhido.is_some()
             || self.coleta.is_some()
             || self.passfrase.is_some()
@@ -956,9 +957,10 @@ impl App {
 
     /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
     /// revisão nem assinado, a lista da pasta atual abre já na entrada da
-    /// aba; o foco continua na coluna do menu até o operador entrar nela com
-    /// Enter. Com revisão (ou assinado) por baixo, a lista fecha e a
-    /// revisão volta a ser a tela.
+    /// aba — com a listagem relida, para não mostrar a pasta anterior — e o
+    /// foco continua na coluna do menu até o operador entrar nela com Enter.
+    /// Com revisão (ou assinado) por baixo, a lista fecha e a revisão volta a
+    /// ser a tela.
     fn preparar_lista(&mut self) {
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
@@ -967,14 +969,14 @@ impl App {
         if self.chave.is_none() {
             return;
         }
-        if self.seletor.is_none() {
+        if let Some(seletor) = self.seletor.as_mut() {
+            seletor.recarregar();
+            seletor.em_foco = false;
+        } else {
             let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
             self.seletor = Some(Seletor::novo(dir));
-            self.rolagem.set(0);
         }
-        if let Some(seletor) = self.seletor.as_mut() {
-            seletor.em_foco = false;
-        }
+        self.rolagem.set(0);
     }
 
     /// O foco do teclado está na lista de arquivos da aba Assinar.
@@ -989,14 +991,11 @@ impl App {
         }
     }
 
-    /// Esc na lista: com uma revisão (ou um assinado) por baixo, ela
-    /// fecha e a tela anterior volta; sem isso, o foco retorna ao menu e a
-    /// lista continua à vista.
+    /// Esc na lista: devolve o foco ao menu. A lista continua à vista; a
+    /// revisão (ou o assinado) nunca coexiste com ela — `preparar_lista`
+    /// fecha o seletor nesse caso, então quem responde ali é a revisão.
     pub fn sair_da_lista(&mut self) {
-        if self.analise.is_some() || self.assinado.is_some() {
-            self.seletor = None;
-            self.rolagem.set(0);
-        } else if let Some(seletor) = self.seletor.as_mut() {
+        if let Some(seletor) = self.seletor.as_mut() {
             seletor.em_foco = false;
         }
     }
@@ -1010,6 +1009,11 @@ impl App {
     /// fim, circulando. Chegar numa aba já a abre; o `sair` só recebe o foco,
     /// porque sair é ação, não aba.
     pub fn mover_foco_menu(&mut self, passo: i32) {
+        /* A revisão do PSBT é modal: enquanto ela ocupa a aba Assinar, as
+        setas não levam o foco ao `sair` nem trocam de aba. */
+        if self.aba == Aba::Assinar && self.analise.is_some() {
+            return;
+        }
         let itens = Aba::TODAS.len() + 1;
         let novo = (self.foco_menu.min(itens - 1) as i32 + passo).rem_euclid(itens as i32);
         match Aba::TODAS.get(novo as usize) {
@@ -1555,6 +1559,7 @@ impl App {
             return;
         };
         if s.entrar() {
+            self.rolagem.set(0);
             return;
         }
         let Some(e) = s.selecionada() else { return };
@@ -1580,6 +1585,9 @@ impl App {
         let bytes = psbt::decodificar_arquivo(&dados)?;
         let carteira = self.carteira()?;
         let analise = psbt::analisar(&bytes, &carteira)?;
+        /* A revisão e a lista não coexistem: ao abrir o PSBT, a lista sai da
+        tela para o desenho não esconder a revisão. */
+        self.seletor = None;
         self.analise = Some(analise);
         self.assinado = None;
         self.assinado_em = None;
@@ -1595,17 +1603,22 @@ impl App {
     /// arquivos da pasta dele, com o foco nela — a volta da revisão para a
     /// lista. Nada é gravado.
     pub fn cancelar_analise(&mut self) {
-        let dir = self
-            .psbt_caminho
+        let caminho = self.psbt_caminho.take();
+        let dir = caminho
             .as_ref()
             .and_then(|p| p.parent().map(Path::to_path_buf))
             .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
         self.analise = None;
         self.assinado = None;
         self.assinado_em = None;
-        self.psbt_caminho = None;
         self.aviso = None;
         self.seletor = Some(Seletor::novo(dir));
+        /* A lista volta no arquivo revisado, não no topo da pasta. */
+        if let (Some(caminho), Some(seletor)) = (caminho.as_ref(), self.seletor.as_mut()) {
+            if let Some(i) = seletor.entradas.iter().position(|e| &e.caminho == caminho) {
+                seletor.cursor = i;
+            }
+        }
         self.rolagem.set(0);
         self.entrar_na_lista();
     }

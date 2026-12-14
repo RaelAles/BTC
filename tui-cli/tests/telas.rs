@@ -1833,12 +1833,15 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     let mut assinar = App::novo();
     com_chave(&mut assinar);
     assinar.ir_para(Aba::Assinar);
-    /* A aba Assinar com a chave abre a lista de arquivos, que precisa de
-    mais linhas que a introdução para a janela ficar menor que a pasta. */
+    /* A lista precisa de mais entradas que a janela: a pasta do diretório de
+    execução pode estar vazia, então ela vem de uma pasta temporária. */
+    let dir = pasta_temporaria("setas-seletor");
+    for i in 0..24 {
+        fs::write(dir.join(format!("{i}.psbt")), "x").expect("arquivo");
+    }
+    assinar.seletor = Some(Seletor::novo(dir.clone()));
     casos.push(("assinar", assinar, 16));
 
-    let dir = pasta_temporaria("setas-seletor");
-    fs::write(dir.join("a.psbt"), "x").expect("arquivo");
     let mut arquivo = App::novo();
     arquivo.inicial = false;
     arquivo.aba = Aba::Assinar;
@@ -2848,8 +2851,17 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
         "só uma linha tem o marcador"
     );
     assert!(
-        !mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
-        "a lista não tem botão de voltar"
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
+        "o voltar entra com o foco na lista"
+    );
+    let voltar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::SairDaLista).then_some(*r))
+        .expect("alvo do voltar");
+    assert!(
+        texto(&terminal, voltar).contains("VOLTAR"),
+        "o alvo do voltar cobre o próprio rótulo"
     );
 
     app.sair_da_lista();
@@ -2883,8 +2895,12 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         "a sequência autorizada aparece"
     );
     assert!(
-        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
-        "a revisão é só leitura: quem assina é o Enter"
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
+        "a revisão tem alvo de clique para assinar"
+    );
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::CancelarAnalise),
+        "a revisão tem alvo de clique para cancelar"
     );
     assert!(
         tudo(&terminal).contains("[ esc ] cancelar"),
