@@ -6,7 +6,8 @@ botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
 são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
 use cofre_tui::app::{
-    Aba, App, CampoImportacao, CampoPassfrase, Chave, Coleta, Fonte, Seletor, LANCAMENTOS,
+    frase_de_teste as frase_valida, Aba, App, CampoImportacao, CampoPassfrase, Chave, Coleta,
+    Fonte, Seletor, LANCAMENTOS,
 };
 use cofre_tui::contas::Derivada;
 use cofre_tui::nucleo::bip39::Idioma;
@@ -1487,6 +1488,34 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     arquivo.seletor = Some(Seletor::novo(pasta_temporaria("reguas-todas-as-telas")));
     casos.push(("arquivo", arquivo));
 
+    let mut lista_foco = App::novo();
+    com_chave(&mut lista_foco);
+    lista_foco.ir_para(Aba::Assinar);
+    lista_foco.entrar_na_lista();
+    casos.push(("lista-foco", lista_foco));
+
+    /* Lista e revisão dividem a aba, mas cada uma tem a sua `Tela`: as duas
+    entram aqui para as invariantes de layout valerem também nelas. */
+    let v = vetores_psbt();
+    let dir = pasta_temporaria("reguas-revisao");
+    let arquivo_psbt = dir.join("teste.psbt");
+    fs::write(
+        &arquivo_psbt,
+        v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
+    )
+    .expect("arquivo");
+
+    let mut revisao = app_com_frase(&v);
+    revisao.abrir_psbt(&arquivo_psbt).expect("análise do PSBT");
+    casos.push(("revisao", revisao));
+
+    let mut revisao_assinada = app_com_frase(&v);
+    revisao_assinada
+        .abrir_psbt(&arquivo_psbt)
+        .expect("análise do PSBT");
+    revisao_assinada.assinar_psbt().expect("assinatura");
+    casos.push(("revisao-assinada", revisao_assinada));
+
     casos
 }
 
@@ -2214,14 +2243,6 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
         std::env::temp_dir().join(format!("cofre-tui-{}-{nome}-{carimbo}", std::process::id()));
     fs::create_dir_all(&dir).expect("pasta temporária");
     dir
-}
-
-/// Mnemônico de 256 bits zero: 23 × "abandon" + "art" (inglês, válido).
-fn frase_valida() -> String {
-    std::iter::repeat_n("abandon", 23)
-        .chain(["art"])
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 fn app_com_frase(v: &Value) -> App {
