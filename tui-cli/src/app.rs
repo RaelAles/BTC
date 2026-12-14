@@ -1603,6 +1603,25 @@ impl App {
         Ok(())
     }
 
+    /// Esc na revisão: descarta o PSBT carregado e devolve a lista de
+    /// arquivos da pasta dele, com o foco nela — o caminho de volta de
+    /// `escolher arquivo`. Nada é gravado.
+    pub fn cancelar_analise(&mut self) {
+        let dir = self
+            .psbt_caminho
+            .as_ref()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+        self.analise = None;
+        self.assinado = None;
+        self.assinado_em = None;
+        self.psbt_caminho = None;
+        self.aviso = None;
+        self.seletor = Some(Seletor::novo(dir));
+        self.rolagem.set(0);
+        self.entrar_na_lista();
+    }
+
     /// Assina o PSBT em revisão e grava `assinado-<nome>` na mesma pasta do
     /// arquivo original, como o `assinado-` do Cofre. O destino nunca é
     /// sobrescrito: um `assinado-` que já exista (da rodada anterior) para a

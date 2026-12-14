@@ -223,7 +223,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Lista de arquivos em foco (aba Assinar): setas e Enter escolhem;
-    ← ou Esc saem da lista e devolvem o foco ao menu (ou à revisão). */
+    ◄ ou Esc saem da lista e devolvem o foco ao menu (ou à revisão). */
     if estado.foco_na_lista() {
         match codigo {
             Tecla::Esc | Tecla::Esquerda => estado.sair_da_lista(),
@@ -384,6 +384,15 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     match codigo {
+        /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
+        devolve a lista de arquivos, em vez de encerrar a sessão. */
+        Tecla::Esc
+            if estado.aba == Aba::Assinar
+                && estado.analise.is_some()
+                && !estado.sair_em_foco() =>
+        {
+            estado.cancelar_analise();
+        }
         Tecla::Esc => return true,
         Tecla::Caractere('c') if mods.ctrl => return true,
         Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
@@ -724,5 +733,49 @@ mod testes {
 
         assert!(!tecla(&mut app, Tecla::Baixo));
         assert!(app.sair_em_foco(), "fora da lista, as setas andam no menu");
+    }
+
+    #[test]
+    fn o_esc_na_revisao_descarta_o_carregamento_e_volta_a_lista() {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
+        let mut app = App::novo();
+        /* A chave é a dos vetores: é ela que assina o PSBT do caso. */
+        let frase = v["mnemonic"].as_str().expect("frase");
+        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        app.guardar(
+            Segredo::novo(frase.to_string()),
+            Segredo::novo(String::new()),
+            fingerprint,
+            derivadas,
+        );
+        let dir = std::env::temp_dir().join(format!(
+            "cofre-tui-revisao-esc-{}-{:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("relógio")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).expect("pasta temporária");
+        let arquivo = dir.join("teste.psbt");
+        std::fs::write(&arquivo, v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"))
+            .expect("arquivo");
+        app.abrir_psbt(&arquivo).expect("análise do PSBT");
+        assert!(app.analise.is_some(), "a revisão ocupa a tela");
+        assert!(app.seletor.is_none(), "sem lista por baixo da revisão");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.sair, "Esc na revisão não encerra a sessão");
+        assert!(app.analise.is_none(), "o carregamento é descartado");
+        assert!(app.psbt_caminho.is_none(), "o caminho cai junto");
+        let sel = app.seletor.as_ref().expect("a lista volta");
+        assert_eq!(sel.dir, dir, "a pasta é a do PSBT importado");
+        assert!(
+            sel.entradas.iter().any(|e| e.nome == "teste.psbt"),
+            "o arquivo importado aparece na lista"
+        );
+        assert!(app.foco_na_lista(), "o foco entra na lista");
+        std::fs::remove_dir_all(&dir).expect("limpeza");
     }
 }
