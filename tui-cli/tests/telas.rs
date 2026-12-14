@@ -2847,7 +2847,10 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
         !texto(&terminal, sem_foco).contains('►'),
         "só uma linha tem o marcador"
     );
-    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista));
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
+        "a lista não tem botão de voltar"
+    );
 
     app.sair_da_lista();
     assert!(!app.foco_na_lista(), "← ou Esc devolvem o foco ao menu");
