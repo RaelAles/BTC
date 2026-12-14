@@ -520,10 +520,11 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
     } else if app.foco_na_lista() {
-        vec!["[ ▲ ▼ ] mover", "[ ◄ esc ] voltar"]
+        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
     } else if app.seletor.is_some() {
-        /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
-        vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
+        /* A lista já aparece na aba Assinar, mas o foco ainda é do menu: o
+        Enter é a única porta para ela. */
+        vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"]
     } else if app.assinado.is_some() {
@@ -1978,8 +1979,9 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 /* ---------------------------------------------------------------- arquivo */
 
 /// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre, mas
-/// só recebe o foco do teclado com → ou Enter no menu: aí o `►` passa da
-/// coluna para o item em foco, e ←/Esc devolvem o foco ao menu.
+/// só recebe o foco do teclado com Enter no menu: aí o `►` passa da coluna
+/// para o item em foco, e Esc devolve o foco ao menu. As setas ◄/► não entram
+/// nem saem dela.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
