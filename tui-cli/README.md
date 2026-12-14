@@ -125,7 +125,12 @@ preenchida, descem para as opções do menu (passphrase → importar →
 cancelar), e `↑` faz o inverso. `←`/`→` andam entre as palavras — só as
 preenchidas e a última não preenchida; com prefixo incompleto, `←` não sai; na
 palavra vazia/incompleta, `→` sai para o `cancelar`
-e, na primeira palavra, `←` também vai ao `cancelar`. `Enter` aceita a
+e, na primeira palavra, `←` também vai ao `cancelar`. A passphrase entra nessa
+sequência como a 25ª palavra: `→` da 24ª desce a ela e, dela, para a primeira
+opção do menu (`importar` quando ativo, senão `cancelar`); `←` desfaz o mesmo
+caminho (`cancelar` → `importar` → passphrase → 24ª). Sem a lista completa a
+passphrase fica fora da sequência e `←` nas opções volta à palavra de onde se
+saiu. `Enter` aceita a
 sugestão em destaque e avança — no campo vazio, escolhe a palavra marcada na
 lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
 avança. Na passphrase, `Enter` confirma. A passphrase só é
