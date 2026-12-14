@@ -526,9 +526,13 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         vec!["[ ▲ ▼ ] mover", "[ ► ] buscar", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"]
+    } else if app.assinado.is_some() {
+        /* Revisão de confirmação, depois de assinar: não há mais o que
+        cancelar; o Esc volta à lista de arquivos. */
+        vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"]
     } else if app.analise.is_some() {
-        /* Revisão sem o que assinar (PSBT já assinado, ou assinado nesta
-        sessão): o Esc descarta o carregamento e volta à lista. */
+        /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
+        Esc descarta o carregamento e volta à lista. */
         vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"]
     } else {
         vec!["[ ▲ ▼ ] mover", "[ esc ] sair"]
