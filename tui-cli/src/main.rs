@@ -45,7 +45,8 @@ Enter aciona o item em foco (as setas alcançam o sair), e Esc sai. Em
 qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o conteúdo
 que passa da janela; na tela Chave ficam à vista a frase, a entropia, as
 privadas e as públicas. Na tela Assinar, a lista de arquivos da pasta atual
-abre junto com a aba: `Enter` leva o foco do menu para a lista e `Esc` devolve
+abre junto com a aba: `Enter` (ou o clique numa entrada) leva o foco do menu
+para a lista e `Esc` devolve
 o foco ao menu (ou fecha a lista, quando ela está à vista e sem foco); as
 setas ◄/► não entram nem saem dela. `Enter` na
 revisão assina; o PSBT assinado é
@@ -458,6 +459,9 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
         Acao::CancelarImportacao => estado.cancelar_importacao(),
         Acao::EntradaArquivo(i) => {
+            /* O clique também entra na lista: a seleção começou pelo mouse,
+            então o `►` e o `VOLTAR` aparecem como se fosse o Enter. */
+            estado.entrar_na_lista();
             if let Some(s) = estado.seletor.as_mut() {
                 s.cursor = i;
             }
@@ -756,6 +760,32 @@ mod testes {
 
         assert!(!tecla(&mut app, Tecla::Baixo));
         assert!(app.sair_em_foco(), "fora da lista, as setas andam no menu");
+    }
+
+    #[test]
+    fn o_clique_em_pasta_entra_na_lista_e_mostra_o_voltar() {
+        let dir = PastaTemporaria::nova("clique-foco");
+        let sub = dir.path().join("sub");
+        std::fs::create_dir_all(&sub).expect("subpasta");
+        let mut app = App::novo();
+        com_chave(&mut app);
+        app.ir_para(Aba::Assinar);
+        app.seletor = Some(cofre_tui::app::Seletor::novo(dir.path().to_path_buf()));
+        assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
+        let indice = app
+            .seletor
+            .as_ref()
+            .expect("seletor")
+            .entradas
+            .iter()
+            .position(|e| e.nome == "sub")
+            .expect("entrada sub");
+
+        executar(&mut app, Acao::EntradaArquivo(indice));
+
+        let sel = app.seletor.as_ref().expect("a lista fica");
+        assert_eq!(sel.dir, sub, "o clique entra na pasta");
+        assert!(app.foco_na_lista(), "o clique entra na lista");
     }
 
     #[test]

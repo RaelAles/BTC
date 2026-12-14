@@ -1996,9 +1996,9 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 /* ---------------------------------------------------------------- arquivo */
 
 /// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre, mas
-/// só recebe o foco do teclado com Enter no menu: aí o `►` passa da coluna
-/// para o item em foco, e Esc devolve o foco ao menu. As setas ◄/► não entram
-/// nem saem dela.
+/// só recebe o foco com Enter no menu ou com o clique numa entrada: aí o `►`
+/// passa da coluna para o item em foco, e Esc devolve o foco ao menu. As setas
+/// ◄/► não entram nem saem dela.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;

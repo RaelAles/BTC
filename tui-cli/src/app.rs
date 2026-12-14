@@ -958,9 +958,9 @@ impl App {
     /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
     /// revisão nem assinado, a lista da pasta atual abre já na entrada da
     /// aba — com a listagem relida, para não mostrar a pasta anterior — e o
-    /// foco continua na coluna do menu até o operador entrar nela com Enter.
-    /// Com revisão (ou assinado) por baixo, a lista fecha e a revisão volta a
-    /// ser a tela.
+    /// foco continua na coluna do menu até o operador entrar nela com Enter
+    /// ou com o clique numa entrada. Com revisão (ou assinado) por baixo, a
+    /// lista fecha e a revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
@@ -984,7 +984,8 @@ impl App {
         self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco)
     }
 
-    /// Enter na aba Assinar: o foco entra na lista.
+    /// Enter na aba Assinar, ou clique numa entrada da lista: o foco entra
+    /// na lista e o `►` e o `VOLTAR` aparecem.
     pub fn entrar_na_lista(&mut self) {
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.em_foco = true;
