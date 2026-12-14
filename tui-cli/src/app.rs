@@ -274,7 +274,8 @@ impl Importacao {
         }
     }
 
-    /// ◄/► nas opções do menu devolvem o foco à última palavra em foco.
+    /// ◄/► só voltam à última palavra em foco quando a passphrase ainda não
+    /// entrou na sequência (lista incompleta).
     fn palavra_do_menu(&self) -> CampoImportacao {
         CampoImportacao::Palavra(self.ultima_palavra.min(PALAVRAS - 1))
     }
@@ -304,7 +305,8 @@ impl Importacao {
             }
             _ => Vec::new(),
         };
-        /* A última palavra em foco é o destino de ◄/► vindos do menu. */
+        /* A última palavra em foco é o destino de ◄/► vindos do menu quando a
+        passphrase não está na sequência. */
         if let CampoImportacao::Palavra(i) = self.campo {
             self.ultima_palavra = i;
         }
@@ -312,8 +314,9 @@ impl Importacao {
     }
 
     /// ►: anda entre as palavras preenchidas e a fronteira (a última não
-    /// preenchida). Na palavra incompleta, sai para o cancelar; depois da
-    /// 24ª, desce para as opções do menu (como ↓ no fim das sugestões).
+    /// preenchida) e, depois da 24ª, desce à passphrase — a 25ª palavra da
+    /// sequência. Na palavra incompleta, sai para o cancelar; depois da
+    /// passphrase, desce para as opções do menu (como ↓ no fim das sugestões).
     pub fn avancar(&mut self) {
         let progresso = self.progresso();
         self.campo = match self.campo {
@@ -323,16 +326,21 @@ impl Importacao {
                 CampoImportacao::Palavra(i + 1)
             }
             CampoImportacao::Palavra(i) => CampoImportacao::Palavra(i),
-            CampoImportacao::Passphrase
-            | CampoImportacao::BotaoImportar
-            | CampoImportacao::BotaoCancelar => self.palavra_do_menu(),
+            /* Não há 26ª palavra: o que vem depois da passphrase são as
+            opções do menu, na mesma ordem de ↓. */
+            CampoImportacao::Passphrase if self.pode_importar() => CampoImportacao::BotaoImportar,
+            CampoImportacao::Passphrase => CampoImportacao::BotaoCancelar,
+            CampoImportacao::BotaoImportar => CampoImportacao::BotaoCancelar,
+            CampoImportacao::BotaoCancelar => CampoImportacao::BotaoCancelar,
         };
         self.atualizar_sugestoes();
     }
 
     /// ◄: volta à palavra preenchida anterior (pulando buracos); com prefixo
     /// incompleto, fica (não deixa palavra inválida para trás); na primeira
-    /// palavra, vai ao cancelar. Nas opções do menu, volta à última palavra.
+    /// palavra, vai ao cancelar. A passphrase é a 25ª palavra: ◄ nela volta à
+    /// 24ª e ◄ nas opções do menu desfaz o mesmo caminho (cancelar → importar
+    /// → passphrase → 24ª).
     pub fn retroceder(&mut self) {
         let progresso = self.progresso();
         self.campo = match self.campo {
@@ -346,9 +354,20 @@ impl Importacao {
                 .rev()
                 .find(|j| progresso.alcancavel(*j))
                 .map_or(CampoImportacao::Palavra(i), CampoImportacao::Palavra),
-            CampoImportacao::Passphrase
-            | CampoImportacao::BotaoImportar
-            | CampoImportacao::BotaoCancelar => self.palavra_do_menu(),
+            CampoImportacao::Passphrase if progresso.alcancavel(PALAVRAS - 1) => {
+                CampoImportacao::Palavra(PALAVRAS - 1)
+            }
+            CampoImportacao::Passphrase => self.palavra_do_menu(),
+            CampoImportacao::BotaoImportar => CampoImportacao::Passphrase,
+            CampoImportacao::BotaoCancelar if self.pode_importar() => {
+                CampoImportacao::BotaoImportar
+            }
+            CampoImportacao::BotaoCancelar if progresso.lista_completa() => {
+                CampoImportacao::Passphrase
+            }
+            /* Sem a passphrase na sequência, ◄ volta à palavra de onde se
+            saiu (o cancelar é alcançável desde o começo). */
+            CampoImportacao::BotaoCancelar => self.palavra_do_menu(),
         };
         self.atualizar_sugestoes();
     }
@@ -2263,15 +2282,28 @@ mod testes {
         app.anterior_importacao();
         assert_eq!(campo(&app), CampoImportacao::Passphrase);
 
-        /* ◄/► nas opções devolvem o foco à última palavra. */
+        /* A passphrase entra na sequência das setas como a 25ª palavra:
+        ◄/► andam por ela e pelas opções na ordem inversa de ↓/↑. */
         app.retroceder_importacao();
-        assert_eq!(campo(&app), CampoImportacao::Palavra(23));
+        assert_eq!(campo(&app), CampoImportacao::Palavra(23), "◄ da 25ª à 24ª");
         app.avancar_importacao();
         assert_eq!(
             campo(&app),
             CampoImportacao::Passphrase,
-            "da 24ª para as opções"
+            "► da 24ª desce à passphrase"
         );
+        app.avancar_importacao();
+        assert_eq!(
+            campo(&app),
+            CampoImportacao::BotaoImportar,
+            "► depois da passphrase, no menu"
+        );
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoImportar, "◄ no menu");
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Passphrase);
     }
 
     #[test]
@@ -2462,6 +2494,30 @@ mod testes {
         fim(&mut app);
         app.seguinte_importacao();
         assert_eq!(campo(&app), CampoImportacao::Passphrase);
+    }
+
+    #[test]
+    fn a_passphrase_e_a_25a_palavra_mesmo_sem_o_importar() {
+        /* Lista completa (as 24 conhecidas) mas com checksum inválido: a
+        passphrase é alcançável, o importar não. ► nela vai direto ao
+        cancelar, sem pular a sequência. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        let sem_checksum = std::iter::repeat_n("abandon", 24)
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&sem_checksum);
+        assert_eq!(campo(&app), CampoImportacao::Passphrase);
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        app.avancar_importacao();
+        assert_eq!(campo(&app), CampoImportacao::BotaoCancelar);
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Passphrase, "◄ volta à 25ª");
+        app.retroceder_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Palavra(PALAVRAS - 1));
     }
 
     #[test]
