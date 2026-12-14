@@ -525,7 +525,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ ← esc ] voltar"]
     } else if app.seletor.is_some() {
         /* A lista já aparece na aba Assinar, mas o foco ainda é do menu. */
-        vec!["[ ▲ ▼ ] mover", "[ → enter ] arquivo", "[ esc ] sair"]
+        vec!["[ ▲ ▼ ] mover", "[ ► ] arquivo", "[ esc ] sair"]
     } else if app.assinado.is_none() && app.analise.as_ref().is_some_and(|a| !a.ja_assinado) {
         vec![
             "[ ▲ ▼ ] mover",
