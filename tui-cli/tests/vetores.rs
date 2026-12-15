@@ -318,6 +318,25 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
 }
 
 #[test]
+fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
+    // Vetor publicado no artigo: SHA-256 da string ASCII "123456".
+    let hash = cofre_tui::entropia::de_rolagens(b"123456").expect("faces válidas");
+    let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(
+        hex,
+        "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+    );
+    assert!(
+        cofre_tui::entropia::de_rolagens(b"120456").is_err(),
+        "recusa face fora de 1 a 6"
+    );
+    assert!(
+        cofre_tui::entropia::de_rolagens(b"123 456").is_err(),
+        "recusa separador: a string tem de ser contínua"
+    );
+}
+
+#[test]
 fn entropia_de_bits_e_de_hex_concordam() {
     // 256 bits vindos de texto e de hex dão a mesma frase e a mesma chave.
     let bits = "1".repeat(256);
