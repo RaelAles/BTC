@@ -471,7 +471,7 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 /// Atalhos próprios de cada tela, sem o de rolagem, que depende do desenho.
 fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
-        Contexto::Importacao => vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras", "[ esc ] voltar"],
+        Contexto::Importacao => vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras", "[ esc ] cancelar"],
         Contexto::Coleta => {
             if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
                 vec![
