@@ -2992,14 +2992,18 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
     let t = tema::escuro();
     let linhas: Vec<&str> = corpo.lines().collect();
 
-    /* A entrada entra na revisão: tipo, valor que entra e endereço. */
+    /* A entrada entra na revisão: BIP, valor que entra e endereço. */
     let entrada = linhas
         .iter()
-        .position(|l| l.contains("entrada") && l.contains("p2wpkh"))
+        .position(|l| l.contains("entrada") && l.contains("bip84"))
         .unwrap_or_else(|| panic!("a entrada aparece na revisão:\n{corpo}"));
     assert!(
-        corpo.contains("+0.00200000 BTC"),
+        corpo.contains("+0.00200000"),
         "o valor que entra leva `+`:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains(" sat") && !corpo.contains("BTC"),
+        "o valor aparece sem sats nem a legenda BTC:\n{corpo}"
     );
     assert!(
         !linhas[entrada + 1].trim().is_empty(),
@@ -3019,7 +3023,7 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         "as saídas ficam depois das entradas:\n{corpo}"
     );
     assert!(
-        corpo.contains("-0.00100000 BTC"),
+        corpo.contains("-0.00100000"),
         "o pagamento leva `-`:\n{corpo}"
     );
     assert!(
