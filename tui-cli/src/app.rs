@@ -991,10 +991,12 @@ pub struct App {
     pub psbt_caminho: Option<PathBuf>,
     /// Ação em foco na revisão do PSBT (assinar ou cancelar). O estado só
     /// vale enquanto a revisão está na tela; o padrão é `Assinar`, para o
-    /// Enter continuar assinando sem precisar descer até o botão.
-    pub foco_revisao: AcaoRevisao,
-    /// O `voltar` da lista está em foco, depois da última entrada.
-    pub foco_lista_voltar: bool,
+    /// Enter continuar assinando sem precisar descer até o botão. Use
+    /// `foco_revisao_em_vigor`/`revisao_em_foco`, que respeitam `acoes_revisao()`.
+    foco_revisao: AcaoRevisao,
+    /// O `voltar` da lista está em foco, depois da última entrada. Use
+    /// `lista_no_voltar`; só vale com o foco na lista.
+    foco_lista_voltar: bool,
     /// Última posição do ponteiro (coluna, linha), quando o terminal informa
     /// o movimento do mouse. O desenho acende o alvo que o clique acertaria
     /// (VG-EFE-08); sai do mesmo `Mapa`, para hover e clique coincidirem.
@@ -1068,8 +1070,18 @@ impl App {
         }
         self.inicial = false;
         if aba == Aba::Assinar {
-            self.entrar_aba_assinar();
-            self.preparar_lista();
+            /* Pressionar 2 na própria aba não recarrega a lista nem volta a
+            rolagem ao topo; a aba só prepara a lista quando troca de tela
+            (ou quando ela ainda não existe no estado vazio). */
+            if self.aba != Aba::Assinar {
+                self.entrar_aba_assinar();
+                self.preparar_lista();
+            } else {
+                self.foco_menu = Aba::Assinar.indice();
+                if self.seletor.is_none() {
+                    self.preparar_lista();
+                }
+            }
         } else {
             if self.aba != aba {
                 self.rolagem.set(0);
@@ -1206,20 +1218,28 @@ impl App {
         self.foco_revisao_em_vigor() == Some(acao)
     }
 
-    /// ▲▼/Tab: percorre os botões da revisão, circulando.
+    /// ▲▼/Tab: percorre os botões da revisão, circulando. O índice é o da
+    /// fatia `acoes_revisao()` em vigor, não o da ordem global.
     pub fn mover_foco_revisao(&mut self, delta: isize) {
         let acoes = self.acoes_revisao();
         let Some(atual) = self.foco_revisao_em_vigor() else {
             return;
         };
         let total = acoes.len() as isize;
-        let i = (atual.indice() as isize + delta).rem_euclid(total) as usize;
+        let posicao = acoes.iter().position(|a| *a == atual).unwrap_or(0) as isize;
+        let i = (posicao + delta).rem_euclid(total) as usize;
         self.foco_revisao = acoes[i];
     }
 
     /// Enter na revisão: aciona o botão em foco. Sem botões (resumo do
-    /// assinado), não faz nada.
+    /// assinado), não faz nada. Num PSBT que já chegou assinado, Enter não
+    /// descarta a revisão: avisa e exige Esc ou o clique no `cancelar`.
     pub fn ativar_foco_revisao(&mut self) {
+        if self.analise.as_ref().is_some_and(|a| a.ja_assinado) {
+            self.aviso =
+                Some("este PSBT já chegou assinado; use Esc para cancelar a revisão.".into());
+            return;
+        }
         match self.foco_revisao_em_vigor() {
             Some(AcaoRevisao::Assinar) => {
                 if let Err(e) = self.assinar_psbt() {
@@ -1263,7 +1283,8 @@ impl App {
             return (0, 0);
         };
         let disponivel = altura as usize;
-        let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
+        let total = u16::try_from(sel.entradas.len()).unwrap_or(u16::MAX);
+        let max = total.saturating_sub(altura) as usize;
         let mut inicio = self.rolagem.get().min(max as u16) as usize;
         if sel.em_foco() && !self.foco_lista_voltar {
             if sel.cursor < inicio {
@@ -1834,7 +1855,9 @@ impl App {
             return;
         }
         if total == 0 {
-            self.foco_lista_voltar = true;
+            if delta > 0 {
+                self.foco_lista_voltar = true;
+            }
             return;
         }
         if delta > 0 && s.cursor + 1 >= total {
@@ -1967,7 +1990,6 @@ impl App {
             .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display()))?;
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
-        self.foco_revisao = AcaoRevisao::Cancelar;
         self.aviso = None;
         Ok(())
     }
@@ -3086,5 +3108,50 @@ mod testes {
         app.abrir_lista();
         assert!(app.seletor.is_some(), "a lista volta");
         assert!(!app.foco_na_lista(), "o foco continua no menu");
+    }
+
+    #[test]
+    fn a_lista_vazia_nao_foca_o_voltar_com_seta_para_cima() {
+        let mut app = App::novo();
+        app.seletor = Some(Seletor {
+            dir: PathBuf::from("."),
+            entradas: Vec::new(),
+            cursor: 0,
+            erro: None,
+            em_foco: false,
+        });
+        app.entrar_na_lista();
+
+        app.mover_seletor(-1);
+        assert!(!app.lista_no_voltar(), "▲ na lista vazia não pula ao voltar");
+        app.mover_seletor(1);
+        assert!(app.lista_no_voltar(), "▼ na lista vazia alcança o voltar");
+    }
+
+    #[test]
+    fn ir_para_a_aba_atual_preserva_a_lista_e_a_rolagem() {
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        app.ir_para(Aba::Assinar);
+        app.seletor = Some(Seletor {
+            dir: PathBuf::from("."),
+            entradas: (0..10)
+                .map(|i| EntradaArquivo {
+                    nome: format!("f{i}"),
+                    caminho: PathBuf::from(format!("f{i}")),
+                    dir: false,
+                })
+                .collect(),
+            cursor: 4,
+            erro: None,
+            em_foco: false,
+        });
+        app.entrar_na_lista();
+        app.rolagem.set(3);
+
+        app.ir_para(Aba::Assinar);
+        assert!(app.foco_na_lista(), "o foco permanece na lista");
+        assert_eq!(app.rolagem.get(), 3, "a rolagem não volta ao topo");
+        assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 4);
     }
 }

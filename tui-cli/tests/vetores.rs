@@ -319,19 +319,38 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
 
 #[test]
 fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
-    // Vetor publicado no artigo: SHA-256 da string ASCII "123456".
-    let hash = cofre_tui::entropia::de_rolagens(b"123456").expect("faces válidas");
+    // SHA-256 da sequência ASCII das faces, com o piso de 100 faces
+    // (ceil(256 / log2 6)) antes de virar entropia de 256 bits.
+    let minimo = cofre_tui::nucleo::entropia::MINIMO_ROLAGENS;
+    let mut rolagens = b"123456".repeat(17);
+    rolagens.truncate(minimo);
+    let hash = cofre_tui::entropia::de_rolagens(&rolagens).expect("faces válidas");
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(
         hex,
-        "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+        "e56403e8522ddeae1b44a1e8148b1ba4d3b4c626ccf20980056eedcc7e0c0f35"
     );
+
     assert!(
-        cofre_tui::entropia::de_rolagens(b"120456").is_err(),
+        cofre_tui::entropia::de_rolagens(b"123456").is_err(),
+        "sequência curta não vira entropia de 256 bits"
+    );
+    let curtas = vec![b'1'; minimo - 1];
+    assert!(
+        cofre_tui::entropia::de_rolagens(&curtas).is_err(),
+        "uma face abaixo do piso é recusada"
+    );
+
+    let mut com_face_invalida = vec![b'1'; minimo];
+    com_face_invalida[0] = b'0';
+    assert!(
+        cofre_tui::entropia::de_rolagens(&com_face_invalida).is_err(),
         "recusa face fora de 1 a 6"
     );
+    let mut com_espaco = vec![b'1'; minimo];
+    com_espaco[50] = b' ';
     assert!(
-        cofre_tui::entropia::de_rolagens(b"123 456").is_err(),
+        cofre_tui::entropia::de_rolagens(&com_espaco).is_err(),
         "recusa separador: a string tem de ser contínua"
     );
 }
