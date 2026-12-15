@@ -2162,13 +2162,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 
     if let Some(a) = &app.analise {
         let mut linhas = Vec::new();
-        let nome = app
+        let caminho = app
             .psbt_caminho
             .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
+            .map(|p| p.display().to_string())
             .unwrap_or_else(|| "—".to_string());
-        linhas.push(linha_rotulo("arquivo", nome, t));
+        linhas.push(linha_rotulo("arquivo", caminho, t));
         linhas.push(Line::from(""));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
