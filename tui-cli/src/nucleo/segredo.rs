@@ -14,11 +14,11 @@ pub trait Zeravel {
     fn zerar(&mut self);
 }
 
-fn sobrescrever(bytes: &mut [u8]) {
-    for b in bytes.iter_mut() {
-        // SAFETY: escrever em `&mut u8` válido; volátil para o otimizador não
-        // remover a escrita.
-        unsafe { std::ptr::write_volatile(b, 0) };
+pub(crate) fn sobrescrever<T: Copy + Default>(itens: &mut [T]) {
+    for item in itens.iter_mut() {
+        // SAFETY: escrever em `&mut T` válido; volátil para o otimizador não
+        // remover a escrita. `T::default()` é zero para u8, u32 e u64.
+        unsafe { std::ptr::write_volatile(item, T::default()) };
     }
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
 }

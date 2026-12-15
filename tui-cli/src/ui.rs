@@ -511,13 +511,23 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         porta de entrada dela (buscar o arquivo), e o Esc a fecha sem
         encerrar a sessão. */
         Contexto::ListaSemFoco => vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"],
-        Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ enter ] assinar", "[ esc ] cancelar"],
+        Contexto::Revisao => {
+            /* O Enter aciona o botão em foco, não sempre `assinar`. */
+            let mut atalhos = vec!["[ ▲ ▼ ] mover"];
+            match app.foco_revisao_em_vigor() {
+                Some(AcaoRevisao::Assinar) => atalhos.push("[ enter ] assinar"),
+                Some(AcaoRevisao::Cancelar) => atalhos.push("[ enter ] cancelar"),
+                None => {}
+            }
+            atalhos.push("[ esc ] cancelar");
+            atalhos
+        }
         /* Revisão de confirmação, depois de assinar: não há mais o que
-        cancelar; o Esc volta à lista de arquivos. */
-        Contexto::RevisaoAssinada => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
+        cancelar nem botões para percorrer; o Esc volta à lista de arquivos. */
+        Contexto::RevisaoAssinada => vec!["[ esc ] voltar"],
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
-        Esc descarta o carregamento e volta à lista. */
-        Contexto::RevisaoSemAssinar => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
+        Enter não descarta, e só o Esc (ou o clique em cancelar) volta à lista. */
+        Contexto::RevisaoSemAssinar => vec!["[ esc ] cancelar"],
         Contexto::Assinar => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
     }
 }
@@ -1066,11 +1076,9 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
 /// atalho ao lado (os atalhos ficam na legenda do rodapé). Quando o foco do
 /// teclado passa por ele, o `►` ocupa a coluna reservada à esquerda e o
 /// rótulo vai para `--support`, como nos demais itens selecionáveis. Devolve
-/// o retângulo do rótulo.
+/// a linha inteira como alvo de clique, inclusive a coluna do `►`.
 fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema) -> Rect {
     let texto = rotulo.to_uppercase();
-    let disponivel = area.width.saturating_sub(2);
-    let largura = (texto.chars().count() as u16).min(disponivel);
     let cor = if focado { t.support } else { t.accent };
     let marcador = if focado { "► " } else { "  " };
     f.render_widget(
@@ -1080,7 +1088,7 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema)
         ])),
         Rect::new(area.x, y, area.width, 1),
     );
-    Rect::new(area.x + 2, y, largura, 1)
+    Rect::new(area.x, y, area.width, 1)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
@@ -2010,7 +2018,12 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
     acompanha, como nas setas ▲/▼ do sistema. O cálculo é puro em
     `App::janela_da_lista`; o desenho só grava o início em `rolagem`. */
-    ajustar_rolagem(app, inicio_lista, altura, sel.entradas.len() as u16);
+    ajustar_rolagem(
+        app,
+        inicio_lista,
+        altura,
+        u16::try_from(sel.entradas.len()).unwrap_or(u16::MAX),
+    );
     let (inicio, disponivel) = app.janela_da_lista(altura);
     app.rolagem.set(inicio as u16);
 

@@ -3125,3 +3125,74 @@ fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
 
     fs::remove_dir_all(dir).expect("limpeza");
 }
+
+#[test]
+fn a_legenda_da_revisao_segue_o_botao_em_foco() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("psbt-legenda-foco");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+
+    app.abrir_psbt(&arquivo).expect("análise do PSBT");
+    let (terminal, _) = desenhar(&app);
+    let rodape = tudo(&terminal);
+    assert!(rodape.contains("[ enter ] assinar"), "foco inicial em assinar");
+    assert!(!rodape.contains("[ enter ] cancelar"));
+
+    app.mover_foco_revisao(1);
+    let (terminal, _) = desenhar(&app);
+    let rodape = tudo(&terminal);
+    assert!(
+        rodape.contains("[ enter ] cancelar"),
+        "a legenda acompanha o foco no cancelar: {rodape}"
+    );
+    assert!(!rodape.contains("[ enter ] assinar"));
+
+    app.mover_foco_revisao(-1);
+    let (terminal, _) = desenhar(&app);
+    assert!(tudo(&terminal).contains("[ enter ] assinar"));
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("psbt-ja-assinado");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(
+        &arquivo,
+        caso["assinado"]["psbtBase64"].as_str().expect("psbt assinado"),
+    )
+    .expect("arquivo");
+
+    app.abrir_psbt(&arquivo).expect("análise do PSBT assinado");
+    let (terminal, _) = desenhar(&app);
+    let rodape = tudo(&terminal);
+    assert!(rodape.contains("[ esc ] cancelar"), "Esc cancela: {rodape}");
+    assert!(
+        !rodape.contains("[ enter ]"),
+        "Enter não é anunciado como cancelar: {rodape}"
+    );
+
+    app.ativar_foco_revisao();
+    assert!(
+        app.analise.is_some(),
+        "Enter não descarta a revisão sem confirmação"
+    );
+    assert!(
+        app.aviso
+            .as_deref()
+            .is_some_and(|msg| msg.contains("já chegou assinado")),
+        "Enter avisa que o PSBT já chegou assinado"
+    );
+
+    app.cancelar_analise();
+    assert!(app.analise.is_none());
+    assert!(app.seletor.is_some(), "Esc devolve à lista de arquivos");
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
