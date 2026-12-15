@@ -80,7 +80,7 @@ pub enum Acao {
     Tema,
     /// Item da lista de idiomas escolhido: abre a fonte de entropia.
     EscolherIdioma(Idioma),
-    /// Fecha a escolha sem gerar; os bits pendentes caem.
+    /// Fecha a escolha sem gerar; os lançamentos pendentes caem.
     VoltarIdioma,
     /// Fecha a escolha da fonte e volta à lista de idiomas.
     VoltarFonte,
@@ -88,7 +88,7 @@ pub enum Acao {
     EscolherFonte(Fonte),
     /// Lançamento registrado pelo clique em moeda ou dado.
     RegistrarLancamento(usize),
-    /// Fecha a coleta sem gerar; os bits pendentes caem.
+    /// Fecha a coleta sem gerar; os lançamentos pendentes caem.
     CancelarColeta,
     /// Foca um campo da janela da passphrase do keygen.
     FocarPassfrase(CampoPassfrase),
@@ -780,11 +780,12 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 
 /* ----------------------------------------------------------------- coleta */
 
-/// A coleta manual: o contador, a barra de 256 bits e as opções do lançamento,
-/// com o `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
-/// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Cada escolha registra um bit;
-/// aos 256 a frase nasce. O voltar fecha a tela e vem uma linha em branco
-/// depois da última opção, na coluna da esquerda, como no idioma.
+/// A coleta manual: o contador, a barra de 256 lançamentos e as opções, com o
+/// `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
+/// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Na moeda cada escolha registra
+/// um bit; no dado, a face `1`–`6` entra na sequência ASCII do SHA-256. Aos 256
+/// a frase nasce. O voltar fecha a tela e vem uma linha em branco depois da
+/// última opção, na coluna da esquerda, como no idioma.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let Some(coleta) = &app.coleta else {
         return Vec::new();
@@ -832,7 +833,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         );
     }
 
-    /* Barra: 32 células, uma por byte de entropia (8 lançamentos cada). */
+    /* Barra: 32 células, uma por grupo de 8 lançamentos. */
     const CELULAS: u16 = (LANCAMENTOS / 8) as u16;
     if area.width >= CELULAS + 2 && na_janela(bloco + 1, inicio, disponivel) {
         let cheios = (coleta.n * CELULAS as usize / LANCAMENTOS) as u16;
@@ -1530,7 +1531,7 @@ fn chave_da_conta(rotulo: &str, valor: &str, t: &Tema, cor: Color) -> Line {
 }
 
 /// A entropia da frase em 0/1, bit mais significativo primeiro dentro de cada
-/// byte, na mesma ordem da coleta manual.
+/// byte.
 fn bits_da_entropia(entropia: &[u8]) -> String {
     let mut texto = String::with_capacity(entropia.len() * 8);
     for byte in entropia {

@@ -43,14 +43,18 @@ lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
 | --- | --- |
 | Automático | 256 bits do CSPRNG do sistema, sem lançamento manual |
 | Moeda | 256 lançamentos: `cara` = 0, `coroa` = 1 |
-| Dado | 256 lançamentos: `1 2 3` = 0, `4 5 6` = 1 |
+| Dado | 256 lançamentos: a sequência contínua de faces `1`–`6` passa pelo SHA-256, e os 32 bytes do hash são a entropia |
 
-Moeda e dado abrem a coleta: cada escolha registra um bit, o contador
-`LANÇAMENTOS  n / 256` e a barra de 32 células (uma por byte) mostram o
-andamento, `backspace` desfaz o último bit e `Esc` volta à fonte (os bits
-pendentes caem). A moeda fica numa coluna (`cara`/`coroa`); o dado, em duas
-(1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase nasce na
-lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
+Moeda e dado abrem a coleta: cada escolha registra um lançamento, o contador
+`LANÇAMENTOS  n / 256` e a barra de 32 células (oito lançamentos cada) mostram o
+andamento, `backspace` desfaz o último lançamento e `Esc` volta à fonte (os
+lançamentos pendentes caem). Na moeda, `cara` = 0 e `coroa` = 1 preenchem os
+256 bits. No dado, cada face `1`–`6` entra numa string ASCII contínua, sem
+separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
+256 bits para o BIP39 — é o método verificável do artigo, com a mesma contagem
+de 256 lançamentos do TUI. A moeda fica numa coluna (`cara`/`coroa`); o dado,
+em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
+nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
 ordem da grade (1…6 e, depois, o `VOLTAR`, que fecha a tela) e `◄►` transitam
 entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`, sai —
 como o clique, e no dado `1`–`6` registram direto, levando o foco à face
@@ -304,8 +308,9 @@ substitui** o Cofre: os dois ficam, e precisam concordar.
 
 Entra:
 
-- geração de chave a partir de 256 bits de entropia (dado físico, `/dev/urandom`
-  ou os dois), com as dez listas oficiais do BIP39;
+- geração de chave a partir de 256 bits de entropia (dado físico com 256
+  lançamentos e SHA-256, `/dev/urandom` ou os dois), com as dez listas oficiais
+  do BIP39;
 - derivação das mesmas quatro contas do Cofre (`m/86'/0'/0'`, `m/84'/0'/0'`,
   `m/49'/0'/0'`, `m/44'/0'/0'`);
 - importação das 24 palavras do BIP39, com a lista deduzida e a passphrase
