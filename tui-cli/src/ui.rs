@@ -516,17 +516,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         porta de entrada dela (buscar o arquivo), e o Esc a fecha sem
         encerrar a sessão. */
         Contexto::ListaSemFoco => vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"],
-        Contexto::Revisao => {
-            /* O Enter aciona o botão em foco, não sempre `assinar`. */
-            let mut atalhos = vec!["[ ▲ ▼ ] mover"];
-            match app.foco_revisao_em_vigor() {
-                Some(AcaoRevisao::Assinar) => atalhos.push("[ enter ] assinar"),
-                Some(AcaoRevisao::Cancelar) => atalhos.push("[ enter ] cancelar"),
-                None => {}
-            }
-            atalhos.push("[ esc ] cancelar");
-            atalhos
-        }
+        Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
         /* Revisão de confirmação, depois de assinar: não há mais o que
         cancelar nem botões para percorrer; o Esc volta à lista de arquivos. */
         Contexto::RevisaoAssinada => vec!["[ esc ] voltar"],

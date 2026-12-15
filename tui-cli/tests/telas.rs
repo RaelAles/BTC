@@ -3163,7 +3163,7 @@ fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
 }
 
 #[test]
-fn a_legenda_da_revisao_segue_o_botao_em_foco() {
+fn a_legenda_da_revisao_nao_anuncia_enter() {
     let v = vetores_psbt();
     let caso = v["casos"]["p2wpkh"].clone();
     let mut app = app_com_frase(&v);
@@ -3174,21 +3174,21 @@ fn a_legenda_da_revisao_segue_o_botao_em_foco() {
     app.abrir_psbt(&arquivo).expect("análise do PSBT");
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
-    assert!(rodape.contains("[ enter ] assinar"), "foco inicial em assinar");
-    assert!(!rodape.contains("[ enter ] cancelar"));
+    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
+    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
+    assert!(rodape.contains("[ esc ] cancelar"), "Esc segue na legenda: {rodape}");
 
     app.mover_foco_revisao(1);
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
-    assert!(
-        rodape.contains("[ enter ] cancelar"),
-        "a legenda acompanha o foco no cancelar: {rodape}"
-    );
-    assert!(!rodape.contains("[ enter ] assinar"));
+    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
+    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
 
     app.mover_foco_revisao(-1);
     let (terminal, _) = desenhar(&app);
-    assert!(tudo(&terminal).contains("[ enter ] assinar"));
+    let rodape = tudo(&terminal);
+    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
+    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
