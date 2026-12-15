@@ -30,7 +30,7 @@
        texto invisível (no máximo ~3 s) se esta requisição falhar. -->
   <link rel="preload" href="/fontes/ascii-mono-400.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="/dist/fontes.min.css" integrity="sha384-QA/QgmfjXkvQO/7+QGAQX5HWfaoBA527zzaCDCVVBXnwlAJO95phQxuHq0I31DEm">
-  <link rel="stylesheet" href="/dist/style.min.css" integrity="sha384-y5nFzvUqVx3pEaPo/bP0j5zM30xtRtyVC0nhaEQ9mDgYH+HnMp9/N8HNJlImXM3B">
+  <link rel="stylesheet" href="/dist/style.min.css" integrity="sha384-aLBa6rYs5juqorfvXRPmzXJ3tHo1FIDEjS2NdiPWn5VDaIFKbSaMqSu37WBDWWYT">
   <script>
     /* Tema antes da primeira pintura (VG-MET-06): segue o sistema; o
        ?theme=light|dark do endereço tem precedência, e a meta theme-color
@@ -194,6 +194,7 @@
               <table class="data-table key-readout" id="send-meta" aria-labelledby="send-meta-title">
                 <tbody>
                   <tr><th scope="row">arquivo</th><td id="send-meta-file">—</td></tr>
+                  <tr class="row-gap" aria-hidden="true"><td colspan="2"></td></tr>
                   <tr class="group-end"><th scope="row">txid</th><td id="send-meta-txid">—</td></tr>
                   <tr><th scope="row">sequência</th><td id="send-meta-sequence">—</td></tr>
                   <tr class="group-end"><th scope="row">locktime</th><td id="send-meta-locktime">—</td></tr>
