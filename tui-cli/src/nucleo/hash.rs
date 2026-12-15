@@ -3,12 +3,42 @@
 //!
 //! São as primitivas que o BIP32 (HMAC-SHA512), o BIP39 (PBKDF2), o endereço
 //! (SHA-256 + RIPEMD-160), o ECDSA determinístico (HMAC-SHA256) e o Schnorr
-//! (hashes com tag) precisam. Nenhuma delas tem segredo no estado interno: a
-//! chave entra pela mensagem ou pelo HMAC, e o que sobra na memória é digest.
+//! (hashes com tag) precisam. Nenhuma delas tem estado secreto persistente,
+//! mas a mensagem e a chave passam por buffers internos (as palavras do
+//! scheduling, o padding, a chave do HMAC e o sal do PBKDF2); esses buffers
+//! são sobrescritos com escrita volátil antes de cair, para a entropia e a
+//! passphrase não ficarem na pilha.
 //!
 //! Conferência: vetores oficiais em `tests/hash_vectors.rs` (FIPS 180-4,
 //! RFC 4231, RFC 7914, paper do RIPEMD-160) e diferencial contra o
 //! `bitcoin_hashes` em `[dev-dependencies]`.
+
+use std::sync::atomic::{compiler_fence, Ordering};
+
+/// Sobrescreve bytes com escrita volátil (o otimizador não elimina a limpeza).
+fn apagar(bytes: &mut [u8]) {
+    for b in bytes.iter_mut() {
+        // SAFETY: `b` é `&mut u8` válido; volátil evita otimização.
+        unsafe { std::ptr::write_volatile(b, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+fn apagar_u32(palavras: &mut [u32]) {
+    for p in palavras.iter_mut() {
+        // SAFETY: `p` é `&mut u32` válido; volátil evita otimização.
+        unsafe { std::ptr::write_volatile(p, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
+
+fn apagar_u64(palavras: &mut [u64]) {
+    for p in palavras.iter_mut() {
+        // SAFETY: `p` é `&mut u64` válido; volátil evita otimização.
+        unsafe { std::ptr::write_volatile(p, 0) };
+    }
+    compiler_fence(Ordering::SeqCst);
+}
 
 /* ------------------------------------------------------------- SHA-256 */
 
@@ -133,6 +163,7 @@ fn sha256_bloco(estado: &mut [u32; 8], bloco: &[u8]) {
     for (alvo, valor) in estado.iter_mut().zip([a, b, c, d, e, f, g, h]) {
         *alvo = alvo.wrapping_add(valor);
     }
+    apagar_u32(&mut w);
 }
 
 /// SHA-256 de uma mensagem qualquer (padding e finalização corretos).
@@ -155,6 +186,8 @@ pub fn sha256(msg: &[u8]) -> [u8; 32] {
     for (i, palavra) in estado.iter().enumerate() {
         saida[i * 4..i * 4 + 4].copy_from_slice(&palavra.to_be_bytes());
     }
+    apagar(&mut final_);
+    apagar_u32(&mut estado);
     saida
 }
 
@@ -293,6 +326,7 @@ fn sha512_bloco(estado: &mut [u64; 8], bloco: &[u8]) {
     for (alvo, valor) in estado.iter_mut().zip([a, b, c, d, e, f, g, h]) {
         *alvo = alvo.wrapping_add(valor);
     }
+    apagar_u64(&mut w);
 }
 
 /// SHA-512 de uma mensagem qualquer.
@@ -315,6 +349,8 @@ pub fn sha512(msg: &[u8]) -> [u8; 64] {
     for (i, palavra) in estado.iter().enumerate() {
         saida[i * 8..i * 8 + 8].copy_from_slice(&palavra.to_be_bytes());
     }
+    apagar(&mut final_);
+    apagar_u64(&mut estado);
     saida
 }
 
@@ -422,6 +458,7 @@ fn ripemd160_bloco(estado: &mut [u32; 5], bloco: &[u8]) {
     estado[3] = estado[4].wrapping_add(al).wrapping_add(br);
     estado[4] = estado[0].wrapping_add(bl).wrapping_add(cr);
     estado[0] = t;
+    apagar_u32(&mut x);
 }
 
 /// RIPEMD-160 de uma mensagem qualquer.
@@ -444,22 +481,30 @@ pub fn ripemd160(msg: &[u8]) -> [u8; 20] {
     for (i, palavra) in estado.iter().enumerate() {
         saida[i * 4..i * 4 + 4].copy_from_slice(&palavra.to_le_bytes());
     }
+    apagar(&mut final_);
+    apagar_u32(&mut estado);
     saida
 }
 
 /// Hash com tag (BIP340): SHA-256(SHA-256(tag) || SHA-256(tag) || msg).
 pub fn tagged_hash(tag: &str, msg: &[u8]) -> [u8; 32] {
-    let marca = sha256(tag.as_bytes());
+    let mut marca = sha256(tag.as_bytes());
     let mut dados = Vec::with_capacity(64 + msg.len());
     dados.extend_from_slice(&marca);
     dados.extend_from_slice(&marca);
     dados.extend_from_slice(msg);
-    sha256(&dados)
+    let saida = sha256(&dados);
+    apagar(&mut dados);
+    apagar(&mut marca);
+    saida
 }
 
 /// HASH160 = RIPEMD-160(SHA-256(x)), o identificador de chave do Bitcoin.
 pub fn hash160(msg: &[u8]) -> [u8; 20] {
-    ripemd160(&sha256(msg))
+    let mut primeiro = sha256(msg);
+    let saida = ripemd160(&primeiro);
+    apagar(&mut primeiro);
+    saida
 }
 
 /* ---------------------------------------------------------------- HMAC */
@@ -468,12 +513,14 @@ pub fn hash160(msg: &[u8]) -> [u8; 20] {
 fn hmac<const B: usize, const L: usize>(
     chave: &[u8],
     msg: &[u8],
-    hash: fn(&[u8]) -> Vec<u8>,
+    hash: fn(&[u8]) -> [u8; L],
 ) -> [u8; L] {
     let mut k = [0u8; 128];
     let bloco = &mut k[..B];
     if chave.len() > B {
-        bloco[..L].copy_from_slice(&hash(chave));
+        let mut resumo = hash(chave);
+        bloco[..L].copy_from_slice(&resumo);
+        apagar(&mut resumo);
     } else {
         bloco[..chave.len()].copy_from_slice(chave);
     }
@@ -481,22 +528,25 @@ fn hmac<const B: usize, const L: usize>(
     let mut externo = Vec::with_capacity(B + L);
     interno.extend(bloco.iter().map(|b| b ^ 0x36));
     interno.extend_from_slice(msg);
-    let digerido = hash(&interno);
+    let mut digerido = hash(&interno);
     externo.extend(bloco.iter().map(|b| b ^ 0x5c));
     externo.extend_from_slice(&digerido);
-    let mut saida = [0u8; L];
-    saida.copy_from_slice(&hash(&externo));
+    let saida = hash(&externo);
+    apagar(&mut k);
+    apagar(&mut interno);
+    apagar(&mut externo);
+    apagar(&mut digerido);
     saida
 }
 
 /// HMAC-SHA256 (bloco de 64, saída de 32).
 pub fn hmac_sha256(chave: &[u8], msg: &[u8]) -> [u8; 32] {
-    hmac::<64, 32>(chave, msg, |m| sha256(m).to_vec())
+    hmac::<64, 32>(chave, msg, sha256)
 }
 
 /// HMAC-SHA512 (bloco de 128, saída de 64) — o que o BIP32 usa.
 pub fn hmac_sha512(chave: &[u8], msg: &[u8]) -> [u8; 64] {
-    hmac::<128, 64>(chave, msg, |m| sha512(m).to_vec())
+    hmac::<128, 64>(chave, msg, sha512)
 }
 
 /* -------------------------------------------------------------- PBKDF2 */
@@ -519,5 +569,8 @@ pub fn pbkdf2_hmac_sha512(senha: &[u8], sal: &[u8], iteracoes: u32, saida: &mut 
             }
         }
         pedaco.copy_from_slice(&acumulado[..pedaco.len()]);
+        apagar(&mut u);
+        apagar(&mut acumulado);
     }
+    apagar(&mut bloco_sal);
 }
