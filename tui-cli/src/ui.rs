@@ -2144,6 +2144,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_else(|| "—".to_string());
         linhas.push(linha_rotulo("arquivo", nome, t));
+        linhas.push(Line::from(""));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
         let seqs = a

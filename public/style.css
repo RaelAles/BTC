@@ -1842,6 +1842,12 @@
      do próximo. O vão desaparece junto com a linha quando ela está oculta
      (sem troco, sem pó), porque a linha oculta não desenha respiro. O
      transmitir usa o mesmo resumo, com o arquivo na frente. */
+  /* Linha em branco entre o arquivo e o txid, como no resumo do tui-cli. */
+  #send-meta tbody tr.row-gap td {
+    padding: 0;
+    border-top: 0;
+    height: var(--text-sm);
+  }
   #send-meta tbody tr.group-end th,
   #send-meta tbody tr.group-end td,
   #broadcast-meta tbody tr.group-end th,
