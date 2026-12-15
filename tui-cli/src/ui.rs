@@ -2173,8 +2173,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             }
             linhas.push(Line::from(valor));
         }
-        let pct = if a.total_in > 0 {
-            a.fee as f64 * 100.0 / a.total_in as f64
+        let pct = if a.total_out > 0 {
+            a.fee as f64 * 100.0 / a.total_out as f64
         } else {
             0.0
         };
