@@ -7,18 +7,14 @@
 //!
 //! A fonte automática é `getrandom(2)`: é o CSPRNG do kernel e espera o pool
 //! de entropia estar inicializado (o `/dev/urandom` pode devolver bytes antes
-//! disso em kernels antigos). Se o kernel não tiver a chamada (ENOSYS), a
-//! leitura direta de `/dev/urandom` fica como reserva. Em qualquer dos casos
-//! a falha derruba o programa em vez de degradar: se não vierem os 32 bytes,
-//! não há chave.
+//! disso em kernels antigos). Se o kernel não tiver a chamada (ENOSYS) ou a
+//! recusar, a leitura direta de `/dev/urandom` fica como reserva. Em qualquer
+//! dos casos a falha derruba o programa em vez de degradar: se não vierem os
+//! 32 bytes, não há chave.
 
 use super::hash::sha256;
 use super::segredo::Segredo;
 use std::io::Read;
-
-/* Constantes do Linux (asm-generic/errno-base.h). */
-const EINTR: i32 = 4;
-const ENOSYS: i32 = 38;
 
 #[cfg(target_os = "linux")]
 extern "C" {
@@ -27,9 +23,9 @@ extern "C" {
 
 #[cfg(target_os = "linux")]
 enum ErroGetrandom {
-    /// Kernel sem a chamada (ENOSYS): resta `/dev/urandom`.
+    /// Kernel sem a chamada ou recusando `getrandom`: resta `/dev/urandom`.
     Indisponivel,
-    /// Qualquer outra falha: não há chave.
+    /// Resposta inválida da chamada: não há chave.
     Falha(String),
 }
 
@@ -37,8 +33,9 @@ enum ErroGetrandom {
 ///
 /// O `Segredo` garante o apagamento do buffer quando ele cair. Chamadas a
 /// `getrandom(2)` podem ser canceladas por sinal; por isso a leitura é feita
-/// de novo em caso de interrupção, mas qualquer outro erro derruba o programa
-/// com mensagem, e não com uma chave pela metade.
+/// de novo em caso de interrupção, mas qualquer outra recusa cai na reserva
+/// de `/dev/urandom`, e só a falha de ambas derruba o programa com mensagem,
+/// e não com uma chave pela metade.
 pub fn do_sistema() -> Segredo<[u8; 32]> {
     let mut bits: Segredo<[u8; 32]> = Segredo::novo([0u8; 32]);
     #[cfg(target_os = "linux")]
@@ -77,11 +74,13 @@ fn preencher_getrandom(destino: &mut [u8]) -> Result<(), ErroGetrandom> {
             ));
         }
         let erro = std::io::Error::last_os_error();
-        match erro.raw_os_error() {
-            Some(EINTR) => continue,
-            Some(ENOSYS) => return Err(ErroGetrandom::Indisponivel),
-            _ => return Err(ErroGetrandom::Falha(format!("getrandom(2): {erro}"))),
+        if erro.kind() == std::io::ErrorKind::Interrupted {
+            continue;
         }
+        /* Sem errno preso a uma arquitetura: ENOSYS tem números diferentes em
+        MIPS/PA-RISC, e qualquer recusa que não seja interrupção cai na
+        reserva de `/dev/urandom`. Se ela também falhar, o pânico diz o erro. */
+        return Err(ErroGetrandom::Indisponivel);
     }
     Ok(())
 }
@@ -126,12 +125,21 @@ pub fn de_bits(texto: &str) -> Result<Segredo<[u8; 32]>, String> {
     Ok(bits)
 }
 
+/// Piso de entropia do dado: `ceil(256 / log2(6)) = 100` faces, o mínimo para
+/// 256 bits de entropia real antes do SHA-256. O TUI continua pedindo 256
+/// lançamentos; o piso mora aqui para a função não virar chave fraca por
+/// chamada direta.
+pub const MINIMO_ROLAGENS: usize = 100;
+
 /// 256 bits do método do artigo: SHA-256 da sequência ASCII das faces do
-/// dado (`1` a `6`), sem separadores. Aceita qualquer sequência não vazia de
-/// `1` a `6`; o TUI exige 256 lançamentos antes de chamar esta função.
+/// dado (`1` a `6`), sem separadores. Recusa menos de [`MINIMO_ROLAGENS`]
+/// faces e qualquer byte fora de `1` a `6`.
 pub fn de_rolagens(rolagens: &[u8]) -> Result<Segredo<[u8; 32]>, String> {
-    if rolagens.is_empty() {
-        return Err("sequência de rolagens vazia".into());
+    if rolagens.len() < MINIMO_ROLAGENS {
+        return Err(format!(
+            "são necessárias pelo menos {MINIMO_ROLAGENS} rolagens; vieram {}",
+            rolagens.len()
+        ));
     }
     if let Some(invalida) = rolagens.iter().find(|b| !(b'1'..=b'6').contains(b)) {
         return Err(format!(
@@ -183,11 +191,13 @@ mod testes {
 
     #[test]
     fn rolagens_usam_sha256_da_sequencia_ascii() {
-        let hash = de_rolagens(b"123456").unwrap();
+        let mut rolagens = b"123456".repeat(17);
+        rolagens.truncate(MINIMO_ROLAGENS);
+        let hash = de_rolagens(&rolagens).unwrap();
         let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
         assert_eq!(
             hex,
-            "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+            "e56403e8522ddeae1b44a1e8148b1ba4d3b4c626ccf20980056eedcc7e0c0f35"
         );
 
         // 256 faces iguais ainda são uma string de 256 bytes, não 256 bits.
@@ -196,11 +206,23 @@ mod testes {
     }
 
     #[test]
-    fn rolagens_recusam_vazio_e_face_invalida() {
+    fn rolagens_recusam_curtas_e_face_invalida() {
         assert!(de_rolagens(b"").is_err());
-        assert!(de_rolagens(b"123 456").is_err());
-        assert!(de_rolagens(b"0123456").is_err());
-        assert!(de_rolagens(b"1237").is_err());
+        assert!(de_rolagens(b"123456").is_err());
+        let curtas = vec![b'1'; MINIMO_ROLAGENS - 1];
+        assert!(de_rolagens(&curtas).is_err());
+        let minimas = vec![b'1'; MINIMO_ROLAGENS];
+        assert!(de_rolagens(&minimas).is_ok());
+
+        let mut com_espaco = vec![b'1'; MINIMO_ROLAGENS];
+        com_espaco[50] = b' ';
+        assert!(de_rolagens(&com_espaco).is_err());
+        let mut com_zero = vec![b'1'; MINIMO_ROLAGENS];
+        com_zero[50] = b'0';
+        assert!(de_rolagens(&com_zero).is_err());
+        let mut com_sete = vec![b'1'; MINIMO_ROLAGENS];
+        com_sete[99] = b'7';
+        assert!(de_rolagens(&com_sete).is_err());
     }
 
     #[test]
