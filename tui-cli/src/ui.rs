@@ -2156,7 +2156,6 @@ fn detalhes_entrada(
     e: &crate::psbt::Entrada,
     t: &Tema,
 ) -> Vec<Line> {
-    use crate::psbt::Tipo;
     let mapa = &a.psbt.entradas[e.index];
     let mut linhas = Vec::new();
     linhas.push(linha_rotulo(
@@ -2164,10 +2163,6 @@ fn detalhes_entrada(
         format!("{}:{}", e.outpoint.txid_hex(), e.outpoint.vout),
         t,
     ));
-    let caminho = e
-        .path
-        .clone()
-        .unwrap_or_else(|| "sem origem do Cofre".to_string());
     let seq = a
         .psbt
         .tx
@@ -2177,59 +2172,38 @@ fn detalhes_entrada(
         .unwrap_or(0);
     linhas.push(linha_rotulo(
         "  tipo",
-        format!("{} · caminho {} · seq 0x{seq:08x}", e.tipo.nome(), caminho),
+        format!("{} · seq 0x{seq:08x}", e.tipo.nome()),
         t,
     ));
-    let (hash, nota) = match mapa
+    if let Some(hash) = mapa
         .simples(0x03)
         .and_then(|v| <[u8; 4]>::try_from(v).ok())
         .map(u32::from_le_bytes)
     {
-        Some(v) => (v, "declarado"),
-        None => (
-            if e.tipo == Tipo::P2tr { 0x00 } else { 0x01 },
-            "padrão",
-        ),
-    };
-    linhas.push(linha_rotulo(
-        "  sighash",
-        format!("0x{hash:02x} ({}, {nota})", nome_sighash(hash)),
-        t,
-    ));
-    linhas.push(linha_rotulo(
-        "  utxo",
-        format!(
-            "non_witness_utxo {} · witness_utxo {}",
-            if mapa.simples(0x00).is_some() {
-                "presente"
-            } else {
-                "ausente"
-            },
-            if mapa.simples(0x01).is_some() {
-                "presente"
-            } else {
-                "ausente"
-            }
-        ),
-        t,
-    ));
-    let origens = origens_declaradas(mapa);
-    if origens.is_empty() {
         linhas.push(linha_rotulo(
-            "  origem",
-            "nenhuma declarada".to_string(),
+            "  sighash",
+            format!("0x{hash:02x} ({})", nome_sighash(hash)),
             t,
         ));
-    } else {
-        for (i, (origem, chave)) in origens.into_iter().enumerate() {
-            let rotulo = if i == 0 { "  origem" } else { "" };
-            linhas.push(linha_rotulo(rotulo, origem, t));
-            linhas.push(linha_rotulo(
-                if i == 0 { "  chave" } else { "" },
-                chave,
-                t,
-            ));
-        }
+    }
+    let mut utxos = Vec::new();
+    if mapa.simples(0x00).is_some() {
+        utxos.push("non_witness_utxo");
+    }
+    if mapa.simples(0x01).is_some() {
+        utxos.push("witness_utxo");
+    }
+    if !utxos.is_empty() {
+        linhas.push(linha_rotulo("  utxo", utxos.join(" · "), t));
+    }
+    for (i, (origem, chave)) in origens_declaradas(mapa).into_iter().enumerate() {
+        let rotulo = if i == 0 { "  origem" } else { "" };
+        linhas.push(linha_rotulo(rotulo, origem, t));
+        linhas.push(linha_rotulo(
+            if i == 0 { "  chave" } else { "" },
+            chave,
+            t,
+        ));
     }
     for c in mapa.do_tipo(0x04) {
         linhas.push(linha_rotulo("  redeem", hexadecimal(&c.valor), t));
@@ -2322,14 +2296,9 @@ fn detalhes_entrada(
         0x00, 0x01, 0x02, 0x03, 0x04, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x13,
         0x14, 0x15, 0x16, 0x17, 0x18,
     ];
-    let extras = campos_extras(mapa, CONHECIDOS);
-    if extras.is_empty() {
-        linhas.push(linha_rotulo("  extra", "nenhum".to_string(), t));
-    } else {
-        for (i, extra) in extras.into_iter().enumerate() {
-            let rotulo = if i == 0 { "  extra" } else { "" };
-            linhas.push(linha_rotulo(rotulo, extra, t));
-        }
+    for (i, extra) in campos_extras(mapa, CONHECIDOS).into_iter().enumerate() {
+        let rotulo = if i == 0 { "  extra" } else { "" };
+        linhas.push(linha_rotulo(rotulo, extra, t));
     }
     linhas
 }
@@ -2339,35 +2308,13 @@ fn detalhes_saida(
     s: &crate::psbt::Saida,
     t: &Tema,
 ) -> Vec<Line> {
-    use crate::psbt::Destino;
     let mapa = &a.psbt.saidas[s.index];
     let mut linhas = Vec::new();
-    let destino = match s.destino {
-        Destino::Externo => "externo",
-        Destino::Troco => "troco",
-        Destino::Recebimento => "recebimento",
-        Destino::Outro => "outro",
-    };
     let tipo = s
         .tipo
         .map(|t| t.nome())
         .unwrap_or("script fora do contrato");
-    let caminho = match &s.path {
-        Some(p) => format!(" · caminho {p}"),
-        None => String::new(),
-    };
-    linhas.push(linha_rotulo(
-        &format!("saída {}", s.index),
-        format!(
-            "{tipo} · destino {destino}{caminho} · origem {}",
-            if s.origem_declarada {
-                "declarada"
-            } else {
-                "não declarada"
-            }
-        ),
-        t,
-    ));
+    linhas.push(linha_rotulo(&format!("saída {}", s.index), tipo.to_string(), t));
     for c in mapa.do_tipo(0x00) {
         linhas.push(linha_rotulo("  redeem", hexadecimal(&c.valor), t));
     }
@@ -2388,39 +2335,25 @@ fn detalhes_saida(
             t,
         ));
     }
-    let origens = origens_declaradas(mapa);
-    if origens.is_empty() {
+    for (i, (origem, chave)) in origens_declaradas(mapa).into_iter().enumerate() {
+        let rotulo = if i == 0 { "  origem" } else { "" };
+        linhas.push(linha_rotulo(rotulo, origem, t));
         linhas.push(linha_rotulo(
-            "  origem",
-            "nenhuma declarada".to_string(),
+            if i == 0 { "  chave" } else { "" },
+            chave,
             t,
         ));
-    } else {
-        for (i, (origem, chave)) in origens.into_iter().enumerate() {
-            let rotulo = if i == 0 { "  origem" } else { "" };
-            linhas.push(linha_rotulo(rotulo, origem, t));
-            linhas.push(linha_rotulo(
-                if i == 0 { "  chave" } else { "" },
-                chave,
-                t,
-            ));
-        }
     }
     const CONHECIDOS: &[u8] = &[0x00, 0x01, 0x02, 0x05, 0x06, 0x07];
-    let extras = campos_extras(mapa, CONHECIDOS);
-    if extras.is_empty() {
-        linhas.push(linha_rotulo("  extra", "nenhum".to_string(), t));
-    } else {
-        for (i, extra) in extras.into_iter().enumerate() {
-            let rotulo = if i == 0 { "  extra" } else { "" };
-            linhas.push(linha_rotulo(rotulo, extra, t));
-        }
+    for (i, extra) in campos_extras(mapa, CONHECIDOS).into_iter().enumerate() {
+        let rotulo = if i == 0 { "  extra" } else { "" };
+        linhas.push(linha_rotulo(rotulo, extra, t));
     }
     linhas
 }
 
-/// Bloco de detalhes abaixo do resumo: tudo o que o PSBT carrega e que o
-/// coordenador pode ter posto ali, inclusive campos desconhecidos.
+/// Bloco de detalhes abaixo do resumo: somente os campos que o PSBT carrega
+/// nos mapas globais, de entrada e de saída (BIP174/BIP371).
 fn detalhes_psbt(a: &crate::psbt::Analise, t: &Tema) -> Vec<Line> {
     let mut linhas = Vec::new();
     linhas.push(Line::from(Span::styled(
@@ -2437,45 +2370,35 @@ fn detalhes_psbt(a: &crate::psbt::Analise, t: &Tema) -> Vec<Line> {
         ),
         t,
     ));
-    let xpubs = a.psbt.globais.do_tipo(0x01);
-    if xpubs.is_empty() {
-        linhas.push(linha_rotulo("xpub", "nenhuma".to_string(), t));
-    } else {
-        for (i, c) in xpubs.iter().enumerate() {
-            let rotulo = if i == 0 { "xpub" } else { "" };
-            let base58 = if c.chave.len() == 79 {
-                crate::nucleo::base58::codificar_check(&c.chave[1..])
-            } else {
-                hexadecimal(&c.chave[1..])
-            };
-            let valor = &c.valor;
-            let texto = if valor.len() >= 4 && (valor.len() - 4).is_multiple_of(4) {
-                let fp = hexadecimal(&valor[..4]);
-                let indices: Vec<u32> = valor[4..]
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|p| u32::from_le_bytes(*p))
-                    .collect();
-                format!(
-                    "{fp} {} {base58}",
-                    crate::psbt::path_text(&indices)
-                )
-            } else {
-                format!("{base58} ({})", hexadecimal(valor))
-            };
-            linhas.push(linha_rotulo(rotulo, texto, t));
-        }
+    for (i, c) in a.psbt.globais.do_tipo(0x01).into_iter().enumerate() {
+        let rotulo = if i == 0 { "xpub" } else { "" };
+        let base58 = if c.chave.len() == 79 {
+            crate::nucleo::base58::codificar_check(&c.chave[1..])
+        } else {
+            hexadecimal(&c.chave[1..])
+        };
+        let valor = &c.valor;
+        let texto = if valor.len() >= 4 && (valor.len() - 4).is_multiple_of(4) {
+            let fp = hexadecimal(&valor[..4]);
+            let indices: Vec<u32> = valor[4..]
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|p| u32::from_le_bytes(*p))
+                .collect();
+            format!("{fp} {} {base58}", crate::psbt::path_text(&indices))
+        } else {
+            format!("{base58} ({})", hexadecimal(valor))
+        };
+        linhas.push(linha_rotulo(rotulo, texto, t));
     }
     const GLOBAIS_CONHECIDOS: &[u8] = &[0x00, 0x01, 0xfb];
-    let extras = campos_extras(&a.psbt.globais, GLOBAIS_CONHECIDOS);
-    if extras.is_empty() {
-        linhas.push(linha_rotulo("extra", "nenhum".to_string(), t));
-    } else {
-        for (i, extra) in extras.into_iter().enumerate() {
-            let rotulo = if i == 0 { "extra" } else { "" };
-            linhas.push(linha_rotulo(rotulo, extra, t));
-        }
+    for (i, extra) in campos_extras(&a.psbt.globais, GLOBAIS_CONHECIDOS)
+        .into_iter()
+        .enumerate()
+    {
+        let rotulo = if i == 0 { "extra" } else { "" };
+        linhas.push(linha_rotulo(rotulo, extra, t));
     }
     for e in &a.entradas {
         linhas.push(Line::from(""));
@@ -2564,15 +2487,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             .map(u32::from_le_bytes)
             .unwrap_or(0);
         linhas.push(linha_rotulo("psbt", format!("v{versao_psbt}"), t));
-        linhas.push(linha_rotulo(
-            "vsize",
-            format!(
-                "{}{} vB",
-                if a.vsize_estimado { "~" } else { "" },
-                a.vsize
-            ),
-            t,
-        ));
         linhas.push(Line::from(""));
         /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra
         e o endereço vem na mesma linha, depois do separador. */
@@ -2624,23 +2538,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             ));
         }
         linhas.push(Line::from(taxa));
-        linhas.push(linha_rotulo(
-            "taxa/vB",
-            format!(
-                "{}{:.2} sat/vB",
-                if a.vsize_estimado { "~" } else { "" },
-                a.feerate
-            ),
-            t,
-        ));
-        let mut total = vec![Span::styled(
-            format!("{:<10}", "total"),
-            Style::new().fg(t.dim),
-        )];
-        total.extend(valor_com_sinal(a.total_in, true, t));
-        total.push(Span::styled(" · ", Style::new().fg(t.dim)));
-        total.extend(valor_com_sinal(a.total_out, false, t));
-        linhas.push(Line::from(total));
         linhas.push(Line::from(""));
         linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
         let seqs = a
