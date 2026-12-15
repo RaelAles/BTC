@@ -2916,8 +2916,8 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         "a legenda externa fica na linha da saída"
     );
     assert!(corpo.contains("taxa"), "taxa revisada");
-    assert!(corpo.contains("sats/vB"), "taxa por vB revisada");
     assert!(!corpo.contains("vsize"), "vsize sai do resumo");
+    assert!(!corpo.contains("sats/vB"), "taxa por vB sai do resumo");
     assert!(
         corpo.contains("sequência"),
         "a sequência autorizada aparece"
