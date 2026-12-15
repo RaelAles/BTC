@@ -309,7 +309,7 @@ substitui** o Cofre: os dois ficam, e precisam concordar.
 Entra:
 
 - geração de chave a partir de 256 bits de entropia (dado físico com 256
-  lançamentos e SHA-256, `/dev/urandom` ou os dois), com as dez listas oficiais
+  lançamentos e SHA-256, `getrandom(2)` do kernel ou os dois), com as dez listas oficiais
   do BIP39;
 - derivação das mesmas quatro contas do Cofre (`m/86'/0'/0'`, `m/84'/0'/0'`,
   `m/49'/0'/0'`, `m/44'/0'/0'`);
