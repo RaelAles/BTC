@@ -2909,6 +2909,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     let corpo = texto(&terminal, conteudo());
     assert!(corpo.contains("ASSINAR"), "título da tela");
     assert!(corpo.contains("teste.psbt"), "o arquivo importado aparece");
+    assert!(
+        corpo.contains(&arquivo.display().to_string()),
+        "o resumo mostra o caminho completo do arquivo"
+    );
     assert!(corpo.contains("saída"), "a saída é revisada");
     assert!(corpo.contains("[ externo ]"), "destino externo marcado");
     assert!(
@@ -3010,7 +3014,7 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
     /* A entrada entra na revisão: valor que entra e endereço, sem o BIP. */
     let entrada = linhas
         .iter()
-        .position(|l| l.contains("entrada"))
+        .position(|l| l.trim_start().starts_with("entrada"))
         .unwrap_or_else(|| panic!("a entrada aparece na revisão:\n{corpo}"));
     assert!(
         !corpo.contains("bip"),
