@@ -226,11 +226,8 @@
                 <div class="prose app-block">
                   <h3><span class="prompt" aria-hidden="true">##</span> transmitir</h3>
                 </div>
-                <!-- Mesmas linhas do resumo do PSBT, com o arquivo no fim.
-                     Cada saída paga vira um par saída/destino e cada troco um
-                     par troco/endereço, na ordem da transação. O pó fica de
-                     fora: é um resto que o montador converteu em taxa, e o
-                     PSBT assinado não carrega essa conta. -->
+                <!-- Resumo da transação assinada: txid, taxa efetiva,
+                     vsize e arquivo, na ordem do resumo do PSBT. -->
                 <table class="data-table key-readout" id="broadcast-meta" aria-label="resumo da transação assinada">
                   <tbody>
                     <tr class="group-end"><th scope="row">txid</th><td id="broadcast-meta-txid">—</td></tr>
@@ -392,6 +389,6 @@
 
 <script src="/dist/wallet-local.min.js" defer integrity="sha384-AAlX2gNEvIhDkHGXha7/FVpAPBJJTDb0VCeM6zFGG9oCEJnL4YKXdMqGA14tzwsn"></script>
 <script src="/dist/qr-local.min.js" defer integrity="sha384-Mz5VhkPz/isy179yj8f1by/Ra3vck65gKkGb/yVpUt3PN8Cim11bGbs4jH1q0scm"></script>
-<script src="/dist/app.min.js" defer integrity="sha384-3q+j5fpxuI/Zq7UWzQRig7BaSTQkvhjwEbuwgqxi6+XfKuYc74qfcpvJ70g3ix9p"></script>
+<script src="/dist/app.min.js" defer integrity="sha384-/nyjWxDo6BPtXez1rYOBLEiQ79+OOXHX2narhhS2ts4l39z0qhqNEXbxh53Pi11Q"></script>
 </body>
 </html>

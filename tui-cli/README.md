@@ -152,8 +152,9 @@ entradas e o `VOLTAR` no fim (Enter nele devolve o foco ao menu). `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; as setas e `Tab` também percorrem
 os botões `ASSINAR` e `CANCELAR` da revisão (o `►` marca o foco e `Enter`
-aciona o botão em foco), com o mesmo caminho no `CANCELAR` do PSBT já assinado;
-`Esc` na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
+aciona o botão em foco); num PSBT que já chegou assinado, `Enter` não descarta
+a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. `Esc`
+na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
 com o foco nela. A coluna
 da esquerda fica sem
 marca apenas enquanto a importação ou as telas do fluxo estão abertas: a lista
@@ -199,7 +200,7 @@ Transportado do CSS para o terminal:
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
-| `.review-readout` / `.data-table` | revisão do PSBT: entrada/endereço (tipo, valor e endereço de cada UTXO), saída/destino, troco/endereço, taxa, locktime e sequência; uma linha em branco entre um endereço e o próximo bloco |
+| `.review-readout` / `.data-table` | revisão do PSBT: arquivo, txid, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
@@ -415,9 +416,9 @@ operação, sem rede. O que muda:
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
    clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
-3. ✅ **Leitura de PSBT v0 e revisão**: entrada, valor, destino, troco, taxa,
-   vsize, locktime, sequência e as recusas do `analyzePsbt`, com `tests/psbt.rs`
-   comparando com os vetores do Cofre.
+3. ✅ **Leitura de PSBT v0 e revisão**: entradas com valor e endereço,
+   saídas/destino, troco/endereço, taxa, locktime, sequência e as recusas do
+   `analyzePsbt`, com `tests/psbt.rs` comparando com os vetores do Cofre.
 4. ✅ **Assinatura**: ECDSA RFC 6979 e BIP 340 com `aux` novo por entrada,
    finalização, txid/vsize reais e o arquivo `assinado-` gravado ao lado do
    original; paridade byte a byte com o Cofre. A assinatura cruzada no Core
