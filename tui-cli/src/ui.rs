@@ -405,13 +405,18 @@ fn desenhar_menu(
         || app.importacao.is_some()
         || app.sobre;
     let foco_na_lista = app.foco_na_lista();
+    /* A revisão do PSBT (resumo, confirmação do assinado e PSBT já assinado)
+    também tira o ► da coluna enquanto ocupa a aba Assinar, como a navegação
+    nas pastas: a aba em vigor continua verde, mas o foco está na janela. */
+    let foco_fora_do_menu = foco_na_lista || app.em_revisao();
     for (aba, r) in &abas {
         /* Um só item da coluna fica verde: o que está em foco. Com o foco na
-        lista de arquivos, a aba em vigor continua em --support (como o item
-        de página atual do sistema), mas sem o ►, que marca onde o teclado
-        está. Os demais são --accent. Nada de fundo preenchido. */
+        lista de arquivos ou numa janela da revisão, a aba em vigor continua
+        em --support (como o item de página atual do sistema), mas sem o ►,
+        que marca onde o teclado está. Os demais são --accent. Nada de fundo
+        preenchido. */
         let atual = Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
-        let em_foco = !modal && !foco_na_lista && atual;
+        let em_foco = !modal && !foco_fora_do_menu && atual;
         let cor = if !modal && atual { t.support } else { t.accent };
         let marcador = if em_foco { "►" } else { " " };
         f.render_widget(
@@ -431,7 +436,7 @@ fn desenhar_menu(
     let sair = if !modal && y < interno.y + interno.height {
         /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
         rótulo em --support, como o item selecionado de qualquer tela. */
-        let em_foco = !foco_na_lista && app.sair_em_foco();
+        let em_foco = !foco_fora_do_menu && app.sair_em_foco();
         let marcador = if em_foco { "►" } else { " " };
         let cor = if em_foco { t.support } else { t.accent };
         f.render_widget(
