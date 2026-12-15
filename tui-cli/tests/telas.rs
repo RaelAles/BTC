@@ -2992,11 +2992,15 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
     let t = tema::escuro();
     let linhas: Vec<&str> = corpo.lines().collect();
 
-    /* A entrada entra na revisão: BIP, valor que entra e endereço. */
+    /* A entrada entra na revisão: valor que entra e endereço, sem o BIP. */
     let entrada = linhas
         .iter()
-        .position(|l| l.contains("entrada") && l.contains("bip84"))
+        .position(|l| l.contains("entrada"))
         .unwrap_or_else(|| panic!("a entrada aparece na revisão:\n{corpo}"));
+    assert!(
+        !corpo.contains("bip"),
+        "a entrada aparece sem a legenda do BIP:\n{corpo}"
+    );
     assert!(
         corpo.contains("+0.00200000"),
         "o valor que entra leva `+`:\n{corpo}"
