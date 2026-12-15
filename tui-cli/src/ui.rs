@@ -1641,16 +1641,6 @@ fn valor_com_sinal(sats: u64, entra: bool, t: &Tema) -> Vec<Span> {
     )]
 }
 
-/// Rótulo na coluna e o valor assinado ao lado, para o resumo do PSBT.
-fn linha_valor(rotulo: &str, sats: u64, entra: bool, t: &Tema) -> Line {
-    let mut spans = vec![Span::styled(
-        format!("{rotulo:<10}"),
-        Style::new().fg(t.dim),
-    )];
-    spans.extend(valor_com_sinal(sats, entra, t));
-    Line::from(spans)
-}
-
 fn btc(sats: u64) -> String {
     format!("{}.{:08}", sats / 100_000_000, sats % 100_000_000)
 }
