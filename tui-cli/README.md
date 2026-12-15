@@ -147,10 +147,14 @@ acionada com as 24 palavras inteiras. A validação final é a mesma: a frase te
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba;
 `Enter` (ou o clique numa entrada) leva o foco do menu para a lista e `Esc` devolve o foco ao menu — as
-setas `←`/`→` não entram nem saem dela. `Enter` na revisão assina e grava
-`assinado-<nome>`
-(base64) na **mesma pasta** do PSBT importado; `Esc` na revisão descarta o
-carregamento e devolve a lista da pasta do PSBT, já com o foco nela. A coluna
+setas `←`/`→` não entram nem saem dela. Dentro da lista, `↑`/`↓` percorrem as
+entradas e o `VOLTAR` no fim (Enter nele devolve o foco ao menu). `Enter` na
+revisão assina e grava `assinado-<nome>`
+(base64) na **mesma pasta** do PSBT importado; as setas e `Tab` também percorrem
+os botões `ASSINAR` e `CANCELAR` da revisão (o `►` marca o foco e `Enter`
+aciona o botão em foco), com o mesmo caminho no `CANCELAR` do PSBT já assinado;
+`Esc` na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
+com o foco nela. A coluna
 da esquerda fica sem
 marca apenas enquanto a importação ou as telas do fluxo estão abertas: a lista
 de arquivos mora dentro da aba Assinar.
