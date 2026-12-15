@@ -2943,6 +2943,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         !texto(&terminal, area_assinar).contains('►'),
         "o resumo do PSBT tira o ► da aba Assinar"
     );
+    assert!(
+        !corpo.contains("txid"),
+        "o resumo sem assinatura não exibe o txid estimado"
+    );
 
     app.assinar_psbt().expect("assinatura");
     let assinado_em = app.assinado_em.as_ref().expect("caminho do assinado");
@@ -2964,6 +2968,7 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("[ ok ]"), "estado de sucesso");
     assert!(corpo.contains("PSBT assinado"), "diz o que aconteceu");
     assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
+    assert!(corpo.contains("txid"), "a confirmação mostra o txid final");
     assert!(
         !mapa
             .acoes

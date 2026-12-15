@@ -200,7 +200,7 @@ Transportado do CSS para o terminal:
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
-| `.review-readout` / `.data-table` | revisão do PSBT: arquivo, txid, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas |
+| `.review-readout` / `.data-table` | revisão do PSBT: arquivo, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas (o txid só aparece depois de assinar) |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
