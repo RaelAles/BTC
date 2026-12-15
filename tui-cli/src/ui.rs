@@ -1342,7 +1342,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     /* Três parágrafos separados por uma linha em branco. */
     const TEXTO: [&str; 3] = [
         "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
-        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e o tamanho antes de assinar, e grava o assinado ao lado do original.",
+        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco, a taxa e a taxa por vB antes de assinar, e grava o assinado ao lado do original.",
         "A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
@@ -2130,7 +2130,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
-        linhas.push(linha_rotulo("vsize", format!("{} vB", a.vsize), t));
+        let taxa_vb = if a.vsize > 0 {
+            a.fee as f64 / a.vsize as f64
+        } else {
+            0.0
+        };
+        linhas.push(linha_rotulo("taxa/vB", format!("{taxa_vb:.2} sats/vB"), t));
         linhas.push(linha_valor("taxa", a.fee, false, t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
         return acoes;
@@ -2192,8 +2197,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         }
         linhas.push(Line::from(taxa));
         linhas.push(linha_rotulo(
-            "vsize",
-            format!("{}{} vB", if a.vsize_estimado { "~" } else { "" }, a.vsize),
+            "taxa/vB",
+            format!(
+                "{}{:.2} sats/vB",
+                if a.vsize_estimado { "~" } else { "" },
+                a.feerate
+            ),
             t,
         ));
         linhas.push(Line::from(""));
