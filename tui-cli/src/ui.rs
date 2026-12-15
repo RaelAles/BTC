@@ -1062,20 +1062,12 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     acoes
 }
 
-/// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
-/// como metadado em colchetes ao lado. Quando o foco do teclado passa por
-/// ele, o `►` ocupa a coluna reservada à esquerda e o rótulo vai para
-/// `--support`, como nos demais itens selecionáveis. Devolve o retângulo do
-/// rótulo.
-fn acao(
-    f: &mut Frame,
-    area: Rect,
-    y: u16,
-    rotulo: &str,
-    atalho: &str,
-    focado: bool,
-    t: &Tema,
-) -> Rect {
+/// Rótulo de ação: caixa alta em `--accent`, sem preenchimento e sem o
+/// atalho ao lado (os atalhos ficam na legenda do rodapé). Quando o foco do
+/// teclado passa por ele, o `►` ocupa a coluna reservada à esquerda e o
+/// rótulo vai para `--support`, como nos demais itens selecionáveis. Devolve
+/// o retângulo do rótulo.
+fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema) -> Rect {
     let texto = rotulo.to_uppercase();
     let disponivel = area.width.saturating_sub(2);
     let largura = (texto.chars().count() as u16).min(disponivel);
@@ -1085,7 +1077,6 @@ fn acao(
         Paragraph::new(Line::from(vec![
             Span::styled(marcador, Style::new().fg(t.support)),
             Span::styled(texto, Style::new().fg(cor)),
-            Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
         ])),
         Rect::new(area.x, y, area.width, 1),
     );
@@ -2079,15 +2070,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     if em_foco {
         acoes.push((
             Acao::SairDaLista,
-            acao(
-                f,
-                area,
-                y_voltar,
-                "voltar",
-                "esc",
-                app.lista_no_voltar(),
-                t,
-            ),
+            acao(f, area, y_voltar, "voltar", app.lista_no_voltar(), t),
         ));
     }
     acoes
@@ -2264,7 +2247,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     area,
                     y_acoes,
                     "assinar",
-                    "enter",
                     app.revisao_em_foco(AcaoRevisao::Assinar),
                     t,
                 ),
@@ -2276,7 +2258,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     area,
                     y_acoes + 1,
                     "cancelar",
-                    "esc",
                     app.revisao_em_foco(AcaoRevisao::Cancelar),
                     t,
                 ),
@@ -2289,7 +2270,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     area,
                     y_acoes,
                     "cancelar",
-                    "esc",
                     app.revisao_em_foco(AcaoRevisao::Cancelar),
                     t,
                 ),
