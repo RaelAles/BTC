@@ -2970,6 +2970,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("assinado-teste.psbt"), "mostra onde gravou");
     assert!(corpo.contains("txid"), "a confirmação mostra o txid final");
     assert!(
+        !corpo.contains("taxa"),
+        "a confirmação não repete a taxa já revisada antes de assinar"
+    );
+    assert!(
         !mapa
             .acoes
             .iter()
