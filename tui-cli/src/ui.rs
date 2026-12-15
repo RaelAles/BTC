@@ -2141,21 +2141,17 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
         linhas.push(Line::from(""));
-        /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra,
-        e o endereço fica na linha de baixo, com uma linha em branco depois
-        do par. */
+        /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra
+        e o endereço vem na mesma linha, depois do separador. */
         for e in &a.entradas {
             let mut valor = vec![Span::styled(
                 format!("{:<10}", "entrada"),
                 Style::new().fg(t.dim),
             )];
             valor.extend(valor_com_sinal(e.valor, true, t));
+            valor.push(Span::styled(" · ", Style::new().fg(t.dim)));
+            valor.push(Span::styled(e.endereco.clone(), Style::new().fg(t.fg)));
             linhas.push(Line::from(valor));
-            linhas.push(Line::from(vec![
-                Span::styled(" ".repeat(10), Style::new().fg(t.dim)),
-                Span::styled(e.endereco.clone(), Style::new().fg(t.fg)),
-            ]));
-            linhas.push(Line::from(""));
         }
         for s in &a.saidas {
             /* Troco volta para a carteira: entra, como no resumo do Cofre. */
@@ -2164,17 +2160,18 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 crate::psbt::Destino::Troco => ("troco", t.support),
                 _ => ("saída", t.error),
             };
+            let externo = s.destino == crate::psbt::Destino::Externo;
             let mut valor = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor))];
             valor.extend(valor_com_sinal(s.valor, entra, t));
-            if s.destino == crate::psbt::Destino::Externo {
-                valor.push(Span::styled("  [ externo ]", Style::new().fg(t.warning)));
+            valor.push(Span::styled(" · ", Style::new().fg(t.dim)));
+            valor.push(Span::styled(
+                s.endereco.clone(),
+                Style::new().fg(if externo { t.warning } else { t.fg }),
+            ));
+            if externo {
+                valor.push(Span::styled(" [ externo ]", Style::new().fg(t.warning)));
             }
             linhas.push(Line::from(valor));
-            linhas.push(Line::from(vec![
-                Span::styled(" ".repeat(10), Style::new().fg(t.dim)),
-                Span::styled(s.endereco.clone(), Style::new().fg(t.fg)),
-            ]));
-            linhas.push(Line::from(""));
         }
         let pct = if a.total_in > 0 {
             a.fee as f64 * 100.0 / a.total_in as f64
