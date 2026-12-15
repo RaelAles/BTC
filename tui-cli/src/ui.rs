@@ -1615,13 +1615,10 @@ fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line {
 /// que entra (entrada e troco), `-` no que sai (pagamento e taxa), com o
 /// `--success` e o `--error` do sistema no valor em BTC.
 fn valor_com_sinal(sats: u64, entra: bool, t: &Tema) -> Vec<Span> {
-    vec![
-        Span::styled(format!("{sats} sat "), Style::new().fg(t.fg)),
-        Span::styled(
-            format!("{}{}", if entra { '+' } else { '-' }, btc(sats)),
-            Style::new().fg(if entra { t.success } else { t.error }),
-        ),
-    ]
+    vec![Span::styled(
+        format!("{}{}", if entra { '+' } else { '-' }, btc(sats)),
+        Style::new().fg(if entra { t.success } else { t.error }),
+    )]
 }
 
 /// Rótulo na coluna e o valor assinado ao lado, para o resumo do PSBT.
@@ -1635,7 +1632,7 @@ fn linha_valor(rotulo: &str, sats: u64, entra: bool, t: &Tema) -> Line {
 }
 
 fn btc(sats: u64) -> String {
-    format!("{}.{:08} BTC", sats / 100_000_000, sats % 100_000_000)
+    format!("{}.{:08}", sats / 100_000_000, sats % 100_000_000)
 }
 
 /// Corta pelo início até caber em `largura` colunas de tela (não em
@@ -2150,13 +2147,14 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         linhas.push(linha_rotulo("arquivo", nome, t));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
-        /* Entradas: de onde vem o dinheiro. O tipo do script entra em --dim,
+        linhas.push(Line::from(""));
+        /* Entradas: de onde vem o dinheiro. O BIP do script entra em --dim,
         como metadado; o valor leva o `+` do que entra, e o endereço fica na
         linha de baixo, com uma linha em branco depois do par. */
         for e in &a.entradas {
             let mut valor = vec![
                 Span::styled(format!("{:<10}", "entrada"), Style::new().fg(t.dim)),
-                Span::styled(format!("{:<12}", e.tipo.nome()), Style::new().fg(t.dim)),
+                Span::styled(format!("{:<12}", e.tipo.bip()), Style::new().fg(t.dim)),
             ];
             valor.extend(valor_com_sinal(e.valor, true, t));
             linhas.push(Line::from(valor));

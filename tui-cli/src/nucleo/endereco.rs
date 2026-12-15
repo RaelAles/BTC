@@ -67,6 +67,15 @@ impl Tipo {
             Tipo::P2tr => "p2tr",
         }
     }
+
+    pub fn bip(self) -> &'static str {
+        match self {
+            Tipo::P2pkh => "bip44",
+            Tipo::P2shP2wpkh => "bip49",
+            Tipo::P2wpkh => "bip84",
+            Tipo::P2tr => "bip86",
+        }
+    }
 }
 
 /// Endereço e o script que ele representa.
