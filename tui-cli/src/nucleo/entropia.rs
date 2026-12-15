@@ -1,52 +1,119 @@
 //! Entropia do keygen, sem dependência.
 //!
 //! Duas fontes, e a diferença importa: o dado físico não depende de nenhum
-//! gerador; `/dev/urandom` é o CSPRNG do sistema. O Cofre sugere o dado
+//! gerador; o CSPRNG do kernel é a fonte automática. O Cofre sugere o dado
 //! justamente porque 256 bits lançados à mão não têm a confiança depositada
 //! num PRNG. Aqui as duas entram no mesmo lugar.
 //!
-//! O `getrandom` lê `/dev/urandom`; aqui a leitura é direta, com
-//! `read_exact`, e falha alto em vez de degradar: se o sistema não entregar
-//! os 32 bytes, não há chave.
+//! A fonte automática é `getrandom(2)`: é o CSPRNG do kernel e espera o pool
+//! de entropia estar inicializado (o `/dev/urandom` pode devolver bytes antes
+//! disso em kernels antigos). Se o kernel não tiver a chamada (ENOSYS), a
+//! leitura direta de `/dev/urandom` fica como reserva. Em qualquer dos casos
+//! a falha derruba o programa em vez de degradar: se não vierem os 32 bytes,
+//! não há chave.
 
 use super::hash::sha256;
 use super::segredo::Segredo;
 use std::io::Read;
 
+/* Constantes do Linux (asm-generic/errno-base.h). */
+const EINTR: i32 = 4;
+const ENOSYS: i32 = 38;
+
+#[cfg(target_os = "linux")]
+extern "C" {
+    fn getrandom(buf: *mut std::ffi::c_void, buflen: usize, flags: u32) -> isize;
+}
+
+#[cfg(target_os = "linux")]
+enum ErroGetrandom {
+    /// Kernel sem a chamada (ENOSYS): resta `/dev/urandom`.
+    Indisponivel,
+    /// Qualquer outra falha: não há chave.
+    Falha(String),
+}
+
 /// 32 bytes do CSPRNG do sistema.
 ///
-/// O `Segredo` garante o apagamento do buffer quando ele cair. Chamadas
-/// simultâneas de `getrandom(2)` podem ser canceladas por sinal; por isso a
-/// leitura é feita de novo em caso de interrupção, mas qualquer outro erro
-/// derruba o programa com mensagem, e não com uma chave pela metade.
+/// O `Segredo` garante o apagamento do buffer quando ele cair. Chamadas a
+/// `getrandom(2)` podem ser canceladas por sinal; por isso a leitura é feita
+/// de novo em caso de interrupção, mas qualquer outro erro derruba o programa
+/// com mensagem, e não com uma chave pela metade.
 pub fn do_sistema() -> Segredo<[u8; 32]> {
     let mut bits: Segredo<[u8; 32]> = Segredo::novo([0u8; 32]);
+    #[cfg(target_os = "linux")]
+    {
+        match preencher_getrandom(&mut bits[..]) {
+            Ok(()) => return bits,
+            Err(ErroGetrandom::Indisponivel) => {}
+            Err(ErroGetrandom::Falha(msg)) => panic!("CSPRNG do sistema falhou: {msg}"),
+        }
+    }
+    preencher_urandom(&mut bits[..]);
+    bits
+}
+
+/// Preenche o buffer com `getrandom(2)`, repetindo em EINTR.
+#[cfg(target_os = "linux")]
+fn preencher_getrandom(destino: &mut [u8]) -> Result<(), ErroGetrandom> {
+    let mut lidos = 0usize;
+    while lidos < destino.len() {
+        // SAFETY: `destino[lidos..]` é um buffer válido para escrita do
+        // tamanho informado; `getrandom` escreve no máximo esse tanto.
+        let r = unsafe {
+            getrandom(
+                destino[lidos..].as_mut_ptr().cast(),
+                destino.len() - lidos,
+                0,
+            )
+        };
+        if r > 0 {
+            lidos += r as usize;
+            continue;
+        }
+        if r == 0 {
+            return Err(ErroGetrandom::Falha(
+                "getrandom(2) devolveu zero bytes".to_string(),
+            ));
+        }
+        let erro = std::io::Error::last_os_error();
+        match erro.raw_os_error() {
+            Some(EINTR) => continue,
+            Some(ENOSYS) => return Err(ErroGetrandom::Indisponivel),
+            _ => return Err(ErroGetrandom::Falha(format!("getrandom(2): {erro}"))),
+        }
+    }
+    Ok(())
+}
+
+/// Reserva para kernels sem `getrandom(2)`: lê `/dev/urandom` direto, com
+/// `read` em laço, e falha alto se não vierem todos os bytes.
+fn preencher_urandom(destino: &mut [u8]) {
     let mut arquivo = std::fs::File::open("/dev/urandom")
         .expect("CSPRNG do sistema indisponível: /dev/urandom não abriu");
     let mut lidos = 0usize;
-    while lidos < 32 {
-        match arquivo.read(&mut bits[lidos..]) {
+    while lidos < destino.len() {
+        match arquivo.read(&mut destino[lidos..]) {
             Ok(0) => panic!("CSPRNG do sistema devolveu zero bytes"),
             Ok(n) => lidos += n,
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
             Err(e) => panic!("CSPRNG do sistema falhou: {e}"),
         }
     }
-    bits
 }
 
 /// 256 bits vindos de um texto de 0/1 (a moeda do TUI ou `--entropia`).
-/// Aceita só `0` e `1`, exige exatamente 256.
+/// Aceita só `0` e `1`, exige exatamente 256. Não há cópia intermediária do
+/// texto: os bits vão direto para o `Segredo`.
 pub fn de_bits(texto: &str) -> Result<Segredo<[u8; 32]>, String> {
-    let limpo: Vec<char> = texto.chars().filter(|c| !c.is_whitespace()).collect();
-    if limpo.len() != 256 {
+    let total = texto.chars().filter(|c| !c.is_whitespace()).count();
+    if total != 256 {
         return Err(format!(
-            "são necessários exatamente 256 bits; vieram {}",
-            limpo.len()
+            "são necessários exatamente 256 bits; vieram {total}"
         ));
     }
     let mut bits: Segredo<[u8; 32]> = Segredo::novo([0u8; 32]);
-    for (i, c) in limpo.iter().enumerate() {
+    for (i, c) in texto.chars().filter(|c| !c.is_whitespace()).enumerate() {
         let valor = match c {
             '0' => 0u8,
             '1' => 1u8,
