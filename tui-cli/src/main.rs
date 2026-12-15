@@ -51,8 +51,10 @@ entropia, as privadas e as públicas.
 Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba:
 `Enter` (ou o clique numa entrada) leva o foco do menu para a lista e `Esc`
 devolve o foco ao menu (ou fecha a lista, quando ela está à vista e sem
-foco); as setas ◄/► não entram nem saem dela. `Enter` na revisão assina; o
-PSBT assinado é gravado na mesma pasta, com `assinado-` no nome.
+foco); as setas ◄/► não entram nem saem dela. Na lista, ↑/↓ também alcançam o
+`voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar` e `cancelar` e `Enter`
+aciona o botão em foco. O PSBT assinado é gravado na mesma pasta, com
+`assinado-` no nome.
 Nada é gravado no sistema: a sessão é amnésica.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
@@ -407,8 +409,20 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         Tecla::Caractere('c') if mods.ctrl => return true,
-        Tecla::Tab | Tecla::Baixo => estado.mover_foco_menu(1),
-        Tecla::BackTab | Tecla::Cima => estado.mover_foco_menu(-1),
+        Tecla::Tab | Tecla::Baixo => {
+            if estado.em_revisao() {
+                estado.mover_foco_revisao(1);
+            } else {
+                estado.mover_foco_menu(1);
+            }
+        }
+        Tecla::BackTab | Tecla::Cima => {
+            if estado.em_revisao() {
+                estado.mover_foco_revisao(-1);
+            } else {
+                estado.mover_foco_menu(-1);
+            }
+        }
         Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
         Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
         Tecla::Caractere('3') => executar(estado, Acao::Sair),
@@ -421,7 +435,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 Contexto::Sair => executar(estado, Acao::Sair),
                 Contexto::ListaSemFoco => estado.entrar_na_lista(),
                 Contexto::Revisao | Contexto::RevisaoSemAssinar => {
-                    executar(estado, Acao::AssinarPsbt);
+                    estado.ativar_foco_revisao();
                 }
                 Contexto::Assinar => estado.abrir_lista(),
                 _ => {}

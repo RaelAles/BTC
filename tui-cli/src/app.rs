@@ -81,6 +81,26 @@ pub enum Contexto {
     Assinar,
 }
 
+/// Ações do resumo do PSBT na ordem das setas e do Tab. O foco do teclado
+/// percorre os botões como nas demais telas; o atalho (Enter/Esc) continua
+/// valendo como caminho direto.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AcaoRevisao {
+    Assinar,
+    Cancelar,
+}
+
+impl AcaoRevisao {
+    pub const TODAS: [AcaoRevisao; 2] = [AcaoRevisao::Assinar, AcaoRevisao::Cancelar];
+
+    pub fn indice(self) -> usize {
+        AcaoRevisao::TODAS
+            .iter()
+            .position(|a| *a == self)
+            .unwrap_or(0)
+    }
+}
+
 /// Chave aberta nesta sessão: frase, impressão digital e as quatro contas.
 pub struct Chave {
     pub frase: Zeroizing<String>,
@@ -969,6 +989,12 @@ pub struct App {
     pub assinado_em: Option<PathBuf>,
     /// Caminho do PSBT importado, para o nome do assinado e a pasta.
     pub psbt_caminho: Option<PathBuf>,
+    /// Ação em foco na revisão do PSBT (assinar ou cancelar). O estado só
+    /// vale enquanto a revisão está na tela; o padrão é `Assinar`, para o
+    /// Enter continuar assinando sem precisar descer até o botão.
+    pub foco_revisao: AcaoRevisao,
+    /// O `voltar` da lista está em foco, depois da última entrada.
+    pub foco_lista_voltar: bool,
     /// Última posição do ponteiro (coluna, linha), quando o terminal informa
     /// o movimento do mouse. O desenho acende o alvo que o clique acertaria
     /// (VG-EFE-08); sai do mesmo `Mapa`, para hover e clique coincidirem.
@@ -1008,6 +1034,8 @@ impl App {
             assinado: None,
             assinado_em: None,
             psbt_caminho: None,
+            foco_revisao: AcaoRevisao::Assinar,
+            foco_lista_voltar: false,
             ponteiro: None,
         }
     }
@@ -1119,6 +1147,7 @@ impl App {
     /// ou com o clique numa entrada. Com revisão (ou assinado) por baixo, a
     /// lista fecha e a revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
+        self.foco_lista_voltar = false;
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
             return;
@@ -1146,9 +1175,71 @@ impl App {
         self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco())
     }
 
+    /// Ações do resumo do PSBT que respondem ao teclado nesta revisão. O
+    /// PSBT já assinado antes da sessão só oferece cancelar; depois de
+    /// assinar aqui não há botão no resumo.
+    pub fn acoes_revisao(&self) -> &'static [AcaoRevisao] {
+        if self.assinado.is_some() {
+            &[]
+        } else if self.analise.as_ref().is_some_and(|a| a.ja_assinado) {
+            &[AcaoRevisao::Cancelar]
+        } else if self.analise.is_some() {
+            &[AcaoRevisao::Assinar, AcaoRevisao::Cancelar]
+        } else {
+            &[]
+        }
+    }
+
+    /// Ação em foco na revisão, caindo na primeira disponível quando o
+    /// estado mudou (por exemplo, ao assinar).
+    pub fn foco_revisao_em_vigor(&self) -> Option<AcaoRevisao> {
+        let acoes = self.acoes_revisao();
+        if acoes.contains(&self.foco_revisao) {
+            Some(self.foco_revisao)
+        } else {
+            acoes.first().copied()
+        }
+    }
+
+    /// O botão `acao` está em foco na revisão?
+    pub fn revisao_em_foco(&self, acao: AcaoRevisao) -> bool {
+        self.foco_revisao_em_vigor() == Some(acao)
+    }
+
+    /// ▲▼/Tab: percorre os botões da revisão, circulando.
+    pub fn mover_foco_revisao(&mut self, delta: isize) {
+        let acoes = self.acoes_revisao();
+        let Some(atual) = self.foco_revisao_em_vigor() else {
+            return;
+        };
+        let total = acoes.len() as isize;
+        let i = (atual.indice() as isize + delta).rem_euclid(total) as usize;
+        self.foco_revisao = acoes[i];
+    }
+
+    /// Enter na revisão: aciona o botão em foco. Sem botões (resumo do
+    /// assinado), não faz nada.
+    pub fn ativar_foco_revisao(&mut self) {
+        match self.foco_revisao_em_vigor() {
+            Some(AcaoRevisao::Assinar) => {
+                if let Err(e) = self.assinar_psbt() {
+                    self.aviso = Some(e);
+                }
+            }
+            Some(AcaoRevisao::Cancelar) => self.cancelar_analise(),
+            None => {}
+        }
+    }
+
+    /// O `voltar` da lista está em foco? Ele vem depois da última entrada.
+    pub fn lista_no_voltar(&self) -> bool {
+        self.foco_lista_voltar
+    }
+
     /// Enter na aba Assinar, ou clique numa entrada da lista: o foco entra
     /// na lista e o `►` e o `VOLTAR` aparecem.
     pub fn entrar_na_lista(&mut self) {
+        self.foco_lista_voltar = false;
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.focar();
         }
@@ -1158,6 +1249,7 @@ impl App {
     /// revisão (ou o assinado) nunca coexiste com ela — `preparar_lista`
     /// fecha o seletor nesse caso, então quem responde ali é a revisão.
     pub fn sair_da_lista(&mut self) {
+        self.foco_lista_voltar = false;
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.desfocar();
         }
@@ -1173,7 +1265,7 @@ impl App {
         let disponivel = altura as usize;
         let max = (sel.entradas.len() as u16).saturating_sub(altura) as usize;
         let mut inicio = self.rolagem.get().min(max as u16) as usize;
-        if sel.em_foco() {
+        if sel.em_foco() && !self.foco_lista_voltar {
             if sel.cursor < inicio {
                 inicio = sel.cursor;
             } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
@@ -1233,7 +1325,7 @@ impl App {
         self.rolar(direcao * passo);
         let visivel = self.rolagem_altura.get() as usize;
         let inicio = self.rolagem.get() as usize;
-        if visivel > 0 {
+        if visivel > 0 && !self.foco_lista_voltar {
             if let Some(sel) = self.seletor.as_mut() {
                 if sel.cursor < inicio {
                     sel.cursor = inicio;
@@ -1730,14 +1822,35 @@ impl App {
     }
 
     pub fn mover_seletor(&mut self, delta: isize) {
-        if let Some(s) = self.seletor.as_mut() {
-            s.mover(delta);
+        let Some(s) = self.seletor.as_mut() else {
+            return;
+        };
+        let total = s.entradas.len();
+        if self.foco_lista_voltar {
+            if delta < 0 && total > 0 {
+                self.foco_lista_voltar = false;
+                s.cursor = total - 1;
+            }
+            return;
         }
+        if total == 0 {
+            self.foco_lista_voltar = true;
+            return;
+        }
+        if delta > 0 && s.cursor + 1 >= total {
+            self.foco_lista_voltar = true;
+            return;
+        }
+        s.mover(delta);
     }
 
     /// Abre a pasta ou lê o arquivo selecionado. Devolve o erro para a própria
     /// tela do seletor, para o operador escolher outro arquivo.
     pub fn escolher_no_seletor(&mut self) {
+        if self.foco_lista_voltar {
+            self.sair_da_lista();
+            return;
+        }
         let Some(s) = self.seletor.as_mut() else {
             return;
         };
@@ -1771,6 +1884,12 @@ impl App {
         /* A revisão e a lista não coexistem: ao abrir o PSBT, a lista sai da
         tela para o desenho não esconder a revisão. */
         self.seletor = None;
+        self.foco_lista_voltar = false;
+        self.foco_revisao = if analise.ja_assinado {
+            AcaoRevisao::Cancelar
+        } else {
+            AcaoRevisao::Assinar
+        };
         self.analise = Some(analise);
         self.assinado = None;
         self.assinado_em = None;
@@ -1793,6 +1912,7 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.aviso = None;
+        self.foco_revisao = AcaoRevisao::Assinar;
         self.seletor = Some(Seletor::novo(dir));
         /* A lista volta no arquivo revisado, não no topo da pasta. */
         if let (Some(caminho), Some(seletor)) = (caminho.as_ref(), self.seletor.as_mut()) {
@@ -1847,6 +1967,7 @@ impl App {
             .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display()))?;
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
+        self.foco_revisao = AcaoRevisao::Cancelar;
         self.aviso = None;
         Ok(())
     }
