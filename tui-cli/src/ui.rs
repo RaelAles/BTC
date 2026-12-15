@@ -2138,24 +2138,17 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 
     if let Some(a) = &app.analise {
         let mut linhas = Vec::new();
-        let nome = app
-            .psbt_caminho
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "—".to_string());
-        linhas.push(linha_rotulo("arquivo", nome, t));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
         linhas.push(Line::from(""));
-        /* Entradas: de onde vem o dinheiro. O BIP do script entra em --dim,
-        como metadado; o valor leva o `+` do que entra, e o endereço fica na
-        linha de baixo, com uma linha em branco depois do par. */
+        /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra,
+        e o endereço fica na linha de baixo, com uma linha em branco depois
+        do par. */
         for e in &a.entradas {
-            let mut valor = vec![
-                Span::styled(format!("{:<10}", "entrada"), Style::new().fg(t.dim)),
-                Span::styled(format!("{:<12}", e.tipo.bip()), Style::new().fg(t.dim)),
-            ];
+            let mut valor = vec![Span::styled(
+                format!("{:<10}", "entrada"),
+                Style::new().fg(t.dim),
+            )];
             valor.extend(valor_com_sinal(e.valor, true, t));
             linhas.push(Line::from(valor));
             linhas.push(Line::from(vec![
@@ -2169,7 +2162,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             let entra = s.destino == crate::psbt::Destino::Troco;
             let (rotulo, cor) = match s.destino {
                 crate::psbt::Destino::Troco => ("troco", t.support),
-                _ => ("saída", t.dim),
+                _ => ("saída", t.error),
             };
             let mut valor = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor))];
             valor.extend(valor_com_sinal(s.valor, entra, t));
@@ -2206,6 +2199,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             format!("{}{} vB", if a.vsize_estimado { "~" } else { "" }, a.vsize),
             t,
         ));
+        linhas.push(Line::from(""));
         linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
         let seqs = a
             .sequencias
@@ -2221,6 +2215,14 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             seq.push(Span::styled("  [ rbf ]", Style::new().fg(t.warning)));
         }
         linhas.push(Line::from(seq));
+        linhas.push(Line::from(""));
+        let nome = app
+            .psbt_caminho
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "—".to_string());
+        linhas.push(linha_rotulo("arquivo", nome, t));
         if a.ja_assinado {
             linhas.push(Line::from(""));
             linhas.push(Line::from(vec![
