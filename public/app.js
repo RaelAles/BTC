@@ -217,6 +217,10 @@
     ["saída","sent","salida","sortie","uscita","Ausgabe","uitgaand","sortida","saída"],
     ["troco","change","cambio","monnaie","resto","Wechselgeld","wisselgeld","canvi","troco"],
     ["endereço","address","dirección","adresse","indirizzo","Adresse","adres","adreça","enderezo"],
+    ["entrada","input","entrada","entrée","input","Eingang","invoer","entrada","entrada"],
+    ["sequência","sequence","secuencia","séquence","sequenza","Sequenz","sequentie","seqüència","secuencia"],
+    ["locktime","locktime","locktime","locktime","locktime","locktime","locktime","locktime","locktime"],
+    ["[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]","[ rbf ]"],
     ["endereços","addresses","direcciones","adresses","indirizzi","Adressen","adressen","adreces","enderezos"],
     ["endereços do histórico","history addresses","direcciones del historial","adresses de l'historique","indirizzi della cronologia","Adressen des Verlaufs","adressen van de geschiedenis","adreces de l'historial","enderezos do historial"],
     ["taxa","fee","comisión","frais","commissione","Gebühr","kosten","comissió","comisión"],
@@ -2435,65 +2439,83 @@
     renderAmountInput();
   }
 
+  /* Nome do arquivo que o botão baixar grava, mostrado na linha arquivo. */
+  function psbtFileName(txid) {
+    return 'psbt-' + String(txid || 'psbt').slice(0, 8) + '.psbt';
+  }
+
   /* Os detalhes do PSBT usam o mesmo desenho de leitura do "receber":
      uma tabela de rótulo e valor. O resumo é o que o SERVIDOR diz ter
      montado: o navegador não lê o base64, então esta tabela é conveniência,
-     não prova. O pagamento e o troco aparecem em par — valor e endereço —,
-     para comparar com o formulário agora e com a revisão do Cofre BTC
-     antes de assinar; uma divergência entre o que foi montado e o que está
-     digitado vira aviso (o caso clássico é o coordenador trocar o endereço
-     de destino). */
+     não prova. A ordem segue a janela do PSBT no tui-cli: arquivo, txid,
+     sequência, locktime, entradas, saídas/troco e taxa. O pagamento e o
+     troco aparecem em par — valor e endereço —, para comparar com o
+     formulário agora e com a revisão do Cofre BTC antes de assinar; uma
+     divergência entre o que foi montado e o que está digitado vira aviso (o
+     caso clássico é o coordenador trocar o endereço de destino). */
   function renderSendMeta(j) {
-    var values = {
-      '#send-meta-txid': j.txid,
-      '#send-meta-vsize': '~' + fmtInt(j.vsize) + ' vB'
-    };
-    Object.keys(values).forEach(function (sel) {
-      var el = $(sel);
-      if (el) el.textContent = values[sel];
-    });
-    /* A marcação de valor do sistema (VG-COR-16) fica só nas linhas de valor,
-       com o sinal no texto e a cor reforçando: o que sai leva `-`, o que volta
-       leva `+`. Cada valor leva também, depois do separador `|`, a fatia que
-       representa do saldo da conta (`sharePct`), em --dim: a mesma base para
-       as três linhas, para a tabela ler como um recorte do saldo. A taxa
-       sobre o valor enviado é outra pergunta e fica só na linha de taxa.
-       A taxa aparece sem o pó, que vem logo abaixo com `-`: a soma das duas é
-       o que o PSBT paga (`fee_sats`). */
-    var outValue = $('#send-meta-out-value');
-    if (outValue) outValue.innerHTML = j.recipient ? signedBtcShare(j.recipient.value, 'out') : '';
-    /* O destino externo leva o marcador no próprio endereço, no mesmo tom do
-       "[ atenção ]" do Cofre BTC; o destino da própria carteira
-       (`recebimento`) e o troco seguem como texto puro. */
-    var outAddress = $('#send-meta-out-address');
-    if (outAddress) {
-      var external = !!j.recipient && (j.outputs || []).some(function (out) {
-        return out.address === j.recipient.address && out.own === 'externo';
+    var file = $('#send-meta-file');
+    if (file) file.textContent = psbtFileName(j.txid);
+    var txidEl = $('#send-meta-txid');
+    if (txidEl) txidEl.textContent = j.txid;
+    var sequences = Array.isArray(j.sequences) && j.sequences.length
+      ? j.sequences
+      : [j.rbf ? 0xfffffffd : 0xffffffff];
+    var seqText = sequences.map(function (s) {
+      return '0x' + (Number(s) >>> 0).toString(16).padStart(8, '0');
+    }).join(' ');
+    if (j.rbf) seqText += ' ' + t('[ rbf ]');
+    var seqEl = $('#send-meta-sequence');
+    if (seqEl) seqEl.textContent = seqText;
+    var lockEl = $('#send-meta-locktime');
+    if (lockEl) lockEl.textContent = String(Number(j.locktime) >>> 0);
+
+    /* As linhas de entrada e de saída são montadas na ordem da transação e
+       inseridas antes da taxa, como no resumo do transmitir. A marcação de
+       valor do sistema (VG-COR-16) fica só nas linhas de valor, com o sinal
+       no texto e a cor reforçando: o que sai leva `-`, o que volta leva `+`.
+       Cada valor leva também, depois do separador `|`, a fatia que representa
+       do saldo da conta (`sharePct`), em --dim. */
+    var metaBody = $('#send-meta tbody');
+    var feeRow = $('#send-meta-fee-row');
+    if (metaBody && feeRow) {
+      Array.prototype.forEach.call(
+        metaBody.querySelectorAll('tr[data-send-row]'),
+        function (tr) { metaBody.removeChild(tr); }
+      );
+      (j.inputs || []).forEach(function (inp) {
+        var value = metaRow(t('entrada'));
+        value.td.innerHTML = signedBtcShare(inp.value, 'in');
+        value.tr.setAttribute('data-send-row', '');
+        metaBody.insertBefore(value.tr, feeRow);
+        var address = metaRow(t('endereço'), true);
+        address.td.textContent = inp.address || '—';
+        address.tr.setAttribute('data-send-row', '');
+        metaBody.insertBefore(address.tr, feeRow);
       });
-      outAddress.textContent = j.recipient ? j.recipient.address : '';
-      if (external) {
-        outAddress.appendChild(document.createTextNode(' '));
-        var externalMark = document.createElement('span');
-        externalMark.className = 'review-external';
-        externalMark.textContent = t('[ externo ]');
-        outAddress.appendChild(externalMark);
-      }
+      (j.outputs || []).forEach(function (out) {
+        var change = out.own === 'troco';
+        var value = metaRow(t(change ? 'troco' : 'saída'));
+        value.td.innerHTML = signedBtcShare(out.value, change ? 'in' : 'out');
+        value.tr.setAttribute('data-send-row', '');
+        metaBody.insertBefore(value.tr, feeRow);
+        /* O destino externo leva o marcador no próprio endereço, no mesmo tom
+           do "[ atenção ]" do Cofre BTC; o destino da própria carteira
+           (`recebimento`) e o troco seguem como texto puro. */
+        var address = metaRow(t(change ? 'endereço' : 'destino'), true);
+        if (out.own === 'externo') {
+          address.td.innerHTML = esc(out.address || '—') +
+            ' <span class="review-external">' + t('[ externo ]') + '</span>';
+        } else {
+          address.td.textContent = out.address || '—';
+        }
+        address.tr.setAttribute('data-send-row', '');
+        metaBody.insertBefore(address.tr, feeRow);
+      });
     }
-    var changeValue = $('#send-meta-change-value');
-    if (changeValue) changeValue.innerHTML = j.change ? signedBtcShare(j.change.value, 'in') : '';
-    var changeAddress = $('#send-meta-change-address');
-    if (changeAddress) changeAddress.textContent = j.change ? j.change.address : '';
-    [$('#send-meta-change-value-row'), $('#send-meta-change-address-row')]
-      .forEach(function (row) { if (row) row.hidden = !j.change; });
-    /* O pó é a parte do resto que não virou troco e a transação soma à taxa:
-       a linha `taxa` mostra a tarifa sem ele e a linha seguinte o desconta. */
-    var dust = Number(j.dust_sats) || 0;
+    /* A taxa é a efetiva da transação montada, já com o pó somado. */
     var fee = $('#send-meta-fee');
-    if (fee) fee.innerHTML = signedBtcShare((Number(j.fee_sats) || 0) - dust, 'out');
-    var dustRow = $('#send-meta-dust-row');
-    if (dustRow) dustRow.hidden = !(dust > 0);
-    var dustCell = $('#send-meta-dust');
-    if (dustCell) dustCell.innerHTML = dust > 0 ? signedBtcShare(dust, 'out') : '';
+    if (fee) fee.innerHTML = signedBtcShare(Number(j.fee_sats) || 0, 'out');
 
     /* Divergência entre o PSBT e o formulário. Não é prova de nada (o
        servidor pode mentir igual nos dois), mas pega troca acidental, bug e
@@ -2670,8 +2692,7 @@
     /* Só confirma a reserva depois que o arquivo saiu: se o download falhar,
        o retrato continua sendo uma prévia e a reserva pode ser devolvida. */
     try {
-      downloadPsbtText(state.psbt.psbt,
-        'psbt-' + String(state.psbt.txid || 'psbt').slice(0, 8) + '.psbt');
+      downloadPsbtText(state.psbt.psbt, psbtFileName(state.psbt.txid));
     } catch (e) {
       setSendStatus('error', errSpec(e));
       return;
@@ -2749,7 +2770,7 @@
   /* Linha do resumo do transmitir, no desenho do resumo do PSBT: rótulo na
      coluna e valor na outra. `groupEnd` fecha o par, abrindo o vão do
      próximo. */
-  function broadcastMetaRow(label, groupEnd) {
+  function metaRow(label, groupEnd) {
     var tr = document.createElement('tr');
     if (groupEnd) tr.className = 'group-end';
     var th = document.createElement('th');
@@ -2782,13 +2803,13 @@
       );
       (j.outputs || []).forEach(function (out) {
         var change = out.own === 'troco';
-        var value = broadcastMetaRow(t(change ? 'troco' : 'saída'));
+        var value = metaRow(t(change ? 'troco' : 'saída'));
         value.td.innerHTML = signedBtcShare(out.value, change ? 'in' : 'out');
         value.tr.setAttribute('data-broadcast-output', '');
         metaBody.insertBefore(value.tr, feeRow);
         /* O destino externo leva o marcador no próprio endereço, no tom do
            "[ atenção ]"; as saídas da carteira seguem como texto puro. */
-        var address = broadcastMetaRow(t(change ? 'endereço' : 'destino'), true);
+        var address = metaRow(t(change ? 'endereço' : 'destino'), true);
         if (out.own === 'externo') {
           address.td.innerHTML = esc(out.address || '—') +
             ' <span class="review-external">' + t('[ externo ]') + '</span>';

@@ -2137,16 +2137,30 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 
     if let Some(a) = &app.analise {
         let mut linhas = Vec::new();
+        let nome = app
+            .psbt_caminho
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| "—".to_string());
+        linhas.push(linha_rotulo("arquivo", nome, t));
         let txid = format!("{}{}", if a.txid_estimado { "~" } else { "" }, a.txid);
         linhas.push(linha_rotulo("txid", txid, t));
-        let versao_psbt = a
-            .psbt
-            .globais
-            .simples(0xfb)
-            .and_then(|v| <[u8; 4]>::try_from(v).ok())
-            .map(u32::from_le_bytes)
-            .unwrap_or(0);
-        linhas.push(linha_rotulo("psbt", format!("v{versao_psbt}"), t));
+        let seqs = a
+            .sequencias
+            .iter()
+            .map(|s| format!("0x{s:08x}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut seq = vec![
+            Span::styled(format!("{:<10}", "sequência"), Style::new().fg(t.dim)),
+            Span::styled(seqs, Style::new().fg(t.fg)),
+        ];
+        if a.rbf {
+            seq.push(Span::styled("  [ rbf ]", Style::new().fg(t.warning)));
+        }
+        linhas.push(Line::from(seq));
+        linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
         linhas.push(Line::from(""));
         /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra
         e o endereço vem na mesma linha, depois do separador. */
@@ -2198,30 +2212,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             ));
         }
         linhas.push(Line::from(taxa));
-        linhas.push(Line::from(""));
-        linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
-        let seqs = a
-            .sequencias
-            .iter()
-            .map(|s| format!("0x{s:08x}"))
-            .collect::<Vec<_>>()
-            .join(" ");
-        let mut seq = vec![
-            Span::styled(format!("{:<10}", "sequência"), Style::new().fg(t.dim)),
-            Span::styled(seqs, Style::new().fg(t.fg)),
-        ];
-        if a.rbf {
-            seq.push(Span::styled("  [ rbf ]", Style::new().fg(t.warning)));
-        }
-        linhas.push(Line::from(seq));
-        linhas.push(Line::from(""));
-        let nome = app
-            .psbt_caminho
-            .as_ref()
-            .and_then(|p| p.file_name())
-            .map(|n| n.to_string_lossy().to_string())
-            .unwrap_or_else(|| "—".to_string());
-        linhas.push(linha_rotulo("arquivo", nome, t));
         if a.ja_assinado {
             linhas.push(Line::from(""));
             linhas.push(Line::from(vec![

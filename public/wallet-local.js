@@ -3617,12 +3617,14 @@ async function preparePsbt({
   const feeAtRate = feeSats(rateKvb, pick.vsize);
   const tx = built.tx;
   const locktime = tx.locktime >>> 0;
-  const rbf = tx.inputs.some(inp => (inp.sequence >>> 0) < 0xfffffffe);
+  const sequences = tx.inputs.map(inp => inp.sequence >>> 0);
+  const rbf = sequences.some(seq => seq < 0xfffffffe);
   return {
     psbt: built.base64,
     txid: built.txid,
     vsize: built.vsize,
     locktime,
+    sequences,
     rbf,
     fee_sats: pick.fee,
     fee_sats_at_rate: feeAtRate,
