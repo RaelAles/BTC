@@ -2934,6 +2934,11 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         tudo(&terminal).contains("[ esc ] cancelar"),
         "o Esc descarta o carregamento e devolve a lista"
     );
+    let (_, area_assinar) = mapa.abas[1];
+    assert!(
+        !texto(&terminal, area_assinar).contains('►'),
+        "o resumo do PSBT tira o ► da aba Assinar"
+    );
 
     app.assinar_psbt().expect("assinatura");
     let assinado_em = app.assinado_em.as_ref().expect("caminho do assinado");
@@ -2974,6 +2979,11 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(
         !tudo(&terminal).contains("[ esc ] cancelar"),
         "o assinado não fala mais em cancelar"
+    );
+    let (_, area_assinar) = mapa.abas[1];
+    assert!(
+        !texto(&terminal, area_assinar).contains('►'),
+        "a confirmação do assinado tira o ► da aba Assinar"
     );
     fs::remove_dir_all(dir).expect("limpeza");
 }
