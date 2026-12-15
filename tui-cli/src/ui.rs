@@ -21,7 +21,8 @@
 //! tela é o que o clique acerta.
 
 use crate::app::{
-    Aba, App, CampoImportacao, CampoPassfrase, Contexto, Fonte, Tela, LANCAMENTOS, PALAVRAS,
+    Aba, AcaoRevisao, App, CampoImportacao, CampoPassfrase, Contexto, Fonte, Tela, LANCAMENTOS,
+    PALAVRAS,
 };
 use crate::nucleo::bip39::Idioma;
 use crate::tela::{
@@ -1062,18 +1063,33 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
 }
 
 /// Rótulo de ação: caixa alta em `--accent`, sem preenchimento, com o atalho
-/// como metadado em colchetes ao lado. Devolve o retângulo do rótulo.
-fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, atalho: &str, t: &Tema) -> Rect {
+/// como metadado em colchetes ao lado. Quando o foco do teclado passa por
+/// ele, o `►` ocupa a coluna reservada à esquerda e o rótulo vai para
+/// `--support`, como nos demais itens selecionáveis. Devolve o retângulo do
+/// rótulo.
+fn acao(
+    f: &mut Frame,
+    area: Rect,
+    y: u16,
+    rotulo: &str,
+    atalho: &str,
+    focado: bool,
+    t: &Tema,
+) -> Rect {
     let texto = rotulo.to_uppercase();
-    let largura = (texto.chars().count() as u16).min(area.width);
+    let disponivel = area.width.saturating_sub(2);
+    let largura = (texto.chars().count() as u16).min(disponivel);
+    let cor = if focado { t.support } else { t.accent };
+    let marcador = if focado { "► " } else { "  " };
     f.render_widget(
         Paragraph::new(Line::from(vec![
-            Span::styled(texto, Style::new().fg(t.accent)),
+            Span::styled(marcador, Style::new().fg(t.support)),
+            Span::styled(texto, Style::new().fg(cor)),
             Span::styled(format!("  [ {atalho} ]"), Style::new().fg(t.dim)),
         ])),
         Rect::new(area.x, y, area.width, 1),
     );
-    Rect::new(area.x, y, largura, 1)
+    Rect::new(area.x + 2, y, largura, 1)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
@@ -2015,7 +2031,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
         .take(disponivel)
     {
         let y = inicio_lista + (i - inicio) as u16;
-        let (cor, marcador) = if em_foco && i == sel.cursor {
+        let (cor, marcador) = if em_foco && !app.lista_no_voltar() && i == sel.cursor {
             (t.support, "►")
         } else {
             (t.accent, " ")
@@ -2063,7 +2079,15 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     if em_foco {
         acoes.push((
             Acao::SairDaLista,
-            acao(f, area, y_voltar, "voltar", "esc", t),
+            acao(
+                f,
+                area,
+                y_voltar,
+                "voltar",
+                "esc",
+                app.lista_no_voltar(),
+                t,
+            ),
         ));
     }
     acoes
@@ -2235,16 +2259,40 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         if !a.ja_assinado {
             acoes.push((
                 Acao::AssinarPsbt,
-                acao(f, area, y_acoes, "assinar", "enter", t),
+                acao(
+                    f,
+                    area,
+                    y_acoes,
+                    "assinar",
+                    "enter",
+                    app.revisao_em_foco(AcaoRevisao::Assinar),
+                    t,
+                ),
             ));
             acoes.push((
                 Acao::CancelarAnalise,
-                acao(f, area, y_acoes + 1, "cancelar", "esc", t),
+                acao(
+                    f,
+                    area,
+                    y_acoes + 1,
+                    "cancelar",
+                    "esc",
+                    app.revisao_em_foco(AcaoRevisao::Cancelar),
+                    t,
+                ),
             ));
         } else {
             acoes.push((
                 Acao::CancelarAnalise,
-                acao(f, area, y_acoes, "cancelar", "esc", t),
+                acao(
+                    f,
+                    area,
+                    y_acoes,
+                    "cancelar",
+                    "esc",
+                    app.revisao_em_foco(AcaoRevisao::Cancelar),
+                    t,
+                ),
             ));
         }
         return acoes;
