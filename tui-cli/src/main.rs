@@ -6,7 +6,7 @@
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
 //! contra o Cofre (`npm run check:tui`).
 
-use cofre_tui::app::{Aba, App, Contexto, Fonte};
+use cofre_tui::app::{Aba, App, Coleta, Contexto, Fonte};
 use cofre_tui::nucleo::bip39::{self, Idioma};
 use cofre_tui::nucleo::contas;
 use cofre_tui::nucleo::entropia;
@@ -526,19 +526,30 @@ fn concluir_coleta(estado: &mut App) {
     let Some(coleta) = estado.tomar_coleta() else {
         return;
     };
-    let bits: Segredo<[u8; 32]> = match coleta.fonte {
-        Fonte::Dado => match entropia::de_rolagens(&coleta.rolagens[..coleta.n]) {
+    /* Campos movidos, não copiados: os bits da moeda passam ao `Segredo` sem
+    deixar cópia na pilha, e o que sobra na `Coleta` é zerado ao cair. */
+    let Coleta {
+        fonte,
+        idioma,
+        bits: bits_moeda,
+        rolagens,
+        n,
+        ..
+    } = coleta;
+    let bits: Segredo<[u8; 32]> = match fonte {
+        Fonte::Dado => match entropia::de_rolagens(&rolagens[..n]) {
             Ok(bits) => bits,
             Err(msg) => {
                 estado.aviso = Some(msg);
                 return;
             }
         },
-        _ => Segredo::novo(*coleta.bits),
+        Fonte::Moeda => bits_moeda,
+        Fonte::Automatico => return,
     };
-    match bip39::entropia_para_frase(bits.as_ref(), coleta.idioma) {
+    match bip39::entropia_para_frase(bits.as_ref(), idioma) {
         Some(frase) => {
-            estado.abrir_passfrase(Segredo::novo(frase), coleta.idioma, coleta.fonte);
+            estado.abrir_passfrase(Segredo::novo(frase), idioma, fonte);
         }
         None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
     }
