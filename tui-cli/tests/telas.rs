@@ -2911,6 +2911,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(corpo.contains("teste.psbt"), "o arquivo importado aparece");
     assert!(corpo.contains("saída"), "a saída é revisada");
     assert!(corpo.contains("[ externo ]"), "destino externo marcado");
+    assert!(
+        posicao_de(&terminal, conteudo(), "[ externo ]").is_some(),
+        "a legenda externa fica na linha da saída"
+    );
     assert!(corpo.contains("taxa"), "taxa revisada");
     assert!(corpo.contains("vsize"), "vsize revisado");
     assert!(
@@ -3010,12 +3014,12 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         "o valor aparece sem sats nem a legenda BTC:\n{corpo}"
     );
     assert!(
-        !linhas[entrada + 1].trim().is_empty(),
-        "o endereço vem logo abaixo do valor:\n{corpo}"
+        linhas[entrada].contains("+0.00200000 · "),
+        "valor e endereço na mesma linha, com separador:\n{corpo}"
     );
     assert!(
-        linhas[entrada + 2].trim().is_empty(),
-        "uma linha de espaço depois do endereço da entrada:\n{corpo}"
+        !linhas[entrada + 1].trim().is_empty(),
+        "sem linha em branco depois da entrada:\n{corpo}"
     );
 
     let saida = linhas
@@ -3023,24 +3027,24 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         .position(|l| l.contains("saída"))
         .expect("a saída é revisada");
     assert!(
-        saida > entrada + 2,
+        saida > entrada,
         "as saídas ficam depois das entradas:\n{corpo}"
     );
     assert!(
-        corpo.contains("-0.00100000"),
-        "o pagamento leva `-`:\n{corpo}"
+        corpo.contains("-0.00100000 · "),
+        "o pagamento leva `-`, com separador:\n{corpo}"
     );
     assert!(
-        linhas[saida + 2].trim().is_empty(),
-        "uma linha de espaço depois do endereço da saída:\n{corpo}"
+        !linhas[saida + 1].trim().is_empty(),
+        "sem linha em branco depois da saída:\n{corpo}"
     );
     let troco = linhas
         .iter()
-        .position(|l| l.contains("troco") && l.contains("+0.00090000"))
-        .unwrap_or_else(|| panic!("o troco volta como `+`:\n{corpo}"));
+        .position(|l| l.contains("troco") && l.contains("+0.00090000 · "))
+        .unwrap_or_else(|| panic!("o troco volta como `+`, com separador:\n{corpo}"));
     assert!(
-        linhas[troco + 2].trim().is_empty(),
-        "uma linha de espaço depois do endereço do troco:\n{corpo}"
+        !linhas[troco + 1].trim().is_empty(),
+        "sem linha em branco depois do troco:\n{corpo}"
     );
 
     /* As cores são as do sistema: --success no que entra, --error no que sai. */
@@ -3055,6 +3059,19 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         cor_da_celula(&terminal, menos),
         t.error,
         "a saída usa o vermelho de erro"
+    );
+    let endereco_externo = linhas[saida]
+        .split(" · ")
+        .nth(1)
+        .and_then(|r| r.split("  [ externo ]").next())
+        .expect("endereço externo na linha da saída")
+        .trim();
+    let p_externo =
+        posicao_de(&terminal, conteudo(), endereco_externo).expect("endereço externo na revisão");
+    assert_eq!(
+        cor_da_celula(&terminal, p_externo),
+        t.warning,
+        "o endereço externo usa a cor de aviso, além da legenda"
     );
     let volta = posicao_de(&terminal, conteudo(), "+0.00090000").expect("troco na revisão");
     assert_eq!(
