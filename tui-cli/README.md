@@ -195,7 +195,7 @@ Transportado do CSS para o terminal:
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
-| `.review-readout` / `.data-table` | revisão do PSBT: entrada/endereço (tipo, valor e endereço de cada UTXO), saída/destino, troco/endereço, taxa, vsize, locktime e sequência; uma linha em branco entre um endereço e o próximo bloco |
+| `.review-readout` / `.data-table` | revisão do PSBT: entrada/endereço (tipo, valor e endereço de cada UTXO), saída/destino, troco/endereço, taxa, taxa/vB em sats/vB, locktime e sequência; uma linha em branco entre um endereço e o próximo bloco |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |

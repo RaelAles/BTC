@@ -2916,7 +2916,8 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         "a legenda externa fica na linha da saída"
     );
     assert!(corpo.contains("taxa"), "taxa revisada");
-    assert!(corpo.contains("vsize"), "vsize revisado");
+    assert!(corpo.contains("sats/vB"), "taxa por vB revisada");
+    assert!(!corpo.contains("vsize"), "vsize sai do resumo");
     assert!(
         corpo.contains("sequência"),
         "a sequência autorizada aparece"
@@ -3010,7 +3011,7 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         "o valor que entra leva `+`:\n{corpo}"
     );
     assert!(
-        !corpo.contains(" sat") && !corpo.contains("BTC"),
+        !corpo.contains(" sat ") && !corpo.contains("BTC"),
         "o valor aparece sem sats nem a legenda BTC:\n{corpo}"
     );
     assert!(
