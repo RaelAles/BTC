@@ -404,7 +404,7 @@ fn origens_tap(mapa: &Mapa, campo: u8) -> Vec<Origem> {
         .collect()
 }
 
-fn path_text(indices: &[u32]) -> String {
+pub fn path_text(indices: &[u32]) -> String {
     let mut s = String::from("m");
     for v in indices {
         s.push('/');
