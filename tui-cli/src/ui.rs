@@ -2138,8 +2138,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         return acoes;
     }
 
-    /* Depois de assinar: o resumo é o da transação final e o arquivo está na
-    pasta do PSBT importado. */
+    /* Depois de assinar: só o resultado e o que identifica o arquivo gerado
+    (caminho e txid final). A taxa já foi revisada antes de assinar. */
     if let Some(a) = &app.assinado {
         let mut linhas = vec![
             Line::from(vec![
@@ -2155,7 +2155,6 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
-        linhas.push(linha_valor("taxa", a.fee, false, t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
         return acoes;
     }
