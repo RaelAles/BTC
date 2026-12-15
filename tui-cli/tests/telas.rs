@@ -2973,12 +2973,25 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         !corpo.contains("taxa"),
         "a confirmação não repete a taxa já revisada antes de assinar"
     );
+    let voltar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::CancelarAnalise).then_some(*r))
+        .expect("a tela do assinado tem o botão voltar");
     assert!(
-        !mapa
-            .acoes
-            .iter()
-            .any(|(a, _)| !matches!(a, Acao::Tema | Acao::Sair | Acao::Rolar(_))),
-        "a tela do assinado não tem botão: só o Esc volta à lista"
+        texto(&terminal, voltar).contains("VOLTAR"),
+        "o botão voltar da confirmação"
+    );
+    assert!(
+        texto(&terminal, voltar).contains('►'),
+        "o botão voltar é o item em foco"
+    );
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| !matches!(
+            a,
+            Acao::Tema | Acao::Sair | Acao::Rolar(_) | Acao::CancelarAnalise
+        )),
+        "a tela do assinado só tem o botão voltar"
     );
     assert!(
         !mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
