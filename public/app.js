@@ -2448,8 +2448,10 @@
   /* Os detalhes do PSBT usam o mesmo desenho de leitura do "receber":
      uma tabela de rótulo e valor. O resumo é o que o SERVIDOR diz ter
      montado: o navegador não lê o base64, então esta tabela é conveniência,
-     não prova. A ordem segue a janela do PSBT no tui-cli: arquivo, txid,
-     sequência, locktime, entradas, saídas/troco e taxa. O pagamento e o
+     não prova. A ordem segue a janela do PSBT no tui-cli: arquivo,
+     sequência, locktime, entradas, saídas/troco e taxa. O txid fica fora
+     do resumo sem assinatura: em entrada legada ele ainda é estimado e
+     muda ao assinar; só entra na revisão da transação assinada. O pagamento e o
      troco aparecem em par — valor e endereço —, para comparar com o
      formulário agora e com a revisão do Cofre BTC antes de assinar; uma
      divergência entre o que foi montado e o que está digitado vira aviso (o
@@ -2457,8 +2459,6 @@
   function renderSendMeta(j) {
     var file = $('#send-meta-file');
     if (file) file.textContent = psbtFileName(j.txid);
-    var txidEl = $('#send-meta-txid');
-    if (txidEl) txidEl.textContent = j.txid;
     var sequences = Array.isArray(j.sequences) ? j.sequences : [];
     var seqText = sequences.length
       ? sequences.map(function (s) {
