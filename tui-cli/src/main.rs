@@ -437,6 +437,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 Contexto::Revisao | Contexto::RevisaoSemAssinar => {
                     estado.ativar_foco_revisao();
                 }
+                Contexto::RevisaoAssinada => estado.cancelar_analise(),
                 Contexto::Assinar => estado.abrir_lista(),
                 _ => {}
             }
