@@ -2156,6 +2156,10 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
+        acoes.push((
+            Acao::CancelarAnalise,
+            acao(f, area, y_acoes, "voltar", true, t),
+        ));
         return acoes;
     }
 
