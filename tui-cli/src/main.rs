@@ -32,9 +32,10 @@ shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
   - Gerar: escolha da lista BIP39 (as dez oficiais, com setas e Enter ou
     clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
-    sistema), moeda (cara/coroa, 256 lançamentos) ou dado (1–6, com
-    1 2 3 = 0 e 4 5 6 = 1, 256 lançamentos). Na coleta, as setas percorrem a
-    grade (◄ ► trocam de coluna no dado), `backspace` desfaz o último bit e
+    sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
+    lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
+    dela é a entropia de 256 bits). Na coleta, as setas percorrem a grade
+    (◄ ► trocam de coluna no dado), `backspace` desfaz o último lançamento e
     Esc volta à fonte. Com a frase pronta, a janela da passphrase (opcional)
     vem antes da tela Chave: Enter ou `criar` geram a chave, Esc volta à
     fonte.
@@ -247,8 +248,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
-    bit (o dígito também deixa a seta na face apertada), backspace desfaz e
-    Esc volta à fonte. Aos 256 a frase nasce. */
+    lançamento (o dígito também deixa a seta na face apertada), backspace
+    desfaz e Esc volta à fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
             Tecla::Caractere('c') if mods.ctrl => return true,
@@ -492,7 +493,8 @@ fn escolher_fonte(estado: &mut App, fonte: Fonte) {
     }
 }
 
-/// Registra um lançamento e, aos 256 bits, gera a frase no idioma escolhido.
+/// Registra um lançamento e, aos 256 lançamentos, gera a frase no idioma
+/// escolhido.
 fn registrar_lancamento(estado: &mut App, indice: usize) {
     estado.registrar_lancamento(indice);
     if estado.coleta_completa() {
@@ -516,14 +518,25 @@ fn gerar_automatico(estado: &mut App) {
     }
 }
 
-/// Os 256 lançamentos completos viram frase: a coleta sai do estado (e os
-/// bits são zerados ao fim), a frase é gerada no idioma escolhido e fica à
-/// espera da passphrase.
+/// Os 256 lançamentos completos viram frase: na moeda os bits vão direto ao
+/// BIP39; no dado, a sequência ASCII `1`–`6` passa pelo SHA-256 e o hash de
+/// 32 bytes é a entropia. A coleta sai do estado e os lançamentos são zerados
+/// ao fim; a frase fica à espera da passphrase.
 fn concluir_coleta(estado: &mut App) {
     let Some(coleta) = estado.tomar_coleta() else {
         return;
     };
-    match bip39::entropia_para_frase(coleta.bits.as_ref(), coleta.idioma) {
+    let bits: Segredo<[u8; 32]> = match coleta.fonte {
+        Fonte::Dado => match entropia::de_rolagens(&coleta.rolagens[..coleta.n]) {
+            Ok(bits) => bits,
+            Err(msg) => {
+                estado.aviso = Some(msg);
+                return;
+            }
+        },
+        _ => Segredo::novo(*coleta.bits),
+    };
+    match bip39::entropia_para_frase(bits.as_ref(), coleta.idioma) {
         Some(frase) => {
             estado.abrir_passfrase(Segredo::novo(frase), coleta.idioma, coleta.fonte);
         }

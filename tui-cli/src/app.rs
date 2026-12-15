@@ -502,8 +502,9 @@ impl Importacao {
     }
 }
 
-/// Os 256 bits do keygen, lançados à mão em moeda ou dado. A ordem é a do
-/// `entropia::de_bits`: bit mais significativo primeiro dentro de cada byte.
+/// Os 256 lançamentos manuais do keygen: a moeda vira 256 bits na ordem do
+/// `entropia::de_bits`; o dado, 256 faces `1`–`6` viram uma string ASCII e o
+/// SHA-256 dela é a entropia de 256 bits.
 pub const LANCAMENTOS: usize = 256;
 
 /// Fonte de entropia oferecida depois do idioma.
@@ -548,24 +549,40 @@ impl Fonte {
         }
     }
 
-    /// Bit registrado pelo lançamento `indice`: cara = 0, coroa = 1;
-    /// 1 2 3 = 0, 4 5 6 = 1. Fora da faixa, nada.
+    /// Bit registrado pelo lançamento `indice` na moeda: cara = 0,
+    /// coroa = 1. O dado não registra bit, e sim o dígito da face.
     pub fn bit(self, indice: usize) -> Option<u8> {
         match self {
-            Fonte::Automatico => None,
             Fonte::Moeda if indice < 2 => Some(indice as u8),
-            Fonte::Dado if indice < 6 => Some(u8::from(indice >= 3)),
             _ => None,
         }
     }
+
+    /// Dígito ASCII da face do dado no índice `indice`: 0..5 → `1`..`6`.
+    pub fn digito(self, indice: usize) -> Option<u8> {
+        match self {
+            Fonte::Dado if indice < 6 => Some(b'1' + indice as u8),
+            _ => None,
+        }
+    }
+
+    /// O índice é uma opção válida desta fonte?
+    pub fn opcao_valida(self, indice: usize) -> bool {
+        indice < self.opcoes().len()
+    }
 }
 
-/// Coleta manual: 256 lançamentos que formam os 256 bits do keygen. Os bits
-/// pendentes são zerados no `Zeroizing` ao fechar a tela.
+/// Coleta manual: 256 lançamentos que formam a entropia do keygen. Na moeda,
+/// cada lançamento preenche um bit; no dado, cada face `1`–`6` é guardada como
+/// dígito ASCII para o SHA-256 no fim. Os lançamentos pendentes são zerados
+/// no `Zeroizing` ao fechar a tela.
 pub struct Coleta {
     pub idioma: Language,
     pub fonte: Fonte,
+    /// Bits da moeda (256 lançamentos); no dado fica zerado.
     pub bits: Zeroizing<[u8; 32]>,
+    /// Faces do dado como dígitos ASCII `1`–`6`, na ordem dos lançamentos.
+    pub rolagens: Zeroizing<Vec<u8>>,
     /// Lançamentos registrados (0 a `LANCAMENTOS`).
     pub n: usize,
     /// Opção em foco nesta tela.
@@ -578,6 +595,7 @@ impl Coleta {
             idioma,
             fonte,
             bits: Zeroizing::novo([0u8; 32]),
+            rolagens: Zeroizing::novo(vec![0u8; LANCAMENTOS]),
             n: 0,
             foco: 0,
         }
@@ -616,29 +634,45 @@ impl Coleta {
             .min(linhas)
     }
 
-    /// Registra o lançamento `indice`. Fora da faixa ou com os 256 bits
-    /// completos, nada muda e devolve `false`.
+    /// Registra o lançamento `indice`. Fora da faixa ou com os 256
+    /// lançamentos completos, nada muda e devolve `false`.
     pub fn registrar(&mut self, indice: usize) -> bool {
-        let Some(bit) = self.fonte.bit(indice) else {
-            return false;
-        };
         if self.n >= LANCAMENTOS {
             return false;
         }
-        if bit == 1 {
-            self.bits[self.n / 8] |= 0x80 >> (self.n % 8);
+        match self.fonte {
+            Fonte::Moeda => {
+                let Some(bit) = self.fonte.bit(indice) else {
+                    return false;
+                };
+                if bit == 1 {
+                    self.bits[self.n / 8] |= 0x80 >> (self.n % 8);
+                }
+            }
+            Fonte::Dado => {
+                let Some(digito) = self.fonte.digito(indice) else {
+                    return false;
+                };
+                self.rolagens[self.n] = digito;
+            }
+            Fonte::Automatico => return false,
         }
         self.n += 1;
         true
     }
 
-    /// Desfaz o último lançamento (o bit dele volta a zero).
+    /// Desfaz o último lançamento (o bit da moeda ou a face do dado volta a
+    /// zero).
     pub fn desfazer(&mut self) {
         if self.n == 0 {
             return;
         }
         self.n -= 1;
-        self.bits[self.n / 8] &= !(0x80 >> (self.n % 8));
+        match self.fonte {
+            Fonte::Moeda => self.bits[self.n / 8] &= !(0x80 >> (self.n % 8)),
+            Fonte::Dado => self.rolagens[self.n] = 0,
+            Fonte::Automatico => {}
+        }
     }
 
     pub fn completa(&self) -> bool {
@@ -916,7 +950,7 @@ pub struct App {
     /// Item em foco na tela de fonte: 0 = automático, 1 = moeda, 2 = dado e,
     /// no fim da lista, o voltar.
     pub foco_fonte: usize,
-    /// Coleta manual dos 256 bits aberta (tela no fluxo).
+    /// Coleta manual dos 256 lançamentos aberta (tela no fluxo).
     pub coleta: Option<Coleta>,
     /// Janela da passphrase do keygen aberta (tela no fluxo).
     pub passfrase: Option<Passfrase>,
@@ -1291,7 +1325,7 @@ impl App {
     /// da grade (9 no dado, 3 na moeda) não mexe no foco.
     pub fn focar_lancamento(&mut self, indice: usize) {
         if let Some(coleta) = self.coleta.as_mut() {
-            if coleta.fonte.bit(indice).is_some() {
+            if coleta.fonte.opcao_valida(indice) {
                 coleta.foco = indice;
             }
         }
@@ -2088,21 +2122,30 @@ mod testes {
     }
 
     #[test]
-    fn dado_registra_1_2_3_como_0_e_4_5_6_como_1() {
-        let bits: Vec<Option<u8>> = (0..7).map(|i| Fonte::Dado.bit(i)).collect();
+    fn dado_registra_as_faces_como_digitos_ascii() {
+        let digitos: Vec<Option<u8>> = (0..7).map(|i| Fonte::Dado.digito(i)).collect();
         assert_eq!(
-            bits,
-            vec![Some(0), Some(0), Some(0), Some(1), Some(1), Some(1), None]
+            digitos,
+            vec![
+                Some(b'1'),
+                Some(b'2'),
+                Some(b'3'),
+                Some(b'4'),
+                Some(b'5'),
+                Some(b'6'),
+                None
+            ]
         );
         let mut c = Coleta::nova(Language::English, Fonte::Dado);
         for i in 0..6 {
             assert!(c.registrar(i));
         }
-        assert_eq!(c.bits[0], 0b00011100, "os seis primeiros bits do byte");
+        assert_eq!(&c.rolagens[..6], b"123456");
+        assert_eq!(c.n, 6);
     }
 
     #[test]
-    fn a_coleta_desfaz_o_ultimo_bit() {
+    fn a_coleta_desfaz_o_ultimo_lancamento() {
         let mut c = Coleta::nova(Language::English, Fonte::Moeda);
         c.registrar(1);
         c.registrar(1);
@@ -2114,6 +2157,14 @@ mod testes {
         c.desfazer();
         assert_eq!(c.n, 0, "desfazer no vazio não faz nada");
         assert_eq!(c.bits[0], 0x00);
+
+        let mut d = Coleta::nova(Language::English, Fonte::Dado);
+        assert!(d.registrar(4));
+        assert!(d.registrar(5));
+        assert_eq!(&d.rolagens[..2], b"56");
+        d.desfazer();
+        assert_eq!(d.n, 1);
+        assert_eq!(&d.rolagens[..2], b"5\0", "a face desfeita volta a zero");
     }
 
     #[test]
@@ -2170,7 +2221,8 @@ mod testes {
         app.registrar_lancamento(4);
         let coleta = app.coleta.as_ref().expect("coleta");
         assert_eq!(coleta.foco, 4, "a seta vai para o 5");
-        assert_eq!(coleta.n, 1, "e o bit dele entra");
+        assert_eq!(coleta.n, 1, "e a face dele entra");
+        assert_eq!(coleta.rolagens[0], b'5');
         assert!(!coleta.no_voltar());
 
         /* Dígito fora da grade não mexe no foco nem registra. */
@@ -2188,7 +2240,7 @@ mod testes {
             assert!(c.registrar(5));
         }
         assert!(c.completa());
-        assert_eq!(&c.bits[..], &[0xFFu8; 32][..]);
+        assert_eq!(&c.rolagens[..], &[b'6'; LANCAMENTOS][..]);
         assert!(!c.registrar(5), "depois dos 256 nada entra");
         assert_eq!(c.n, LANCAMENTOS);
     }
@@ -2204,7 +2256,7 @@ mod testes {
         assert_eq!(app.coleta.as_ref().expect("coleta").n, 1);
 
         app.cancelar_coleta();
-        assert!(app.coleta.is_none(), "os bits pendentes caem");
+        assert!(app.coleta.is_none(), "os lançamentos pendentes caem");
         assert_eq!(app.idioma_escolhido, Some(Language::English));
         assert_eq!(
             app.foco_fonte,

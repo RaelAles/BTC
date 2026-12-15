@@ -9,6 +9,7 @@
 //! `read_exact`, e falha alto em vez de degradar: se o sistema não entregar
 //! os 32 bytes, não há chave.
 
+use super::hash::sha256;
 use super::segredo::Segredo;
 use std::io::Read;
 
@@ -34,8 +35,8 @@ pub fn do_sistema() -> Segredo<[u8; 32]> {
     bits
 }
 
-/// 256 bits vindos de um texto de 0/1 (o que o operador anotou do dado, ou de
-/// qualquer outra fonte física). Aceita só `0` e `1`, exige exatamente 256.
+/// 256 bits vindos de um texto de 0/1 (a moeda do TUI ou `--entropia`).
+/// Aceita só `0` e `1`, exige exatamente 256.
 pub fn de_bits(texto: &str) -> Result<Segredo<[u8; 32]>, String> {
     let limpo: Vec<char> = texto.chars().filter(|c| !c.is_whitespace()).collect();
     if limpo.len() != 256 {
@@ -56,6 +57,22 @@ pub fn de_bits(texto: &str) -> Result<Segredo<[u8; 32]>, String> {
         }
     }
     Ok(bits)
+}
+
+/// 256 bits do método do artigo: SHA-256 da sequência ASCII das faces do
+/// dado (`1` a `6`), sem separadores. Aceita qualquer sequência não vazia de
+/// `1` a `6`; o TUI exige 256 lançamentos antes de chamar esta função.
+pub fn de_rolagens(rolagens: &[u8]) -> Result<Segredo<[u8; 32]>, String> {
+    if rolagens.is_empty() {
+        return Err("sequência de rolagens vazia".into());
+    }
+    if let Some(invalida) = rolagens.iter().find(|b| !(b'1'..=b'6').contains(b)) {
+        return Err(format!(
+            "rolagem inválida: {:?} (só as faces 1 a 6)",
+            *invalida as char
+        ));
+    }
+    Ok(Segredo::novo(sha256(rolagens)))
 }
 
 /// 256 bits de um hexadecimal de 64 dígitos, para conferência e teste.
@@ -95,6 +112,28 @@ mod testes {
 
         let texto = format!("{}{}", "10000000", "0".repeat(248));
         assert_eq!(de_bits(&texto).unwrap()[0], 0x80);
+    }
+
+    #[test]
+    fn rolagens_usam_sha256_da_sequencia_ascii() {
+        let hash = de_rolagens(b"123456").unwrap();
+        let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(
+            hex,
+            "8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92"
+        );
+
+        // 256 faces iguais ainda são uma string de 256 bytes, não 256 bits.
+        let muitas = vec![b'6'; 256];
+        assert_eq!(&*de_rolagens(&muitas).unwrap(), &sha256(&muitas));
+    }
+
+    #[test]
+    fn rolagens_recusam_vazio_e_face_invalida() {
+        assert!(de_rolagens(b"").is_err());
+        assert!(de_rolagens(b"123 456").is_err());
+        assert!(de_rolagens(b"0123456").is_err());
+        assert!(de_rolagens(b"1237").is_err());
     }
 
     #[test]

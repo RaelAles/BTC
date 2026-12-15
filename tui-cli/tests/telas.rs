@@ -887,7 +887,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
 }
 
 #[test]
-fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
+fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_lancamentos() {
     let mut app = App::novo();
     app.abrir_idioma();
     app.escolher_idioma(Idioma::Portuguese);
@@ -971,12 +971,14 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_bits() {
     let coleta = app.tomar_coleta().expect("coleta completa");
     assert_eq!(coleta.idioma, Idioma::Portuguese);
     assert_eq!(
-        &coleta.bits[..],
-        &[0xFFu8; 32][..],
-        "só o 5, que registra 1"
+        &coleta.rolagens[..],
+        &[b'6'; LANCAMENTOS][..],
+        "só o 5, que é a face 6"
     );
-    /* 256 bits fecham uma frase BIP39 de 24 palavras. */
-    let frase = cofre_tui::nucleo::bip39::entropia_para_frase(coleta.bits.as_ref(), coleta.idioma)
+    /* As 256 faces viram uma string ASCII; o SHA-256 dela é a entropia de
+    256 bits que fecha uma frase BIP39 de 24 palavras. */
+    let hash = entropia::de_rolagens(&coleta.rolagens[..]).expect("sequência de 256 faces válidas");
+    let frase = cofre_tui::nucleo::bip39::entropia_para_frase(hash.as_ref(), coleta.idioma)
         .expect("entropia de 256 bits");
     assert_eq!(frase.split_whitespace().count(), 24);
 }
