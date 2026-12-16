@@ -32,7 +32,8 @@ português na primeira posição e as demais em ordem alfabética. As opções f
 numa coluna só: o bloco é centralizado no card com a largura de referência do
 fluxo e os nomes alinham à esquerda dentro dele, então nomes de tamanhos
 diferentes não pulam de coluna (nem a coluna muda de uma tela para outra). `↑↓`/`Tab` percorrem a ordem, `Enter`
-escolhe, `1`–`9` escolhem os nove primeiros idiomas e `0` escolhe o décimo,
+escolhe, `0`–`9` escolhem direto pela posição (`0` é o primeiro idioma e
+`9`, o último),
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
