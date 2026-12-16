@@ -52,13 +52,12 @@ clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
 Em qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o
 conteúdo que passa da janela; na tela Chave ficam à vista a frase, a
 entropia, as privadas e as públicas.
-Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba:
-`Enter` (ou o clique numa entrada) leva o foco do menu para a lista e `Esc`
-devolve o foco ao menu (ou fecha a lista, quando ela está à vista e sem
-foco); as setas ◄/► não entram nem saem dela. Na lista, ↑/↓ também alcançam o
-`voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar` e `cancelar` e `Enter`
-aciona o botão em foco. O PSBT assinado é gravado na mesma pasta, com
-`assinado-` no nome.
+Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba e
+já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
+menu sem fechar a lista, e as setas ◄/► não entram nem saem dela. Na lista,
+↑/↓ também alcançam o `voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar`
+e `cancelar` e `Enter` aciona o botão em foco. O PSBT assinado é gravado na
+mesma pasta, com `assinado-` no nome.
 Nada é gravado no sistema: a sessão é amnésica.
 
 Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
@@ -170,7 +169,11 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
                         estado.ponteiro = Some((coluna, linha));
                         let pos = Position::new(coluna, linha);
                         if let Some(aba) = mapa.aba_em(pos) {
-                            estado.ir_para(aba);
+                            if aba == Aba::Assinar {
+                                estado.ir_para_assinar();
+                            } else {
+                                estado.ir_para(aba);
+                            }
                         } else if let Some(acao) = mapa.acao_em(pos) {
                             executar(&mut estado, acao);
                             if estado.sair {
@@ -234,8 +237,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
-    Esc e Tab devolvem o foco ao menu. As setas ◄/► não agem aqui: a lista só
-    é aberta pelo Enter ou pelo clique. */
+    Esc e Tab devolvem o foco ao menu, sem fechar a lista. As setas ◄/► não
+    agem aqui: o foco entra na lista pelo `2`, pelo clique ou pelo Enter. */
     if estado.foco_na_lista() {
         match codigo {
             Tecla::Esc | Tecla::Tab | Tecla::BackTab => estado.sair_da_lista(),
@@ -245,7 +248,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
-            Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
+            Tecla::Caractere('2') => estado.ir_para_assinar(),
             Tecla::Caractere('3') => executar(estado, Acao::Sair),
             Tecla::Caractere('t') => estado.claro = !estado.claro,
             Tecla::Caractere('c') if mods.ctrl => return true,
@@ -416,15 +419,13 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     match codigo {
         /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
         devolve a lista de arquivos, em vez de encerrar a sessão. Lista à
-        vista e sem foco: o Esc fecha a lista em vez de encerrar a sessão.
-        Com o foco no `sair`, a tela visível é a do sair, e o Esc segue
-        encerrando. */
+        vista e sem foco: o Esc não a fecha nem encerra a sessão — a seleção
+        de arquivos fica sempre disponível na aba Assinar. Com o foco no
+        `sair`, a tela visível é a do sair, e o Esc segue encerrando. */
         Tecla::Esc => {
             if estado.em_revisao() {
                 estado.cancelar_analise();
-            } else if estado.contexto() == Contexto::ListaSemFoco {
-                estado.fechar_seletor();
-            } else {
+            } else if estado.contexto() != Contexto::ListaSemFoco {
                 return true;
             }
         }
@@ -444,13 +445,12 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
-        Tecla::Caractere('2') => estado.ir_para(Aba::Assinar),
+        Tecla::Caractere('2') => estado.ir_para_assinar(),
         Tecla::Caractere('3') => executar(estado, Acao::Sair),
         Tecla::Enter => {
-            /* Enter aciona o item em foco na coluna: a lista de arquivos
-            (única porta de entrada dela), a assinatura do PSBT na aba
-            Assinar, o `sair` ou, no estado vazio da aba Assinar, reabre a
-            lista. Na aba Chave, nada. */
+            /* Enter aciona o item em foco na coluna: a lista de arquivos, a
+            assinatura do PSBT na aba Assinar, o `sair` ou, no estado vazio
+            da aba Assinar, reabre a lista. Na aba Chave, nada. */
             match estado.contexto() {
                 Contexto::Sair => executar(estado, Acao::Sair),
                 Contexto::ListaSemFoco => estado.entrar_na_lista(),
@@ -785,26 +785,21 @@ mod testes {
     }
 
     #[test]
-    fn a_lista_abre_com_a_aba_e_o_foco_entra_so_com_enter() {
+    fn o_atalho_2_entra_direto_na_lista_de_arquivos() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista abre junto com a aba");
-        assert!(!app.foco_na_lista(), "o foco nasce no menu");
-
-        assert!(!tecla(&mut app, Tecla::Direita));
-        assert!(!app.foco_na_lista(), "→ não entra mais na lista");
-
-        assert!(!tecla(&mut app, Tecla::Enter));
-        assert!(app.foco_na_lista(), "Enter entra na lista");
+        assert!(app.foco_na_lista(), "2 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Esquerda));
-        assert!(app.foco_na_lista(), "← não sai mais da lista");
+        assert!(app.foco_na_lista(), "← não sai da lista");
 
         assert!(!tecla(&mut app, Tecla::Esc));
-        assert!(!app.foco_na_lista(), "Esc sai da lista");
+        assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
         assert!(!app.sair, "Esc na lista não encerra a sessão");
+        assert!(app.seletor.is_some(), "a lista fica à vista");
 
         assert!(!tecla(&mut app, Tecla::Baixo));
         assert!(app.sair_em_foco(), "fora da lista, as setas andam no menu");
@@ -837,21 +832,24 @@ mod testes {
     }
 
     #[test]
-    fn o_esc_na_lista_sem_foco_fecha_a_lista_em_vez_de_sair() {
+    fn o_esc_fora_da_lista_nao_fecha_nem_encerra() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert!(app.seletor.is_some(), "a aba abre a lista");
-        assert!(!app.foco_na_lista(), "o foco ainda é do menu");
+        assert!(app.foco_na_lista(), "2 entra direto na lista");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
+        assert!(app.seletor.is_some(), "a lista continua à vista");
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.sair, "Esc com a lista à vista não encerra a sessão");
-        assert!(app.seletor.is_none(), "o Esc fecha a lista");
+        assert!(app.seletor.is_some(), "o Esc não fecha a lista");
 
-        /* No estado vazio que o Esc deixa, o Enter reabre a lista. */
-        assert!(!tecla(&mut app, Tecla::Enter));
-        assert!(app.seletor.is_some(), "o Enter reabre a lista");
-        assert!(!app.foco_na_lista(), "o foco continua no menu");
+        /* O atalho 2 volta a dar o foco à lista. */
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert!(app.foco_na_lista(), "2 refoca a lista");
     }
 
     #[test]
@@ -859,8 +857,7 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
-        assert!(!tecla(&mut app, Tecla::Enter));
-        assert!(app.foco_na_lista(), "Enter entra na lista");
+        assert!(app.foco_na_lista(), "2 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Tab));
         assert!(!app.foco_na_lista(), "Tab devolve o foco ao menu");
