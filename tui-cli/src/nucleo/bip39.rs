@@ -222,6 +222,43 @@ pub fn frase_para_entropia(frase: &str, idioma: Idioma) -> Option<Vec<u8>> {
     Some(entropia)
 }
 
+/// As oito palavras que fecham uma frase de 24 palavras com checksum válido,
+/// dadas as 23 primeiras no idioma. Devolve `None` se alguma das 23 não
+/// pertence à lista.
+pub fn fechamento_24(primeiras: &[&str], idioma: Idioma) -> Option<Vec<&'static str>> {
+    if primeiras.len() != 23 {
+        return None;
+    }
+    // 23 palavras = 253 bits: faltam os 3 bits finais da entropia, que saem
+    // do topo da 24ª palavra; os 8 bits seguintes são o checksum.
+    let mut bits = Vec::with_capacity(23 * 11);
+    for palavra in primeiras {
+        let posicao = idioma.posicao(palavra)?;
+        for i in (0..11).rev() {
+            bits.push(((posicao >> i) & 1) as u8);
+        }
+    }
+    let mut saida = Vec::with_capacity(8);
+    for sufixo in 0u16..8 {
+        let mut entropia = [0u8; 32];
+        for (i, bit) in bits.iter().enumerate() {
+            if *bit == 1 {
+                entropia[i / 8] |= 0x80 >> (i % 8);
+            }
+        }
+        for i in 0..3 {
+            if (sufixo >> (2 - i)) & 1 == 1 {
+                let pos = 253 + i;
+                entropia[pos / 8] |= 0x80 >> (pos % 8);
+            }
+        }
+        let checksum = sha256(&entropia)[0];
+        let indice = (sufixo << 8) | u16::from(checksum);
+        saida.push(idioma.palavras()[indice as usize]);
+    }
+    Some(saida)
+}
+
 /// Valida a frase sem devolver a entropia.
 pub fn validar(frase: &str, idioma: Idioma) -> bool {
     frase_para_entropia(frase, idioma).is_some()
@@ -324,6 +361,30 @@ mod testes {
         assert!(sugestoes.iter().all(|p| p.starts_with("aban")));
         assert_eq!(Idioma::English.com_prefixo("zzzz", 10).len(), 0);
         assert_eq!(Idioma::English.com_prefixo("a", 5).len(), 5);
+    }
+
+    #[test]
+    fn fechamento_24_devolve_as_oito_palavras_validas() {
+        for idioma in IDIOMAS {
+            let entropia = [0x7fu8; 32];
+            let frase = entropia_para_frase(&entropia, idioma).expect("frase");
+            let palavras: Vec<&str> = frase.split_whitespace().collect();
+            let validas = fechamento_24(&palavras[..23], idioma).expect("fechamento");
+            assert_eq!(validas.len(), 8);
+            assert!(validas.contains(&palavras[23]), "{}", idioma.nome());
+            let mut distintas = validas.clone();
+            distintas.sort_unstable();
+            distintas.dedup();
+            assert_eq!(distintas.len(), 8, "distintas em {}", idioma.nome());
+            for ultima in &validas {
+                let completa = format!("{} {ultima}", palavras[..23].join(" "));
+                assert!(validar(&completa, idioma), "{}: {ultima}", idioma.nome());
+            }
+        }
+        let mut fora = vec!["abandon"; 23];
+        fora[0] = "naoexiste";
+        assert!(fechamento_24(&fora, Idioma::English).is_none());
+        assert!(fechamento_24(&fora[..22], Idioma::English).is_none());
     }
 
     #[test]

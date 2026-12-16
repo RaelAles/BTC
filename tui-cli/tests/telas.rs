@@ -2442,6 +2442,22 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
 }
 
 #[test]
+fn a_24a_palavra_avisa_quando_as_23_primeiras_faltam() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let frase = frase_valida();
+    let mut palavras: Vec<&str> = frase.split_whitespace().collect();
+    palavras[22] = "ar";
+    app.colar_importacao(&palavras[..23].join(" "));
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(
+        corpo.contains("[ complete as 23 primeiras palavras ]"),
+        "aviso no lugar da lista vazia: {corpo}"
+    );
+}
+
+#[test]
 fn o_painel_de_sugestoes_aparece_sem_nada_digitado() {
     let mut app = App::novo();
     app.abrir_importacao();
