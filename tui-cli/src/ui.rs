@@ -475,14 +475,10 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
         Contexto::Importacao => {
             let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
-            /* O atalho some quando o foco está na passphrase, onde o dígito
-            é texto digitado. */
-            if app
-                .importacao
-                .as_ref()
-                .is_some_and(|i| i.atalho_importar_ativo())
-            {
-                lista.push("[ 1 ] importar");
+            /* A legenda do Enter aparece só quando o botão `importar` está
+            ativo (mnemônico válido e última palavra confirmada). */
+            if app.importacao.as_ref().is_some_and(|i| i.pode_importar()) {
+                lista.push("[ enter ] importar");
             }
             lista.push("[ esc ] cancelar");
             lista
@@ -2421,7 +2417,7 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_mostra_o_atalho_do_importar_quando_ativo() {
+    fn a_legenda_mostra_o_enter_do_importar_quando_ativo() {
         let mut app = App::novo();
         app.abrir_importacao();
         assert_eq!(
@@ -2435,35 +2431,23 @@ mod testes {
             .join(" ");
         app.colar_importacao(&frase);
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
-        /* Colar com as 24 palavras deixa o foco na passphrase: a legenda do
-        atalho some, embora o botão `importar` esteja ativo. */
         assert_eq!(
             app.importacao.as_ref().expect("aberta").campo,
             CampoImportacao::Passphrase
         );
-        assert_eq!(
-            legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
-        );
+        let com_enter =
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
+        assert_eq!(legenda(&app, 100), com_enter);
 
         for campo in [
             CampoImportacao::Palavra(0),
             CampoImportacao::BotaoImportar,
             CampoImportacao::BotaoCancelar,
+            CampoImportacao::Passphrase,
         ] {
             app.focar_importacao(campo);
-            assert_eq!(
-                legenda(&app, 100),
-                "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ 1 ] importar · [ esc ] cancelar",
-                "foco em {campo:?}"
-            );
+            assert_eq!(legenda(&app, 100), com_enter, "foco em {campo:?}");
         }
-
-        app.focar_importacao(CampoImportacao::Passphrase);
-        assert_eq!(
-            legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
-        );
     }
 
     #[test]

@@ -119,10 +119,10 @@ botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
 entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
 e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
 e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
-conhecidas e checksum correto. Com o botão ativo, o rodapé exibe
-`[ 1 ] importar` e a tecla `1` confirma a importação quando o foco está nas
-palavras ou nas ações (`importar`/`cancelar`); com o foco na passphrase, a
-legenda do atalho some e o dígito continua sendo digitado.
+conhecidas e checksum correto — e a última palavra ser confirmada com `Enter`.
+Com o botão ativo, o rodapé exibe `[ enter ] importar`; `Enter` no botão ou na
+passphrase confirma a importação. Terminar de digitar a última palavra não
+libera o botão antes desse `Enter`.
 Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
 simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
