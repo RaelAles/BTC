@@ -475,7 +475,13 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
         Contexto::Importacao => {
             let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
-            if app.importacao.as_ref().is_some_and(|i| i.pode_importar()) {
+            /* O atalho some quando o foco está na passphrase, onde o dígito
+            é texto digitado. */
+            if app
+                .importacao
+                .as_ref()
+                .is_some_and(|i| i.atalho_importar_ativo())
+            {
                 lista.push("[ 1 ] importar");
             }
             lista.push("[ esc ] cancelar");
@@ -2395,9 +2401,34 @@ mod testes {
             .join(" ");
         app.colar_importacao(&frase);
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        /* Colar com as 24 palavras deixa o foco na passphrase: a legenda do
+        atalho some, embora o botão `importar` esteja ativo. */
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").campo,
+            CampoImportacao::Passphrase
+        );
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ 1 ] importar · [ esc ] cancelar"
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
+        );
+
+        for campo in [
+            CampoImportacao::Palavra(0),
+            CampoImportacao::BotaoImportar,
+            CampoImportacao::BotaoCancelar,
+        ] {
+            app.focar_importacao(campo);
+            assert_eq!(
+                legenda(&app, 100),
+                "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ 1 ] importar · [ esc ] cancelar",
+                "foco em {campo:?}"
+            );
+        }
+
+        app.focar_importacao(CampoImportacao::Passphrase);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
         );
     }
 
