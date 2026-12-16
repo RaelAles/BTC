@@ -47,16 +47,18 @@ lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
 
 Moeda e dado abrem a coleta: cada escolha registra um lançamento, o contador
 `LANÇAMENTOS  n / 256` e a barra de 32 células (oito lançamentos cada) mostram o
-andamento, `backspace` desfaz o último lançamento e `Esc` volta à fonte (os
-lançamentos pendentes caem). Na moeda, `cara` = 0 e `coroa` = 1 preenchem os
+andamento, `backspace` desfaz o último lançamento (`VOLTAR`) e `Esc` cancela a
+coleta (`CANCELAR`), voltando à fonte (os lançamentos pendentes caem). Na
+moeda, `cara` = 0 e `coroa` = 1 preenchem os
 256 bits. No dado, cada face `1`–`6` entra numa string ASCII contínua, sem
 separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
 256 bits para o BIP39 — é o método verificável do artigo, com a mesma contagem
 de 256 lançamentos do TUI. A moeda fica numa coluna (`cara`/`coroa`); o dado,
 em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
 nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
-ordem da grade (1…6 e, depois, o `VOLTAR`, que fecha a tela) e `◄►` transitam
-entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`, sai —
+ordem da grade (1…6 e, depois, `CANCELAR` e `VOLTAR`) e `◄►` transitam
+entre as colunas (no dado); `Enter` registra a face em foco — no `CANCELAR`,
+cancela a coleta; no `VOLTAR`, desfaz o último lançamento —
 como o clique, e no dado `1`–`6` registram direto, levando o foco à face
 apertada.
 
@@ -69,7 +71,7 @@ o `CRIAR` ou o clique geram a chave e abrem a tela Chave. `Esc` e o
 que a frase nasceu: a frase pendente cai (e é zerada), e gerar de novo passa
 pela fonte. `↑↓`/`Tab` percorrem o campo, o `CRIAR` e o `VOLTAR`,
 circulando. As duas ações ficam na coluna de referência do fluxo, alinhadas ao
-`GERAR` da abertura e ao `VOLTAR` da coleta, então a margem esquerda não pula
+`GERAR` da abertura e às ações da coleta, então a margem esquerda não pula
 de uma tela para a outra; o texto só entra com o foco no campo, e `backspace`
 apaga. Nada é gravado em disco: a passphrase aparece na tela Chave e no desenho
 do terminal, como a frase.
@@ -114,8 +116,11 @@ botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
 entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
 e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
 e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
-conhecidas e checksum correto. Esta tela não tem legenda de `[ erro ]`: tecla
-ou palavra recusada é simplesmente ignorada.
+conhecidas e checksum correto. Com o botão ativo, o rodapé exibe
+`[ i ] importar` e a tecla `i` confirma a importação quando o foco está nas
+ações (fora dos campos de texto, onde as letras continuam sendo digitadas).
+Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
+simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
 começam com o texto; a primeira palavra consulta as dez listas e, a partir da
 segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe

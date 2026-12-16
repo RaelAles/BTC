@@ -91,6 +91,8 @@ pub enum Acao {
     RegistrarLancamento(usize),
     /// Fecha a coleta sem gerar; os lançamentos pendentes caem.
     CancelarColeta,
+    /// Desfaz o último lançamento da coleta (o botão `voltar`).
+    VoltarColeta,
     /// Foca um campo da janela da passphrase do keygen.
     FocarPassfrase(CampoPassfrase),
     /// Gera a chave com a passphrase em vigor.
@@ -471,22 +473,29 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 /// Atalhos próprios de cada tela, sem o de rolagem, que depende do desenho.
 fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
-        Contexto::Importacao => vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras", "[ esc ] cancelar"],
+        Contexto::Importacao => {
+            let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
+            if app.importacao.as_ref().is_some_and(|i| i.pode_importar()) {
+                lista.push("[ i ] importar");
+            }
+            lista.push("[ esc ] cancelar");
+            lista
+        }
         Contexto::Coleta => {
             if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
                 vec![
                     "[ ▲ ▼ ◄ ► ] mover",
                     "[ 1-6 ] registrar",
-                    "[ backspace ] desfazer",
-                    "[ esc ] voltar",
+                    "[ backspace ] voltar",
+                    "[ esc ] cancelar",
                 ]
             } else {
                 vec![
                     "[ ▲ ▼ ] mover",
                     "[ 1 ] cara",
                     "[ 2 ] coroa",
-                    "[ backspace ] desfazer",
-                    "[ esc ] voltar",
+                    "[ backspace ] voltar",
+                    "[ esc ] cancelar",
                 ]
             }
         }
@@ -601,7 +610,7 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
 /* ------------------------------------------------- blocos do fluxo (menu) */
 
 /// Largura de referência dos blocos das telas do fluxo (idioma, entropia e
-/// coleta): o maior rótulo que qualquer uma delas mostra, o voltar incluído.
+/// coleta): o maior rótulo que qualquer uma delas mostra, as ações incluídas.
 /// O bloco é centralizado com essa largura em todas, então a coluna do menu
 /// não pula de uma tela para outra; os itens alinham à esquerda dentro dele.
 fn largura_bloco_fluxo() -> u16 {
@@ -613,7 +622,7 @@ fn largura_bloco_fluxo() -> u16 {
     idiomas
         .chain(fontes)
         .chain(lancamentos)
-        .chain(["VOLTAR"])
+        .chain(["CANCELAR", "VOLTAR"])
         .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
         .max()
         .unwrap_or(0)
@@ -790,8 +799,9 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 /// `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
 /// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Na moeda cada escolha registra
 /// um bit; no dado, a face `1`–`6` entra na sequência ASCII do SHA-256. Aos 256
-/// a frase nasce. O voltar fecha a tela e vem uma linha em branco depois da
-/// última opção, na coluna da esquerda, como no idioma.
+/// a frase nasce. `cancelar` fecha a tela e `voltar` desfaz o último lançamento;
+/// as duas vêm uma linha em branco depois da última opção, na coluna da
+/// esquerda, como no idioma.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let Some(coleta) = &app.coleta else {
         return Vec::new();
@@ -805,12 +815,14 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     /* Contador, barra, uma linha em branco, as opções, outra linha em branco
-    e o voltar. */
-    let altura_bloco = 3 + linhas as u16 + 2;
+    e as duas ações (`cancelar` e `voltar`). */
+    let altura_bloco = 3 + linhas as u16 + 3;
     ajustar_rolagem(app, inicio, disponivel, altura_bloco);
-    /* A grade começa na quarta linha do bloco e desce pelas colunas; o voltar
-    fica uma linha depois da última. A linha em foco manda na rolagem. */
+    /* A grade começa na quarta linha do bloco e desce pelas colunas; as ações
+    ficam uma linha depois da última. A linha em foco manda na rolagem. */
     let linha_foco = if coleta.no_voltar() {
+        linhas as u16 + 5
+    } else if coleta.no_cancelar() {
         linhas as u16 + 4
     } else {
         3 + (coleta.foco % linhas) as u16
@@ -907,25 +919,32 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         ));
     }
 
-    /* O voltar fecha a tela: uma linha em branco depois da última opção, na
-    coluna da esquerda da grade, em caixa alta e sem atalho ao lado. Não age
-    se não couber: retângulo fora da tela viraria clique no vazio. */
-    let y = topo + linhas as i32 + 1;
-    if na_janela(y, inicio, disponivel) {
+    /* As ações ficam uma linha em branco depois da última opção, na coluna da
+    esquerda da grade, em caixa alta e sem atalho ao lado: `cancelar` fecha a
+    tela sem gerar e `voltar` desfaz o último lançamento. Não agem se não
+    couberem: retângulo fora da tela viraria clique no vazio. */
+    let acoes_coleta = [
+        ("cancelar", coleta.no_cancelar(), Acao::CancelarColeta),
+        ("voltar", coleta.no_voltar(), Acao::VoltarColeta),
+    ];
+    for (i, (rotulo, focado, acao)) in acoes_coleta.iter().enumerate() {
+        let y = topo + linhas as i32 + 1 + i as i32;
+        if !na_janela(y, inicio, disponivel) {
+            continue;
+        }
         let y = y as u16;
-        let focado = coleta.no_voltar();
-        let cor = if focado { t.support } else { t.accent };
+        let cor = if *focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_inicio, y, area.width.saturating_sub(x_inicio - area.x), 1),
         );
-        if focado && x_inicio > area.x + 1 {
+        if *focado && x_inicio > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
                 Rect::new(x_inicio - 2, y, 1, 1),
             );
         }
-        acoes.push((Acao::CancelarColeta, Rect::new(area.x, y, area.width, 1)));
+        acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
     }
 
     acoes
@@ -936,7 +955,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// não haver passphrase. O rótulo e o valor ficam centralizados, como a
 /// passphrase da importação; a legenda do vazio vem embaixo e as duas ações na
 /// coluna de referência do fluxo, alinhadas ao `GERAR` da abertura e ao
-/// `VOLTAR` da coleta, para a margem esquerda não pular de uma tela para a
+/// `CANCELAR` da coleta, para a margem esquerda não pular de uma tela para a
 /// outra. `voltar` fecha a janela e devolve à fonte de entropia.
 fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Passphrase", t);
@@ -2359,6 +2378,45 @@ mod testes {
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
         assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
+    }
+
+    #[test]
+    fn a_legenda_mostra_o_atalho_do_importar_quando_ativo() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
+        );
+
+        let frase = std::iter::repeat_n("abandon", 23)
+            .chain(std::iter::once("art"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&frase);
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ i ] importar · [ esc ] cancelar"
+        );
+    }
+
+    #[test]
+    fn a_legenda_da_coleta_anuncia_cancelar_e_voltar() {
+        let mut app = App::novo();
+        app.escolher_idioma(Idioma::English);
+        app.iniciar_coleta(Fonte::Moeda);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] voltar · [ esc ] cancelar"
+        );
+
+        app.cancelar_coleta();
+        app.iniciar_coleta(Fonte::Dado);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] voltar · [ esc ] cancelar"
+        );
     }
 
     #[test]

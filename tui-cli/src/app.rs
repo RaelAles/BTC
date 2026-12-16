@@ -244,6 +244,15 @@ impl Importacao {
         importacao
     }
 
+    /// O foco está num campo de texto (palavra ou passphrase), onde as letras
+    /// são digitadas em vez de acionar atalhos.
+    pub fn em_texto(&self) -> bool {
+        matches!(
+            self.campo,
+            CampoImportacao::Palavra(_) | CampoImportacao::Passphrase
+        )
+    }
+
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
     /// checksum correto)? É o que libera o botão `importar`.
     pub fn pode_importar(&self) -> bool {
@@ -635,14 +644,29 @@ impl Coleta {
         self.opcoes().len().div_ceil(self.colunas())
     }
 
-    /// Índice do item `voltar`, uma posição depois da última opção.
-    pub fn voltar(&self) -> usize {
+    /// Índice do item `cancelar`, uma posição depois da última opção.
+    pub fn cancelar(&self) -> usize {
         self.opcoes().len()
+    }
+
+    /// Índice do item `voltar`, logo abaixo do `cancelar`.
+    pub fn voltar(&self) -> usize {
+        self.cancelar() + 1
+    }
+
+    /// O foco está no `cancelar`, não numa opção.
+    pub fn no_cancelar(&self) -> bool {
+        self.foco == self.cancelar()
     }
 
     /// O foco está no `voltar`, não numa opção.
     pub fn no_voltar(&self) -> bool {
         self.foco >= self.voltar()
+    }
+
+    /// O foco está numa das ações abaixo da grade (`cancelar` ou `voltar`).
+    pub fn em_acao(&self) -> bool {
+        self.foco >= self.cancelar()
     }
 
     /// Quantas opções cabem na coluna `coluna` (a última pode ser mais curta).
@@ -700,19 +724,19 @@ impl Coleta {
     }
 
     /// ↑/↓: o item seguinte da lista — as opções na ordem da grade e, no fim,
-    /// o voltar —, circulando do último ao primeiro.
+    /// o cancelar e o voltar —, circulando do último ao primeiro.
     pub fn mover(&mut self, delta: isize) {
         let total = self.voltar() + 1;
         self.foco = (self.foco as isize + delta).rem_euclid(total as isize) as usize;
     }
 
     /// ←/→: a mesma linha da coluna vizinha, circulando entre as colunas. A
-    /// moeda, que tem uma coluna só, não se move, e o voltar fica fora da
+    /// moeda, que tem uma coluna só, não se move, e as ações ficam fora da
     /// grade.
     pub fn mover_coluna(&mut self, delta: isize) {
         let colunas = self.colunas();
         let linhas = self.linhas();
-        if colunas <= 1 || linhas == 0 || self.no_voltar() {
+        if colunas <= 1 || linhas == 0 || self.em_acao() {
             return;
         }
         let coluna = ((self.foco / linhas) as isize + delta).rem_euclid(colunas as isize) as usize;
@@ -1473,7 +1497,13 @@ impl App {
         self.coleta.as_ref().is_some_and(Coleta::completa)
     }
 
-    /// O foco da coleta está no item `voltar` (Enter fecha a tela).
+    /// O foco da coleta está no item `cancelar` (Enter cancela a coleta).
+    pub fn coleta_no_cancelar(&self) -> bool {
+        self.coleta.as_ref().is_some_and(Coleta::no_cancelar)
+    }
+
+    /// O foco da coleta está no item `voltar` (Enter desfaz o último
+    /// lançamento).
     pub fn coleta_no_voltar(&self) -> bool {
         self.coleta.as_ref().is_some_and(Coleta::no_voltar)
     }
@@ -2311,22 +2341,26 @@ mod testes {
     }
 
     #[test]
-    fn as_setas_percorrem_a_grade_do_dado_e_o_voltar() {
+    fn as_setas_percorrem_a_grade_do_dado_e_as_acoes() {
         let mut c = Coleta::nova(Language::English, Fonte::Dado);
         assert_eq!(c.colunas(), 2);
         assert_eq!(c.linhas(), 3);
 
         /* ↓ percorre a lista na ordem da grade (1 2 3, 4 5 6) e, depois da
-        última face, para no voltar; do voltar volta ao 1. */
+        última face, passa por cancelar e voltar antes de voltar ao 1. */
         for esperado in 1..=6 {
             c.mover(1);
             assert_eq!(c.foco, esperado, "↓ segue a ordem da grade");
         }
-        assert!(c.no_voltar(), "depois do 6 vem o voltar");
+        assert!(c.no_cancelar(), "depois do 6 vem o cancelar");
+        c.mover(1);
+        assert!(c.no_voltar(), "depois do cancelar vem o voltar");
         c.mover(1);
         assert_eq!(c.foco, 0, "↓ do voltar volta ao 1");
         c.mover(-1);
         assert!(c.no_voltar(), "↑ do 1 vai ao voltar");
+        c.mover(-1);
+        assert!(c.no_cancelar(), "↑ do voltar vai ao cancelar");
 
         /* ► passa para a mesma linha da coluna vizinha; ◄ volta. */
         c.foco = 2;
@@ -2337,7 +2371,10 @@ mod testes {
         c.mover_coluna(-1);
         assert_eq!(c.foco, 5, "◄ volta para o 6");
 
-        /* O voltar está fora da grade: ◄► não saem dele. */
+        /* As ações estão fora da grade: ◄► não saem delas. */
+        c.foco = c.cancelar();
+        c.mover_coluna(1);
+        assert!(c.no_cancelar(), "◄► não saem do cancelar");
         c.foco = c.voltar();
         c.mover_coluna(1);
         assert!(c.no_voltar(), "◄► não saem do voltar");
@@ -2349,7 +2386,9 @@ mod testes {
         m.mover(1);
         assert_eq!(m.foco, 1);
         m.mover(1);
-        assert!(m.no_voltar(), "↓ da coroa vai ao voltar");
+        assert!(m.no_cancelar(), "↓ da coroa vai ao cancelar");
+        m.mover(1);
+        assert!(m.no_voltar(), "↓ do cancelar vai ao voltar");
         m.mover(1);
         assert_eq!(m.foco, 0, "↓ do voltar volta ao cara");
     }
@@ -2366,7 +2405,7 @@ mod testes {
         assert_eq!(coleta.foco, 4, "a seta vai para o 5");
         assert_eq!(coleta.n, 1, "e a face dele entra");
         assert_eq!(coleta.rolagens[0], b'5');
-        assert!(!coleta.no_voltar());
+        assert!(!coleta.em_acao());
 
         /* Dígito fora da grade não mexe no foco nem registra. */
         app.focar_lancamento(8);
