@@ -515,7 +515,12 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ esc ] voltar",
         ],
         Contexto::Sobre => vec!["[ esc ] voltar"],
-        Contexto::Sair => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
+        Contexto::Sair => vec![
+            "[ ▲ ▼ ] mover",
+            "[ 1 ] chave",
+            "[ 2 ] assinar",
+            "[ esc ] sair",
+        ],
         Contexto::Inicial => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] gerar",
@@ -525,12 +530,22 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         ],
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
-        Contexto::Chave => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
+        Contexto::Chave => vec![
+            "[ ▲ ▼ ] mover",
+            "[ 1 ] chave",
+            "[ 2 ] assinar",
+            "[ esc ] sair",
+        ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter é a
         porta de entrada dela (buscar o arquivo), e o Esc a fecha sem
         encerrar a sessão. */
-        Contexto::ListaSemFoco => vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"],
+        Contexto::ListaSemFoco => vec![
+            "[ ▲ ▼ ] mover",
+            "[ 1 ] chave",
+            "[ 2 ] assinar",
+            "[ esc ] voltar",
+        ],
         Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
         /* Revisão de confirmação, depois de assinar: o `voltar` é o único
         botão e fica fora de `acoes_revisao()`, sem navegação de ações; a
@@ -539,7 +554,12 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
         Enter não descarta, e só o Esc (ou o clique em cancelar) volta à lista. */
         Contexto::RevisaoSemAssinar => vec!["[ esc ] cancelar"],
-        Contexto::Assinar => vec!["[ ▲ ▼ ] mover", "[ esc ] sair"],
+        Contexto::Assinar => vec![
+            "[ ▲ ▼ ] mover",
+            "[ 1 ] chave",
+            "[ 2 ] assinar",
+            "[ esc ] sair",
+        ],
     }
 }
 
@@ -2341,6 +2361,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 #[cfg(test)]
 mod testes {
     use super::*;
+    use crate::app::Seletor;
+    use std::path::PathBuf;
 
     fn area() -> Rect {
         Rect::new(0, 0, 18, 20)
@@ -2396,28 +2418,48 @@ mod testes {
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
         );
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
         app.rolagem_max.set(0);
 
         app.aba = Aba::Assinar;
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+        );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
         voltar e como fechar. */
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+        );
+    }
+
+    #[test]
+    fn a_legenda_da_lista_sem_foco_nao_anuncia_buscar() {
+        let mut app = App::novo();
+        app.inicial = false;
+        app.aba = Aba::Assinar;
+        app.foco_menu = Aba::Assinar.indice();
+        app.seletor = Some(Seletor::novo(PathBuf::from(".")));
+        assert_eq!(app.contexto(), Contexto::ListaSemFoco);
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] voltar"
+        );
     }
 
     #[test]
