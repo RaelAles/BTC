@@ -6,7 +6,7 @@
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
 //! contra o Cofre (`npm run check:tui`).
 
-use cofre_tui::app::{Aba, App, CampoImportacao, Coleta, Contexto, Fonte};
+use cofre_tui::app::{Aba, App, Coleta, Contexto, Fonte};
 use cofre_tui::nucleo::bip39::{self, Idioma};
 use cofre_tui::nucleo::contas;
 use cofre_tui::nucleo::entropia;
@@ -745,6 +745,7 @@ fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
 #[cfg(test)]
 mod testes {
     use super::*;
+    use cofre_tui::app::CampoImportacao;
 
     /// Pasta temporária que se apaga no fim do teste, mesmo quando um
     /// `assert` falha.
