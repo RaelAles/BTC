@@ -158,10 +158,11 @@ lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
 avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
-Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba;
-`Enter` (ou o clique numa entrada) leva o foco do menu para a lista e `Esc` devolve o foco ao menu — as
-setas `←`/`→` não entram nem saem dela. Dentro da lista, `↑`/`↓` percorrem as
-entradas e o `VOLTAR` no fim (Enter nele devolve o foco ao menu). `Enter` na
+Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
+já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
+menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela. Dentro
+da lista, `↑`/`↓` percorrem as entradas e o `VOLTAR` no fim (Enter nele devolve
+o foco ao menu). `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; as setas e `Tab` também percorrem
 os botões `ASSINAR` e `CANCELAR` da revisão (o `►` marca o foco e `Enter`
