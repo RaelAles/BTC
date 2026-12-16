@@ -476,8 +476,9 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Importacao => {
             let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
             /* A legenda do Enter aparece só quando o botão `importar` está
-            ativo (mnemônico válido e última palavra confirmada). */
-            if app.importacao.as_ref().is_some_and(|i| i.pode_importar()) {
+            ativo (mnemônico válido, última palavra confirmada e foco fora da
+            lista de palavras). */
+            if app.importacao.as_ref().is_some_and(|i| i.importar_ativo()) {
                 lista.push("[ enter ] importar");
             }
             lista.push("[ esc ] cancelar");
@@ -1984,19 +1985,19 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         }
     }
 
-    let pode_importar = imp.pode_importar();
+    let importar_ativo = imp.importar_ativo();
     if visivel(y_acoes) {
         let importar = botao(
             f,
             area,
             y_acoes as u16,
             "importar",
-            pode_importar,
-            pode_importar && imp.campo == CampoImportacao::BotaoImportar,
+            importar_ativo,
+            importar_ativo && imp.campo == CampoImportacao::BotaoImportar,
             t,
         );
         /* Inativo: o clique não faz nada e a ação não entra no mapa. */
-        if pode_importar {
+        if importar_ativo {
             acoes.push((Acao::ConfirmarImportacao, importar));
         }
     }
@@ -2439,14 +2440,23 @@ mod testes {
             "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
         assert_eq!(legenda(&app, 100), com_enter);
 
+        let sem_enter = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
+
         for campo in [
-            CampoImportacao::Palavra(0),
             CampoImportacao::BotaoImportar,
             CampoImportacao::BotaoCancelar,
             CampoImportacao::Passphrase,
         ] {
             app.focar_importacao(campo);
             assert_eq!(legenda(&app, 100), com_enter, "foco em {campo:?}");
+        }
+
+        for campo in [
+            CampoImportacao::Palavra(0),
+            CampoImportacao::Palavra(PALAVRAS - 1),
+        ] {
+            app.focar_importacao(campo);
+            assert_eq!(legenda(&app, 100), sem_enter, "foco na lista em {campo:?}");
         }
     }
 
