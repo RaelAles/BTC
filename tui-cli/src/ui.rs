@@ -476,7 +476,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Importacao => {
             let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
             if app.importacao.as_ref().is_some_and(|i| i.pode_importar()) {
-                lista.push("[ i ] importar");
+                lista.push("[ 1 ] importar");
             }
             lista.push("[ esc ] cancelar");
             lista
@@ -2397,7 +2397,7 @@ mod testes {
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ i ] importar · [ esc ] cancelar"
+            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ 1 ] importar · [ esc ] cancelar"
         );
     }
 
