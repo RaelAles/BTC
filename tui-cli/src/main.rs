@@ -36,7 +36,8 @@ Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
     lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
     dela é a entropia de 256 bits). Na coleta, as setas percorrem a grade
     (◄ ► trocam de coluna no dado), `backspace` desfaz o último lançamento
-    (`VOLTAR`) e Esc cancela a coleta, devolvendo à fonte. Com a frase pronta,
+    (`DESFAZER`, inativo enquanto não há lançamento) e Esc cancela a coleta,
+    devolvendo à fonte. Com a frase pronta,
     a janela da passphrase (opcional)
     vem antes da tela Chave: Enter ou `criar` geram a chave, Esc volta à
     fonte.
@@ -263,7 +264,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
     lançamento (o dígito também deixa a seta na face apertada), backspace
-    desfaz o último lançamento (`voltar`) e Esc cancela a coleta, voltando à
+    desfaz o último lançamento (`desfazer`) e Esc cancela a coleta, voltando à
     fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
