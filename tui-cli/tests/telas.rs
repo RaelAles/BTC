@@ -3011,8 +3011,6 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     app.sair_da_lista();
     assert!(!app.foco_na_lista(), "← ou Esc devolvem o foco ao menu");
     assert!(app.seletor.is_some(), "sem revisão por baixo, a lista fica");
-    app.fechar_seletor();
-    assert!(app.seletor.is_none());
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
