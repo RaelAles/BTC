@@ -538,13 +538,13 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter é a
-        porta de entrada dela (buscar o arquivo), e o Esc a fecha sem
-        encerrar a sessão. */
+        porta de entrada dela (buscar o arquivo), e o Esc encerra a sessão
+        como nos menus Chave e Sair. */
         Contexto::ListaSemFoco => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] assinar",
-            "[ esc ] voltar",
+            "[ esc ] sair",
         ],
         Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
         /* Revisão de confirmação, depois de assinar: o `voltar` é o único
@@ -2449,7 +2449,7 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_da_lista_sem_foco_nao_anuncia_buscar() {
+    fn a_legenda_da_lista_sem_foco_nao_anuncia_buscar_e_anuncia_sair() {
         let mut app = App::novo();
         app.inicial = false;
         app.aba = Aba::Assinar;
@@ -2458,7 +2458,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] voltar"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
         );
     }
 
