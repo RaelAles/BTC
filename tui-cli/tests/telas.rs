@@ -1130,7 +1130,10 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
         "legenda do vazio:\n{corpo}"
     );
     assert!(corpo.contains("CRIAR"), "a ação que gera a chave:\n{corpo}");
-    assert!(corpo.contains("VOLTAR"), "a ação que volta:\n{corpo}");
+    assert!(
+        corpo.contains("CANCELAR"),
+        "a ação que fecha a janela:\n{corpo}"
+    );
     assert!(mapa.abas.is_empty(), "sem menu por baixo da janela");
 
     /* Cada retângulo clicável está sobre o próprio rótulo: as duas ações no
@@ -1139,7 +1142,7 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
         let desenhado = texto(&terminal, *area);
         let (esperado, outro) = match acao {
             Acao::ConfirmarPassfrase => ("CRIAR".to_string(), None),
-            Acao::VoltarPassfrase => ("VOLTAR".to_string(), None),
+            Acao::VoltarPassfrase => ("CANCELAR".to_string(), None),
             Acao::FocarPassfrase(CampoPassfrase::Texto) => {
                 ("passphrase".to_string(), Some("_".to_string()))
             }
@@ -1256,7 +1259,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
         Fonte::Dado,
     );
     let x_passfrase = coluna(&passfrase, Acao::ConfirmarPassfrase, "CRIAR");
-    let x_passfrase_voltar = coluna(&passfrase, Acao::VoltarPassfrase, "VOLTAR");
+    let x_passfrase_voltar = coluna(&passfrase, Acao::VoltarPassfrase, "CANCELAR");
 
     assert_eq!(
         x_inicial, x_idioma,
@@ -1285,7 +1288,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     );
     assert_eq!(
         x_passfrase_voltar, x_cancelar,
-        "o voltar da passphrase fica na coluna das ações da coleta"
+        "o cancelar da passphrase fica na coluna das ações da coleta"
     );
 }
 
@@ -2136,7 +2139,7 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
     assert!(tela.contains("SAIR"), "o sair em foco aparece:\n{tela}");
     assert_eq!(app.rolagem.get(), 1);
 
-    /* Passphrase: o voltar, último campo, entra com a rolagem. */
+    /* Passphrase: o cancelar, último campo, entra com a rolagem. */
     let mut app = App::novo();
     app.abrir_passfrase(
         Zeroizing::novo("frase pendente".to_string()),
@@ -2148,8 +2151,8 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
     let (terminal, _) = desenhar_em(&app, LARGURA, 12);
     let tela = texto(&terminal, Rect::new(0, 0, LARGURA, 12));
     assert!(
-        tela.contains("VOLTAR"),
-        "o voltar da passphrase aparece:\n{tela}"
+        tela.contains("CANCELAR"),
+        "o cancelar da passphrase aparece:\n{tela}"
     );
     assert!(app.rolagem.get() > 0);
 
