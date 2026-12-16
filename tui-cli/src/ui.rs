@@ -500,7 +500,11 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             lista.push("[ esc ] cancelar");
             lista
         }
-        Contexto::Passfrase => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
+        Contexto::Passfrase => vec![
+            "[ ▲ ▼ ] mover",
+            "[ enter ] criar",
+            "[ esc ] cancelar",
+        ],
         Contexto::IdiomaEscolhido => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] automático",
@@ -982,7 +986,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// passphrase da importação; a legenda do vazio vem embaixo e as duas ações na
 /// coluna de referência do fluxo, alinhadas ao `GERAR` da abertura e ao
 /// `CANCELAR` da coleta, para a margem esquerda não pular de uma tela para a
-/// outra. `voltar` fecha a janela e devolve à fonte de entropia.
+/// outra. `cancelar` fecha a janela e devolve à fonte de entropia.
 fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Passphrase", t);
     let mut acoes = Vec::new();
@@ -997,7 +1001,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     let janela_topo = area.y + 2;
     let altura = area.height.saturating_sub(2);
     ajustar_rolagem(app, janela_topo, altura, ALTURA_BLOCO);
-    /* O rótulo abre o bloco, o `criar` vem quatro linhas depois e o `voltar`
+    /* O rótulo abre o bloco, o `criar` vem quatro linhas depois e o `cancelar`
     logo abaixo: o campo em foco manda na rolagem. */
     let linha_foco = match passfrase.campo {
         CampoPassfrase::Texto => 0,
@@ -1082,7 +1086,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     let x_acoes = coluna_do_fluxo(area);
     let itens = [
         ("criar", CampoPassfrase::BotaoCriar, Acao::ConfirmarPassfrase),
-        ("voltar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
+        ("cancelar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
     ];
     for (i, (rotulo, campo, acao)) in itens.iter().enumerate() {
         let y = y_acoes + i as i32;
