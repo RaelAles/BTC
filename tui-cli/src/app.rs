@@ -786,7 +786,7 @@ pub struct Passfrase {
     pub texto: Zeroizing<String>,
     /// Campo em foco.
     pub campo: CampoPassfrase,
-    /// Idioma da frase pendente: o voltar devolve à fonte de entropia com ele
+    /// Idioma da frase pendente: o cancelar devolve à fonte de entropia com ele
     /// em vigor.
     pub idioma: Language,
     /// Fonte de entropia em que a frase nasceu: o foco volta nela.
@@ -1522,7 +1522,7 @@ impl App {
 
     /// Abre a janela da passphrase com a frase já gerada. É o último passo do
     /// `gerar`: a chave só nasce no `criar` da janela, com o texto que estiver
-    /// nela. O idioma e a fonte vão junto, para o voltar devolver à tela de
+    /// nela. O idioma e a fonte vão junto, para o cancelar devolver à tela de
     /// entropia que gerou a frase.
     pub fn abrir_passfrase(&mut self, frase: Zeroizing<String>, idioma: Language, fonte: Fonte) {
         self.idioma_escolhido = None;
@@ -1532,7 +1532,7 @@ impl App {
     }
 
     /// Move o foco na janela da passphrase, circulando: texto → criar →
-    /// voltar → texto.
+    /// cancelar → texto.
     pub fn mover_passfrase(&mut self, delta: isize) {
         if let Some(p) = self.passfrase.as_mut() {
             p.mover(delta);
@@ -1545,7 +1545,7 @@ impl App {
         }
     }
 
-    /// Enter na janela: no texto e no `criar`, a chave nasce; no `voltar`,
+    /// Enter na janela: no texto e no `criar`, a chave nasce; no `cancelar`,
     /// a janela fecha.
     pub fn enter_passfrase(&mut self) {
         match self.passfrase.as_ref().map(|p| p.campo) {
