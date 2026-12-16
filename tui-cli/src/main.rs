@@ -30,7 +30,7 @@ existe só para o teste de paridade, porque argv é público (`ps`, histórico d
 shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 
 Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
-  - Gerar: escolha da lista BIP39 (as dez oficiais, com `1`–`9`/`0`,
+  - Gerar: escolha da lista BIP39 (as dez oficiais, com `0`–`9`,
     setas e Enter ou clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
     sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
     lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
@@ -347,11 +347,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            /* 1–9 escolhem os nove primeiros e 0, o décimo; o foco fica no
-            idioma escolhido, como no dado da coleta. */
+            /* 0–9 escolhem direto pela posição: 0 é o primeiro; o foco fica
+            no idioma escolhido, como no dado da coleta. */
             Tecla::Caractere(c) if c.is_ascii_digit() => {
-                if let Some(n) = c.to_digit(10) {
-                    let indice = if n == 0 { 9 } else { n as usize - 1 };
+                if let Some(indice) = c.to_digit(10).map(|n| n as usize) {
                     if indice < ui::IDIOMAS.len() {
                         estado.foco_idioma = indice;
                         let lang = ui::IDIOMAS[indice].0;
@@ -922,7 +921,7 @@ mod testes {
 
     #[test]
     fn os_digitos_escolhem_o_idioma_na_lista() {
-        for (digito, indice) in [('1', 0), ('5', 4), ('9', 8), ('0', 9)] {
+        for (digito, indice) in [('0', 0), ('4', 4), ('5', 5), ('9', 9)] {
             let mut app = App::novo();
             app.abrir_idioma();
             assert!(!tecla(&mut app, Tecla::Caractere(digito)));
