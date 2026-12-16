@@ -488,22 +488,17 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             lista
         }
         Contexto::Coleta => {
-            if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
-                vec![
-                    "[ ▲ ▼ ◄ ► ] mover",
-                    "[ 1-6 ] registrar",
-                    "[ backspace ] desfazer",
-                    "[ esc ] cancelar",
-                ]
+            let mut lista = if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
+                vec!["[ ▲ ▼ ◄ ► ] mover", "[ 1-6 ] registrar"]
             } else {
-                vec![
-                    "[ ▲ ▼ ] mover",
-                    "[ 1 ] cara",
-                    "[ 2 ] coroa",
-                    "[ backspace ] desfazer",
-                    "[ esc ] cancelar",
-                ]
+                vec!["[ ▲ ▼ ] mover", "[ 1 ] cara", "[ 2 ] coroa"]
+            };
+            /* O atalho só aparece quando o botão `desfazer` está ativo. */
+            if app.coleta.as_ref().is_some_and(|c| c.pode_desfazer()) {
+                lista.push("[ backspace ] desfazer");
             }
+            lista.push("[ esc ] cancelar");
+            lista
         }
         Contexto::Passfrase => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
         Contexto::IdiomaEscolhido => vec![
@@ -2474,11 +2469,21 @@ mod testes {
         app.iniciar_coleta(Fonte::Moeda);
         assert_eq!(
             legenda(&app, 100),
+            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ esc ] cancelar"
+        );
+        app.registrar_lancamento(0);
+        assert_eq!(
+            legenda(&app, 100),
             "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] desfazer · [ esc ] cancelar"
         );
 
         app.cancelar_coleta();
         app.iniciar_coleta(Fonte::Dado);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ esc ] cancelar"
+        );
+        app.registrar_lancamento(0);
         assert_eq!(
             legenda(&app, 100),
             "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] desfazer · [ esc ] cancelar"
