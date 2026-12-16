@@ -244,13 +244,11 @@ impl Importacao {
         importacao
     }
 
-    /// O foco está num campo de texto (palavra ou passphrase), onde as letras
-    /// são digitadas em vez de acionar atalhos.
-    pub fn em_texto(&self) -> bool {
-        matches!(
-            self.campo,
-            CampoImportacao::Palavra(_) | CampoImportacao::Passphrase
-        )
+    /// O atalho `1` confirma a importação com o foco nas palavras ou nas
+    /// ações (`importar`/`cancelar`), e não na passphrase, onde o dígito é
+    /// texto digitado.
+    pub fn atalho_importar_ativo(&self) -> bool {
+        self.pode_importar() && !matches!(self.campo, CampoImportacao::Passphrase)
     }
 
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e

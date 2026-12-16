@@ -118,7 +118,8 @@ e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
 e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
 conhecidas e checksum correto. Com o botão ativo, o rodapé exibe
 `[ 1 ] importar` e a tecla `1` confirma a importação quando o foco está nas
-ações (fora dos campos de texto, onde as letras continuam sendo digitadas).
+palavras ou nas ações (`importar`/`cancelar`) — nunca na passphrase, onde o
+dígito continua sendo digitado.
 Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
 simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que

@@ -194,7 +194,8 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
     avança (confirma na passphrase), Esc volta e `1` confirma quando o botão
-    `importar` está ativo e o foco está nas ações (fora dos campos de texto). */
+    `importar` está ativo e o foco está nas palavras ou nas ações
+    (`importar`/`cancelar`), nunca na passphrase. */
     if estado.importacao.is_some() {
         match codigo {
             Tecla::Esc => estado.cancelar_importacao(),
@@ -211,7 +212,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 if estado
                     .importacao
                     .as_ref()
-                    .is_some_and(|i| i.pode_importar() && !i.em_texto()) =>
+                    .is_some_and(|i| i.atalho_importar_ativo()) =>
             {
                 estado.confirmar_importacao()
             }
@@ -862,7 +863,7 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_1_confirma_a_importacao_quando_o_botao_esta_ativo() {
+    fn o_atalho_1_confirma_a_importacao_com_foco_nas_palavras_ou_nas_acoes() {
         let mut app = App::novo();
         app.abrir_importacao();
         app.focar_importacao(CampoImportacao::BotaoCancelar);
@@ -876,7 +877,7 @@ mod testes {
         app.abrir_importacao();
         app.colar_importacao(&frase);
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
-        /* No campo de texto, o dígito continua sendo digitado. */
+        /* Na passphrase, o dígito continua sendo digitado. */
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert_eq!(
             app.importacao.as_ref().expect("aberta").passphrase,
@@ -885,10 +886,25 @@ mod testes {
         );
         assert!(app.chave.is_none(), "digitar não confirma");
 
-        app.focar_importacao(CampoImportacao::BotaoImportar);
+        /* Com foco numa palavra, o atalho confirma. */
+        app.focar_importacao(CampoImportacao::Palavra(0));
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
-        assert!(app.importacao.is_none(), "com o botão ativo, 1 importa");
+        assert!(app.importacao.is_none(), "com foco na palavra, 1 importa");
         assert!(app.chave.is_some());
+
+        /* Com foco nas ações, o atalho confirma. */
+        for botao in [CampoImportacao::BotaoImportar, CampoImportacao::BotaoCancelar] {
+            let mut app = App::novo();
+            app.abrir_importacao();
+            app.colar_importacao(&frase);
+            app.focar_importacao(botao);
+            assert!(!tecla(&mut app, Tecla::Caractere('1')));
+            assert!(
+                app.importacao.is_none(),
+                "com foco em {botao:?}, 1 importa"
+            );
+            assert!(app.chave.is_some());
+        }
     }
 
     #[test]
