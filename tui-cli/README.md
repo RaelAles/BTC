@@ -117,7 +117,7 @@ entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
 e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
 e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
 conhecidas e checksum correto. Com o botão ativo, o rodapé exibe
-`[ i ] importar` e a tecla `i` confirma a importação quando o foco está nas
+`[ 1 ] importar` e a tecla `1` confirma a importação quando o foco está nas
 ações (fora dos campos de texto, onde as letras continuam sendo digitadas).
 Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
 simplesmente ignorada.

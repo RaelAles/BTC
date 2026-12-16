@@ -193,7 +193,7 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
-    avança (confirma na passphrase), Esc volta e `i` confirma quando o botão
+    avança (confirma na passphrase), Esc volta e `1` confirma quando o botão
     `importar` está ativo e o foco está nas ações (fora dos campos de texto). */
     if estado.importacao.is_some() {
         match codigo {
@@ -207,7 +207,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
-            Tecla::Caractere('i')
+            Tecla::Caractere('1')
                 if estado
                     .importacao
                     .as_ref()
@@ -862,11 +862,11 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_i_confirma_a_importacao_quando_o_botao_esta_ativo() {
+    fn o_atalho_1_confirma_a_importacao_quando_o_botao_esta_ativo() {
         let mut app = App::novo();
         app.abrir_importacao();
         app.focar_importacao(CampoImportacao::BotaoCancelar);
-        assert!(!tecla(&mut app, Tecla::Caractere('i')));
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert!(app.importacao.is_some(), "inativo não importa");
 
         let frase = std::iter::repeat_n("abandon", 23)
@@ -876,18 +876,18 @@ mod testes {
         app.abrir_importacao();
         app.colar_importacao(&frase);
         assert!(app.importacao.as_ref().expect("aberta").pode_importar());
-        /* No campo de texto, a letra continua sendo digitada. */
-        assert!(!tecla(&mut app, Tecla::Caractere('i')));
+        /* No campo de texto, o dígito continua sendo digitado. */
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert_eq!(
             app.importacao.as_ref().expect("aberta").passphrase,
-            "i",
-            "o atalho não rouba a letra da passphrase"
+            "1",
+            "o atalho não rouba o dígito da passphrase"
         );
         assert!(app.chave.is_none(), "digitar não confirma");
 
         app.focar_importacao(CampoImportacao::BotaoImportar);
-        assert!(!tecla(&mut app, Tecla::Caractere('i')));
-        assert!(app.importacao.is_none(), "com o botão ativo, i importa");
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert!(app.importacao.is_none(), "com o botão ativo, 1 importa");
         assert!(app.chave.is_some());
     }
 
