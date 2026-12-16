@@ -248,9 +248,15 @@ impl Importacao {
         importacao
     }
 
+    /// O botão `importar` só fica ativo com o mnemônico válido e confirmado
+    /// e fora da lista de palavras: com o foco numa palavra, Enter confirma a
+    /// palavra/sugestão, não a importação.
+    pub fn importar_ativo(&self) -> bool {
+        self.pode_importar() && !matches!(self.campo, CampoImportacao::Palavra(_))
+    }
+
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
-    /// checksum correto) e já foram confirmadas com Enter/espaço? É o que
-    /// libera o botão `importar`.
+    /// checksum correto) e já foram confirmadas com Enter/espaço?
     pub fn pode_importar(&self) -> bool {
         if self.confirmadas.iter().any(|c| !c) {
             return false;
@@ -3094,6 +3100,32 @@ mod testes {
         app.apagar_importacao();
         app.digitar_importacao('t');
         assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+    }
+
+    #[test]
+    fn o_importar_fica_inativo_com_o_foco_na_lista_de_palavras() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao(&frase_valida());
+
+        let ativo = |app: &App| app.importacao.as_ref().expect("aberta").importar_ativo();
+        assert!(ativo(&app), "foco na passphrase");
+        for campo in [
+            CampoImportacao::BotaoImportar,
+            CampoImportacao::BotaoCancelar,
+            CampoImportacao::Passphrase,
+        ] {
+            app.focar_importacao(campo);
+            assert!(ativo(&app), "foco em {campo:?}");
+        }
+        for campo in [
+            CampoImportacao::Palavra(0),
+            CampoImportacao::Palavra(PALAVRAS - 1),
+        ] {
+            app.focar_importacao(campo);
+            assert!(!ativo(&app), "foco na lista em {campo:?}");
+            assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        }
     }
 
     #[test]

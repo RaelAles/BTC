@@ -122,7 +122,8 @@ e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavr
 conhecidas e checksum correto — e a última palavra ser confirmada com `Enter`.
 Com o botão ativo, o rodapé exibe `[ enter ] importar`; `Enter` no botão ou na
 passphrase confirma a importação. Terminar de digitar a última palavra não
-libera o botão antes desse `Enter`.
+libera o botão antes desse `Enter`, e com o foco na lista de palavras o botão
+fica inativo e a legenda some.
 Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
 simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
