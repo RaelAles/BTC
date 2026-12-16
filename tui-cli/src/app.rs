@@ -703,6 +703,11 @@ impl Coleta {
         true
     }
 
+    /// Há lançamento a desfazer? É o que libera o botão `desfazer`.
+    pub fn pode_desfazer(&self) -> bool {
+        self.n > 0
+    }
+
     /// Desfaz o último lançamento (o bit da moeda ou a face do dado volta a
     /// zero).
     pub fn desfazer(&mut self) {
@@ -1500,7 +1505,7 @@ impl App {
         self.coleta.as_ref().is_some_and(Coleta::no_cancelar)
     }
 
-    /// O foco da coleta está no item `voltar` (Enter desfaz o último
+    /// O foco da coleta está no item `desfazer` (Enter desfaz o último
     /// lançamento).
     pub fn coleta_no_voltar(&self) -> bool {
         self.coleta.as_ref().is_some_and(Coleta::no_voltar)

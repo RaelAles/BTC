@@ -47,8 +47,9 @@ lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
 
 Moeda e dado abrem a coleta: cada escolha registra um lançamento, o contador
 `LANÇAMENTOS  n / 256` e a barra de 32 células (oito lançamentos cada) mostram o
-andamento, `backspace` desfaz o último lançamento (`VOLTAR`) e `Esc` cancela a
-coleta (`CANCELAR`), voltando à fonte (os lançamentos pendentes caem). Na
+andamento, `backspace` desfaz o último lançamento (`DESFAZER`, inativo enquanto
+não há lançamento) e `Esc` cancela a coleta (`CANCELAR`), voltando à fonte (os
+lançamentos pendentes caem). Na
 moeda, `cara` = 0 e `coroa` = 1 preenchem os
 256 bits. No dado, cada face `1`–`6` entra numa string ASCII contínua, sem
 separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
@@ -56,8 +57,8 @@ separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
 de 256 lançamentos do TUI. A moeda fica numa coluna (`cara`/`coroa`); o dado,
 em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
 nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
-ordem da grade (1…6 e, depois, `VOLTAR` e `CANCELAR`) e `◄►` transitam
-entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`,
+ordem da grade (1…6 e, depois, `DESFAZER` e `CANCELAR`) e `◄►` transitam
+entre as colunas (no dado); `Enter` registra a face em foco — no `DESFAZER`,
 desfaz o último lançamento; no `CANCELAR`, cancela a coleta —
 como o clique, e no dado `1`–`6` registram direto, levando o foco à face
 apertada.
