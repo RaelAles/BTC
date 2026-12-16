@@ -56,9 +56,9 @@ separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
 de 256 lançamentos do TUI. A moeda fica numa coluna (`cara`/`coroa`); o dado,
 em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
 nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
-ordem da grade (1…6 e, depois, `CANCELAR` e `VOLTAR`) e `◄►` transitam
-entre as colunas (no dado); `Enter` registra a face em foco — no `CANCELAR`,
-cancela a coleta; no `VOLTAR`, desfaz o último lançamento —
+ordem da grade (1…6 e, depois, `VOLTAR` e `CANCELAR`) e `◄►` transitam
+entre as colunas (no dado); `Enter` registra a face em foco — no `VOLTAR`,
+desfaz o último lançamento; no `CANCELAR`, cancela a coleta —
 como o clique, e no dado `1`–`6` registram direto, levando o foco à face
 apertada.
 
