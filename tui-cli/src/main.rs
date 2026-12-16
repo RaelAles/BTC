@@ -6,7 +6,7 @@
 //! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
 //! contra o Cofre (`npm run check:tui`).
 
-use cofre_tui::app::{Aba, App, Coleta, Contexto, Fonte};
+use cofre_tui::app::{Aba, App, CampoImportacao, Coleta, Contexto, Fonte};
 use cofre_tui::nucleo::bip39::{self, Idioma};
 use cofre_tui::nucleo::contas;
 use cofre_tui::nucleo::entropia;
@@ -35,13 +35,15 @@ Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
     sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
     lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
     dela é a entropia de 256 bits). Na coleta, as setas percorrem a grade
-    (◄ ► trocam de coluna no dado), `backspace` desfaz o último lançamento e
-    Esc volta à fonte. Com a frase pronta, a janela da passphrase (opcional)
+    (◄ ► trocam de coluna no dado), `backspace` desfaz o último lançamento
+    (`VOLTAR`) e Esc cancela a coleta, devolvendo à fonte. Com a frase pronta,
+    a janela da passphrase (opcional)
     vem antes da tela Chave: Enter ou `criar` geram a chave, Esc volta à
     fonte.
   - Restaurar: importação das 24 palavras, um campo por palavra em três
     colunas, com autocompletar pela lista (ou listas) em que as palavras
-    anteriores cabem.
+    anteriores cabem. Com o mnemônico válido, `i` confirma quando o foco está
+    nas ações (fora dos campos de texto).
   - Sobre: explica o que é a ferramenta.
 Depois da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3,
 clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
@@ -191,7 +193,8 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
-    avança (confirma na passphrase), Esc volta. */
+    avança (confirma na passphrase), Esc volta e `i` confirma quando o botão
+    `importar` está ativo e o foco está nas ações (fora dos campos de texto). */
     if estado.importacao.is_some() {
         match codigo {
             Tecla::Esc => estado.cancelar_importacao(),
@@ -204,6 +207,14 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Caractere('i')
+                if estado
+                    .importacao
+                    .as_ref()
+                    .is_some_and(|i| i.pode_importar() && !i.em_texto()) =>
+            {
+                estado.confirmar_importacao()
+            }
             Tecla::Caractere(c) => estado.digitar_importacao(c),
             _ => {}
         }
@@ -251,15 +262,18 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
     lançamento (o dígito também deixa a seta na face apertada), backspace
-    desfaz e Esc volta à fonte. Aos 256 a frase nasce. */
+    desfaz o último lançamento (`voltar`) e Esc cancela a coleta, voltando à
+    fonte. Aos 256 a frase nasce. */
     if estado.coleta.is_some() {
         match codigo {
             Tecla::Caractere('c') if mods.ctrl => return true,
             Tecla::Esc => estado.cancelar_coleta(),
             Tecla::Backspace => estado.desfazer_lancamento(),
             Tecla::Enter => {
-                if estado.coleta_no_voltar() {
+                if estado.coleta_no_cancelar() {
                     estado.cancelar_coleta();
+                } else if estado.coleta_no_voltar() {
+                    estado.desfazer_lancamento();
                 } else {
                     let foco = estado.coleta.as_ref().map(|c| c.foco).unwrap_or(0);
                     registrar_lancamento(estado, foco);
@@ -468,6 +482,7 @@ fn executar(estado: &mut App, acao: Acao) {
             registrar_lancamento(estado, indice);
         }
         Acao::CancelarColeta => estado.cancelar_coleta(),
+        Acao::VoltarColeta => estado.desfazer_lancamento(),
         Acao::FocarPassfrase(campo) => estado.focar_passfrase(campo),
         Acao::ConfirmarPassfrase => estado.confirmar_passfrase(),
         Acao::VoltarPassfrase => estado.voltar_passfrase(),
@@ -843,6 +858,56 @@ mod testes {
         assert!(!tecla(&mut app, Tecla::Tab));
         assert!(!app.foco_na_lista(), "Tab devolve o foco ao menu");
         assert!(app.seletor.is_some(), "a lista fica à vista");
+    }
+
+    #[test]
+    fn o_atalho_i_confirma_a_importacao_quando_o_botao_esta_ativo() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        assert!(!tecla(&mut app, Tecla::Caractere('i')));
+        assert!(app.importacao.is_some(), "inativo não importa");
+
+        let frase = std::iter::repeat_n("abandon", 23)
+            .chain(std::iter::once("art"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.abrir_importacao();
+        app.colar_importacao(&frase);
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        /* No campo de texto, a letra continua sendo digitada. */
+        assert!(!tecla(&mut app, Tecla::Caractere('i')));
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").passphrase,
+            "i",
+            "o atalho não rouba a letra da passphrase"
+        );
+        assert!(app.chave.is_none(), "digitar não confirma");
+
+        app.focar_importacao(CampoImportacao::BotaoImportar);
+        assert!(!tecla(&mut app, Tecla::Caractere('i')));
+        assert!(app.importacao.is_none(), "com o botão ativo, i importa");
+        assert!(app.chave.is_some());
+    }
+
+    #[test]
+    fn a_coleta_distingue_cancelar_de_voltar() {
+        let mut app = App::novo();
+        app.escolher_idioma(Idioma::English);
+        app.iniciar_coleta(Fonte::Moeda);
+        app.registrar_lancamento(1);
+        assert_eq!(app.coleta.as_ref().expect("coleta").n, 1);
+
+        assert!(!tecla(&mut app, Tecla::Backspace));
+        assert_eq!(
+            app.coleta.as_ref().expect("coleta").n,
+            0,
+            "backspace desfaz o último lançamento"
+        );
+        assert!(app.coleta.is_some(), "voltar não cancela a coleta");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(app.coleta.is_none(), "Esc cancela a coleta");
     }
 
     #[test]
