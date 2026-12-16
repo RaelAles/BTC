@@ -1922,14 +1922,27 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     if let CampoImportacao::Palavra(indice) = imp.campo {
         if altura_sug > 0 {
             if imp.sugestoes.is_empty() {
-                if !imp.palavras[indice].trim().is_empty() && visivel(inicio_sug) {
-                    f.render_widget(
-                        Paragraph::new(Line::from(Span::styled(
-                            "[ sem sugestões ]",
-                            Style::new().fg(t.warning),
-                        ))),
-                        Rect::new(x0, inicio_sug as u16, largura_conteudo, 1),
-                    );
+                let aviso = if imp.fechamento_pendente() {
+                    Some("[ complete as 23 primeiras palavras ]")
+                } else if !imp.palavras[indice].trim().is_empty() {
+                    Some(if indice == PALAVRAS - 1 {
+                        "[ sem sugestões válidas ]"
+                    } else {
+                        "[ sem sugestões ]"
+                    })
+                } else {
+                    None
+                };
+                if let Some(aviso) = aviso {
+                    if visivel(inicio_sug) {
+                        f.render_widget(
+                            Paragraph::new(Line::from(Span::styled(
+                                aviso,
+                                Style::new().fg(t.warning),
+                            ))),
+                            Rect::new(x0, inicio_sug as u16, largura_conteudo, 1),
+                        );
+                    }
                 }
             } else {
                 let total = imp.sugestoes.len();
