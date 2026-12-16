@@ -827,9 +827,16 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         !corpo.contains("cara = 0"),
         "a moeda não tem mapa do bit:\n{corpo}"
     );
-    assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
+    assert!(
+        corpo.contains("CANCELAR") && corpo.contains("VOLTAR"),
+        "as duas ações da coleta:\n{corpo}"
+    );
     assert!(
         mapa.acoes.iter().any(|(a, _)| *a == Acao::CancelarColeta),
+        "o cancelar responde ao clique"
+    );
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarColeta),
         "o voltar responde ao clique"
     );
 
@@ -843,23 +850,37 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         .collect();
     assert_eq!(registrar, vec![0, 1], "cara e coroa são as duas opções");
 
-    /* O voltar desce uma linha em branco depois de COROA e fica na coluna das
-    opções, em caixa alta e sem atalho ao lado. */
-    let (_, voltar) = mapa
+    /* Cancelar e voltar descem uma linha em branco depois de COROA e ficam na
+    coluna das opções, em caixa alta e sem atalho ao lado. */
+    let (_, cancelar) = mapa
         .acoes
         .iter()
         .find(|(a, _)| *a == Acao::CancelarColeta)
+        .expect("cancelar");
+    let (_, voltar) = mapa
+        .acoes
+        .iter()
+        .find(|(a, _)| *a == Acao::VoltarColeta)
         .expect("voltar");
     let coroa = mapa
         .acoes
         .iter()
         .find_map(|(a, r)| (*a == Acao::RegistrarLancamento(1)).then_some(*r))
         .expect("coroa");
-    assert_eq!(voltar.y, coroa.y + 2, "uma linha em branco antes do voltar");
+    assert_eq!(
+        cancelar.y,
+        coroa.y + 2,
+        "uma linha em branco antes do cancelar"
+    );
+    assert_eq!(voltar.y, cancelar.y + 1, "o voltar fica abaixo do cancelar");
+    let x_cancelar =
+        coluna_do_rotulo(&terminal, Rect::new(0, cancelar.y, LARGURA, 1), "CANCELAR")
+            .expect("rótulo do cancelar");
     let x_voltar = coluna_do_rotulo(&terminal, Rect::new(0, voltar.y, LARGURA, 1), "VOLTAR")
         .expect("rótulo do voltar");
     let x_cara = coluna_do_rotulo(&terminal, Rect::new(0, coroa.y - 1, LARGURA, 1), "CARA")
         .expect("rótulo do cara");
+    assert_eq!(x_cancelar, x_cara, "o cancelar alinha com a coluna das opções");
     assert_eq!(x_voltar, x_cara, "o voltar alinha com a coluna das opções");
 
     /* O clique em COROA registra o bit 1. */
@@ -900,7 +921,10 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_lancamentos() {
         !corpo.contains("1 2 3 = 0"),
         "sem mapa do bit no centro:\n{corpo}"
     );
-    assert!(corpo.contains("VOLTAR"), "o voltar fecha a tela:\n{corpo}");
+    assert!(
+        corpo.contains("CANCELAR") && corpo.contains("VOLTAR"),
+        "as duas ações da coleta:\n{corpo}"
+    );
     let registrar: Vec<usize> = mapa
         .acoes
         .iter()
@@ -1005,7 +1029,8 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
         .position(|l| l.trim() == "VOLTAR")
         .expect("voltar da coleta desenhado");
 
-    let acima = contador;
+    /* O bloco começa depois do título e da régua (duas linhas). */
+    let acima = contador - 2;
     let abaixo = linhas.len() - 1 - ultima;
     assert!(
         acima.abs_diff(abaixo) <= 1,
@@ -1139,9 +1164,10 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     moeda.escolher_idioma(Idioma::English);
     moeda.iniciar_coleta(Fonte::Moeda);
     let x_moeda = coluna(&moeda, Acao::RegistrarLancamento(0), "CARA");
-    /* O voltar da moeda é mais largo que COROA e ainda assim entra na coluna
-    do bloco: ele também não pode pular para a direita. */
-    let x_voltar = coluna(&moeda, Acao::CancelarColeta, "VOLTAR");
+    /* O cancelar e o voltar da moeda entram na coluna do bloco: nenhum deles
+    pode pular para a direita. */
+    let x_cancelar = coluna(&moeda, Acao::CancelarColeta, "CANCELAR");
+    let x_voltar_coleta = coluna(&moeda, Acao::VoltarColeta, "VOLTAR");
 
     let mut dado = App::novo();
     dado.escolher_idioma(Idioma::English);
@@ -1174,7 +1200,11 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     );
     assert_eq!(x_moeda, x_dado, "a moeda e o dado começam na mesma coluna");
     assert_eq!(
-        x_voltar, x_moeda,
+        x_cancelar, x_moeda,
+        "o cancelar da moeda fica na coluna das opções"
+    );
+    assert_eq!(
+        x_voltar_coleta, x_moeda,
         "o voltar da moeda fica na coluna das opções"
     );
     assert_eq!(
@@ -1182,8 +1212,8 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
         "o criar da passphrase fica na coluna do gerar da abertura"
     );
     assert_eq!(
-        x_passfrase_voltar, x_voltar,
-        "o voltar da passphrase fica na coluna do voltar da coleta"
+        x_passfrase_voltar, x_cancelar,
+        "o voltar da passphrase fica na coluna das ações da coleta"
     );
 }
 
@@ -2008,13 +2038,13 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
     );
     assert!(app.rolagem.get() > 0);
 
-    /* Coleta: o voltar, depois da grade, entra com a rolagem. */
+    /* Coleta: o voltar, depois da grade e do cancelar, entra com a rolagem. */
     let mut app = App::novo();
     app.abrir_idioma();
     app.escolher_idioma(Idioma::Portuguese);
     app.iniciar_coleta(Fonte::Dado);
     desenhar_em(&app, LARGURA, 14);
-    for _ in 0..6 {
+    for _ in 0..7 {
         app.mover_coleta(1);
     }
     let (terminal, _) = desenhar_em(&app, LARGURA, 14);
