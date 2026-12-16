@@ -515,7 +515,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         ],
         Contexto::IdiomaPendente => vec![
             "[ ▲ ▼ ] mover",
-            "[ 1-9, 0 ] escolher",
+            "[ 0-9 ] escolher",
             "[ esc ] voltar",
         ],
         Contexto::Sobre => vec!["[ esc ] voltar"],
@@ -653,9 +653,9 @@ fn coluna_do_fluxo(area: Rect) -> u16 {
 /// de coluna, nem a coluna pula de uma tela para outra. O voltar fecha a lista
 /// e é o último item dela, uma linha em branco
 /// depois dos nomes: setas, Tab, Enter e clique o alcançam como a um idioma. Os
-/// dígitos `1`–`9` escolhem os nove primeiros idiomas e `0` escolhe o décimo.
-/// O ► marca o foco de teclado, como no menu; a escolha anterior não é
-/// lembrada.
+/// dígitos `0`–`9` escolhem direto pela posição, com `0` no primeiro idioma e
+/// `9` no último. O ► marca o foco de teclado, como no menu; a escolha
+/// anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
@@ -2414,7 +2414,7 @@ mod testes {
         app.abrir_idioma();
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1-9, 0 ] escolher · [ esc ] voltar"
+            "[ ▲ ▼ ] mover · [ 0-9 ] escolher · [ esc ] voltar"
         );
     }
 
