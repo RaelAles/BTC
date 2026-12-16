@@ -644,29 +644,29 @@ impl Coleta {
         self.opcoes().len().div_ceil(self.colunas())
     }
 
-    /// Índice do item `cancelar`, uma posição depois da última opção.
-    pub fn cancelar(&self) -> usize {
+    /// Índice do item `voltar`, uma posição depois da última opção.
+    pub fn voltar(&self) -> usize {
         self.opcoes().len()
     }
 
-    /// Índice do item `voltar`, logo abaixo do `cancelar`.
-    pub fn voltar(&self) -> usize {
-        self.cancelar() + 1
-    }
-
-    /// O foco está no `cancelar`, não numa opção.
-    pub fn no_cancelar(&self) -> bool {
-        self.foco == self.cancelar()
+    /// Índice do item `cancelar`, logo abaixo do `voltar`.
+    pub fn cancelar(&self) -> usize {
+        self.voltar() + 1
     }
 
     /// O foco está no `voltar`, não numa opção.
     pub fn no_voltar(&self) -> bool {
-        self.foco >= self.voltar()
+        self.foco == self.voltar()
     }
 
-    /// O foco está numa das ações abaixo da grade (`cancelar` ou `voltar`).
-    pub fn em_acao(&self) -> bool {
+    /// O foco está no `cancelar`, não numa opção.
+    pub fn no_cancelar(&self) -> bool {
         self.foco >= self.cancelar()
+    }
+
+    /// O foco está numa das ações abaixo da grade (`voltar` ou `cancelar`).
+    pub fn em_acao(&self) -> bool {
+        self.foco >= self.voltar()
     }
 
     /// Quantas opções cabem na coluna `coluna` (a última pode ser mais curta).
@@ -724,9 +724,9 @@ impl Coleta {
     }
 
     /// ↑/↓: o item seguinte da lista — as opções na ordem da grade e, no fim,
-    /// o cancelar e o voltar —, circulando do último ao primeiro.
+    /// o voltar e o cancelar —, circulando do último ao primeiro.
     pub fn mover(&mut self, delta: isize) {
-        let total = self.voltar() + 1;
+        let total = self.cancelar() + 1;
         self.foco = (self.foco as isize + delta).rem_euclid(total as isize) as usize;
     }
 
@@ -2352,15 +2352,15 @@ mod testes {
             c.mover(1);
             assert_eq!(c.foco, esperado, "↓ segue a ordem da grade");
         }
-        assert!(c.no_cancelar(), "depois do 6 vem o cancelar");
+        assert!(c.no_voltar(), "depois do 6 vem o voltar");
         c.mover(1);
-        assert!(c.no_voltar(), "depois do cancelar vem o voltar");
+        assert!(c.no_cancelar(), "depois do voltar vem o cancelar");
         c.mover(1);
-        assert_eq!(c.foco, 0, "↓ do voltar volta ao 1");
+        assert_eq!(c.foco, 0, "↓ do cancelar volta ao 1");
         c.mover(-1);
-        assert!(c.no_voltar(), "↑ do 1 vai ao voltar");
+        assert!(c.no_cancelar(), "↑ do 1 vai ao cancelar");
         c.mover(-1);
-        assert!(c.no_cancelar(), "↑ do voltar vai ao cancelar");
+        assert!(c.no_voltar(), "↑ do cancelar vai ao voltar");
 
         /* ► passa para a mesma linha da coluna vizinha; ◄ volta. */
         c.foco = 2;
@@ -2372,12 +2372,12 @@ mod testes {
         assert_eq!(c.foco, 5, "◄ volta para o 6");
 
         /* As ações estão fora da grade: ◄► não saem delas. */
-        c.foco = c.cancelar();
-        c.mover_coluna(1);
-        assert!(c.no_cancelar(), "◄► não saem do cancelar");
         c.foco = c.voltar();
         c.mover_coluna(1);
         assert!(c.no_voltar(), "◄► não saem do voltar");
+        c.foco = c.cancelar();
+        c.mover_coluna(1);
+        assert!(c.no_cancelar(), "◄► não saem do cancelar");
 
         /* A moeda tem uma coluna só: ◄► não têm para onde ir. */
         let mut m = Coleta::nova(Language::English, Fonte::Moeda);
@@ -2386,11 +2386,11 @@ mod testes {
         m.mover(1);
         assert_eq!(m.foco, 1);
         m.mover(1);
-        assert!(m.no_cancelar(), "↓ da coroa vai ao cancelar");
+        assert!(m.no_voltar(), "↓ da coroa vai ao voltar");
         m.mover(1);
-        assert!(m.no_voltar(), "↓ do cancelar vai ao voltar");
+        assert!(m.no_cancelar(), "↓ do voltar vai ao cancelar");
         m.mover(1);
-        assert_eq!(m.foco, 0, "↓ do voltar volta ao cara");
+        assert_eq!(m.foco, 0, "↓ do cancelar volta ao cara");
     }
 
     #[test]

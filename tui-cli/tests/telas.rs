@@ -850,7 +850,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         .collect();
     assert_eq!(registrar, vec![0, 1], "cara e coroa são as duas opções");
 
-    /* Cancelar e voltar descem uma linha em branco depois de COROA e ficam na
+    /* Voltar e cancelar descem uma linha em branco depois de COROA e ficam na
     coluna das opções, em caixa alta e sem atalho ao lado. */
     let (_, cancelar) = mapa
         .acoes
@@ -868,11 +868,11 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         .find_map(|(a, r)| (*a == Acao::RegistrarLancamento(1)).then_some(*r))
         .expect("coroa");
     assert_eq!(
-        cancelar.y,
+        voltar.y,
         coroa.y + 2,
-        "uma linha em branco antes do cancelar"
+        "uma linha em branco antes do voltar"
     );
-    assert_eq!(voltar.y, cancelar.y + 1, "o voltar fica abaixo do cancelar");
+    assert_eq!(cancelar.y, voltar.y + 1, "o cancelar fica abaixo do voltar");
     let x_cancelar =
         coluna_do_rotulo(&terminal, Rect::new(0, cancelar.y, LARGURA, 1), "CANCELAR")
             .expect("rótulo do cancelar");
@@ -2038,13 +2038,13 @@ fn as_setas_trazem_o_foco_para_dentro_da_janela() {
     );
     assert!(app.rolagem.get() > 0);
 
-    /* Coleta: o voltar, depois da grade e do cancelar, entra com a rolagem. */
+    /* Coleta: o voltar, primeiro item depois da grade, entra com a rolagem. */
     let mut app = App::novo();
     app.abrir_idioma();
     app.escolher_idioma(Idioma::Portuguese);
     app.iniciar_coleta(Fonte::Dado);
     desenhar_em(&app, LARGURA, 14);
-    for _ in 0..7 {
+    for _ in 0..6 {
         app.mover_coleta(1);
     }
     let (terminal, _) = desenhar_em(&app, LARGURA, 14);

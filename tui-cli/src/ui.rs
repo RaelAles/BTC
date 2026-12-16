@@ -799,8 +799,8 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 /// `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
 /// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Na moeda cada escolha registra
 /// um bit; no dado, a face `1`–`6` entra na sequência ASCII do SHA-256. Aos 256
-/// a frase nasce. `cancelar` fecha a tela e `voltar` desfaz o último lançamento;
-/// as duas vêm uma linha em branco depois da última opção, na coluna da
+/// a frase nasce. `voltar` desfaz o último lançamento e `cancelar` fecha a
+/// tela; as duas vêm uma linha em branco depois da última opção, na coluna da
 /// esquerda, como no idioma.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let Some(coleta) = &app.coleta else {
@@ -820,9 +820,9 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     ajustar_rolagem(app, inicio, disponivel, altura_bloco);
     /* A grade começa na quarta linha do bloco e desce pelas colunas; as ações
     ficam uma linha depois da última. A linha em foco manda na rolagem. */
-    let linha_foco = if coleta.no_voltar() {
+    let linha_foco = if coleta.no_cancelar() {
         linhas as u16 + 5
-    } else if coleta.no_cancelar() {
+    } else if coleta.no_voltar() {
         linhas as u16 + 4
     } else {
         3 + (coleta.foco % linhas) as u16
@@ -920,12 +920,12 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     }
 
     /* As ações ficam uma linha em branco depois da última opção, na coluna da
-    esquerda da grade, em caixa alta e sem atalho ao lado: `cancelar` fecha a
-    tela sem gerar e `voltar` desfaz o último lançamento. Não agem se não
+    esquerda da grade, em caixa alta e sem atalho ao lado: `voltar` desfaz o
+    último lançamento e `cancelar` fecha a tela sem gerar. Não agem se não
     couberem: retângulo fora da tela viraria clique no vazio. */
     let acoes_coleta = [
-        ("cancelar", coleta.no_cancelar(), Acao::CancelarColeta),
         ("voltar", coleta.no_voltar(), Acao::VoltarColeta),
+        ("cancelar", coleta.no_cancelar(), Acao::CancelarColeta),
     ];
     for (i, (rotulo, focado, acao)) in acoes_coleta.iter().enumerate() {
         let y = topo + linhas as i32 + 1 + i as i32;
