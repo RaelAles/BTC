@@ -1170,6 +1170,15 @@ impl App {
         }
     }
 
+    /// Atalho `2`: vai para a aba Assinar e entra direto na seleção de
+    /// arquivos, quando a lista está disponível.
+    pub fn ir_para_assinar(&mut self) {
+        self.ir_para(Aba::Assinar);
+        if self.aba == Aba::Assinar && self.seletor.is_some() {
+            self.entrar_na_lista();
+        }
+    }
+
     /// Coloca a sessão na aba Assinar, com o foco da coluna nela e a rolagem
     /// no topo. Não mexe na lista nem na revisão.
     fn entrar_aba_assinar(&mut self) {
@@ -1229,9 +1238,10 @@ impl App {
     /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
     /// revisão nem assinado, a lista da pasta atual abre já na entrada da
     /// aba — com a listagem relida, para não mostrar a pasta anterior — e o
-    /// foco continua na coluna do menu até o operador entrar nela com Enter
-    /// ou com o clique numa entrada. Com revisão (ou assinado) por baixo, a
-    /// lista fecha e a revisão volta a ser a tela.
+    /// foco continua na coluna do menu até o operador entrar nela com o
+    /// atalho `2`, com o clique na aba, com Enter ou com o clique numa
+    /// entrada. Com revisão (ou
+    /// assinado) por baixo, a lista fecha e a revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
         self.foco_lista_voltar = false;
         if self.analise.is_some() || self.assinado.is_some() {
@@ -1250,8 +1260,7 @@ impl App {
         self.rolagem.set(0);
     }
 
-    /// Reabre a lista de arquivos da aba Assinar depois que ela foi fechada
-    /// com Esc: o `Enter` no estado vazio reabre, em vez de não fazer nada.
+    /// Garante a lista de arquivos da aba Assinar no estado vazio.
     pub fn abrir_lista(&mut self) {
         self.preparar_lista();
     }
@@ -1331,8 +1340,7 @@ impl App {
         self.foco_lista_voltar
     }
 
-    /// Enter na aba Assinar, ou clique numa entrada da lista: o foco entra
-    /// na lista e o `►` e o `VOLTAR` aparecem.
+    /// Dá o foco à lista de arquivos: o `►` e o `VOLTAR` aparecem.
     pub fn entrar_na_lista(&mut self) {
         self.foco_lista_voltar = false;
         if let Some(seletor) = self.seletor.as_mut() {
@@ -1923,10 +1931,6 @@ impl App {
     }
 
     /* ------------------------------------------------------------ arquivo */
-
-    pub fn fechar_seletor(&mut self) {
-        self.seletor = None;
-    }
 
     pub fn mover_seletor(&mut self, delta: isize) {
         let Some(s) = self.seletor.as_mut() else {
@@ -3243,32 +3247,33 @@ mod testes {
     }
 
     #[test]
-    fn a_aba_assinar_ja_abre_a_lista_com_o_foco_no_menu() {
+    fn o_atalho_2_abre_a_lista_ja_com_o_foco_nela() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista aparece junto com a aba");
-        assert!(!app.foco_na_lista(), "o foco nasce no menu");
+        assert!(!app.foco_na_lista(), "ir_para mantém o foco no menu");
 
-        /* → ou Enter entregam o foco à lista; ← ou Esc o devolvem. */
-        app.entrar_na_lista();
-        assert!(app.foco_na_lista());
+        /* O atalho 2 entra direto na lista; Esc devolve o foco ao menu sem
+        fechar a lista, e 2 refoca a lista. */
+        app.ir_para_assinar();
+        assert!(app.foco_na_lista(), "2 entra direto na lista");
         app.sair_da_lista();
         assert!(!app.foco_na_lista());
         assert!(
             app.seletor.is_some(),
             "sem revisão por baixo, a lista fica à vista"
         );
+        app.ir_para_assinar();
+        assert!(app.foco_na_lista(), "2 volta a focar a lista");
 
-        /* Trocar de aba larga o foco da lista; voltar reabre com o foco no
-        menu. */
-        app.entrar_na_lista();
+        /* Trocar de aba larga o foco da lista; 2 reabre já com foco. */
         app.ir_para(Aba::Chave);
         assert!(!app.foco_na_lista());
-        app.ir_para(Aba::Assinar);
+        app.ir_para_assinar();
         assert!(app.seletor.is_some());
-        assert!(!app.foco_na_lista());
+        assert!(app.foco_na_lista());
     }
 
     #[test]
@@ -3306,20 +3311,6 @@ mod testes {
         app.entrar_na_lista();
         assert_eq!(app.janela_da_lista(3), (5, 3));
         assert_eq!(app.rolagem.get(), 0, "a janela não escreve no App");
-    }
-
-    #[test]
-    fn abrir_lista_reabre_depois_de_fechar() {
-        let mut app = App::novo();
-        app.com_chave_de_teste();
-        app.ir_para(Aba::Assinar);
-        app.fechar_seletor();
-        assert!(app.seletor.is_none());
-        assert_eq!(app.contexto(), Contexto::Assinar);
-
-        app.abrir_lista();
-        assert!(app.seletor.is_some(), "a lista volta");
-        assert!(!app.foco_na_lista(), "o foco continua no menu");
     }
 
     #[test]
