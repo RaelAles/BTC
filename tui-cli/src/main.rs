@@ -30,8 +30,8 @@ existe só para o teste de paridade, porque argv é público (`ps`, histórico d
 shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 
 Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
-  - Gerar: escolha da lista BIP39 (as dez oficiais, com setas e Enter ou
-    clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
+  - Gerar: escolha da lista BIP39 (as dez oficiais, com `1`–`9`/`0`,
+    setas e Enter ou clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
     sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
     lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
     dela é a entropia de 256 bits). Na coleta, as setas percorrem a grade
@@ -347,6 +347,18 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
+            /* 1–9 escolhem os nove primeiros e 0, o décimo; o foco fica no
+            idioma escolhido, como no dado da coleta. */
+            Tecla::Caractere(c) if c.is_ascii_digit() => {
+                if let Some(n) = c.to_digit(10) {
+                    let indice = if n == 0 { 9 } else { n as usize - 1 };
+                    if indice < ui::IDIOMAS.len() {
+                        estado.foco_idioma = indice;
+                        let lang = ui::IDIOMAS[indice].0;
+                        executar(estado, Acao::EscolherIdioma(lang));
+                    }
+                }
+            }
             Tecla::Caractere('q') => return true,
             Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
@@ -905,6 +917,21 @@ mod testes {
                 "com foco em {botao:?}, 1 importa"
             );
             assert!(app.chave.is_some());
+        }
+    }
+
+    #[test]
+    fn os_digitos_escolhem_o_idioma_na_lista() {
+        for (digito, indice) in [('1', 0), ('5', 4), ('9', 8), ('0', 9)] {
+            let mut app = App::novo();
+            app.abrir_idioma();
+            assert!(!tecla(&mut app, Tecla::Caractere(digito)));
+            assert_eq!(
+                app.idioma_escolhido,
+                Some(ui::IDIOMAS[indice].0),
+                "tecla {digito}"
+            );
+            assert_eq!(app.foco_idioma, indice, "o foco fica no idioma escolhido");
         }
     }
 

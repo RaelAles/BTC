@@ -32,7 +32,8 @@ português na primeira posição e as demais em ordem alfabética. As opções f
 numa coluna só: o bloco é centralizado no card com a largura de referência do
 fluxo e os nomes alinham à esquerda dentro dele, então nomes de tamanhos
 diferentes não pulam de coluna (nem a coluna muda de uma tela para outra). `↑↓`/`Tab` percorrem a ordem, `Enter`
-escolhe, o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
+escolhe, `1`–`9` escolhem os nove primeiros idiomas e `0` escolhe o décimo,
+o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
 Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
