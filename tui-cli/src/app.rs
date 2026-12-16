@@ -642,29 +642,29 @@ impl Coleta {
         self.opcoes().len().div_ceil(self.colunas())
     }
 
-    /// Índice do item `voltar`, uma posição depois da última opção.
-    pub fn voltar(&self) -> usize {
+    /// Índice do item `desfazer`, uma posição depois da última opção.
+    pub fn desfazer(&self) -> usize {
         self.opcoes().len()
     }
 
-    /// Índice do item `cancelar`, logo abaixo do `voltar`.
+    /// Índice do item `cancelar`, logo abaixo do `desfazer`.
     pub fn cancelar(&self) -> usize {
-        self.voltar() + 1
+        self.desfazer() + 1
     }
 
-    /// O foco está no `voltar`, não numa opção.
-    pub fn no_voltar(&self) -> bool {
-        self.foco == self.voltar()
+    /// O foco está no `desfazer`, não numa opção.
+    pub fn no_desfazer(&self) -> bool {
+        self.foco == self.desfazer()
     }
 
     /// O foco está no `cancelar`, não numa opção.
     pub fn no_cancelar(&self) -> bool {
-        self.foco >= self.cancelar()
+        self.foco == self.cancelar()
     }
 
-    /// O foco está numa das ações abaixo da grade (`voltar` ou `cancelar`).
+    /// O foco está numa das ações abaixo da grade (`desfazer` ou `cancelar`).
     pub fn em_acao(&self) -> bool {
-        self.foco >= self.voltar()
+        self.foco >= self.desfazer()
     }
 
     /// Quantas opções cabem na coluna `coluna` (a última pode ser mais curta).
@@ -710,7 +710,7 @@ impl Coleta {
 
     /// Desfaz o último lançamento (o bit da moeda ou a face do dado volta a
     /// zero).
-    pub fn desfazer(&mut self) {
+    pub fn desfazer_lancamento(&mut self) {
         if self.n == 0 {
             return;
         }
@@ -727,7 +727,7 @@ impl Coleta {
     }
 
     /// ↑/↓: o item seguinte da lista — as opções na ordem da grade e, no fim,
-    /// o voltar e o cancelar —, circulando do último ao primeiro.
+    /// o desfazer e o cancelar —, circulando do último ao primeiro.
     pub fn mover(&mut self, delta: isize) {
         let total = self.cancelar() + 1;
         self.foco = (self.foco as isize + delta).rem_euclid(total as isize) as usize;
@@ -1216,7 +1216,8 @@ impl App {
 
     /// Ações do resumo do PSBT que respondem ao teclado nesta revisão. O
     /// PSBT já assinado antes da sessão só oferece cancelar; depois de
-    /// assinar aqui não há botão no resumo.
+    /// assinar aqui o resumo só mostra o botão `voltar`, que fica fora de
+    /// `acoes_revisao()` (Esc e Enter voltam à lista).
     pub fn acoes_revisao(&self) -> &'static [AcaoRevisao] {
         if self.assinado.is_some() {
             &[]
@@ -1479,7 +1480,7 @@ impl App {
 
     pub fn desfazer_lancamento(&mut self) {
         if let Some(coleta) = self.coleta.as_mut() {
-            coleta.desfazer();
+            coleta.desfazer_lancamento();
         }
     }
 
@@ -1507,8 +1508,8 @@ impl App {
 
     /// O foco da coleta está no item `desfazer` (Enter desfaz o último
     /// lançamento).
-    pub fn coleta_no_voltar(&self) -> bool {
-        self.coleta.as_ref().is_some_and(Coleta::no_voltar)
+    pub fn coleta_no_desfazer(&self) -> bool {
+        self.coleta.as_ref().is_some_and(Coleta::no_desfazer)
     }
 
     /// Retira a coleta completa para o núcleo gerar a frase. A entropia sai
@@ -2325,12 +2326,12 @@ mod testes {
         let mut c = Coleta::nova(Language::English, Fonte::Moeda);
         c.registrar(1);
         c.registrar(1);
-        c.desfazer();
+        c.desfazer_lancamento();
         assert_eq!(c.n, 1);
         assert_eq!(c.bits[0], 0x80, "o bit desfeito volta a zero");
 
-        c.desfazer();
-        c.desfazer();
+        c.desfazer_lancamento();
+        c.desfazer_lancamento();
         assert_eq!(c.n, 0, "desfazer no vazio não faz nada");
         assert_eq!(c.bits[0], 0x00);
 
@@ -2338,7 +2339,7 @@ mod testes {
         assert!(d.registrar(4));
         assert!(d.registrar(5));
         assert_eq!(&d.rolagens[..2], b"56");
-        d.desfazer();
+        d.desfazer_lancamento();
         assert_eq!(d.n, 1);
         assert_eq!(&d.rolagens[..2], b"5\0", "a face desfeita volta a zero");
     }
@@ -2350,20 +2351,21 @@ mod testes {
         assert_eq!(c.linhas(), 3);
 
         /* ↓ percorre a lista na ordem da grade (1 2 3, 4 5 6) e, depois da
-        última face, passa por cancelar e voltar antes de voltar ao 1. */
+        última face, passa pelo desfazer e depois pelo cancelar antes de
+        voltar ao 1. */
         for esperado in 1..=6 {
             c.mover(1);
             assert_eq!(c.foco, esperado, "↓ segue a ordem da grade");
         }
-        assert!(c.no_voltar(), "depois do 6 vem o voltar");
+        assert!(c.no_desfazer(), "depois do 6 vem o desfazer");
         c.mover(1);
-        assert!(c.no_cancelar(), "depois do voltar vem o cancelar");
+        assert!(c.no_cancelar(), "depois do desfazer vem o cancelar");
         c.mover(1);
         assert_eq!(c.foco, 0, "↓ do cancelar volta ao 1");
         c.mover(-1);
         assert!(c.no_cancelar(), "↑ do 1 vai ao cancelar");
         c.mover(-1);
-        assert!(c.no_voltar(), "↑ do cancelar vai ao voltar");
+        assert!(c.no_desfazer(), "↑ do cancelar vai ao desfazer");
 
         /* ► passa para a mesma linha da coluna vizinha; ◄ volta. */
         c.foco = 2;
@@ -2375,9 +2377,9 @@ mod testes {
         assert_eq!(c.foco, 5, "◄ volta para o 6");
 
         /* As ações estão fora da grade: ◄► não saem delas. */
-        c.foco = c.voltar();
+        c.foco = c.desfazer();
         c.mover_coluna(1);
-        assert!(c.no_voltar(), "◄► não saem do voltar");
+        assert!(c.no_desfazer(), "◄► não saem do desfazer");
         c.foco = c.cancelar();
         c.mover_coluna(1);
         assert!(c.no_cancelar(), "◄► não saem do cancelar");
@@ -2389,9 +2391,9 @@ mod testes {
         m.mover(1);
         assert_eq!(m.foco, 1);
         m.mover(1);
-        assert!(m.no_voltar(), "↓ da coroa vai ao voltar");
+        assert!(m.no_desfazer(), "↓ da coroa vai ao desfazer");
         m.mover(1);
-        assert!(m.no_cancelar(), "↓ do voltar vai ao cancelar");
+        assert!(m.no_cancelar(), "↓ do desfazer vai ao cancelar");
         m.mover(1);
         assert_eq!(m.foco, 0, "↓ do cancelar volta ao cara");
     }

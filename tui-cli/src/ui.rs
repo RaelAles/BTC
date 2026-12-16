@@ -91,8 +91,8 @@ pub enum Acao {
     RegistrarLancamento(usize),
     /// Fecha a coleta sem gerar; os lançamentos pendentes caem.
     CancelarColeta,
-    /// Desfaz o último lançamento da coleta (o botão `voltar`).
-    VoltarColeta,
+    /// Desfaz o último lançamento da coleta (o botão `desfazer`).
+    DesfazerColeta,
     /// Foca um campo da janela da passphrase do keygen.
     FocarPassfrase(CampoPassfrase),
     /// Gera a chave com a passphrase em vigor.
@@ -536,8 +536,9 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         encerrar a sessão. */
         Contexto::ListaSemFoco => vec!["[ ▲ ▼ ] mover", "[ enter ] buscar", "[ esc ] voltar"],
         Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
-        /* Revisão de confirmação, depois de assinar: não há mais o que
-        cancelar nem botões para percorrer; o Esc volta à lista de arquivos. */
+        /* Revisão de confirmação, depois de assinar: o `voltar` é o único
+        botão e fica fora de `acoes_revisao()`, sem navegação de ações; a
+        legenda anuncia o Esc (o Enter também volta à lista de arquivos). */
         Contexto::RevisaoAssinada => vec!["[ esc ] voltar"],
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
         Enter não descarta, e só o Esc (ou o clique em cancelar) volta à lista. */
@@ -653,9 +654,9 @@ fn coluna_do_fluxo(area: Rect) -> u16 {
 /// de coluna, nem a coluna pula de uma tela para outra. O voltar fecha a lista
 /// e é o último item dela, uma linha em branco
 /// depois dos nomes: setas, Tab, Enter e clique o alcançam como a um idioma. Os
-/// dígitos `0`–`9` escolhem direto pela posição, com `0` no primeiro idioma e
-/// `9` no último. O ► marca o foco de teclado, como no menu; a escolha
-/// anterior não é lembrada.
+/// dígitos escolhem direto pela posição 1-based, como o resto da TUI: `1`–`9`
+/// são o primeiro ao nono idioma e `0` é o décimo. O ► marca o foco de
+/// teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Idioma", t);
     let mut acoes = Vec::new();
@@ -834,7 +835,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     ficam uma linha depois da última. A linha em foco manda na rolagem. */
     let linha_foco = if coleta.no_cancelar() {
         linhas as u16 + 5
-    } else if coleta.no_voltar() {
+    } else if coleta.no_desfazer() {
         linhas as u16 + 4
     } else {
         3 + (coleta.foco % linhas) as u16
@@ -934,15 +935,17 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* As ações ficam uma linha em branco depois da última opção, na coluna da
     esquerda da grade, em caixa alta e sem atalho ao lado: `desfazer` desfaz o
     último lançamento (inativo com zero lançamentos, como o `importar` sem
-    frase válida) e `cancelar` fecha a tela sem gerar. Não agem se não
-    couberem: retângulo fora da tela viraria clique no vazio. */
+    frase válida) e `cancelar` fecha a tela sem gerar. O ► continua marcando o
+    foco mesmo quando o `desfazer` está inativo; o rótulo fica em `--dim` e a
+    ação não entra no mapa de cliques. Não agem se não couberem: retângulo
+    fora da tela viraria clique no vazio. */
     let pode_desfazer = coleta.pode_desfazer();
     let acoes_coleta = [
         (
             "desfazer",
             pode_desfazer,
-            coleta.no_voltar(),
-            Acao::VoltarColeta,
+            coleta.no_desfazer(),
+            Acao::DesfazerColeta,
         ),
         ("cancelar", true, coleta.no_cancelar(), Acao::CancelarColeta),
     ];
@@ -963,7 +966,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_inicio, y, area.width.saturating_sub(x_inicio - area.x), 1),
         );
-        if *ativo && *focado && x_inicio > area.x + 1 {
+        if *focado && x_inicio > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
                 Rect::new(x_inicio - 2, y, 1, 1),
@@ -2382,7 +2385,10 @@ mod testes {
         app.fechar_sobre();
         app.inicial = false;
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
-        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ ▲ ▼ ] mover · [ esc ] sair"
+        );
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
@@ -2395,10 +2401,7 @@ mod testes {
         app.rolagem_max.set(0);
 
         app.aba = Aba::Assinar;
-        assert_eq!(
-            legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ esc ] sair"
-        );
+        assert_eq!(legenda(&app, 80), "[ ▲ ▼ ] mover · [ esc ] sair");
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
         voltar e como fechar. */

@@ -32,8 +32,8 @@ português na primeira posição e as demais em ordem alfabética. As opções f
 numa coluna só: o bloco é centralizado no card com a largura de referência do
 fluxo e os nomes alinham à esquerda dentro dele, então nomes de tamanhos
 diferentes não pulam de coluna (nem a coluna muda de uma tela para outra). `↑↓`/`Tab` percorrem a ordem, `Enter`
-escolhe, `0`–`9` escolhem direto pela posição (`0` é o primeiro idioma e
-`9`, o último),
+escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
+`9`, o nono) e `0` escolhe o décimo,
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
@@ -162,7 +162,9 @@ revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; as setas e `Tab` também percorrem
 os botões `ASSINAR` e `CANCELAR` da revisão (o `►` marca o foco e `Enter`
 aciona o botão em foco); num PSBT que já chegou assinado, `Enter` não descarta
-a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. `Esc`
+a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Depois
+de assinar, a confirmação mostra o botão `VOLTAR` (e `Esc` ou `Enter` também
+voltam à lista). `Esc`
 na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
 com o foco nela. A coluna
 da esquerda fica sem

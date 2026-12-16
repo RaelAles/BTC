@@ -30,7 +30,7 @@ existe só para o teste de paridade, porque argv é público (`ps`, histórico d
 shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
 
 Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
-  - Gerar: escolha da lista BIP39 (as dez oficiais, com `0`–`9`,
+  - Gerar: escolha da lista BIP39 (as dez oficiais, com `1`–`9` e `0`,
     setas e Enter ou clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
     sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
     lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
@@ -43,8 +43,8 @@ Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
     fonte.
   - Restaurar: importação das 24 palavras, um campo por palavra em três
     colunas, com autocompletar pela lista (ou listas) em que as palavras
-    anteriores cabem. Com o mnemônico válido, `i` confirma quando o foco está
-    nas ações (fora dos campos de texto).
+    anteriores cabem. Com o mnemônico válido, `1` confirma com foco nas
+    palavras ou nas ações (`importar`/`cancelar`), nunca na passphrase.
   - Sobre: explica o que é a ferramenta.
 Depois da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3,
 clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
@@ -210,10 +210,12 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
             Tecla::Caractere('1')
-                if estado
-                    .importacao
-                    .as_ref()
-                    .is_some_and(|i| i.atalho_importar_ativo()) =>
+                if !mods.ctrl
+                    && !mods.alt
+                    && estado
+                        .importacao
+                        .as_ref()
+                        .is_some_and(|i| i.atalho_importar_ativo()) =>
             {
                 estado.confirmar_importacao()
             }
@@ -274,7 +276,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Enter => {
                 if estado.coleta_no_cancelar() {
                     estado.cancelar_coleta();
-                } else if estado.coleta_no_voltar() {
+                } else if estado.coleta_no_desfazer() {
                     estado.desfazer_lancamento();
                 } else {
                     let foco = estado.coleta.as_ref().map(|c| c.foco).unwrap_or(0);
@@ -347,10 +349,11 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            /* 0–9 escolhem direto pela posição: 0 é o primeiro; o foco fica
-            no idioma escolhido, como no dado da coleta. */
-            Tecla::Caractere(c) if c.is_ascii_digit() => {
-                if let Some(indice) = c.to_digit(10).map(|n| n as usize) {
+            /* 1–9 escolhem o 1º ao 9º idioma e 0 o 10º, como o padrão
+            1-based do resto da TUI; o foco fica no idioma escolhido. */
+            Tecla::Caractere(c) if c.is_ascii_digit() && !mods.ctrl && !mods.alt => {
+                if let Some(digito) = c.to_digit(10) {
+                    let indice = if digito == 0 { 9 } else { digito as usize - 1 };
                     if indice < ui::IDIOMAS.len() {
                         estado.foco_idioma = indice;
                         let lang = ui::IDIOMAS[indice].0;
@@ -495,7 +498,7 @@ fn executar(estado: &mut App, acao: Acao) {
             registrar_lancamento(estado, indice);
         }
         Acao::CancelarColeta => estado.cancelar_coleta(),
-        Acao::VoltarColeta => estado.desfazer_lancamento(),
+        Acao::DesfazerColeta => estado.desfazer_lancamento(),
         Acao::FocarPassfrase(campo) => estado.focar_passfrase(campo),
         Acao::ConfirmarPassfrase => estado.confirmar_passfrase(),
         Acao::VoltarPassfrase => estado.voltar_passfrase(),
@@ -921,7 +924,7 @@ mod testes {
 
     #[test]
     fn os_digitos_escolhem_o_idioma_na_lista() {
-        for (digito, indice) in [('0', 0), ('4', 4), ('5', 5), ('9', 9)] {
+        for (digito, indice) in [('1', 0), ('5', 4), ('6', 5), ('9', 8), ('0', 9)] {
             let mut app = App::novo();
             app.abrir_idioma();
             assert!(!tecla(&mut app, Tecla::Caractere(digito)));
@@ -935,7 +938,7 @@ mod testes {
     }
 
     #[test]
-    fn a_coleta_distingue_cancelar_de_voltar() {
+    fn a_coleta_distingue_cancelar_de_desfazer() {
         let mut app = App::novo();
         app.escolher_idioma(Idioma::English);
         app.iniciar_coleta(Fonte::Moeda);
@@ -948,8 +951,37 @@ mod testes {
             0,
             "backspace desfaz o último lançamento"
         );
-        assert!(app.coleta.is_some(), "voltar não cancela a coleta");
+        assert!(app.coleta.is_some(), "desfazer não cancela a coleta");
 
+        /* Enter sobre o desfazer inativo não mexe na coleta. */
+        app.coleta.as_mut().expect("coleta").foco = app.coleta.as_ref().expect("coleta").desfazer();
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(
+            app.coleta.is_some(),
+            "Enter no desfazer inativo não cancela"
+        );
+        assert_eq!(app.coleta.as_ref().expect("coleta").n, 0);
+
+        /* Com lançamento, Enter no desfazer desfaz; Enter no cancelar cancela. */
+        app.registrar_lancamento(0);
+        app.coleta.as_mut().expect("coleta").foco = app.coleta.as_ref().expect("coleta").desfazer();
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert_eq!(
+            app.coleta.as_ref().expect("coleta").n,
+            0,
+            "Enter no desfazer desfaz o último lançamento"
+        );
+        assert!(
+            app.coleta.is_some(),
+            "Enter no desfazer não cancela a coleta"
+        );
+
+        app.coleta.as_mut().expect("coleta").foco = app.coleta.as_ref().expect("coleta").cancelar();
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.coleta.is_none(), "Enter no cancelar cancela a coleta");
+
+        app.escolher_idioma(Idioma::English);
+        app.iniciar_coleta(Fonte::Moeda);
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(app.coleta.is_none(), "Esc cancela a coleta");
     }
