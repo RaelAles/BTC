@@ -162,6 +162,9 @@ pub struct Importacao {
     /// Campos cuja palavra já foi confirmada com Enter/espaço (ou colagem).
     /// Editar o campo o deixa pendente de novo até a próxima confirmação.
     confirmadas: [bool; PALAVRAS],
+    /// O 24º campo está sem sugestões porque as 23 primeiras palavras ainda
+    /// não permitem calcular o fechamento do checksum.
+    sem_fechamento_checksum: bool,
 }
 
 /// Situação das 24 palavras calculada de uma vez (ver `Importacao::progresso`).
@@ -242,6 +245,7 @@ impl Importacao {
             destaque: 0,
             ultima_palavra: 0,
             confirmadas: [false; PALAVRAS],
+            sem_fechamento_checksum: false,
         };
         /* O campo já nasce com a lista das palavras candidatas à vista. */
         importacao.atualizar_sugestoes();
@@ -357,7 +361,14 @@ impl Importacao {
         }
     }
 
+    /// O 24º campo está com a lista vazia porque as 23 primeiras palavras
+    /// ainda não completam uma lista onde o checksum possa ser calculado?
+    pub fn fechamento_pendente(&self) -> bool {
+        self.sem_fechamento_checksum
+    }
+
     pub fn atualizar_sugestoes(&mut self) {
+        self.sem_fechamento_checksum = false;
         self.sugestoes = match self.campo {
             CampoImportacao::Palavra(i) => {
                 let prefixo = normalizar(self.palavras[i].trim());
@@ -365,10 +376,33 @@ impl Importacao {
                 /* Sem prefixo a lista não fica vazia: entram todas as
                 palavras candidatas (na primeira, as dez listas). */
                 let mut vistos: HashSet<&'static str> = HashSet::new();
-                for lang in self.listas_anteriores(i) {
-                    for palavra in lang.com_prefixo(&prefixo, 2048) {
-                        if vistos.insert(palavra) {
-                            saida.push(palavra);
+                if i == PALAVRAS - 1 {
+                    /* No 24º campo só entram as oito palavras que fecham o
+                    checksum das 23 primeiras, por idioma candidato. */
+                    let normalizadas: Vec<String> = self.palavras[..i]
+                        .iter()
+                        .map(|p| normalizar(p.trim()))
+                        .collect();
+                    let primeiras: Vec<&str> = normalizadas.iter().map(String::as_str).collect();
+                    let mut algum_fechamento = false;
+                    for lang in self.listas_anteriores(i) {
+                        if let Some(mut validas) = bip39::fechamento_24(&primeiras, lang) {
+                            algum_fechamento = true;
+                            validas.sort_unstable();
+                            for palavra in validas {
+                                if palavra.starts_with(&prefixo) && vistos.insert(palavra) {
+                                    saida.push(palavra);
+                                }
+                            }
+                        }
+                    }
+                    self.sem_fechamento_checksum = !algum_fechamento;
+                } else {
+                    for lang in self.listas_anteriores(i) {
+                        for palavra in lang.com_prefixo(&prefixo, 2048) {
+                            if vistos.insert(palavra) {
+                                saida.push(palavra);
+                            }
                         }
                     }
                 }
@@ -3100,6 +3134,60 @@ mod testes {
         app.apagar_importacao();
         app.digitar_importacao('t');
         assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+    }
+
+    #[test]
+    fn as_sugestoes_da_24a_palavra_so_trazem_checksums_validos() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let frase = frase_valida();
+        let palavras: Vec<&str> = frase.split_whitespace().collect();
+        let vinte_tres = palavras[..PALAVRAS - 1].join(" ");
+        app.colar_importacao(&vinte_tres);
+
+        {
+            let imp = app.importacao.as_ref().expect("aberta");
+            assert_eq!(imp.campo, CampoImportacao::Palavra(PALAVRAS - 1));
+            assert!(!imp.fechamento_pendente());
+            let langs = imp.listas_anteriores(PALAVRAS - 1);
+            assert!(!langs.is_empty());
+            assert!(
+                imp.sugestoes.len() <= langs.len() * 8,
+                "no máximo oito opções válidas por idioma candidato"
+            );
+            assert!(imp.sugestoes.len() >= 8);
+            assert!(imp.sugestoes.contains(&palavras[PALAVRAS - 1]));
+            for ultima in &imp.sugestoes {
+                let completa = format!("{vinte_tres} {ultima}");
+                assert!(
+                    langs.iter().any(|lang| bip39::validar(&completa, *lang)),
+                    "sugestão sem checksum válido: {ultima}"
+                );
+            }
+        }
+
+        /* O prefixo digitado estreita as opções válidas. */
+        app.digitar_importacao('a');
+        app.digitar_importacao('r');
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert!(imp.sugestoes.contains(&"art"));
+        assert!(imp.sugestoes.iter().all(|p| p.starts_with("ar")));
+        assert!(!imp.fechamento_pendente());
+    }
+
+    #[test]
+    fn a_24a_palavra_fica_pendente_enquanto_as_23_anteriores_faltam() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let frase = frase_valida();
+        let mut palavras: Vec<&str> = frase.split_whitespace().collect();
+        /* A 23ª fica só com prefixo: o checksum não pode ser fechado. */
+        palavras[PALAVRAS - 2] = "ar";
+        app.colar_importacao(&palavras[..PALAVRAS - 1].join(" "));
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert_eq!(imp.campo, CampoImportacao::Palavra(PALAVRAS - 1));
+        assert!(imp.fechamento_pendente());
+        assert!(imp.sugestoes.is_empty());
     }
 
     #[test]

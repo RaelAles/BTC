@@ -129,7 +129,10 @@ simplesmente ignorada.
 Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
 começam com o texto; a primeira palavra consulta as dez listas e, a partir da
 segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
-em português, então os campos seguintes consultam só o português). Um caractere
+em português, então os campos seguintes consultam só o português). No 24º
+campo, o painel mostra só as oito palavras que fecham um checksum válido com
+as 23 primeiras; se essas 23 ainda não estiverem completas, aparece o aviso
+`[ complete as 23 primeiras palavras ]` no lugar da lista. Um caractere
 só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
 — dígito e letra fora dela são recusados na hora, e maiúsculas entram como
 minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
