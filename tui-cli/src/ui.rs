@@ -492,7 +492,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
                 vec![
                     "[ ▲ ▼ ◄ ► ] mover",
                     "[ 1-6 ] registrar",
-                    "[ backspace ] voltar",
+                    "[ backspace ] desfazer",
                     "[ esc ] cancelar",
                 ]
             } else {
@@ -500,7 +500,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
                     "[ ▲ ▼ ] mover",
                     "[ 1 ] cara",
                     "[ 2 ] coroa",
-                    "[ backspace ] voltar",
+                    "[ backspace ] desfazer",
                     "[ esc ] cancelar",
                 ]
             }
@@ -805,9 +805,9 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 /// `►` do foco. A moeda fica numa coluna (cara/coroa); o dado, em duas
 /// (1 2 3 / 4 5 6), e `◄►` transita entre elas. Na moeda cada escolha registra
 /// um bit; no dado, a face `1`–`6` entra na sequência ASCII do SHA-256. Aos 256
-/// a frase nasce. `voltar` desfaz o último lançamento e `cancelar` fecha a
-/// tela; as duas vêm uma linha em branco depois da última opção, na coluna da
-/// esquerda, como no idioma.
+/// a frase nasce. `desfazer` desfaz o último lançamento (só age com pelo menos
+/// um lançamento registrado) e `cancelar` fecha a tela; as duas vêm uma linha
+/// em branco depois da última opção, na coluna da esquerda, como no idioma.
 fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let Some(coleta) = &app.coleta else {
         return Vec::new();
@@ -821,7 +821,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     /* Contador, barra, uma linha em branco, as opções, outra linha em branco
-    e as duas ações (`cancelar` e `voltar`). */
+    e as duas ações (`desfazer` e `cancelar`). */
     let altura_bloco = 3 + linhas as u16 + 3;
     ajustar_rolagem(app, inicio, disponivel, altura_bloco);
     /* A grade começa na quarta linha do bloco e desce pelas colunas; as ações
@@ -926,31 +926,47 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     }
 
     /* As ações ficam uma linha em branco depois da última opção, na coluna da
-    esquerda da grade, em caixa alta e sem atalho ao lado: `voltar` desfaz o
-    último lançamento e `cancelar` fecha a tela sem gerar. Não agem se não
+    esquerda da grade, em caixa alta e sem atalho ao lado: `desfazer` desfaz o
+    último lançamento (inativo com zero lançamentos, como o `importar` sem
+    frase válida) e `cancelar` fecha a tela sem gerar. Não agem se não
     couberem: retângulo fora da tela viraria clique no vazio. */
+    let pode_desfazer = coleta.pode_desfazer();
     let acoes_coleta = [
-        ("voltar", coleta.no_voltar(), Acao::VoltarColeta),
-        ("cancelar", coleta.no_cancelar(), Acao::CancelarColeta),
+        (
+            "desfazer",
+            pode_desfazer,
+            coleta.no_voltar(),
+            Acao::VoltarColeta,
+        ),
+        ("cancelar", true, coleta.no_cancelar(), Acao::CancelarColeta),
     ];
-    for (i, (rotulo, focado, acao)) in acoes_coleta.iter().enumerate() {
+    for (i, (rotulo, ativo, focado, acao)) in acoes_coleta.iter().enumerate() {
         let y = topo + linhas as i32 + 1 + i as i32;
         if !na_janela(y, inicio, disponivel) {
             continue;
         }
         let y = y as u16;
-        let cor = if *focado { t.support } else { t.accent };
+        let cor = if !*ativo {
+            t.dim
+        } else if *focado {
+            t.support
+        } else {
+            t.accent
+        };
         f.render_widget(
             Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_inicio, y, area.width.saturating_sub(x_inicio - area.x), 1),
         );
-        if *focado && x_inicio > area.x + 1 {
+        if *ativo && *focado && x_inicio > area.x + 1 {
             f.render_widget(
                 Paragraph::new("►").style(Style::new().fg(t.support)),
                 Rect::new(x_inicio - 2, y, 1, 1),
             );
         }
-        acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
+        /* Inativo: o clique não faz nada e a ação não entra no mapa. */
+        if *ativo {
+            acoes.push((*acao, Rect::new(area.x, y, area.width, 1)));
+        }
     }
 
     acoes
@@ -2433,20 +2449,20 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_da_coleta_anuncia_cancelar_e_voltar() {
+    fn a_legenda_da_coleta_anuncia_cancelar_e_desfazer() {
         let mut app = App::novo();
         app.escolher_idioma(Idioma::English);
         app.iniciar_coleta(Fonte::Moeda);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] voltar · [ esc ] cancelar"
+            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] desfazer · [ esc ] cancelar"
         );
 
         app.cancelar_coleta();
         app.iniciar_coleta(Fonte::Dado);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] voltar · [ esc ] cancelar"
+            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] desfazer · [ esc ] cancelar"
         );
     }
 
