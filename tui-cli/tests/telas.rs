@@ -818,9 +818,10 @@ fn o_desfazer_da_coleta_fica_inativo_ate_haver_lancamento() {
         app.escolher_idioma(Idioma::English);
         app.iniciar_coleta(fonte);
         /* O foco pode pousar no desfazer, mas sem lançamento ele segue
-        inativo: --dim, sem o ► e fora do mapa de cliques. */
+        inativo: --dim, fora do mapa de cliques e com o ► visível para o
+        operador não perder o foco. */
         let coleta = app.coleta.as_mut().expect("coleta");
-        coleta.foco = coleta.voltar();
+        coleta.foco = coleta.desfazer();
 
         let (terminal, mapa) = desenhar(&app);
         let cancelar = mapa
@@ -829,14 +830,14 @@ fn o_desfazer_da_coleta_fica_inativo_ate_haver_lancamento() {
             .find_map(|(a, r)| (*a == Acao::CancelarColeta).then_some(*r))
             .expect("cancelar sempre ativo");
         assert!(
-            !mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarColeta),
+            !mapa.acoes.iter().any(|(a, _)| *a == Acao::DesfazerColeta),
             "inativo não entra no mapa de cliques ({fonte:?})"
         );
         let linha_y = cancelar.y - 1;
         let linha = texto(&terminal, Rect::new(0, linha_y, LARGURA, 1));
         assert!(
-            !linha.contains('►'),
-            "inativo não mostra o foco ({fonte:?}): {linha:?}"
+            linha.contains('►'),
+            "inativo em foco mostra o ► ({fonte:?}): {linha:?}"
         );
         let x = linha.find("DESFAZER").expect("rótulo visível") as u16;
         assert_eq!(
@@ -852,7 +853,7 @@ fn o_desfazer_da_coleta_fica_inativo_ate_haver_lancamento() {
         let desfazer = mapa
             .acoes
             .iter()
-            .find_map(|(a, r)| (*a == Acao::VoltarColeta).then_some(*r))
+            .find_map(|(a, r)| (*a == Acao::DesfazerColeta).then_some(*r))
             .expect("ativo entra no mapa");
         let linha = texto(&terminal, Rect::new(0, desfazer.y, LARGURA, 1));
         let x = linha.find("DESFAZER").expect("rótulo visível") as u16;
@@ -892,7 +893,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         "o cancelar responde ao clique"
     );
     assert!(
-        !mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarColeta),
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::DesfazerColeta),
         "com zero lançamentos o desfazer fica inativo"
     );
 
@@ -968,7 +969,7 @@ fn a_coleta_de_moeda_mostra_cara_e_coroa_e_conta_os_lancamentos() {
         "a barra anda a cada oito bits:\n{corpo}"
     );
     assert!(
-        mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarColeta),
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::DesfazerColeta),
         "com lançamento o desfazer responde ao clique"
     );
 }
@@ -992,7 +993,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_lancamentos() {
         "as duas ações da coleta:\n{corpo}"
     );
     assert!(
-        !mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarColeta),
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::DesfazerColeta),
         "com zero lançamentos o desfazer fica inativo"
     );
     let registrar: Vec<usize> = mapa
@@ -1079,10 +1080,10 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_lancamentos() {
 
 #[test]
 fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
-    /* O bloco da coleta vai do contador ao voltar; as linhas em branco entre
-    a barra e as opções e entre elas e o voltar também ocupam altura. Com
+    /* O bloco da coleta vai do contador ao cancelar; as linhas em branco entre
+    a barra e as opções e entre elas e as ações também ocupam altura. Com
     uma linha a mais contada, o bloco descia e ficava fora do centro (e, em
-    terminal justo, o voltar caía fora da tela). */
+    terminal justo, o cancelar caía fora da tela). */
     let mut app = App::novo();
     app.escolher_idioma(Idioma::English);
     app.iniciar_coleta(Fonte::Dado);
@@ -1096,15 +1097,15 @@ fn a_coleta_conta_as_opcoes_na_altura_do_bloco() {
         .expect("contador da coleta");
     let ultima = linhas
         .iter()
-        .position(|l| l.trim() == "DESFAZER")
-        .expect("desfazer da coleta desenhado");
+        .position(|l| l.trim() == "CANCELAR")
+        .expect("cancelar da coleta desenhado");
 
     /* O bloco começa depois do título e da régua (duas linhas). */
     let acima = contador - 2;
     let abaixo = linhas.len() - 1 - ultima;
     assert!(
         acima.abs_diff(abaixo) <= 1,
-        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo do voltar"
+        "bloco centralizado: {acima} linhas acima do contador, {abaixo} abaixo do cancelar"
     );
 }
 
@@ -1238,7 +1239,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
     /* O cancelar e o desfazer da moeda entram na coluna do bloco: nenhum
     deles pode pular para a direita. */
     let x_cancelar = coluna(&moeda, Acao::CancelarColeta, "CANCELAR");
-    let x_voltar_coleta = coluna(&moeda, Acao::VoltarColeta, "DESFAZER");
+    let x_desfazer_coleta = coluna(&moeda, Acao::DesfazerColeta, "DESFAZER");
 
     let mut dado = App::novo();
     dado.escolher_idioma(Idioma::English);
@@ -1275,7 +1276,7 @@ fn a_coluna_do_menu_nao_pula_entre_as_telas_do_fluxo() {
         "o cancelar da moeda fica na coluna das opções"
     );
     assert_eq!(
-        x_voltar_coleta, x_moeda,
+        x_desfazer_coleta, x_moeda,
         "o desfazer da moeda fica na coluna das opções"
     );
     assert_eq!(
