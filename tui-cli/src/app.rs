@@ -159,6 +159,9 @@ pub struct Importacao {
     /// Última palavra que recebeu o foco: para onde ◄/► voltam quando o foco
     /// está nas opções do menu.
     ultima_palavra: usize,
+    /// Campos cuja palavra já foi confirmada com Enter/espaço (ou colagem).
+    /// Editar o campo o deixa pendente de novo até a próxima confirmação.
+    confirmadas: [bool; PALAVRAS],
 }
 
 /// Situação das 24 palavras calculada de uma vez (ver `Importacao::progresso`).
@@ -238,22 +241,20 @@ impl Importacao {
             sugestoes: Vec::new(),
             destaque: 0,
             ultima_palavra: 0,
+            confirmadas: [false; PALAVRAS],
         };
         /* O campo já nasce com a lista das palavras candidatas à vista. */
         importacao.atualizar_sugestoes();
         importacao
     }
 
-    /// O atalho `1` confirma a importação com o foco nas palavras ou nas
-    /// ações (`importar`/`cancelar`), e não na passphrase, onde o dígito é
-    /// texto digitado.
-    pub fn atalho_importar_ativo(&self) -> bool {
-        self.pode_importar() && !matches!(self.campo, CampoImportacao::Passphrase)
-    }
-
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
-    /// checksum correto)? É o que libera o botão `importar`.
+    /// checksum correto) e já foram confirmadas com Enter/espaço? É o que
+    /// libera o botão `importar`.
     pub fn pode_importar(&self) -> bool {
+        if self.confirmadas.iter().any(|c| !c) {
+            return false;
+        }
         if self.palavras.iter().any(|p| p.trim().is_empty()) {
             return false;
         }
@@ -516,6 +517,7 @@ impl Importacao {
         if let CampoImportacao::Palavra(i) = self.campo {
             if !self.palavras[i].trim().is_empty() {
                 self.escolher_destaque();
+                self.confirmadas[i] = true;
             }
         }
         self.avancar();
@@ -525,6 +527,11 @@ impl Importacao {
     /// Diferente do espaço, o campo vazio escolhe a palavra marcada na lista.
     pub fn escolher_e_avancar(&mut self) {
         self.escolher_destaque();
+        if let CampoImportacao::Palavra(i) = self.campo {
+            if !self.palavras[i].trim().is_empty() {
+                self.confirmadas[i] = true;
+            }
+        }
         self.avancar();
     }
 }
@@ -1766,6 +1773,7 @@ impl App {
                 /* Fora da lista, a tecla é simplesmente ignorada. */
                 if prefixo_aceito(&i.palavras, n, &normalizado) {
                     i.palavras[n].extend(c.to_lowercase());
+                    i.confirmadas[n] = false;
                     i.atualizar_sugestoes();
                 }
             }
@@ -1783,6 +1791,7 @@ impl App {
         match i.campo {
             CampoImportacao::Palavra(inicio) => {
                 let mut tentativa = i.palavras.clone();
+                let mut confirmadas = i.confirmadas;
                 let mut n = inicio;
                 for palavra in texto.split_whitespace() {
                     if n >= PALAVRAS {
@@ -1793,9 +1802,11 @@ impl App {
                         return;
                     }
                     tentativa[n] = palavra.to_lowercase();
+                    confirmadas[n] = true;
                     n += 1;
                 }
                 i.palavras = tentativa;
+                i.confirmadas = confirmadas;
                 let progresso = i.progresso();
                 /* A passphrase só entra com as 24 palavras inteiras; se o
                 que foi colado tem prefixo, o foco fica na primeira que falta. */
@@ -1828,6 +1839,7 @@ impl App {
                 CampoImportacao::Palavra(n) => {
                     /* Campo vazio: o Backspace volta para o campo anterior, em
                     vez de apagar uma palavra já confirmada. */
+                    i.confirmadas[n] = false;
                     if i.palavras[n].pop().is_none() && n > 0 {
                         i.campo = CampoImportacao::Palavra(n - 1);
                     }
@@ -3050,6 +3062,41 @@ mod testes {
     }
 
     #[test]
+    fn o_importar_espera_o_enter_confirmar_a_ultima_palavra() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let campo = |app: &App| app.importacao.as_ref().expect("aberta").campo;
+
+        let frase = frase_valida();
+        let palavras: Vec<&str> = frase.split_whitespace().collect();
+        let vinte_tres = palavras[..PALAVRAS - 1].join(" ");
+        app.colar_importacao(&vinte_tres);
+        assert_eq!(campo(&app), CampoImportacao::Palavra(PALAVRAS - 1));
+
+        /* Terminar de digitar a 24ª palavra não libera o botão: falta o
+        Enter de confirmação. */
+        for c in palavras[PALAVRAS - 1].chars() {
+            app.digitar_importacao(c);
+        }
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert_eq!(imp.palavras[PALAVRAS - 1], palavras[PALAVRAS - 1]);
+        assert!(
+            !imp.pode_importar(),
+            "a última palavra ainda não foi confirmada"
+        );
+
+        app.enter_importacao();
+        assert_eq!(campo(&app), CampoImportacao::Passphrase);
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+
+        /* Editar a última palavra volta a exigir confirmação. */
+        app.focar_importacao(CampoImportacao::Palavra(PALAVRAS - 1));
+        app.apagar_importacao();
+        app.digitar_importacao('t');
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+    }
+
+    #[test]
     fn o_importar_aceita_palavras_em_maiuscula() {
         // `pode_importar` normaliza como o resto do formulário: quem digitou
         // (ou colou) em caixa alta vê a sugestão certa e libera o botão.
@@ -3061,6 +3108,7 @@ mod testes {
                 "ABANDON".to_string()
             }
         });
+        importacao.confirmadas = [true; PALAVRAS];
         assert!(importacao.pode_importar());
     }
 
