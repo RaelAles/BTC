@@ -220,7 +220,9 @@ runtime third-party dependencies that generates or imports the BIP39 phrase,
 derives the four accounts and reviews and signs PSBT v0 built by the Monitor.
 It runs offline, without a server or network; the binary is a TUI only, with no
 subcommands or secret arguments. The analysis rules, refusals, threat model and
-reproducible build are in [`cofre-btc/README.md`](cofre-btc/README.md).
+reproducible build are in [`cofre-btc/README.md`](cofre-btc/README.md). The
+release is published on GitHub for every `cofre-btc-vX.Y.Z` tag, with the
+static Linux x86_64 executable, the source package and `SHA256SUMS`.
 
 The Bitcoin Core regtest check (`cargo test --locked --test psbt_core_regtest
 -- --ignored --nocapture`) is `#[ignore]` by default and was run against Core
@@ -520,7 +522,7 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 
 ```text
 .github/assets/          support buttons used by this README
-.github/workflows/       CI
+.github/workflows/       CI and Cofre BTC release
 public/
   app.js                 browser client (bundle source)
   wallet-local.js        generated browser derivation, UTXOs and PSBT (bundle source)
