@@ -299,12 +299,6 @@ impl Default for Cell {
     }
 }
 
-impl Drop for Cell {
-    fn drop(&mut self) {
-        self.simbolo.zerar();
-    }
-}
-
 impl Cell {
     pub fn symbol(&self) -> &str {
         &self.simbolo
@@ -317,7 +311,11 @@ impl Cell {
             simbolo.to_string()
         };
         std::mem::swap(&mut self.simbolo, &mut novo);
-        novo.zerar();
+        /* O espaço padrão não é segredo: só o símbolo antigo que pode ter
+        vindo de uma tela sensível precisa ser apagado. */
+        if novo != " " {
+            novo.zerar();
+        }
         self
     }
 
@@ -365,6 +363,12 @@ impl Cell {
 pub struct Buffer {
     pub area: Rect,
     celulas: Vec<Cell>,
+    /// `true` quando este quadro pode conter segredo (frase, passphrase ou
+    /// chaves privadas): só então as células são zeradas ao cair. O `Drop`
+    /// global de cada `Cell` fazia uma escrita volátil por glifo em todo
+    /// quadro descartado, inclusive no clone que o terminal guarda para o
+    /// diff.
+    sensivel: bool,
 }
 
 impl Buffer {
@@ -372,7 +376,14 @@ impl Buffer {
         Buffer {
             area,
             celulas: vec![Cell::default(); area.area() as usize],
+            sensivel: false,
         }
+    }
+
+    /// Liga ou desliga a limpeza das células ao descartar o quadro. Quem
+    /// desenha chama a cada quadro com o estado da tela em vigor.
+    pub fn definir_sensivel(&mut self, sensivel: bool) {
+        self.sensivel = sensivel;
     }
 
     fn indice(&self, posicao: Position) -> Option<usize> {
@@ -464,6 +475,17 @@ impl Buffer {
     }
 }
 
+impl Drop for Buffer {
+    fn drop(&mut self) {
+        if !self.sensivel {
+            return;
+        }
+        for celula in &mut self.celulas {
+            celula.simbolo.zerar();
+        }
+    }
+}
+
 impl std::ops::Index<Position> for Buffer {
     type Output = Cell;
     fn index(&self, posicao: Position) -> &Cell {
@@ -524,16 +546,16 @@ pub fn largura_de(c: char) -> u16 {
     1
 }
 
+/// Largura de um texto em colunas de terminal, sem alocar um `Span` só para
+/// medir. Útil também para não copiar segredo para um `Span` temporário.
+pub fn largura_texto(texto: &str) -> usize {
+    texto.chars().map(largura_de).sum::<u16>() as usize
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Span {
     pub content: String,
     pub style: Style,
-}
-
-impl Drop for Span {
-    fn drop(&mut self) {
-        self.content.zerar();
-    }
 }
 
 impl Span {
@@ -552,7 +574,7 @@ impl Span {
     }
 
     pub fn width(&self) -> usize {
-        self.content.chars().map(largura_de).sum::<u16>() as usize
+        largura_texto(&self.content)
     }
 
     fn glifos(&self, base: Style) -> Vec<Glifo> {
@@ -915,71 +937,83 @@ impl<'a> Paragraph<'a> {
         self
     }
 
-    fn render(self, area: Rect, buf: &mut Buffer) {
+    fn render(mut self, area: Rect, buf: &mut Buffer) {
         let area = area.intersection(buf.area);
-        if area.is_empty() {
-            return;
-        }
-        buf.set_style(area, self.style);
-        let base = self.text.style;
+        if !area.is_empty() {
+            buf.set_style(area, self.style);
+            let base = self.text.style;
 
-        match self.wrap {
-            Some(Wrap { trim }) => {
-                let linhas: Vec<(Vec<Glifo>, Alignment)> = self
-                    .text
-                    .lines
-                    .iter()
-                    .map(|linha| {
-                        (
-                            linha.glifos(base),
-                            linha.alignment.unwrap_or(self.alignment),
-                        )
-                    })
-                    .collect();
-                let mut quebrador = Quebrador::nova(linhas, area.width, trim);
-                // A tupla de `scroll` é (vertical, horizontal), como no ratatui.
-                for _ in 0..self.scroll.0 {
-                    if quebrador.proxima().is_none() {
-                        return;
+            match self.wrap {
+                Some(Wrap { trim }) => {
+                    let linhas: Vec<(Vec<Glifo>, Alignment)> = self
+                        .text
+                        .lines
+                        .iter()
+                        .map(|linha| {
+                            (
+                                linha.glifos(base),
+                                linha.alignment.unwrap_or(self.alignment),
+                            )
+                        })
+                        .collect();
+                    let mut quebrador = Quebrador::nova(linhas, area.width, trim);
+                    // A tupla de `scroll` é (vertical, horizontal), como no ratatui.
+                    let mut esgotou = false;
+                    for _ in 0..self.scroll.0 {
+                        if quebrador.proxima().is_none() {
+                            esgotou = true;
+                            break;
+                        }
+                    }
+                    if !esgotou {
+                        let mut y = 0u16;
+                        while let Some((glifos, alinhamento)) = quebrador.proxima() {
+                            let largura: u16 = glifos.iter().map(Glifo::largura).sum();
+                            escrever_glifos(glifos, largura, alinhamento, area, buf, y);
+                            y += 1;
+                            if y >= area.height {
+                                break;
+                            }
+                        }
                     }
                 }
-                let mut y = 0u16;
-                while let Some((glifos, alinhamento)) = quebrador.proxima() {
-                    let largura: u16 = glifos.iter().map(Glifo::largura).sum();
-                    escrever_glifos(glifos, largura, alinhamento, area, buf, y);
-                    y += 1;
-                    if y >= area.height {
-                        break;
+                None => {
+                    let mut y = 0u16;
+                    for linha in self.text.lines.iter().skip(self.scroll.0 as usize) {
+                        let alinhamento = linha.alignment.unwrap_or(self.alignment);
+                        let glifos = linha.glifos(base);
+                        // Rolagem e corte horizontais, em colunas de tela: descarta
+                        // o começo e para quando o glifo seguinte não caberia.
+                        let mut cortados: Vec<Glifo> = Vec::new();
+                        let mut saltado = 0u16;
+                        let mut largura = 0u16;
+                        for glifo in glifos {
+                            let w = glifo.largura();
+                            if saltado < self.scroll.1 {
+                                saltado = saltado.saturating_add(w);
+                                continue;
+                            }
+                            if largura.saturating_add(w) > area.width {
+                                break;
+                            }
+                            largura = largura.saturating_add(w);
+                            cortados.push(glifo);
+                        }
+                        escrever_glifos(&cortados, largura, alinhamento, area, buf, y);
+                        y += 1;
+                        if y >= area.height {
+                            break;
+                        }
                     }
                 }
             }
-            None => {
-                let mut y = 0u16;
-                for linha in self.text.lines.iter().skip(self.scroll.0 as usize) {
-                    let alinhamento = linha.alignment.unwrap_or(self.alignment);
-                    let glifos = linha.glifos(base);
-                    // Rolagem e corte horizontais, em colunas de tela: descarta
-                    // o começo e para quando o glifo seguinte não caberia.
-                    let mut cortados: Vec<Glifo> = Vec::new();
-                    let mut saltado = 0u16;
-                    let mut largura = 0u16;
-                    for glifo in glifos {
-                        let w = glifo.largura();
-                        if saltado < self.scroll.1 {
-                            saltado = saltado.saturating_add(w);
-                            continue;
-                        }
-                        if largura.saturating_add(w) > area.width {
-                            break;
-                        }
-                        largura = largura.saturating_add(w);
-                        cortados.push(glifo);
-                    }
-                    escrever_glifos(&cortados, largura, alinhamento, area, buf, y);
-                    y += 1;
-                    if y >= area.height {
-                        break;
-                    }
+        }
+        /* Sem o `Drop` global de `Span`, o texto temporário de um quadro
+        sensível é apagado aqui, depois de virar células. */
+        if buf.sensivel {
+            for linha in &mut self.text.lines {
+                for span in &mut linha.spans {
+                    span.content.zerar();
                 }
             }
         }

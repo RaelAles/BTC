@@ -3525,10 +3525,13 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
     app.ativar_foco_revisao();
     assert!(app.assinado.is_none(), "o primeiro acionamento não assina");
     assert!(app.confirmar_assinatura, "o primeiro acionamento arma");
-    assert!(app
-        .aviso
-        .as_deref()
-        .is_some_and(|m| m.contains("novamente")));
+    assert!(
+        app.aviso
+            .as_deref()
+            .is_some_and(|m| m.contains("pressione 1") && m.contains("confirmar")),
+        "o recado aponta o atalho 1 e o botão confirmar: {:?}",
+        app.aviso
+    );
     assert!(
         app.assinado_em.is_none(),
         "nenhum arquivo gravado antes da confirmação"
@@ -3537,6 +3540,10 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
     // Mover o foco desarma: não basta um Enter perdido.
     app.mover_foco_revisao(1);
     assert!(!app.confirmar_assinatura, "mudar o foco desarma");
+    assert!(
+        app.aviso.is_none(),
+        "mover o foco também apaga o recado da confirmação"
+    );
     app.mover_foco_revisao(-1);
 
     app.ativar_foco_revisao();

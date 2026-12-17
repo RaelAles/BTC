@@ -4,7 +4,8 @@
 //! Esse JSON é gerado por `scripts/gen-oracle-vectors.mjs` com bibliotecas de
 //! terceiro (`@noble/curves`, `@scure/bip32`, `bitcoinjs-lib`) e vetores
 //! oficiais dos BIPs. Nada aqui usa essas bibliotecas: o teste lê os valores
-//! esperados e confere o núcleo Rust contra eles, sem CLI.
+//! esperados e confere o núcleo Rust contra eles, sem CLI. Se o arquivo não
+//! existir (cópia isolada de `cofre-btc/`), os testes avisam e são pulados.
 
 use cofre_btc::nucleo::base64::{codificar_hex, decodificar_hex};
 use cofre_btc::nucleo::bip32::{self, Xpriv, XPRV, XPUB};
@@ -20,12 +21,22 @@ use cofre_btc::nucleo::tx::Transacao;
 use serde_json::Value;
 use std::path::PathBuf;
 
-fn oracle() -> Value {
+fn oracle() -> Option<Value> {
     let mut caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     caminho.pop();
     caminho.push("test/vectors/oracle-core.json");
-    let texto = std::fs::read_to_string(&caminho).expect("oracle-core.json");
-    serde_json::from_str(&texto).expect("JSON do oráculo")
+    let texto = match std::fs::read_to_string(&caminho) {
+        Ok(texto) => texto,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            eprintln!(
+                "aviso: {} ausente; teste do oráculo externo pulado",
+                caminho.display()
+            );
+            return None;
+        }
+        Err(e) => panic!("não foi possível ler {}: {e}", caminho.display()),
+    };
+    Some(serde_json::from_str(&texto).expect("JSON do oráculo"))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -50,7 +61,9 @@ fn escalar(valor: &Value) -> Fn {
 
 #[test]
 fn bip39_e_bip32_batem_com_o_oraculo_externo() {
-    let v = oracle();
+    let Some(v) = oracle() else {
+        return;
+    };
     for caso in v["bip39"].as_array().expect("bip39") {
         let seed = bip39::frase_para_seed(
             caso["mnemonic"].as_str().expect("mnemonic"),
@@ -77,7 +90,9 @@ fn bip39_e_bip32_batem_com_o_oraculo_externo() {
 
 #[test]
 fn ecdsa_e_schnorr_batem_com_o_oraculo_externo() {
-    let v = oracle();
+    let Some(v) = oracle() else {
+        return;
+    };
     for caso in v["ecdsa"].as_array().expect("ecdsa") {
         let d = escalar(&caso["d"]);
         let digest = bytes32(&caso["digest"]);
@@ -117,7 +132,9 @@ fn ecdsa_e_schnorr_batem_com_o_oraculo_externo() {
 
 #[test]
 fn taproot_tweak_enderecos_transacao_sighash_e_psbt_batem_com_o_oraculo() {
-    let v = oracle();
+    let Some(v) = oracle() else {
+        return;
+    };
     for caso in v["taproot"].as_array().expect("taproot") {
         let x = bytes32(&caso["xonly"]);
         let tweak = Fn::de_bytes(&tagged_hash("TapTweak", &x)).expect("tweak");
