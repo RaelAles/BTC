@@ -6,17 +6,17 @@
 //! oficiais dos BIPs. Nada aqui usa essas bibliotecas: o teste lê os valores
 //! esperados e confere o núcleo Rust contra eles, sem CLI.
 
-use cofre_tui::nucleo::base64::{codificar_hex, decodificar_hex};
-use cofre_tui::nucleo::bip32::{self, Xpriv, XPRV, XPUB};
-use cofre_tui::nucleo::bip39;
-use cofre_tui::nucleo::endereco::{self, Rede, Tipo};
-use cofre_tui::nucleo::hash::tagged_hash;
-use cofre_tui::nucleo::psbt::Psbt;
-use cofre_tui::nucleo::secp::assinatura;
-use cofre_tui::nucleo::secp::campos::Fn;
-use cofre_tui::nucleo::secp::curva::Ponto;
-use cofre_tui::nucleo::sighash;
-use cofre_tui::nucleo::tx::Transacao;
+use cofre_btc_tui::nucleo::base64::{codificar_hex, decodificar_hex};
+use cofre_btc_tui::nucleo::bip32::{self, Xpriv, XPRV, XPUB};
+use cofre_btc_tui::nucleo::bip39;
+use cofre_btc_tui::nucleo::endereco::{self, Rede, Tipo};
+use cofre_btc_tui::nucleo::hash::tagged_hash;
+use cofre_btc_tui::nucleo::psbt::Psbt;
+use cofre_btc_tui::nucleo::secp::assinatura;
+use cofre_btc_tui::nucleo::secp::campos::Fn;
+use cofre_btc_tui::nucleo::secp::curva::Ponto;
+use cofre_btc_tui::nucleo::sighash;
+use cofre_btc_tui::nucleo::tx::Transacao;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -70,7 +70,7 @@ fn bip39_e_bip32_batem_com_o_oraculo_externo() {
             caso["xpub"].as_str().expect("xpub")
         );
         let publica = no.publica(XPUB).ponto.comprimido().expect("pública");
-        let fp = cofre_tui::nucleo::hash::hash160(&publica);
+        let fp = cofre_btc_tui::nucleo::hash::hash160(&publica);
         assert_eq!(hex(&fp[..4]), caso["fingerprint"].as_str().expect("fp"));
     }
 }

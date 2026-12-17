@@ -11,7 +11,7 @@ account **xpub** (or `zpub`/`ypub`), derives addresses and **scripthashes**
 locally and queries histories/transactions through the Worker, which only acts
 as an **Electrum** proxy. The browser computes balance, history, UTXOs, PSBT and
 CPFP and RBF; the Worker only broadcasts the signed transaction that comes back
-from the offline **TUI** signer (`tui-cli/`).
+from the offline **Cofre BTC (TUI)** signer (`tui-cli/`).
 
 Nothing is stored: no wallet data in the browser, no database in Cloudflare,
 and the xpub is not sent to the Worker.
@@ -213,9 +213,9 @@ computed in the browser. The Worker remains a data source and can lie.
   key of that index, which links the addresses. There is no theft risk, only
   a privacy loss; BIP341 recommends never reusing Taproot output keys.
 
-## The TUI
+## Cofre BTC (TUI)
 
-The offline signer is the TUI in `tui-cli/`: a Rust terminal program with no
+The offline signer is the Cofre BTC (TUI) in `tui-cli/`: a Rust terminal program with no
 runtime third-party dependencies that generates or imports the BIP39 phrase,
 derives the four accounts and reviews and signs PSBT v0 built by the Monitor.
 It runs offline, without a server or network; the binary is a TUI only, with no

@@ -6,8 +6,8 @@
 
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
-use cofre_tui::contas;
-use cofre_tui::psbt::{self, Carteira, Destino, Tipo};
+use cofre_btc_tui::contas;
+use cofre_btc_tui::psbt::{self, Carteira, Destino, Tipo};
 use serde_json::Value;
 
 fn vetores() -> Value {
@@ -245,7 +245,7 @@ fn base64_sem_padding_e_binario_psbt_sao_aceitos() {
         "decodificar_arquivo aceita base64 sem padding"
     );
     assert_eq!(
-        cofre_tui::nucleo::psbt::Psbt::de_texto(sem_padding)
+        cofre_btc_tui::nucleo::psbt::Psbt::de_texto(sem_padding)
             .expect("de_texto sem `=`")
             .escrever(),
         esperado,

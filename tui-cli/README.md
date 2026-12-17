@@ -1,4 +1,4 @@
-# tui-cli — assinador offline em terminal
+# Cofre BTC (TUI) — assinador offline em terminal
 
 Status: **assinador exclusivamente TUI, sem CLI e sem dependência externa.**
 Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
@@ -305,7 +305,7 @@ diferentes, mesmo `Cargo.lock` e mesmo toolchain):
 
 ```bash
 tools/verificar-build-repro.sh
-tools/build-repro.sh build   # grava build/cofre-tui e build/cofre-tui.sha256
+tools/build-repro.sh build   # grava build/cofre-btc-tui e build/cofre-btc-tui.sha256
 ```
 
 ## Por que um TUI
@@ -459,7 +459,7 @@ O TUI só é publicável quando passar, no mesmo commit:
    Core; executado contra o Core 32.1;
 5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
    commit em dois caminhos diferentes e compara o binário e o sha256;
-   `tools/build-repro.sh` gera `cofre-tui.sha256`. A publicação do hash no
+   `tools/build-repro.sh` gera `cofre-btc-tui.sha256`. A publicação do hash no
    release fica para depois da validação final; o CI só verifica a
    reprodutibilidade.
 
