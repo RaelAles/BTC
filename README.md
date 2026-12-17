@@ -347,11 +347,13 @@ asks for the addresses with `deriveaddresses` and compares byte by byte. It is
 not part of `npm test` because Core is an external binary.
 
 The terminal signer (`tui-cli/`) gets the same treatment: `cargo test
---locked` runs the official vectors against the Rust core and `npm run
-check:tui` compares the binary with both copies of the JavaScript core, byte by
-byte. Neither is part of `npm test`. The binary now reviews and signs PSBT v0
-(analysis and signing match the Cofre byte for byte in `tests/psbt.rs`); the
-Bitcoin Core cross-check and the regtest broadcast are still pending.
+--locked` runs the official vectors and the reference-crate differentials
+against the Rust core; it is not part of `npm test`. The binary is exclusively
+a TUI (no CLI subcommands or arguments), now reviews and signs PSBT v0
+(analysis and signing match the Cofre byte for byte in `tests/psbt.rs`), and
+has a Bitcoin Core regtest cross-sign harness in
+`tui-cli/tests/psbt_core_regtest.rs` that runs when `bitcoind`/`bitcoin-cli`
+are in PATH (it was skipped on the machine that did not have Core installed).
 
 For a fully offline UI with a fake Electrum and a fixed scenario:
 

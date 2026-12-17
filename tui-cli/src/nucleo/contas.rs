@@ -6,9 +6,10 @@
 //! o assinador usam é esta tabela.
 
 use super::bip32::{self, Xpriv};
-use super::bip39::{self, Idioma};
+use super::bip39;
 use super::endereco::{self, Rede, Tipo};
 use super::secp::curva::Ponto;
+use super::segredo::Zeravel;
 
 /// Uma conta: caminho, tipo de endereço e versões de exibição.
 pub struct Conta {
@@ -81,6 +82,12 @@ pub struct Derivada {
     pub xpub: String,
     pub recebimento: String,
     pub troco: String,
+}
+
+impl Drop for Derivada {
+    fn drop(&mut self) {
+        self.xprv.zerar();
+    }
 }
 
 fn indices_da_conta(conta: &Conta) -> Vec<u32> {
@@ -171,12 +178,6 @@ pub fn endereco_do_caminho(mestre: &Xpriv, caminho: &[u32]) -> Option<(String, T
         )?,
         conta.tipo,
     ))
-}
-
-/// Nome de idioma aceito na linha de comando.
-pub fn idioma_por_nome(nome: &str) -> Result<Idioma, String> {
-    Idioma::de_nome(nome)
-        .ok_or_else(|| format!("idioma desconhecido: {nome} (BIP39 tem dez listas; ver a ajuda)"))
 }
 
 #[cfg(test)]

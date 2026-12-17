@@ -257,6 +257,17 @@ fn assinado(mapa: &Mapa) -> bool {
         || mapa.simples(0x08).map(|v| !v.is_empty()).unwrap_or(false)
 }
 
+fn outpoints_unicos(transacao: &Transacao) -> bool {
+    let mut vistos: Vec<&OutPoint> = Vec::with_capacity(transacao.entradas.len());
+    for entrada in &transacao.entradas {
+        if vistos.contains(&&entrada.anterior) {
+            return false;
+        }
+        vistos.push(&entrada.anterior);
+    }
+    true
+}
+
 #[derive(Clone, Copy)]
 enum Classe {
     P2pkh,
@@ -682,6 +693,9 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
     }
     if psbt.tx.saidas.is_empty() {
         return Err("PSBT sem saídas; não há para onde enviar.".into());
+    }
+    if !outpoints_unicos(&psbt.tx) {
+        return Err("uma entrada: outpoint repetido; PSBT inconsistente.".into());
     }
 
     let mut mestre: Option<Xpriv> = None;
@@ -1109,6 +1123,39 @@ mod testes {
         assert_eq!(fp_de_hex("73c5da0a").unwrap(), [0x73, 0xc5, 0xda, 0x0a]);
         assert!(fp_de_hex("73c5").is_err());
         assert!(fp_de_hex("zzzzzzzz").is_err());
+    }
+
+    #[test]
+    fn outpoint_repetido_e_recusado() {
+        use crate::nucleo::tx::TxIn;
+        let tx = Transacao {
+            versao: 2,
+            entradas: vec![
+                TxIn {
+                    anterior: OutPoint {
+                        txid: [0x11; 32],
+                        vout: 0,
+                    },
+                    script_sig: Vec::new(),
+                    sequencia: 0xffff_ffff,
+                },
+                TxIn {
+                    anterior: OutPoint {
+                        txid: [0x11; 32],
+                        vout: 0,
+                    },
+                    script_sig: Vec::new(),
+                    sequencia: 0xffff_ffff,
+                },
+            ],
+            saidas: Vec::new(),
+            locktime: 0,
+            testemunhas: Vec::new(),
+        };
+        assert!(!outpoints_unicos(&tx));
+        let mut unico = tx;
+        unico.entradas[1].anterior.vout = 1;
+        assert!(outpoints_unicos(&unico));
     }
 
     #[test]

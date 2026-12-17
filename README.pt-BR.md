@@ -340,12 +340,13 @@ endereços por `deriveaddresses` e compara byte a byte. Ele não roda no
 `npm test` porque o Core é binário externo.
 
 O assinador em terminal (`tui-cli/`) tem o mesmo tratamento: `cargo test
---locked` roda os vetores oficiais contra o núcleo em Rust e `npm run
-check:tui` compara o binário com as duas cópias do núcleo JavaScript, byte a
-byte. Nenhum dos dois entra no `npm test`. O binário já lê e assina PSBT v0
-(revisão e assinatura com paridade byte a byte contra o Cofre em
-`tests/psbt.rs`); a conferência no Bitcoin Core e a transmissão em regtest
-continuam pendentes.
+--locked` roda os vetores oficiais e os diferenciais contra os crates de
+referência no núcleo em Rust; não entra no `npm test`. O binário é
+exclusivamente TUI (sem subcomandos nem argumentos de linha de comando), já lê
+e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra o Cofre
+em `tests/psbt.rs`), e tem um harness de assinatura cruzada no Bitcoin Core em
+regtest (`tui-cli/tests/psbt_core_regtest.rs`) que roda quando
+`bitcoind`/`bitcoin-cli` estão no PATH (foi pulado na máquina sem o Core).
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 
