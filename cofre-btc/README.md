@@ -112,7 +112,9 @@ contraste. São dados públicos: nada de frase, passphrase ou chave privada
 entra no QR. A aba precisa de pelo menos 67 colunas por 28 linhas de terminal;
 abaixo disso ela mostra `[ erro ] terminal pequeno para o QR` em vez de cortar
 o código, e sem chave na sessão mostra o estado vazio como a tela Chave. A
-marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio.
+marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio, e
+o fingerprint do rodapé também fica oculto: ali a tela é só das chaves
+públicas.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
 seções e na ordem da derivação (`## entropia`, `## mnemonic`,
@@ -120,7 +122,8 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema, só com os 8 hex, e some quando não há chave na sessão.
+botão de tema, só com os 8 hex, e some quando não há chave na sessão (e na aba
+QRCode, que o oculta).
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
