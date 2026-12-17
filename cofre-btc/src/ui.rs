@@ -545,10 +545,10 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
-        entrar nela, e o Esc encerra a sessão como nos menus Chave e Sair. */
+        entrar nela (sem legenda antes de o operador entrar na lista), e o
+        Esc encerra a sessão como nos menus Chave e Sair. */
         Contexto::ListaSemFoco => vec![
             "[ ▲ ▼ ] mover",
-            "[ enter ] escolher",
             "[ 1 ] chave",
             "[ 2 ] assinar",
             "[ esc ] sair",
@@ -2514,7 +2514,7 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_da_lista_sem_foco_anuncia_enter_e_sair() {
+    fn a_legenda_da_lista_sem_foco_nao_anuncia_enter() {
         let mut app = App::novo();
         app.inicial = false;
         app.aba = Aba::Assinar;
@@ -2523,7 +2523,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ enter ] escolher · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
         );
     }
 
