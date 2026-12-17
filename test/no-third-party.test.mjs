@@ -33,7 +33,7 @@ const AMBIENTE = new Set(['cloudflare:sockets']);
 /* Únicos arquivos que podem importar npm, e o que cada um pode importar. */
 const PERMITIDO = new Map([
   ['scripts/build-assets.mjs', new Set(['esbuild'])],
-  ['scripts/gen-oracle-vectors.mjs', new Set(['@noble/curves/secp256k1', '@scure/bip32', 'bitcoinjs-lib'])]
+  ['scripts/gen-oracle-vectors.mjs', new Set(['@noble/curves/secp256k1.js', '@scure/bip32', 'bitcoinjs-lib'])]
 ]);
 
 /* Nenhum arquivo pode montar require dinâmico. */
@@ -148,11 +148,11 @@ export function importsDe(texto) {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.dependencies, undefined, 'não há dependência de produção');
   const ESPERADO = {
-    '@noble/curves': '1.9.7',
-    '@scure/bip32': '1.7.0',
-    'bitcoinjs-lib': '6.1.10',
+    '@noble/curves': '2.5.0',
+    '@scure/bip32': '2.5.0',
+    'bitcoinjs-lib': '7.0.5',
     esbuild: '0.28.2',
-    wrangler: '4.171.0'
+    wrangler: '4.173.1'
   };
   assert.deepEqual(pkg.devDependencies, ESPERADO,
     'devDependencies exatas: acrescentar dependência exige revisar este teste');
