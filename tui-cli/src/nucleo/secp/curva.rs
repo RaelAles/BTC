@@ -400,6 +400,14 @@ mod testes {
     }
 
     #[test]
+    fn zerar_deixa_o_ponto_no_infinito() {
+        let mut p = Ponto::gerador();
+        p.zerar();
+        assert!(p.e_infinito());
+        assert!(p.afim().is_none());
+    }
+
+    #[test]
     fn com_y_par_troca_o_sinal() {
         let g = Ponto::gerador();
         let (_, y) = g.afim().unwrap();

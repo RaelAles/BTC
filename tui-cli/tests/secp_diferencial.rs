@@ -9,7 +9,7 @@
 //! comparação é de igualdade de bytes, não de "verifica dos dois lados".
 
 use cofre_tui::nucleo::secp::assinatura;
-use cofre_tui::nucleo::secp::campos::Fn;
+use cofre_tui::nucleo::secp::campos::{Fn, Fp};
 use cofre_tui::nucleo::secp::curva::Ponto;
 
 use bitcoin::secp256k1::{
@@ -57,6 +57,16 @@ fn de_hex(texto: &str) -> Vec<u8> {
         .map(|i| u8::from_str_radix(&texto[i * 2..i * 2 + 2], 16).expect("hex"))
         .collect()
 }
+
+fn bytes32_hex(texto: &str) -> [u8; 32] {
+    let v = de_hex(texto);
+    let mut saida = [0u8; 32];
+    saida.copy_from_slice(&v);
+    saida
+}
+
+const N_HEX: &str = "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141";
+const P_HEX: &str = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f";
 
 /* ------------------------------------------------- BIP340 (vetores oficiais) */
 
@@ -251,6 +261,173 @@ fn schnorr_igual_a_referencia_byte_a_byte() {
         let (x_only, _) = par.x_only_public_key();
         let x = x_only.serialize();
         assert!(assinatura::schnorr_verificar(&msg, &x, &nossa));
+    }
+}
+
+/* ------------------------------------------------ aritmética da curva */
+
+/// O que é aritmética de escalar/ponto aqui tem de coincidir com a referência,
+/// inclusive nos casos de borda (zero, n−1, n, p−1, p, infinito, dobra).
+#[test]
+fn escalares_e_pontos_batem_com_a_referencia() {
+    let secp = Secp256k1::new();
+    let mut sorteio = Sorteio::novo(0x0f1e_2d3c_4b5a_6978);
+    for _ in 0..16 {
+        let a = sorteio.escalar();
+        let b = sorteio.escalar();
+        let ska = SecretKey::from_slice(&a.bytes()).expect("chave A");
+        let skb = SecretKey::from_slice(&b.bytes()).expect("chave B");
+        let pka = PublicKey::from_secret_key(&secp, &ska);
+        let pkb = PublicKey::from_secret_key(&secp, &skb);
+        let pa = Ponto::multiplicar_gerador(&a);
+        let pb = Ponto::multiplicar_gerador(&b);
+
+        // Soma de pontos e dobra.
+        let soma = pa.somar(&pb);
+        let deles = pka.combine(&pkb).expect("combine");
+        assert_eq!(
+            soma.comprimido().unwrap().to_vec(),
+            deles.serialize().to_vec(),
+            "P+Q"
+        );
+        assert_eq!(
+            pa.dobrar().comprimido().unwrap().to_vec(),
+            pka.combine(&pka).expect("dobra").serialize().to_vec(),
+            "2P"
+        );
+
+        // Negação de escalar/ponto e elemento neutro.
+        let menos_a = a.negar();
+        let neg_pa = Ponto::multiplicar_gerador(&menos_a);
+        assert_eq!(
+            neg_pa.comprimido().unwrap().to_vec(),
+            pka.negate(&secp).serialize().to_vec(),
+            "-P"
+        );
+        assert!(pa.somar(&neg_pa).e_infinito(), "P+(-P)=0");
+        assert_eq!(
+            Ponto::INFINITO.somar(&pa).comprimido().unwrap(),
+            pa.comprimido().unwrap(),
+            "0+P"
+        );
+        assert_eq!(
+            pa.somar(&Ponto::INFINITO).comprimido().unwrap(),
+            pa.comprimido().unwrap(),
+            "P+0"
+        );
+
+        // Multiplicação de ponto por escalar e de escalar por escalar.
+        let escalar_b = Scalar::from_be_bytes(b.bytes()).expect("escalar B");
+        let mul = pa.multiplicar(&b);
+        let mul_deles = pka.mul_tweak(&secp, &escalar_b).expect("mul_tweak");
+        assert_eq!(
+            mul.comprimido().unwrap().to_vec(),
+            mul_deles.serialize().to_vec(),
+            "b*P"
+        );
+        let produto = a.multiplicar(&b);
+        let sk_produto = ska.mul_tweak(&escalar_b).expect("produto");
+        assert_eq!(
+            produto.bytes().to_vec(),
+            sk_produto.secret_bytes().to_vec(),
+            "a*b mod n"
+        );
+        let soma_escalar = a.somar(&b);
+        match ska.add_tweak(&escalar_b) {
+            Ok(sk_soma) => assert_eq!(
+                soma_escalar.bytes().to_vec(),
+                sk_soma.secret_bytes().to_vec(),
+                "a+b mod n"
+            ),
+            Err(_) => assert!(soma_escalar.e_zero(), "a+b = 0"),
+        }
+    }
+
+    // Bordas de `Fn` e `Fp`: a referência e nós temos de aceitar/recusar os
+    // mesmos valores.
+    let n = bytes32_hex(N_HEX);
+    let mut n_menos_1 = n;
+    n_menos_1[31] -= 1;
+    let mut n_mais_1 = n;
+    n_mais_1[31] += 1;
+    assert!(Fn::de_bytes(&n_menos_1).is_some());
+    assert!(Fn::de_bytes(&n).is_none());
+    assert!(Fn::de_bytes(&n_mais_1).is_none());
+    assert!(Scalar::from_be_bytes(n_menos_1).is_ok());
+    assert!(Scalar::from_be_bytes(n).is_err());
+    assert!(Scalar::from_be_bytes(n_mais_1).is_err());
+    assert!(Fn::de_bytes_reduzindo(&n).e_zero());
+    assert_eq!(Fn::de_bytes_reduzindo(&n_mais_1), Fn::UM);
+    assert!(Fn::de_bytes(&[0u8; 32]).unwrap().e_zero());
+    assert!(SecretKey::from_slice(&[0u8; 32]).is_err());
+
+    let p = bytes32_hex(P_HEX);
+    let mut p_menos_1 = p;
+    p_menos_1[31] -= 1;
+    let mut p_mais_1 = p;
+    p_mais_1[31] += 1;
+    assert!(Fp::de_bytes(&p_menos_1).is_some());
+    assert!(Fp::de_bytes(&p).is_none());
+    assert!(Fp::de_bytes(&p_mais_1).is_none());
+    assert!(Fp::de_bytes(&[0xff; 32]).is_none());
+}
+
+/// Verificação BIP340: os casos de borda de r (corpo, r < p) e s (escalar,
+/// s < n) têm de dar o mesmo veredito da referência, inclusive rejeições.
+#[test]
+fn schnorr_verificar_bordas_batem_com_a_referencia() {
+    let secp = Secp256k1::new();
+    let mut sorteio = Sorteio::novo(0xb0da_1234_5678_9abc);
+    let n = bytes32_hex(N_HEX);
+    let p = bytes32_hex(P_HEX);
+    let zero = [0u8; 32];
+    let max = [0xffu8; 32];
+    let mut n_menos_1 = n;
+    n_menos_1[31] -= 1;
+    let mut p_menos_1 = p;
+    p_menos_1[31] -= 1;
+
+    for _ in 0..4 {
+        let d = sorteio.escalar();
+        let msg = sorteio.bytes32();
+        let aux = sorteio.bytes32();
+        let sk = SecretKey::from_slice(&d.bytes()).unwrap();
+        let par = Keypair::from_secret_key(&secp, &sk);
+        let (x_only, _) = par.x_only_public_key();
+        let x = x_only.serialize();
+        let mensagem = Message::from_digest(msg);
+        let base_sig = secp.sign_schnorr_with_aux_rand(&mensagem, &par, &aux);
+        let mut base = [0u8; 64];
+        base.copy_from_slice(base_sig.as_ref());
+
+        let mut candidatos = vec![base];
+        for r in [zero, n_menos_1, n, p_menos_1, p, max] {
+            for s in [[0u8; 32], n_menos_1, n, max] {
+                let mut sig = [0u8; 64];
+                sig[..32].copy_from_slice(&r);
+                sig[32..].copy_from_slice(&s);
+                candidatos.push(sig);
+            }
+        }
+        // Mantém o `r` válido e varia só `s`; mantém o `s` válido e varia `r`.
+        for s in [zero, n_menos_1, n, max] {
+            let mut sig = base;
+            sig[32..].copy_from_slice(&s);
+            candidatos.push(sig);
+        }
+        for r in [zero, n_menos_1, n, p_menos_1, p, max] {
+            let mut sig = base;
+            sig[..32].copy_from_slice(&r);
+            candidatos.push(sig);
+        }
+        for (indice, sig) in candidatos.iter().enumerate() {
+            let nossa = assinatura::schnorr_verificar(&msg, &x, sig);
+            let deles = match schnorr::Signature::from_slice(sig) {
+                Ok(parsed) => secp.verify_schnorr(&parsed, &mensagem, &x_only).is_ok(),
+                Err(_) => false,
+            };
+            assert_eq!(nossa, deles, "caso {indice}");
+        }
     }
 }
 
