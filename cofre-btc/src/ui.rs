@@ -648,17 +648,15 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
 
     /* A impressão digital da chave aberta, à esquerda do botão de tema, só
     com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. Na aba
-    QRCode ela fica oculta: ali a tela é só das chaves públicas. */
-    let impressao = (app.contexto() != Contexto::Qrcode)
-        .then(|| {
-            app.chave.as_ref().map(|chave| {
-                Line::from(Span::styled(
-                    chave.fingerprint.clone(),
-                    Style::new().fg(t.fg_weak),
-                ))
-            })
-        })
-        .flatten();
+    QRCode ela é ocultada por `***`: ali a tela é só das chaves públicas. */
+    let impressao = app.chave.as_ref().map(|chave| {
+        let texto = if app.contexto() == Contexto::Qrcode {
+            "***".to_string()
+        } else {
+            chave.fingerprint.clone()
+        };
+        Line::from(Span::styled(texto, Style::new().fg(t.fg_weak)))
+    });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let reservado = if largura_impressao == 0 {
         0
