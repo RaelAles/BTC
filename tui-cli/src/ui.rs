@@ -1198,6 +1198,25 @@ fn metadado(texto: String, t: &Tema) -> Line {
     Line::from(Span::styled(texto, Style::new().fg(t.dim)))
 }
 
+/// Recado da tela (o `.status-msg` do sistema): marcador entre colchetes e
+/// texto na mesma cor, alinhados à esquerda na coluna do conteúdo, na linha
+/// reservada no fim da tela — abaixo das ações e acima do respiro da marca —
+/// para o corpo não pular quando o recado aparece. O `ok` usa o `--success`,
+/// a atenção o `--warning` e a falha o `--error`.
+fn recado(f: &mut Frame, area: Rect, y: u16, prefixo: &str, texto: &str, cor: Color, t: &Tema) {
+    escrever(
+        f,
+        area,
+        y,
+        1,
+        vec![Line::from(vec![
+            Span::styled(format!("{prefixo} "), Style::new().fg(cor)),
+            Span::styled(texto.to_string(), Style::new().fg(cor)),
+        ])],
+        t,
+    );
+}
+
 /// Como `escrever`, mas mostra a partir da linha `rolagem` do texto já
 /// quebrado por `quebrar_estilos`: é o que deixa a tela Chave rolar sem cortar
 /// chave ao meio e sem um segundo modelo de quebra. As linhas chegam na
@@ -2130,17 +2149,10 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     }
 
     if let Some(erro) = &sel.erro {
-        escrever(
-            f,
-            area,
-            y_hint,
-            1,
-            vec![Line::from(vec![
-                Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                Span::styled(erro.clone(), Style::new().fg(t.error)),
-            ])],
-            t,
-        );
+        /* A falha ao abrir o arquivo escolhido é o recado da tela, no fim,
+        abaixo do `voltar` e acima do respiro da marca (VG-FRM-06). */
+        let y_recado = area.y + area.height.saturating_sub(2);
+        recado(f, area, y_recado, "[ erro ]", erro, t.error, t);
     }
     /* O voltar só existe com o foco na lista: sem ele, quem responde ao Esc
     e às setas é a coluna do menu. */
@@ -2159,7 +2171,11 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     titulo(f, area, "Assinar", t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
+    /* A última linha de ação e a linha reservada do recado, logo abaixo dela
+    e acima do respiro da marca: o `status-msg` fica no fim da tela, depois
+    das ações, alinhado à esquerda, como no sistema (VG-FRM-06 e VG-ABS-07). */
     let y_acoes = area.y + area.height.saturating_sub(3);
+    let y_recado = area.y + area.height.saturating_sub(2);
 
     /* A lista de arquivos é a tela da aba enquanto não há PSBT em revisão:
     ela entra já no primeiro desenho, antes da revisão. */
@@ -2200,25 +2216,25 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     /* Depois de assinar: só o resultado e o que identifica o arquivo gerado
     (caminho e txid final). A taxa já foi revisada antes de assinar. */
     if let Some(a) = &app.assinado {
-        let mut linhas = vec![
-            Line::from(vec![
-                Span::styled("[ ok ] ", Style::new().fg(t.support)),
-                Span::styled(
-                    "PSBT assinado; arquivo gravado.",
-                    Style::new().fg(t.support),
-                ),
-            ]),
-            Line::from(""),
-        ];
+        let mut linhas = Vec::new();
         if let Some(p) = &app.assinado_em {
             linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
-        escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
+        escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
         acoes.push((
             Acao::CancelarAnalise,
             acao(f, area, y_acoes, "voltar", true, t),
         ));
+        recado(
+            f,
+            area,
+            y_recado,
+            "[ ok ]",
+            "PSBT assinado; arquivo gravado.",
+            t.success,
+            t,
+        );
         return acoes;
     }
 
@@ -2297,24 +2313,14 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             ));
         }
         linhas.push(Line::from(taxa));
-        if a.ja_assinado {
-            linhas.push(Line::from(""));
-            linhas.push(Line::from(vec![
-                Span::styled("[ atenção ] ", Style::new().fg(t.warning)),
-                Span::styled(
-                    "este PSBT já tem assinatura; ele só pode ser exibido.",
-                    Style::new().fg(t.warning),
-                ),
-            ]));
-        }
-        if let Some(aviso) = &app.aviso {
-            linhas.push(Line::from(""));
-            linhas.push(Line::from(vec![
-                Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                Span::styled(aviso.clone(), Style::new().fg(t.error)),
-            ]));
-        }
-        escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
+        /* Com dois botões, o `assinar` sobe uma linha para o `cancelar` ficar
+        logo acima do recado, como o `voltar` das demais janelas. */
+        let y_assinar = if a.ja_assinado {
+            y_acoes
+        } else {
+            y_acoes.saturating_sub(1)
+        };
+        escrever_tela(f, linhas, y_assinar.saturating_sub(topo + 1));
 
         if !a.ja_assinado {
             acoes.push((
@@ -2322,7 +2328,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 acao(
                     f,
                     area,
-                    y_acoes,
+                    y_assinar,
                     "assinar",
                     app.revisao_em_foco(AcaoRevisao::Assinar),
                     t,
@@ -2333,7 +2339,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 acao(
                     f,
                     area,
-                    y_acoes + 1,
+                    y_acoes,
                     "cancelar",
                     app.revisao_em_foco(AcaoRevisao::Cancelar),
                     t,
@@ -2351,6 +2357,21 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     t,
                 ),
             ));
+        }
+        /* O recado fica no fim, abaixo das ações: a falha ou recusa em vigor
+        vence o aviso estático do PSBT já assinado. */
+        if let Some(aviso) = &app.aviso {
+            recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
+        } else if a.ja_assinado {
+            recado(
+                f,
+                area,
+                y_recado,
+                "[ atenção ]",
+                "este PSBT já tem assinatura; ele só pode ser exibido.",
+                t.warning,
+                t,
+            );
         }
         return acoes;
     }
