@@ -324,7 +324,7 @@ tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 ## Release
 
 O release do Cofre BTC é publicado no GitHub pelo workflow
-`.github/workflows/release-cofre-btc.yml` a cada tag `cofre-btc-vX.Y.Z`; a
+`.github/workflows/release-cofre-btc.yml` a cada tag `vX.Y.Z`; a
 versão da tag tem de ser igual à de `[package] version` em `cofre-btc/Cargo.toml`
 e a tag precisa conter esta automação. O workflow fixa o toolchain `rustc
 1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em release, exige o
@@ -525,7 +525,7 @@ O TUI só é publicável quando passar, no mesmo commit:
    `tools/build-repro.sh` gera `cofre-btc.sha256` e, com
    `ALVO=x86_64-unknown-linux-musl`, o binário estático publicado. O workflow
    `.github/workflows/release-cofre-btc.yml` publica o binário, o pacote de
-   fontes e o `SHA256SUMS` a cada tag `cofre-btc-v*`.
+   fontes e o `SHA256SUMS` a cada tag `v*`.
 
 A auditoria independente continua pendente. Sem ela, o binário não deve ser
 usado com fundos reais.

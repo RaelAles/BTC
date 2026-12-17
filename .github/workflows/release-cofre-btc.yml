@@ -1,17 +1,19 @@
 name: Release do Cofre BTC
 
-# Publica o assinador quando uma tag `cofre-btc-vX.Y.Z` é empurrada. A tag
-# precisa apontar para um commit cujo Cargo.toml tenha a mesma versão e que
-# já contenha esta automação. O workflow_dispatch serve para reexecutar a
-# publicação de uma tag existente sem criar outra tag.
+# Publica o assinador quando uma tag `vX.Y.Z` é empurrada. A tag precisa
+# apontar para um commit cujo Cargo.toml tenha a mesma versão e que já
+# contenha esta automação. Tags `v*` de outros projetos do repositório (como
+# as do Monitor) também disparam o workflow e falham na checagem de versão.
+# O workflow_dispatch serve para reexecutar a publicação de uma tag existente
+# sem criar outra tag.
 on:
   push:
     tags:
-      - "cofre-btc-v*"
+      - "v*"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag existente no formato cofre-btc-vX.Y.Z"
+        description: "Tag existente no formato vX.Y.Z"
         required: true
         type: string
 
@@ -56,8 +58,8 @@ jobs:
           set -euo pipefail
           tag=${TAG_ENTRADA:-$GITHUB_REF_NAME}
           case "$tag" in
-            cofre-btc-v*) version=${tag#cofre-btc-v} ;;
-            *) echo "erro: tag fora do padrão cofre-btc-vX.Y.Z: $tag" >&2; exit 1 ;;
+            v*) version=${tag#v} ;;
+            *) echo "erro: tag fora do padrão vX.Y.Z: $tag" >&2; exit 1 ;;
           esac
           test -n "$version"
           cargo_version=$(awk -F'"' '
