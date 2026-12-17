@@ -3105,6 +3105,16 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         texto(&terminal, voltar).contains('►'),
         "o botão voltar é o item em foco"
     );
+    let ok = posicao_de(&terminal, conteudo(), "[ ok ]").expect("recado ok no rodapé da tela");
+    assert!(
+        ok.y > voltar.y,
+        "o recado de sucesso fica no fim, abaixo do voltar"
+    );
+    assert_eq!(
+        cor_da_celula(&terminal, ok),
+        app.tema().success,
+        "o recado ok usa o verde de sucesso, não o de item em vigor"
+    );
     assert!(
         !mapa.acoes.iter().any(|(a, _)| !matches!(
             a,
@@ -3325,12 +3335,22 @@ fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
     .expect("arquivo");
 
     app.abrir_psbt(&arquivo).expect("análise do PSBT assinado");
-    let (terminal, _) = desenhar(&app);
+    let (terminal, mapa) = desenhar(&app);
     let rodape = tudo(&terminal);
     assert!(rodape.contains("[ esc ] cancelar"), "Esc cancela: {rodape}");
     assert!(
         !rodape.contains("[ enter ]"),
         "Enter não é anunciado como cancelar: {rodape}"
+    );
+    let cancelar = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::CancelarAnalise).then_some(*r))
+        .expect("o recado do PSBT assinado tem o botão cancelar");
+    let atencao = posicao_de(&terminal, conteudo(), "[ atenção ]").expect("aviso de já assinado");
+    assert!(
+        atencao.y > cancelar.y,
+        "o aviso de já assinado fica no fim, abaixo do cancelar"
     );
 
     app.ativar_foco_revisao();
@@ -3343,6 +3363,12 @@ fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
             .as_deref()
             .is_some_and(|msg| msg.contains("já chegou assinado")),
         "Enter avisa que o PSBT já chegou assinado"
+    );
+    let (terminal, _) = desenhar(&app);
+    let erro = posicao_de(&terminal, conteudo(), "[ erro ]").expect("recado de recusa");
+    assert!(
+        erro.y > cancelar.y,
+        "a recusa do Enter também fica no fim, abaixo do cancelar"
     );
 
     app.cancelar_analise();
