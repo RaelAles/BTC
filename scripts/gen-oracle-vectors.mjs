@@ -22,13 +22,14 @@ import { createHash, pbkdf2Sync } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { secp256k1, schnorr } from '@noble/curves/secp256k1';
+import { secp256k1, schnorr } from '@noble/curves/secp256k1.js';
 import { HDKey } from '@scure/bip32';
-import bitcoin from 'bitcoinjs-lib';
+import * as bitcoin from 'bitcoinjs-lib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const outFile = path.join(root, 'test/vectors/oracle-core.json');
-const N = secp256k1.CURVE.n;
+const Point = secp256k1.Point;
+const N = Point.CURVE().n;
 
 /* --------------------------------------------------------------- bytes */
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -60,6 +61,7 @@ function randScalar(seed) {
 function scalarBytes(d) {
   return pad32(d);
 }
+const pointFromPrivate = (d) => Point.BASE.multiply(typeof d === 'bigint' ? d : Point.Fn.fromBytes(d));
 
 /* --------------------------------------------------- taproot (BIP341) */
 const tagged = (tag, data) => {
@@ -74,19 +76,19 @@ const tweakOf = (xonly, merkleRoot) =>
    escritos à mão). */
 function taprootOutput(xonly, merkleRoot) {
   const t = tweakOf(xonly, merkleRoot);
-  const P = secp256k1.ProjectivePoint.fromHex('02' + hex(xonly));
-  const Q = P.add(secp256k1.ProjectivePoint.BASE.multiply(t)).toAffine();
+  const P = Point.fromHex('02' + hex(xonly));
+  const Q = P.add(Point.BASE.multiply(t)).toAffine();
   return pad32(Q.x);
 }
 function tweakPrivate(d, merkleRoot) {
-  const pub = secp256k1.ProjectivePoint.fromPrivateKey(d).toAffine();
+  const pub = pointFromPrivate(d).toAffine();
   const xonly = pad32(pub.x);
   const base = (pub.y & 1n) ? N - d : d;
   const out = (base + tweakOf(xonly, merkleRoot)) % N;
   /* A chave privada ajustada tem de gerar a chave de saída: é o que impede o
      JSON de congelar duas metades que não fecham. */
   const esperado = taprootOutput(xonly, merkleRoot);
-  const obtido = pad32(secp256k1.ProjectivePoint.fromPrivateKey(out).toAffine().x);
+  const obtido = pad32(pointFromPrivate(out).toAffine().x);
   if (hex(esperado) !== hex(obtido)) throw new Error('tweak taproot inconsistente');
   return { d: out, xonly, out: esperado };
 }
@@ -174,9 +176,10 @@ const ecdsa = [];
 for (let i = 0; i < DIGESTS.length; i += 1) {
   const d = i === 0 ? 1n : randScalar(0xe0 + i);
   const digest = DIGESTS[i];
-  const sig = secp256k1.sign(bytes(digest), scalarBytes(d), { lowS: true, prehash: false });
+  const sigBytes = secp256k1.sign(bytes(digest), scalarBytes(d), { prehash: false, format: 'recovered' });
+  const sig = secp256k1.Signature.fromBytes(sigBytes, 'recovered');
   const pub = secp256k1.getPublicKey(scalarBytes(d), true);
-  if (!secp256k1.verify(sig, bytes(digest), pub, { prehash: false })) {
+  if (!secp256k1.verify(sig.toBytes('compact'), bytes(digest), pub, { prehash: false })) {
     throw new Error('referência ECDSA não verifica o próprio caso ' + i);
   }
   ecdsa.push({
@@ -186,9 +189,9 @@ for (let i = 0; i < DIGESTS.length; i += 1) {
     pubUncompressed: hex(secp256k1.getPublicKey(scalarBytes(d), false)),
     r: hex(pad32(sig.r)),
     s: hex(pad32(sig.s)),
-    der: hex(sig.toDERRawBytes()),
+    der: hex(sig.toBytes('der')),
     /* r||s||recid, como o compacto de 65 bytes usado no projeto */
-    compact: hex(Buffer.concat([Buffer.from(sig.toCompactRawBytes()), Buffer.from([sig.recovery])])),
+    compact: hex(Buffer.concat([Buffer.from(sig.toBytes('compact')), Buffer.from([sig.recovery])])),
     recid: sig.recovery
   });
 }
@@ -209,7 +212,7 @@ for (let i = 0; i < 4; i += 1) {
 const taproot = [];
 for (let i = 0; i < 4; i += 1) {
   const d = randScalar(0xc0 + i);
-  const pub = secp256k1.ProjectivePoint.fromPrivateKey(scalarBytes(d)).toAffine();
+  const pub = pointFromPrivate(scalarBytes(d)).toAffine();
   const xonly = hex(pad32(pub.x));
   /* Key path sem árvore: o caso com merkleRoot vive em `tweak` e é conferido
      por tweakPrivate, que também valida a chave de saída. */
@@ -267,8 +270,8 @@ function montarTx() {
   tx.locktime = 0;
   tx.addInput(Buffer.from('11'.repeat(32), 'hex'), 3, 0xfffffffd);
   tx.addInput(Buffer.from('22'.repeat(32), 'hex'), 7, 0xffffffff);
-  tx.addOutput(Buffer.from(SCRIPT_A), 150000);
-  tx.addOutput(Buffer.from(SCRIPT_C), 90000);
+  tx.addOutput(Buffer.from(SCRIPT_A), 150000n);
+  tx.addOutput(Buffer.from(SCRIPT_C), 90000n);
   tx.setWitness(1, [Buffer.from('30'.repeat(70), 'hex'), Buffer.from('02'.repeat(33), 'hex')]);
   return tx;
 }
@@ -297,7 +300,7 @@ const sighash = [
     scriptCode: hex(SCRIPT_B),
     amount: PREVOUTS[1].value,
     hashType: 1,
-    out: hex(tx.hashForWitnessV0(1, Buffer.from(SCRIPT_B), PREVOUTS[1].value, 1))
+    out: hex(tx.hashForWitnessV0(1, Buffer.from(SCRIPT_B), BigInt(PREVOUTS[1].value), 1))
   },
   {
     tipo: 'taproot',
@@ -305,7 +308,7 @@ const sighash = [
     index: 1,
     prevouts: PREVOUTS,
     hashType: 0,
-    out: hex(tx.hashForWitnessV1(1, PREVOUTS.map((p) => Buffer.from(bytes(p.script))), PREVOUTS.map((p) => p.value), 0))
+    out: hex(tx.hashForWitnessV1(1, PREVOUTS.map((p) => Buffer.from(bytes(p.script))), PREVOUTS.map((p) => BigInt(p.value)), 0))
   },
   {
     tipo: 'taproot',
@@ -313,7 +316,7 @@ const sighash = [
     index: 0,
     prevouts: PREVOUTS,
     hashType: 1,
-    out: hex(tx.hashForWitnessV1(0, PREVOUTS.map((p) => Buffer.from(bytes(p.script))), PREVOUTS.map((p) => p.value), 1))
+    out: hex(tx.hashForWitnessV1(0, PREVOUTS.map((p) => Buffer.from(bytes(p.script))), PREVOUTS.map((p) => BigInt(p.value)), 1))
   }
 ];
 
@@ -323,10 +326,10 @@ psbtRef.addInput({
   hash: 'ab'.repeat(32),
   index: 2,
   sequence: 0xfffffffd,
-  witnessUtxo: { script: Buffer.from(SCRIPT_B), value: 120000 }
+  witnessUtxo: { script: Buffer.from(SCRIPT_B), value: 120000n }
 });
-psbtRef.addOutput({ script: Buffer.from(SCRIPT_C), value: 110000 });
-psbtRef.addOutput({ script: Buffer.from(SCRIPT_A), value: 5000 });
+psbtRef.addOutput({ script: Buffer.from(SCRIPT_C), value: 110000n });
+psbtRef.addOutput({ script: Buffer.from(SCRIPT_A), value: 5000n });
 const psbt = [{ base64: psbtRef.toBase64(), txid: psbtRef.__CACHE.__TX.getId(), inputs: 1, outputs: 2 }];
 
 /* --------------------------------------------------------------- gravar */
