@@ -10,8 +10,8 @@ Carteira Bitcoin **watch-only** em Cloudflare Workers. O navegador lê a
 **xpub** da conta (ou `zpub`/`ypub`), deriva os endereços e **scripthashes**
 localmente e consulta históricos/transações pelo Worker, que só faz proxy do
 **Electrum**. O navegador calcula saldo, histórico, UTXOs, PSBT, CPFP e RBF; o
-Worker só transmite a transação assinada que volta do **TUI** (`tui-cli/`),
-o assinador offline em terminal.
+Worker só transmite a transação assinada que volta do **Cofre BTC (TUI)**
+(`tui-cli/`), o assinador offline em terminal.
 
 Nada fica guardado: nem dados da carteira no navegador, nem banco de dados na
 Cloudflare, e a xpub não é enviada ao Worker.
@@ -209,9 +209,9 @@ uma fonte de dados e pode mentir.
   roubo, só perda de privacidade; o BIP341 recomenda não reutilizar chaves
   em saídas Taproot.
 
-## O TUI
+## Cofre BTC (TUI)
 
-O assinador offline é o TUI em `tui-cli/`: um programa de terminal em Rust, sem
+O assinador offline é o Cofre BTC (TUI) em `tui-cli/`: um programa de terminal em Rust, sem
 dependência de terceiro em runtime, que gera ou importa a frase BIP39, deriva as
 quatro contas e lê e assina PSBT v0 montado pelo Monitor. Ele funciona offline,
 sem servidor e sem rede; o binário é exclusivamente TUI, sem subcomandos nem
