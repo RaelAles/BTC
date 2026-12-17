@@ -1,6 +1,6 @@
 //! Assinador offline — entropia, BIP39, BIP32 e as quatro contas, com um
 //! menu de terminal que abre em quatro opções (gerar / restaurar / sobre /
-//! sair) e, depois da escolha, navega entre Chave e Assinar.
+//! sair) e, depois da escolha, navega entre Chave, Assinar e QRCode.
 //!
 //! `Assinar` lê e assina PSBT v0. O binário é exclusivamente TUI: não há
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
@@ -363,7 +363,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
         devolve a lista de arquivos, em vez de encerrar a sessão. No menu
         Assinar com a lista sem foco, o Esc encerra a sessão como nos menus
-        Chave e Sair. */
+        Chave, QRCode e Sair. */
         Tecla::Esc => {
             if estado.em_revisao() {
                 estado.cancelar_analise();
@@ -398,10 +398,17 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         Tecla::Caractere('2') => estado.ir_para_assinar(),
-        /* O `3` encerra a sessão nos menus, mas a revisão do PSBT é modal:
-        um toque acidental não pode descartar a revisão nem obrigar a
-        reimportar a frase. */
-        Tecla::Caractere('3') if !estado.em_revisao() => executar(estado, Acao::Sair),
+        /* O `3` abre a aba QRCode nos menus; a revisão do PSBT é modal e
+        ignora o atalho, como já ignorava antes. */
+        Tecla::Caractere('3') if !estado.em_revisao() => estado.ir_para(Aba::Qrcode),
+        /* Setas ◄/► na aba QRCode giram entre as quatro contas; nas demais
+        telas continuam sem efeito. */
+        Tecla::Esquerda if estado.contexto() == Contexto::Qrcode => {
+            estado.mover_conta_qrcode(-1);
+        }
+        Tecla::Direita if estado.contexto() == Contexto::Qrcode => {
+            estado.mover_conta_qrcode(1);
+        }
         Tecla::Enter => {
             /* Enter aciona o item em foco na coluna: a lista de arquivos, a
             assinatura do PSBT na aba Assinar, o `sair` ou, no estado vazio
@@ -631,7 +638,30 @@ mod testes {
         assert!(app.seletor.is_some(), "a lista fica à vista");
 
         assert!(!tecla(&mut app, Tecla::Baixo));
-        assert!(app.sair_em_foco(), "fora da lista, as setas andam no menu");
+        assert_eq!(
+            app.aba,
+            Aba::Qrcode,
+            "fora da lista, as setas andam no menu"
+        );
+        assert!(!tecla(&mut app, Tecla::Baixo));
+        assert!(app.sair_em_foco(), "a segunda descida chega ao sair");
+    }
+
+    #[test]
+    fn o_atalho_3_abre_o_qrcode_e_as_setas_trocam_a_conta() {
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert_eq!(app.aba, Aba::Qrcode);
+        assert_eq!(app.conta_qrcode().map(|(i, _)| i), Some(0));
+
+        assert!(!tecla(&mut app, Tecla::Esquerda));
+        assert_eq!(app.conta_qrcode().map(|(i, _)| i), Some(3));
+        assert!(!tecla(&mut app, Tecla::Direita));
+        assert_eq!(app.conta_qrcode().map(|(i, _)| i), Some(0));
+
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert_eq!(app.aba, Aba::Chave);
     }
 
     #[test]
