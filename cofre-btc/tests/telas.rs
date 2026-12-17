@@ -3405,6 +3405,28 @@ fn a_legenda_da_revisao_nao_anuncia_enter() {
         rodape.contains("[ esc ] cancelar"),
         "Esc segue na legenda: {rodape}"
     );
+    assert!(
+        rodape.contains("[ 1 ] assinar"),
+        "o atalho 1 anuncia assinar: {rodape}"
+    );
+    assert!(
+        !rodape.contains("[ 1 ] confirmar"),
+        "confirmar só aparece armado: {rodape}"
+    );
+
+    app.acionar_assinatura().expect("arma a confirmação");
+    let (terminal, _) = desenhar(&app);
+    let rodape = tudo(&terminal);
+    assert!(
+        rodape.contains("[ 1 ] confirmar"),
+        "a confirmação anuncia o 1: {rodape}"
+    );
+    assert!(
+        !rodape.contains("[ enter ] confirmar"),
+        "a legenda do Enter sai na confirmação: {rodape}"
+    );
+    app.mover_foco_revisao(1);
+    app.mover_foco_revisao(-1);
 
     app.mover_foco_revisao(1);
     let (terminal, _) = desenhar(&app);

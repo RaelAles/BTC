@@ -376,7 +376,16 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 estado.mover_foco_menu(-1);
             }
         }
-        Tecla::Caractere('1') => estado.ir_para(Aba::Chave),
+        /* Na revisão do PSBT o `1` aciona `assinar`/`confirmar`, como o
+        `Enter` sobre o botão `ASSINAR`; fora dela, segue trocando para a
+        aba Chave. */
+        Tecla::Caractere('1') => {
+            if estado.contexto() == Contexto::Revisao {
+                executar(estado, Acao::AssinarPsbt);
+            } else {
+                estado.ir_para(Aba::Chave);
+            }
+        }
         Tecla::Caractere('2') => estado.ir_para_assinar(),
         Tecla::Caractere('3') => executar(estado, Acao::Sair),
         Tecla::Enter => {
@@ -822,5 +831,40 @@ mod testes {
             "o arquivo importado aparece na lista"
         );
         assert!(app.foco_na_lista(), "o foco entra na lista");
+    }
+
+    #[test]
+    fn o_atalho_1_assina_na_revisao() {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
+        let mut app = App::novo();
+        let frase = v["mnemonic"].as_str().expect("frase");
+        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        app.guardar(
+            Segredo::novo(frase.to_string()),
+            Segredo::novo(String::new()),
+            fingerprint,
+            derivadas,
+        );
+        let dir = PastaTemporaria::nova("revisao-1");
+        let arquivo = dir.path().join("teste.psbt");
+        std::fs::write(
+            &arquivo,
+            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
+        )
+        .expect("arquivo");
+        app.ir_para(Aba::Assinar);
+        app.abrir_psbt(&arquivo).expect("análise do PSBT");
+        assert_eq!(app.contexto(), Contexto::Revisao);
+
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert_eq!(app.aba, Aba::Assinar, "1 não troca de aba na revisão");
+        assert!(app.assinado.is_none(), "o primeiro toque só arma");
+        assert!(app.confirmar_assinatura, "o primeiro toque arma a confirmação");
+        assert!(app.analise.is_some(), "a revisão segue aberta");
+
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert!(app.assinado.is_some(), "o segundo toque assina");
+        assert_eq!(app.aba, Aba::Assinar);
     }
 }
