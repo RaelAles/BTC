@@ -4,10 +4,11 @@
 //! contas derivadas da frase de teste, monta o PSBT v0, assina com o núcleo do
 //! TUI e submete a transação final com `sendrawtransaction`. Se o Core aceitar
 //! (e devolver o mesmo txid), witness/scriptSig/sighash estão válidos para o
-//! consenso. O teste é pulado com aviso quando `bitcoind`/`bitcoin-cli` não
-//! estão no PATH; para rodar à mão:
+//! consenso. O teste é marcado `#[ignore]` porque precisa de
+//! `bitcoind`/`bitcoin-cli` no PATH e não deve contar como cobertura no CI;
+//! para rodar à mão:
 //!
-//!   cargo test --locked --test psbt_core_regtest -- --nocapture
+//!   cargo test --locked --test psbt_core_regtest -- --ignored --nocapture
 
 use cofre_btc::nucleo::base64::{codificar_hex, decodificar_hex};
 use cofre_btc::nucleo::bip32::{self, ChaveEstendida, TPUB};
@@ -210,11 +211,12 @@ fn xpub_canonica(
 }
 
 #[test]
+#[ignore = "requer bitcoind/bitcoin-cli no PATH; rode com `-- --ignored --nocapture`"]
 fn psbt_assinado_pelo_tui_e_aceito_pelo_core_em_regtest() {
-    if !executavel("bitcoind") || !executavel("bitcoin-cli") {
-        eprintln!("aviso: bitcoind/bitcoin-cli ausentes; teste de regtest pulado");
-        return;
-    }
+    assert!(
+        executavel("bitcoind") && executavel("bitcoin-cli"),
+        "teste de regtest requer bitcoind e bitcoin-cli no PATH; rode com `cargo test --locked --test psbt_core_regtest -- --ignored --nocapture`"
+    );
     let vetores: Value =
         serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do PSBT");
     let frase = vetores["mnemonic"].as_str().expect("frase dos vetores");

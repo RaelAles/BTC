@@ -80,6 +80,11 @@ pub fn travar(bytes: &[u8]) {
 }
 
 /// Solta as páginas que contêm `bytes`.
+///
+/// `mlock`/`munlock` operam em granularidade de página: dois `Segredo` que
+/// caibam na mesma página compartilham a trava, e o `Drop` de um solta a
+/// página do outro; `TRAVA_ATIVA` também nunca volta a `false` depois do
+/// primeiro `mlock` bem-sucedido. É melhor esforço, como o módulo declara.
 pub fn destravar(bytes: &[u8]) {
     if bytes.is_empty() {
         return;

@@ -5,13 +5,15 @@ Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
 deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA (RFC 6979)
 / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário, sobre código
 escrito no próprio crate: `[dependencies]` está vazio e o CI recusa qualquer
-coisa que apareça ali. O binário não aceita subcomandos nem argumentos: abre
-direto o menu, e a única entrada de dados é o teclado/mouse do terminal.
+coisa que apareça ali. O binário não aceita subcomandos nem argumentos: um
+argumento é recusado com recado e código 2, e sem argumentos abre direto o
+menu, com a única entrada de dados no teclado/mouse do terminal.
 
 A paridade do PSBT com os vetores versionados do Monitor é conferida byte a
 byte em `tests/psbt.rs`; a assinatura cruzada no Bitcoin Core em regtest tem
-harness em `tests/psbt_core_regtest.rs` (roda quando `bitcoind`/`bitcoin-cli`
-estão no PATH; sem eles, o teste avisa e é pulado). O confronto com o Core 32.1
+harness em `tests/psbt_core_regtest.rs` (marcado `#[ignore]` porque exige
+`bitcoind`/`bitcoin-cli` no PATH; rode com `-- --ignored --nocapture`). O
+confronto com o Core 32.1
 foi executado e passou; o critério de release reprodutível está em
 `tools/build-repro.sh`. O binário não participa de nenhum caminho de
 publicação.
@@ -170,7 +172,9 @@ acionada com as 24 palavras inteiras. A validação final é a mesma: a frase te
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
 já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
-menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela. Com a
+menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela; com o
+foco no menu, `2`, `Enter` ou o clique numa entrada devolvem o foco à lista.
+Com a
 lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
 (lista sem foco), `Esc` encerra a sessão como nas telas Chave e Sair. Dentro
 da lista, `↑`/`↓` percorrem as entradas e o `VOLTAR` no fim (Enter nele devolve
@@ -182,7 +186,11 @@ revisão assina e grava `assinado-<nome>`
 `Tab` também percorrem os botões `ASSINAR` e `CANCELAR` da revisão (o `►`
 marca o foco e `Enter` aciona o botão em foco); num PSBT que já chegou
 assinado, `Enter` não descarta
-a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Depois
+a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. O `3`
+não encerra a sessão dentro da revisão modal. Como o próprio `1` arma e
+confirma, dois toques seguidos no `1` (repetição de tecla ou dedo duplo) já
+assinam e gravam o arquivo: é o risco conhecido do atalho, que o `Enter`/
+clique em dois passos não cobre. Depois
 de assinar, a confirmação mostra o botão `VOLTAR` (e `Esc` ou `Enter` também
 voltam à lista). `Esc`
 na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
@@ -295,13 +303,15 @@ Bitcoin Core (regtest, sem rede), se `bitcoind` e `bitcoin-cli` estiverem
 instalados:
 
 ```bash
-cargo test --locked --test psbt_core_regtest -- --nocapture
+cargo test --locked --test psbt_core_regtest -- --ignored --nocapture
 ```
 
 O teste sobe o Core, deriva os endereços das quatro contas por descritor,
 financia cada uma, assina um PSBT com o núcleo do TUI e exige que
-`sendrawtransaction` aceite a transação com o mesmo txid. Sem o Core no PATH
-ele apenas imprime um aviso e é pulado.
+`sendrawtransaction` aceite a transação com o mesmo txid. Ele fica marcado
+`#[ignore]` no `cargo test` normal para o CI não sugerir uma cobertura que não
+houve; sem `bitcoind`/`bitcoin-cli` no PATH, a execução manual falha com a
+instrução do comando.
 
 Para conferir o build reprodutível (duas cópias do checkout em caminhos
 diferentes, mesmo `Cargo.lock` e mesmo toolchain):
