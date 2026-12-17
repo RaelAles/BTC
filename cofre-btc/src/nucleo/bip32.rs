@@ -294,7 +294,9 @@ impl Xpub {
             }
         };
         esquerda.zerar();
-        let ponto = Ponto::multiplicar_gerador(&il).somar(&self.ponto);
+        let mut intermediario = Ponto::multiplicar_gerador(&il);
+        let ponto = intermediario.somar(&self.ponto);
+        intermediario.zerar();
         il.zerar();
         if ponto.e_infinito() {
             cadeia.zerar();

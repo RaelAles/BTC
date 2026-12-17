@@ -12,6 +12,11 @@ use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+/// Recado do primeiro acionamento do `assinar`; a mesma constante é usada
+/// para reconhecer (e limpar) o aviso quando o foco muda e a confirmação
+/// desarma, sem inspecionar texto solto.
+const AVISO_CONFIRMAR: &str = "pressione 1, Enter ou clique em confirmar; Esc cancela.";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
     Chave,
@@ -1383,11 +1388,26 @@ impl App {
         self.foco_revisao_em_vigor() == Some(acao)
     }
 
-    /// Marca o botão `acao` como foco da revisão sem desarmar a confirmação:
-    /// o atalho `1` e o clique no `assinar`/`confirmar` marcam o botão antes
-    /// de acioná-lo, como nos demais atalhos numéricos.
+    /// Desarma a confirmação e apaga o recado dela (sem tocar em outros
+    /// avisos, como uma falha de assinatura).
+    fn desarmar_confirmacao(&mut self) {
+        self.confirmar_assinatura = false;
+        if self.aviso.as_deref() == Some(AVISO_CONFIRMAR) {
+            self.aviso = None;
+        }
+    }
+
+    /// Marca o botão `acao` como foco da revisão. O atalho `1` e o clique no
+    /// `assinar`/`confirmar` marcam o botão antes de acioná-lo, como nos
+    /// demais atalhos numéricos; por isso só `Assinar` preserva a confirmação
+    /// armada. Trocar o foco para qualquer outro botão — em especial
+    /// `Cancelar` — desarma, para um `Enter` seguinte não confirmar no lugar
+    /// de cancelar.
     pub fn focar_revisao(&mut self, acao: AcaoRevisao) {
         if self.acoes_revisao().contains(&acao) {
+            if acao != AcaoRevisao::Assinar {
+                self.desarmar_confirmacao();
+            }
             self.foco_revisao = acao;
         }
     }
@@ -1403,14 +1423,7 @@ impl App {
         let posicao = acoes.iter().position(|a| *a == atual).unwrap_or(0) as isize;
         let i = (posicao + delta).rem_euclid(total) as usize;
         if delta != 0 {
-            self.confirmar_assinatura = false;
-            if self
-                .aviso
-                .as_deref()
-                .is_some_and(|m| m.contains("pressione assinar"))
-            {
-                self.aviso = None;
-            }
+            self.desarmar_confirmacao();
         }
         self.foco_revisao = acoes[i];
     }
@@ -1423,7 +1436,7 @@ impl App {
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
         if !self.confirmar_assinatura {
             self.confirmar_assinatura = true;
-            self.aviso = Some("pressione assinar novamente para confirmar; Esc cancela.".into());
+            self.aviso = Some(AVISO_CONFIRMAR.into());
             return Ok(());
         }
         self.assinar_psbt()

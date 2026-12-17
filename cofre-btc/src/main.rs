@@ -16,6 +16,16 @@ use cofre_btc::ui::{self, Acao};
 use std::io;
 
 fn main() {
+    /* O binário é só TUI e não aceita subcomando nem argumento. Antes da
+    remoção do CLI, um argumento desconhecido era erro; agora é recusado aqui,
+    com código 2, em vez de abrir a TUI em silêncio. */
+    if let Some(arg) = std::env::args_os().nth(1) {
+        eprintln!(
+            "erro: este assinador não aceita argumentos: {}",
+            arg.to_string_lossy()
+        );
+        std::process::exit(2);
+    }
     std::process::exit(menu());
 }
 
@@ -377,9 +387,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         /* Na revisão do PSBT o `1` aciona `assinar`/`confirmar`, como o
-        `Enter` sobre o botão `ASSINAR`; fora dela, segue trocando para a
-        aba Chave. */
-        Tecla::Caractere('1') => {
+        `Enter` sobre o botão em foco (`ASSINAR`/`CONFIRMAR`); fora dela,
+        segue trocando para a aba Chave. Com Ctrl ou Alt o atalho não dispara,
+        como no ramo de idioma: um `Alt+1` não arma a assinatura. */
+        Tecla::Caractere('1') if !mods.ctrl && !mods.alt => {
             if estado.contexto() == Contexto::Revisao {
                 executar(estado, Acao::AssinarPsbt);
             } else {
@@ -387,7 +398,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         Tecla::Caractere('2') => estado.ir_para_assinar(),
-        Tecla::Caractere('3') => executar(estado, Acao::Sair),
+        /* O `3` encerra a sessão nos menus, mas a revisão do PSBT é modal:
+        um toque acidental não pode descartar a revisão nem obrigar a
+        reimportar a frase. */
+        Tecla::Caractere('3') if !estado.em_revisao() => executar(estado, Acao::Sair),
         Tecla::Enter => {
             /* Enter aciona o item em foco na coluna: a lista de arquivos, a
             assinatura do PSBT na aba Assinar, o `sair` ou, no estado vazio
@@ -571,6 +585,32 @@ mod testes {
 
     fn tecla(app: &mut App, tecla: Tecla) -> bool {
         teclado(app, tecla, Modificadores::NENHUM)
+    }
+
+    /// `App` com a chave dos vetores e o PSBT p2wpkh aberto na revisão.
+    fn app_em_revisao(nome: &str) -> (App, PastaTemporaria) {
+        let v: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
+        let frase = v["mnemonic"].as_str().expect("frase");
+        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        let mut app = App::novo();
+        app.guardar(
+            Segredo::novo(frase.to_string()),
+            Segredo::novo(String::new()),
+            fingerprint,
+            derivadas,
+        );
+        let dir = PastaTemporaria::nova(nome);
+        let arquivo = dir.path().join("teste.psbt");
+        std::fs::write(
+            &arquivo,
+            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
+        )
+        .expect("arquivo");
+        app.ir_para(Aba::Assinar);
+        app.abrir_psbt(&arquivo).expect("análise do PSBT");
+        assert_eq!(app.contexto(), Contexto::Revisao);
+        (app, dir)
     }
 
     #[test]
@@ -838,27 +878,7 @@ mod testes {
 
     #[test]
     fn o_atalho_1_assina_na_revisao() {
-        let v: serde_json::Value =
-            serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
-        let mut app = App::novo();
-        let frase = v["mnemonic"].as_str().expect("frase");
-        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
-        app.guardar(
-            Segredo::novo(frase.to_string()),
-            Segredo::novo(String::new()),
-            fingerprint,
-            derivadas,
-        );
-        let dir = PastaTemporaria::nova("revisao-1");
-        let arquivo = dir.path().join("teste.psbt");
-        std::fs::write(
-            &arquivo,
-            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
-        )
-        .expect("arquivo");
-        app.ir_para(Aba::Assinar);
-        app.abrir_psbt(&arquivo).expect("análise do PSBT");
-        assert_eq!(app.contexto(), Contexto::Revisao);
+        let (mut app, _dir) = app_em_revisao("revisao-1");
 
         /* Mesmo com o foco no cancelar, o atalho marca o botão assinar
         antes de acioná-lo: o Enter seguinte confirma, não cancela. */
@@ -883,26 +903,48 @@ mod testes {
         assert_eq!(app.aba, Aba::Assinar);
 
         /* O segundo toque do próprio `1` também confirma. */
-        let dir2 = PastaTemporaria::nova("revisao-1-dois");
-        let arquivo2 = dir2.path().join("teste.psbt");
-        std::fs::write(
-            &arquivo2,
-            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
-        )
-        .expect("arquivo");
-        let mut app = App::novo();
-        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
-        app.guardar(
-            Segredo::novo(frase.to_string()),
-            Segredo::novo(String::new()),
-            fingerprint,
-            derivadas,
-        );
-        app.ir_para(Aba::Assinar);
-        app.abrir_psbt(&arquivo2).expect("análise do PSBT");
+        let (mut app, _dir2) = app_em_revisao("revisao-1-dois");
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert!(app.confirmar_assinatura);
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert!(app.assinado.is_some(), "o segundo toque assina");
+    }
+
+    #[test]
+    fn o_3_na_revisao_nao_encerra_a_sessao() {
+        let (mut app, _dir) = app_em_revisao("revisao-3");
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert!(!app.sair, "3 na revisão não encerra a sessão");
+        assert!(app.analise.is_some(), "a revisão continua aberta");
+        assert_eq!(app.aba, Aba::Assinar);
+    }
+
+    #[test]
+    fn o_alt_1_na_revisao_nao_arma_nem_assina() {
+        for (rotulo, mods) in [
+            (
+                "Alt+1",
+                Modificadores {
+                    alt: true,
+                    ctrl: false,
+                },
+            ),
+            (
+                "Ctrl+1",
+                Modificadores {
+                    alt: false,
+                    ctrl: true,
+                },
+            ),
+        ] {
+            let (mut app, _dir) = app_em_revisao("revisao-mod-1");
+            assert!(
+                !teclado(&mut app, Tecla::Caractere('1'), mods),
+                "{rotulo} não encerra a sessão"
+            );
+            assert!(!app.confirmar_assinatura, "{rotulo} não arma a confirmação");
+            assert!(app.assinado.is_none(), "{rotulo} não assina");
+            assert!(app.analise.is_some(), "{rotulo} não descarta a revisão");
+        }
     }
 }

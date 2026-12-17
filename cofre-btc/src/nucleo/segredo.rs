@@ -52,7 +52,20 @@ impl Zeravel for [u8; 64] {
 
 impl Zeravel for Vec<u8> {
     fn zerar(&mut self) {
-        sobrescrever(self);
+        /* Zera também a capacidade alocada: bytes que já foram escritos por
+        `extend`/`push` e ficaram além do `len` atual (após `truncate`, por
+        exemplo) continuam na memória e podem ser segredo. */
+        let capacidade = self.capacity();
+        if capacidade > 0 {
+            let ptr = self.as_mut_ptr();
+            for i in 0..capacidade {
+                // SAFETY: `i < capacity` está dentro da alocação do `Vec`;
+                // `write_volatile` não lê o byte, então a região ainda não
+                // inicializada também é um destino válido.
+                unsafe { std::ptr::write_volatile(ptr.add(i), 0u8) };
+            }
+            std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        }
         self.clear();
     }
     fn travar(&self) {
@@ -204,6 +217,22 @@ mod testes {
         assert_eq!(&*b, &[1u8, 2, 3]);
         drop(a);
         drop(b);
+    }
+
+    #[test]
+    fn zerar_vetor_apaga_alem_do_tamanho() {
+        let mut v = Vec::with_capacity(16);
+        v.extend_from_slice(b"segredo");
+        v.truncate(3);
+        v.zerar();
+        assert!(v.is_empty());
+        let cap = v.capacity();
+        // SAFETY: `zerar` acabou de inicializar todos os bytes da capacidade.
+        let bytes = unsafe { std::slice::from_raw_parts(v.as_ptr(), cap) };
+        assert!(
+            bytes.iter().all(|&b| b == 0),
+            "a cauda da capacidade também é sobrescrita"
+        );
     }
 
     #[test]

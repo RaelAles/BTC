@@ -25,8 +25,10 @@ use crate::app::{
     PALAVRAS,
 };
 use crate::nucleo::bip39::Idioma;
+use crate::nucleo::segredo::Zeravel;
 use crate::tela::{
-    Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style, Wrap,
+    largura_texto, Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style,
+    Wrap,
 };
 use crate::tema::Tema;
 
@@ -201,6 +203,13 @@ pub fn abas_de(area: Rect) -> Vec<AlvoAba> {
 pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     let t = app.tema();
     let area = f.area();
+    /* Só os quadros que podem mostrar segredo (palavras da importação,
+    passphrase e tela Chave com a chave aberta) são marcados para o `Buffer`
+    zerar as células ao cair; as demais telas não pagam escrita volátil por
+    glifo. */
+    let sensivel = matches!(app.contexto(), Contexto::Importacao | Contexto::Passfrase)
+        || (app.contexto() == Contexto::Chave && app.chave.is_some());
+    f.buffer_mut().definir_sensivel(sensivel);
     /* O card preenche a tela: é o fundo que o `--panel` pinta no navegador. */
     f.render_widget(Paragraph::new("").style(Style::new().bg(t.panel)), area);
 
@@ -1076,7 +1085,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         };
         /* Reserva sempre a coluna do cursor, para o valor não andar ao focar. */
         valor = encurtar_inicio(&valor, area.width.saturating_sub(1) as usize);
-        let largura = Line::from(valor.as_str()).width() as u16;
+        let largura = largura_texto(&valor) as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
@@ -1688,7 +1697,7 @@ fn quebrar_estilos(linhas: Vec<Line>, largura: u16) -> Vec<Line> {
     for linha in linhas {
         let mut atual: Vec<(char, Style)> = Vec::new();
         let mut usado = 0usize;
-        for span in linha.spans {
+        for mut span in linha.spans {
             for c in span.content.chars() {
                 let medida = crate::tela::largura_de(c) as usize;
                 if usado + medida > largura && !atual.is_empty() {
@@ -1710,6 +1719,9 @@ fn quebrar_estilos(linhas: Vec<Line>, largura: u16) -> Vec<Line> {
                 atual.push((c, span.style));
                 usado += medida;
             }
+            /* O texto de origem da tela Chave pode ser a frase ou uma chave
+            privada: apaga antes de o `Span` cair (sem `Drop` global). */
+            span.content.zerar();
         }
         saida.push(linha_das_celulas(atual));
     }
@@ -1742,7 +1754,7 @@ fn btc(sats: u64) -> String {
 /// Corta pelo início até caber em `largura` colunas de tela (não em
 /// caracteres: coreano e japonês ocupam duas colunas por sinal).
 fn encurtar_inicio(texto: &str, largura: usize) -> String {
-    if largura < 4 || Line::from(texto).width() <= largura {
+    if largura < 4 || largura_texto(texto) <= largura {
         return texto.to_string();
     }
     let mut s = String::from("...");
@@ -1751,7 +1763,7 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
     let chars: Vec<char> = texto.chars().collect();
     while inicio > 0 {
         let c = chars[inicio - 1];
-        let w = Line::from(c.to_string()).width();
+        let w = crate::tela::largura_de(c) as usize;
         if usado + w > largura {
             break;
         }
@@ -1931,7 +1943,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         };
         /* Reserva sempre a coluna do cursor, para o valor não andar ao focar. */
         valor = encurtar_inicio(&valor, area.width.saturating_sub(1) as usize);
-        let largura = Line::from(valor.as_str()).width() as u16;
+        let largura = largura_texto(&valor) as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
