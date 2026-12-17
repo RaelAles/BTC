@@ -146,22 +146,20 @@ impl Drop for ModoBruto {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Modificadores {
-    pub shift: bool,
     pub alt: bool,
     pub ctrl: bool,
 }
 
 impl Modificadores {
     pub const NENHUM: Modificadores = Modificadores {
-        shift: false,
         alt: false,
         ctrl: false,
     };
 
     fn de_bits(bits: u8) -> Modificadores {
-        // xterm: 1 shift, 2 alt, 4 ctrl (o valor vem como bits + 1).
+        // xterm: 1 shift, 2 alt, 4 ctrl (o valor vem como bits + 1); o shift
+        // não é usado por nenhum atalho e não entra na estrutura.
         Modificadores {
-            shift: bits & 1 != 0,
             alt: bits & 2 != 0,
             ctrl: bits & 4 != 0,
         }
@@ -211,7 +209,6 @@ pub enum Evento {
         modificadores: Modificadores,
     },
     Colar(String),
-    Redimensionar,
     Foco(bool),
 }
 
@@ -501,7 +498,6 @@ impl Decodificador {
                     }
                 };
                 let modificadores = Modificadores {
-                    shift: codigo & 4 != 0,
                     alt: codigo & 8 != 0,
                     ctrl: codigo & 16 != 0,
                 };

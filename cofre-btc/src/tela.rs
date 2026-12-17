@@ -184,12 +184,6 @@ impl Style {
         self
     }
 
-    pub fn remove_modifier(mut self, modificador: Modifier) -> Style {
-        self.sub_modifier.insert(modificador);
-        self.add_modifier.remove(modificador);
-        self
-    }
-
     /// `outro` manda no que ele define; o resto fica como está.
     pub fn patch(self, outro: Style) -> Style {
         Style {
@@ -251,16 +245,8 @@ impl Rect {
         self.width as u32 * self.height as u32
     }
 
-    pub fn left(self) -> u16 {
-        self.x
-    }
-
     pub fn right(self) -> u16 {
         self.x.saturating_add(self.width)
-    }
-
-    pub fn top(self) -> u16 {
-        self.y
     }
 
     pub fn bottom(self) -> u16 {
@@ -289,25 +275,6 @@ impl Rect {
             && posicao.x < self.right()
             && posicao.y >= self.y
             && posicao.y < self.bottom()
-    }
-
-    pub fn inner(self, margem: u16) -> Rect {
-        Rect {
-            x: self.x.saturating_add(margem),
-            y: self.y.saturating_add(margem),
-            width: self.width.saturating_sub(margem * 2),
-            height: self.height.saturating_sub(margem * 2),
-        }
-    }
-
-    /// As linhas do retângulo, de cima para baixo.
-    pub fn rows(self) -> impl Iterator<Item = Rect> {
-        (0..self.height).map(move |dy| Rect {
-            x: self.x,
-            y: self.y + dy,
-            width: self.width,
-            height: 1,
-        })
     }
 }
 
@@ -369,11 +336,6 @@ impl Cell {
 
     pub fn set_fg(&mut self, cor: Color) -> &mut Cell {
         self.fg = cor;
-        self
-    }
-
-    pub fn set_bg(&mut self, cor: Color) -> &mut Cell {
-        self.bg = cor;
         self
     }
 
@@ -441,12 +403,6 @@ impl Buffer {
                     celula.set_style(estilo);
                 }
             }
-        }
-    }
-
-    pub fn limpar(&mut self) {
-        for celula in self.celulas.iter_mut() {
-            *celula = Cell::default();
         }
     }
 
