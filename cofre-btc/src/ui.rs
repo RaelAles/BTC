@@ -1464,9 +1464,9 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 
     /* Três parágrafos separados por uma linha em branco. */
     const TEXTO: [&str; 3] = [
-        "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Monitor, com os mesmos caminhos e os mesmos endereços.",
-        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco e a taxa antes de assinar, e grava o assinado ao lado do original.",
-        "A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
+        "Assinador offline de Bitcoin em terminal, o Cofre BTC gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Monitor, com os mesmos caminhos e os mesmos endereços.",
+        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco e a taxa antes de assinar com ECDSA (RFC 6979) ou Schnorr (BIP 340), e grava o assinado ao lado do original.",
+        "Funciona offline, sem servidor, sem rede e sem dependências externas. A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
     ];
     let mut linhas: Vec<Line> = Vec::new();
     /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
