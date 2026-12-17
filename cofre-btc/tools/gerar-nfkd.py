@@ -111,7 +111,7 @@ def main():
     print("//!")
     print(f"//! Fonte: UnicodeData.txt oficial, Unicode {versao}.")
     print(f"//! sha256 do UnicodeData.txt: {sha}")
-    print("//! Gerador: tui-cli/tools/gerar-nfkd.py")
+    print("//! Gerador: cofre-btc/tools/gerar-nfkd.py")
     print("//!")
     print("//! As decomposições já vêm expandidas (recursivas), então a tabela é")
     print("//! consultada uma vez por code point. Hangul é algorítmico e não está")

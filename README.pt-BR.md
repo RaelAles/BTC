@@ -11,7 +11,7 @@ Carteira Bitcoin **watch-only** em Cloudflare Workers. O navegador lê a
 localmente e consulta históricos/transações pelo Worker, que só faz proxy do
 **Electrum**. O navegador calcula saldo, histórico, UTXOs, PSBT, CPFP e RBF; o
 Worker só transmite a transação assinada que volta do **Cofre BTC (TUI)**
-(`tui-cli/`), o assinador offline em terminal.
+(`cofre-btc/`), o assinador offline em terminal.
 
 Nada fica guardado: nem dados da carteira no navegador, nem banco de dados na
 Cloudflare, e a xpub não é enviada ao Worker.
@@ -211,12 +211,12 @@ uma fonte de dados e pode mentir.
 
 ## Cofre BTC (TUI)
 
-O assinador offline é o Cofre BTC (TUI) em `tui-cli/`: um programa de terminal em Rust, sem
+O assinador offline é o Cofre BTC (TUI) em `cofre-btc/`: um programa de terminal em Rust, sem
 dependência de terceiro em runtime, que gera ou importa a frase BIP39, deriva as
 quatro contas e lê e assina PSBT v0 montado pelo Monitor. Ele funciona offline,
 sem servidor e sem rede; o binário é exclusivamente TUI, sem subcomandos nem
 argumentos com segredo. As regras de análise, as recusas, o modelo de ameaça e o
-build reprodutível estão em [`tui-cli/README.md`](tui-cli/README.md).
+build reprodutível estão em [`cofre-btc/README.md`](cofre-btc/README.md).
 
 A conferência no Bitcoin Core em regtest (`cargo test --locked --test
 psbt_core_regtest -- --nocapture`) foi executada contra o Core 32.1: o Core
@@ -271,13 +271,13 @@ Core: `npm run check:core` sobe um `bitcoind` em regtest sem rede, pede os
 endereços por `deriveaddresses` e compara byte a byte. Ele não roda no
 `npm test` porque o Core é binário externo.
 
-O assinador em terminal (`tui-cli/`) tem o mesmo tratamento: `cargo test
+O assinador em terminal (`cofre-btc/`) tem o mesmo tratamento: `cargo test
 --locked` roda os vetores oficiais e os diferenciais contra os crates de
 referência no núcleo em Rust; não entra no `npm test`. O binário é
 exclusivamente TUI (sem subcomandos nem argumentos de linha de comando), já lê
 e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra os
 vetores versionados em `tests/psbt.rs`), e tem um harness de assinatura cruzada
-no Bitcoin Core em regtest (`tui-cli/tests/psbt_core_regtest.rs`) que roda quando
+no Bitcoin Core em regtest (`cofre-btc/tests/psbt_core_regtest.rs`) que roda quando
 `bitcoind`/`bitcoin-cli` estão no PATH (executado e aprovado contra o Core 32.1).
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:

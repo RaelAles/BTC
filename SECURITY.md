@@ -28,9 +28,9 @@ The project has two parts:
   and the xpub lives only in the tab's memory. Its limits are described in
   `README.md` and `README.pt-BR.md`, including the fact that a compromised
   Worker can serve altered page code.
-- **Cofre BTC (TUI) (`tui-cli/`)** is the offline PSBT signer. Its threat model, memory
+- **Cofre BTC (TUI) (`cofre-btc/`)** is the offline PSBT signer. Its threat model, memory
   handling, reproducible build and residual risks are documented in
-  `tui-cli/README.md`. The crypto, PSBT rules and UI are written in the project
+  `cofre-btc/README.md`. The crypto, PSBT rules and UI are written in the project
   itself and have not yet undergone an independent security audit.
 
 For amounts you cannot afford to lose, use a hardware wallet.

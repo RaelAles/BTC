@@ -54,7 +54,7 @@ jobs:
 
   tui:
     # O assinador em terminal não passa pelo `npm test`: os testes de
-    # `tui-cli/tests/telas.rs` (cor da régua, posição da marca, telas) só
+    # `cofre-btc/tests/telas.rs` (cor da régua, posição da marca, telas) só
     # rodam aqui. Sem este job, `ui.rs` podia quebrar sem ninguém ver. O
     # toolchain vem do rustup do próprio runner — nenhuma ação de terceiro
     # nova entra no fluxo —, atualizado para o estável para acompanhar as
@@ -68,18 +68,18 @@ jobs:
         run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy --no-self-update && rustup default stable
 
       - name: Formatação
-        run: cargo fmt --check --manifest-path tui-cli/Cargo.toml
+        run: cargo fmt --check --manifest-path cofre-btc/Cargo.toml
 
       - name: Clippy
-        run: cargo clippy --locked --all-targets --manifest-path tui-cli/Cargo.toml -- -D warnings
+        run: cargo clippy --locked --all-targets --manifest-path cofre-btc/Cargo.toml -- -D warnings
 
       - name: Testes do assinador em terminal
-        run: cargo test --locked --manifest-path tui-cli/Cargo.toml
+        run: cargo test --locked --manifest-path cofre-btc/Cargo.toml
 
       # Os testes em debug pegam estouro de aritmética; em release a mesma
       # conta dá a volta. Rodar uma vez em release cobre os dois perfis.
       - name: Testes em release
-        run: cargo test --locked --release --manifest-path tui-cli/Cargo.toml
+        run: cargo test --locked --release --manifest-path cofre-btc/Cargo.toml
 
       # O binário não leva código de terceiro: a árvore de dependências
       # normais tem de ser só o próprio crate. Os juízes dos testes
@@ -87,16 +87,16 @@ jobs:
       - name: Zero dependências no binário
         run: |
           set -euo pipefail
-          total=$(cargo tree --locked --manifest-path tui-cli/Cargo.toml -e normal --prefix none | wc -l)
+          total=$(cargo tree --locked --manifest-path cofre-btc/Cargo.toml -e normal --prefix none | wc -l)
           echo "pacotes na árvore de runtime: $total"
           test "$total" -eq 1
 
       # Se isso passa, o build de release não precisa de registry nem de rede.
       - name: Build de release offline
-        run: cargo build --locked --offline --release --manifest-path tui-cli/Cargo.toml
+        run: cargo build --locked --offline --release --manifest-path cofre-btc/Cargo.toml
 
       # O mesmo commit em dois diretórios diferentes tem de gerar o mesmo
       # binário byte a byte (Cargo.lock + toolchain fixos, path remapeado).
       # A publicação do sha256 no release fica para depois da validação final.
       - name: Build reprodutível
-        run: ./tui-cli/tools/verificar-build-repro.sh
+        run: ./cofre-btc/tools/verificar-build-repro.sh

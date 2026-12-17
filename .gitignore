@@ -23,5 +23,5 @@ id_ed25519
 *.kdbx
 
 # Build do assinador em terminal (Cargo); o código entra no repositório
-tui-cli/target/
-tui-cli/build/
+cofre-btc/target/
+cofre-btc/build/
