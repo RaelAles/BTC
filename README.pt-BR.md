@@ -217,7 +217,7 @@ quatro contas e lê e assina PSBT v0 montado pelo Monitor. Ele funciona offline,
 sem servidor e sem rede; o binário é exclusivamente TUI, sem subcomandos nem
 argumentos com segredo. As regras de análise, as recusas, o modelo de ameaça e o
 build reprodutível estão em [`cofre-btc/README.md`](cofre-btc/README.md). O
-release é publicado no GitHub a cada tag `cofre-btc-vX.Y.Z`, com o executável
+release é publicado no GitHub a cada tag `vX.Y.Z`, com o executável
 estático para Linux x86_64, o pacote de fontes e `SHA256SUMS`.
 
 A conferência no Bitcoin Core em regtest (`cargo test --locked --test
