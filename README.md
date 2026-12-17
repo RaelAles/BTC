@@ -11,7 +11,7 @@ account **xpub** (or `zpub`/`ypub`), derives addresses and **scripthashes**
 locally and queries histories/transactions through the Worker, which only acts
 as an **Electrum** proxy. The browser computes balance, history, UTXOs, PSBT and
 CPFP and RBF; the Worker only broadcasts the signed transaction that comes back
-from the offline **Cofre BTC (TUI)** signer (`tui-cli/`).
+from the offline **Cofre BTC (TUI)** signer (`cofre-btc/`).
 
 Nothing is stored: no wallet data in the browser, no database in Cloudflare,
 and the xpub is not sent to the Worker.
@@ -215,12 +215,12 @@ computed in the browser. The Worker remains a data source and can lie.
 
 ## Cofre BTC (TUI)
 
-The offline signer is the Cofre BTC (TUI) in `tui-cli/`: a Rust terminal program with no
+The offline signer is the Cofre BTC (TUI) in `cofre-btc/`: a Rust terminal program with no
 runtime third-party dependencies that generates or imports the BIP39 phrase,
 derives the four accounts and reviews and signs PSBT v0 built by the Monitor.
 It runs offline, without a server or network; the binary is a TUI only, with no
 subcommands or secret arguments. The analysis rules, refusals, threat model and
-reproducible build are in [`tui-cli/README.md`](tui-cli/README.md).
+reproducible build are in [`cofre-btc/README.md`](cofre-btc/README.md).
 
 The Bitcoin Core regtest check (`cargo test --locked --test psbt_core_regtest
 -- --nocapture`) was run against Core 32.1: Core derived the four accounts'
@@ -274,13 +274,13 @@ Bitcoin Core: `npm run check:core` starts a networkless `bitcoind` on regtest,
 asks for the addresses with `deriveaddresses` and compares byte by byte. It is
 not part of `npm test` because Core is an external binary.
 
-The terminal signer (`tui-cli/`) gets the same treatment: `cargo test
+The terminal signer (`cofre-btc/`) gets the same treatment: `cargo test
 --locked` runs the official vectors and the reference-crate differentials
 against the Rust core; it is not part of `npm test`. The binary is exclusively
 a TUI (no CLI subcommands or arguments), now reviews and signs PSBT v0
 (analysis and signing match the versioned vectors byte for byte in
 `tests/psbt.rs`), and has a Bitcoin Core regtest cross-sign harness in
-`tui-cli/tests/psbt_core_regtest.rs` that runs when `bitcoind`/`bitcoin-cli`
+`cofre-btc/tests/psbt_core_regtest.rs` that runs when `bitcoind`/`bitcoin-cli`
 are in PATH (executed and passed against Core 32.1).
 
 For a fully offline UI with a fake Electrum and a fixed scenario:

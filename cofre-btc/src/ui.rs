@@ -1,7 +1,7 @@
 //! Desenho no sistema ASCII UI: um card, moldura de caracteres, uma
 //! monoespaçada, sinal só do repertório `+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`.
 //!
-//! Adaptações ao terminal, e só estas (documentadas em `tui-cli/README.md`):
+//! Adaptações ao terminal, e só estas (documentadas em `cofre-btc/README.md`):
 //! o menu é uma coluna (pedido do produto) e a régua entre menu e conteúdo é
 //! vertical (`|`); não há grão, escala tipográfica, movimento nem foco visível
 //! por contorno — o foco é implícito, porque o terminal tem um só. O hover do
