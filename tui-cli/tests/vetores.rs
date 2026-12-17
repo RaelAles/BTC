@@ -318,6 +318,66 @@ fn bip49_uprv_upub_e_endereco_p2sh_de_testnet() {
 }
 
 #[test]
+fn as_quatro_contas_batem_com_a_referencia() {
+    // Cobre as quatro contas (inclusive BIP44, que nenhum BIP publica) e os
+    // dois primeiros endereços de cada ramo contra o crate de referência.
+    let v = vetores();
+    let caso = &v["bip84"];
+    let frase = texto(caso, "mnemonic");
+    let passphrase = caso["passphrase"].as_str().unwrap_or("");
+    let mnemonic = Mnemonic::parse_in(Language::English, frase).expect("frase oficial");
+    let seed = mnemonic.to_seed(passphrase);
+    let master = Xpriv::new_master(NetworkKind::Main, &seed).expect("mestra");
+    let secp = secp();
+
+    let (fingerprint, nossas) = contas::derivar_frase(frase, passphrase).expect("derivação");
+    assert_eq!(
+        fingerprint,
+        hex(&bitcoin::hashes::hash160::Hash::hash(&pk_do_no(&master).0.serialize())[..4])
+            .to_string()
+            .split_at(8)
+            .0
+    );
+    assert_eq!(nossas.len(), contas::CONTAS.len());
+    for (conta, nossa) in contas::CONTAS.iter().zip(nossas.iter()) {
+        assert_eq!(conta.id, nossa.id);
+        let node = master
+            .derive_priv(&secp, &caminho(conta.path))
+            .expect("conta");
+        assert_eq!(
+            com_versao(node.encode(), conta.versao_xprv),
+            nossa.xprv,
+            "{} xprv",
+            conta.id
+        );
+        assert_eq!(
+            com_versao(Xpub::from_priv(&secp, &node).encode(), conta.versao_xpub),
+            nossa.xpub,
+            "{} xpub",
+            conta.id
+        );
+        for (ramo, esperado) in [(0u32, &nossa.recebimento), (1, &nossa.troco)] {
+            let filho = node
+                .derive_priv(
+                    &secp,
+                    &[
+                        ChildNumber::from_normal_idx(ramo).unwrap(),
+                        ChildNumber::from_normal_idx(0).unwrap(),
+                    ],
+                )
+                .expect("filho");
+            let pk = pk_do_no(&filho);
+            assert_eq!(
+                endereco(conta.kind, &secp, &pk).to_string(),
+                *esperado,
+                "{} ramo {ramo}",
+                conta.id
+            );
+        }
+    }
+}
+
+#[test]
 fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
     // SHA-256 da sequência ASCII das faces, com o piso de 100 faces
     // (ceil(256 / log2 6)) antes de virar entropia de 256 bits.

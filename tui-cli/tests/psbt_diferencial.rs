@@ -289,7 +289,10 @@ fn psbt_com_assinatura_parcial_e_recusado_pelo_nucleo() {
     let chave = chave_da_entrada(&mestre, impressao, 0, Tipo::P2wpkh, "m/84'/0'/0'/0/0");
     let mut chave_mapa = vec![0x02u8];
     chave_mapa.extend_from_slice(&chave.publica);
-    psbt.entradas[0].definir(chave_mapa, vec![0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01]);
+    psbt.entradas[0].definir(
+        chave_mapa,
+        vec![0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],
+    );
     let erro = psbt::assinar(&mut psbt, &[chave], |_| Ok([0u8; 32]))
         .expect_err("PSBT com assinatura parcial não pode ser assinado de novo");
     assert!(erro.contains("já tem assinatura"), "erro: {erro}");

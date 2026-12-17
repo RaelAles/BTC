@@ -520,11 +520,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ 3 ] dado",
             "[ esc ] voltar",
         ],
-        Contexto::IdiomaPendente => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 0-9 ] escolher",
-            "[ esc ] voltar",
-        ],
+        Contexto::IdiomaPendente => vec!["[ ▲ ▼ ] mover", "[ 0-9 ] escolher", "[ esc ] voltar"],
         Contexto::Sobre => vec!["[ esc ] voltar"],
         Contexto::Sair => vec![
             "[ ▲ ▼ ] mover",
@@ -557,7 +553,14 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ 2 ] assinar",
             "[ esc ] sair",
         ],
-        Contexto::Revisao => vec!["[ ▲ ▼ ] mover", "[ esc ] cancelar"],
+        Contexto::Revisao => {
+            let mut lista = vec!["[ ▲ ▼ ] mover"];
+            if app.confirmar_assinatura {
+                lista.push("[ enter ] confirmar");
+            }
+            lista.push("[ esc ] cancelar");
+            lista
+        }
         /* Revisão de confirmação, depois de assinar: o `voltar` é o único
         botão e fica fora de `acoes_revisao()`, sem navegação de ações; a
         legenda anuncia o Esc (o Enter também volta à lista de arquivos). */
@@ -609,13 +612,12 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
 
     /* A impressão digital da chave aberta, à esquerda do botão de tema, só
     com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. */
-    let impressao = app
-        .chave
-        .as_ref()
-        .map(|chave| Line::from(Span::styled(
+    let impressao = app.chave.as_ref().map(|chave| {
+        Line::from(Span::styled(
             chave.fingerprint.clone(),
             Style::new().fg(t.fg_weak),
-        )));
+        ))
+    });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let reservado = if largura_impressao == 0 {
         0
@@ -1113,8 +1115,16 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     let y_acoes = y + 4;
     let x_acoes = coluna_do_fluxo(area);
     let itens = [
-        ("criar", CampoPassfrase::BotaoCriar, Acao::ConfirmarPassfrase),
-        ("cancelar", CampoPassfrase::BotaoVoltar, Acao::VoltarPassfrase),
+        (
+            "criar",
+            CampoPassfrase::BotaoCriar,
+            Acao::ConfirmarPassfrase,
+        ),
+        (
+            "cancelar",
+            CampoPassfrase::BotaoVoltar,
+            Acao::VoltarPassfrase,
+        ),
     ];
     for (i, (rotulo, campo, acao)) in itens.iter().enumerate() {
         let y = y_acoes + i as i32;
@@ -1126,12 +1136,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
             Paragraph::new(rotulo.to_uppercase()).style(Style::new().fg(cor)),
-            Rect::new(
-                x_acoes,
-                y,
-                area.width.saturating_sub(x_acoes - area.x),
-                1,
-            ),
+            Rect::new(x_acoes, y, area.width.saturating_sub(x_acoes - area.x), 1),
         );
         if focado && x_acoes >= area.x + 2 {
             f.render_widget(
@@ -2354,7 +2359,11 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                         f,
                         area,
                         y_assinar,
-                        "assinar",
+                        if app.confirmar_assinatura {
+                            "confirmar"
+                        } else {
+                            "assinar"
+                        },
                         app.revisao_em_foco(AcaoRevisao::Assinar),
                         t,
                     ),
@@ -2390,7 +2399,11 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         vence o aviso estático do PSBT já assinado. */
         if y_recado >= topo {
             if let Some(aviso) = &app.aviso {
-                recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
+                if app.confirmar_assinatura {
+                    recado(f, area, y_recado, "[ atenção ]", aviso, t.warning, t);
+                } else {
+                    recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
+                }
             } else if a.ja_assinado {
                 recado(
                     f,
