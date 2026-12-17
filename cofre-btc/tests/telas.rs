@@ -3580,6 +3580,10 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         rodape.contains("[ ◄ ► ] conta"),
         "a legenda anuncia as setas de conta: {rodape}"
     );
+    assert!(
+        !rodape.contains("73c5da0a"),
+        "a aba QRCode oculta o fingerprint do rodapé: {rodape}"
+    );
 
     let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
     assert_eq!(indice, 0, "a aba abre na primeira conta");
@@ -3634,6 +3638,15 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     assert_eq!(app.conta_qrcode().expect("conta").0, 3);
     let (terminal, _) = desenhar(&app);
     assert!(texto(&terminal, conteudo()).contains("4/4"));
+
+    /* Fora do QRCode, o fingerprint volta ao rodapé. */
+    app.ir_para(Aba::Chave);
+    let (terminal, _) = desenhar(&app);
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(
+        rodape.contains("73c5da0a"),
+        "o fingerprint volta no rodapé da aba Chave: {rodape}"
+    );
 }
 
 #[test]
