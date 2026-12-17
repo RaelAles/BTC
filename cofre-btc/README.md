@@ -321,6 +321,56 @@ tools/verificar-build-repro.sh
 tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 ```
 
+## Release
+
+O release do Cofre BTC é publicado no GitHub pelo workflow
+`.github/workflows/release-cofre-btc.yml` a cada tag `cofre-btc-vX.Y.Z`; a
+versão da tag tem de ser igual à de `[package] version` em `cofre-btc/Cargo.toml`
+e a tag precisa conter esta automação. O workflow fixa o toolchain `rustc
+1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em release, exige o
+build reprodutível em `tools/verificar-build-repro.sh` e anexa ao release:
+
+- `cofre-btc-<versão>-x86_64-unknown-linux-musl` — executável único, estático
+  (`static-pie`, não depende da glibc), para Linux x86_64;
+- `cofre-btc-<versão>-src.tar.gz` — fontes versionadas de `cofre-btc/`, com
+  `Cargo.lock` e `LICENSE`, para compilar na própria máquina;
+- `SHA256SUMS` — sha256 dos dois arquivos acima.
+
+O pacote de fontes é reproduzível: extraído, ele gera o mesmo binário byte a
+byte com o mesmo toolchain e o alvo musl. Para gerá-lo localmente:
+
+```bash
+tools/empacotar-fontes.sh build   # grava build/cofre-btc-<versão>-src.tar.gz
+```
+
+Para compilar a partir das fontes, com Rust 1.100.1:
+
+```bash
+tar -xzf cofre-btc-<versão>-src.tar.gz
+cd cofre-btc-<versão>
+cargo build --release --locked          # o binário não usa dependências normais
+./target/release/cofre-btc
+```
+
+O `Cargo.lock` resolve também as dev-dependencies dos testes, então o Cargo
+consulta o índice do registry na primeira vez (com rede); depois
+`cargo build --release --locked --offline` funciona. As dev-dependencies não
+entram no binário; para rodar os testes, `cargo test --locked --release` as
+baixa. Para reproduzir o binário estático do release (os scripts usam
+`--offline`, por isso o `fetch` prévio):
+
+```bash
+rustup toolchain install 1.100.1 --profile minimal
+rustup target add x86_64-unknown-linux-musl --toolchain 1.100.1
+cargo +1.100.1 fetch --locked
+RUSTUP_TOOLCHAIN=1.100.1 ALVO=x86_64-unknown-linux-musl tools/build-repro.sh build
+sha256sum build/cofre-btc
+```
+
+O sha256 tem de bater com o do binário em `SHA256SUMS`. Sem `ALVO`, o
+`tools/build-repro.sh` compila para o host (glibc); o `ALVO` também é aceito
+pelo `tools/verificar-build-repro.sh`.
+
 ## Por que um TUI
 
 O TUI existe para ter uma superfície menor que o navegador e para não carregar
@@ -387,7 +437,7 @@ são os juízes dos testes e **não entram no binário**. O CI cobra o invariant
 
 ```sh
 cargo tree -e normal --prefix none | wc -l   # tem de ser 1
-cargo build --release --offline              # sem registry, sem rede
+cargo build --release --offline              # sem registry, sem rede (cache do Cargo preenchido)
 ```
 
 `tests/nucleo_sem_dependencias.rs` confere o mesmo no código: nenhum `use` nem
@@ -471,13 +521,13 @@ O TUI só é publicável quando passar, no mesmo commit:
    assina PSBTs das quatro contas e exige `sendrawtransaction` aceito pelo
    Core; executado contra o Core 32.1;
 5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
-   commit em dois caminhos diferentes e compara o binário e o sha256;
-   `tools/build-repro.sh` gera `cofre-btc.sha256`. A publicação do hash no
-   release fica para depois da validação final; o CI só verifica a
-   reprodutibilidade.
+   commit em dois caminhos diferentes e compara o binário byte a byte;
+   `tools/build-repro.sh` gera `cofre-btc.sha256` e, com
+   `ALVO=x86_64-unknown-linux-musl`, o binário estático publicado. O workflow
+   `.github/workflows/release-cofre-btc.yml` publica o binário, o pacote de
+   fontes e o `SHA256SUMS` a cada tag `cofre-btc-v*`.
 
-O critério 5 (publicação do hash do build reproducible) e a auditoria
-independente continuam pendentes. Sem essa auditoria, o binário não deve ser
+A auditoria independente continua pendente. Sem ela, o binário não deve ser
 usado com fundos reais.
 
 ## Modelo de ameaças (resumo)
@@ -527,7 +577,8 @@ Máquina isolada, terminal aberto só para a operação, sem rede:
    assinatura cruzada no Core (`tests/psbt_core_regtest.rs`) foi executado e
    passou contra o Core 32.1, fechando o critério 4.
 5. 🔶 **TUI e release**: TUI exclusiva, sem CLI; build reprodutível em
-   `tools/verificar-build-repro.sh`; falta publicar o hash junto do release.
+   `tools/verificar-build-repro.sh`; release automatizado pelo workflow
+   `.github/workflows/release-cofre-btc.yml`; falta a auditoria independente.
 
 Cada fase é um commit que deixa o repositório consistente: `npm test` verde e
 nenhum artefato pela metade.

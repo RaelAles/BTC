@@ -1,0 +1,134 @@
+name: Release do Cofre BTC
+
+# Publica o assinador quando uma tag `cofre-btc-vX.Y.Z` é empurrada. A tag
+# precisa apontar para um commit cujo Cargo.toml tenha a mesma versão e que
+# já contenha esta automação. O workflow_dispatch serve para reexecutar a
+# publicação de uma tag existente sem criar outra tag.
+on:
+  push:
+    tags:
+      - "cofre-btc-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag existente no formato cofre-btc-vX.Y.Z"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-cofre-btc-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Mesmo toolchain com que o Cargo.lock foi gerado; o build reprodutível
+  # publicado depende desta versão.
+  RUST_VERSION: "1.100.1"
+  ALVO: x86_64-unknown-linux-musl
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Toolchain e alvo do release
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_VERSION" --profile minimal --no-self-update
+          rustup default "$RUST_VERSION"
+          rustup target add "$ALVO" --toolchain "$RUST_VERSION"
+          rustc --version
+          cargo --version
+
+      - name: Versão da tag confere com o Cargo.toml
+        env:
+          TAG_ENTRADA: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag=${TAG_ENTRADA:-$GITHUB_REF_NAME}
+          case "$tag" in
+            cofre-btc-v*) version=${tag#cofre-btc-v} ;;
+            *) echo "erro: tag fora do padrão cofre-btc-vX.Y.Z: $tag" >&2; exit 1 ;;
+          esac
+          test -n "$version"
+          cargo_version=$(awk -F'"' '
+            /^\[package\]/ { p = 1; next }
+            /^\[/ { p = 0 }
+            p && /^version = / { print $2; exit }
+          ' cofre-btc/Cargo.toml)
+          echo "tag=$tag versão=$version Cargo.toml=$cargo_version"
+          test "$version" = "$cargo_version"
+          {
+            echo "TAG=$tag"
+            echo "VERSAO=$version"
+          } >> "$GITHUB_ENV"
+
+      # O crate não tem dependências normais, mas o Cargo.lock resolve as
+      # dev-dependencies dos testes; o cache preenchido aqui permite que
+      # build-repro.sh e verificar-build-repro.sh rodem com --offline.
+      - name: Dependências dos testes no cache do Cargo
+        run: cargo fetch --locked --manifest-path cofre-btc/Cargo.toml
+
+      - name: Testes do commit tagueado
+        run: cargo test --locked --release --manifest-path cofre-btc/Cargo.toml
+
+      - name: Build reprodutível (estático, musl)
+        run: |
+          set -euo pipefail
+          cd cofre-btc
+          verificado=$(./tools/verificar-build-repro.sh | awk '{print $NF}')
+          ./tools/build-repro.sh build >/dev/null
+          gerado=$(awk '{print $1}' build/cofre-btc.sha256)
+          echo "build reprodutível: $verificado"
+          echo "build final:        $gerado"
+          test "$verificado" = "$gerado"
+
+      - name: Empacota binário e fontes
+        run: |
+          set -euo pipefail
+          bin="cofre-btc-${VERSAO}-${ALVO}"
+          src="cofre-btc-${VERSAO}-src.tar.gz"
+          mkdir -p dist
+          cp cofre-btc/build/cofre-btc "dist/$bin"
+          chmod 0755 "dist/$bin"
+          ./cofre-btc/tools/empacotar-fontes.sh dist
+          test -f "dist/$src"
+          (cd dist && sha256sum "$bin" "$src" > SHA256SUMS)
+          esperado=$(awk '{print $1}' cofre-btc/build/cofre-btc.sha256)
+          grep -F -x "$esperado  $bin" dist/SHA256SUMS
+          cat dist/SHA256SUMS
+
+      - name: Notas do release
+        run: |
+          set -euo pipefail
+          sed -e "s/{{VERSAO}}/${VERSAO}/g" -e "s/{{ALVO}}/${ALVO}/g" \
+              .github/cofre-btc-release.md > "$RUNNER_TEMP/notas.md"
+
+      - name: Publica o release no GitHub
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          assets=(
+            "dist/cofre-btc-${VERSAO}-${ALVO}"
+            "dist/cofre-btc-${VERSAO}-src.tar.gz"
+            "dist/SHA256SUMS"
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
+          else
+            gh release create "$TAG" "${assets[@]}" \
+              --title "Cofre BTC ${VERSAO}" \
+              --notes-file "$RUNNER_TEMP/notas.md" \
+              --verify-tag
+          fi
