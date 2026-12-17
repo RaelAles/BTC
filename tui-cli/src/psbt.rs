@@ -1153,6 +1153,16 @@ mod testes {
     }
 
     #[test]
+    fn aux_do_sistema_e_fresco_e_nao_e_zero() {
+        // A probabilidade de duas leituras de 256 bits coincidirem é 2^-256;
+        // um `aux` constante ou zerado reproduziria o modo aleatório quebrado.
+        let a = aux_do_sistema();
+        let b = aux_do_sistema();
+        assert_ne!(a, [0u8; 32]);
+        assert_ne!(a, b);
+    }
+
+    #[test]
     fn outpoint_repetido_e_recusado() {
         use crate::nucleo::tx::TxIn;
         let tx = Transacao {

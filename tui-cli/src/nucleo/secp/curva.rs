@@ -66,6 +66,14 @@ impl Ponto {
         z: Fp::ZERO,
     };
 
+    /// Apaga as coordenadas da memória (melhor esforço, como `gej_clear` da
+    /// libsecp256k1).
+    pub fn zerar(&mut self) {
+        self.x.zerar();
+        self.y.zerar();
+        self.z.zerar();
+    }
+
     pub fn gerador() -> Ponto {
         Ponto {
             x: Fp::de_bytes(&GX).expect("Gx em Fp"),
@@ -212,7 +220,15 @@ impl Ponto {
             }
             acumulado = acumulado.somar(&selecionar(&tabela, indice));
         }
-        acumulado
+        // A tabela e o acumulador carregam múltiplos do escalar secreto;
+        // apaga as cópias locais antes de devolver o resultado (a cópia de
+        // retorno é feita antes, como o `gej_clear` da libsecp256k1).
+        let resultado = acumulado;
+        acumulado.zerar();
+        for ponto in tabela.iter_mut() {
+            ponto.zerar();
+        }
+        resultado
     }
 
     /// k·G.

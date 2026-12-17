@@ -94,8 +94,13 @@ fn sbb4(a: &[u64; 4], b: &[u64; 4]) -> ([u64; 4], u64) {
 }
 
 /// Máscara `!0` quando a condição é verdadeira, `0` quando é falsa.
-fn mascara(condicao: bool) -> u64 {
-    0u64.wrapping_sub(condicao as u64)
+///
+/// A leitura volátil é o mesmo recurso que a `libsecp256k1` usa em
+/// `memczero`/`cmov`: impede o compilador de descobrir que o argumento é
+/// booleano e transformar a seleção em ramo dependente do segredo.
+pub(crate) fn mascara(condicao: bool) -> u64 {
+    let v = unsafe { std::ptr::read_volatile(&condicao as *const bool) };
+    0u64.wrapping_sub(v as u64)
 }
 
 /// Seleção sem ramo: `seletor == true` devolve `a`, senão `b`.
@@ -157,7 +162,7 @@ fn mont_mul(a: &[u64; 4], b: &[u64; 4], m: &[u64; 4], n0: u64) -> [u64; 4] {
     let baixo = [t[0], t[1], t[2], t[3]];
     let (menos_m, emprestimo) = sbb4(&baixo, m);
     // t < 2m, então basta uma subtração condicional.
-    escolher(&menos_m, &baixo, t[4] != 0 || emprestimo == 0)
+    escolher(&menos_m, &baixo, (t[4] != 0) | (emprestimo == 0))
 }
 
 /// Quadrado e multiplica pela esquerda, do bit mais alto para o mais baixo.
@@ -207,18 +212,22 @@ impl Fp {
             limb[i] = u64::from_be_bytes(pedaco);
         }
         if !e_menor(&limb, &P) {
+            crate::nucleo::segredo::sobrescrever(&mut limb);
             return None;
         }
-        Some(Fp(mont_mul(&limb, &R2_P, &P, N0_P)))
+        let valor = Fp(mont_mul(&limb, &R2_P, &P, N0_P));
+        crate::nucleo::segredo::sobrescrever(&mut limb);
+        Some(valor)
     }
 
     /// 32 bytes big-endian do valor canônico (fora de Montgomery).
     pub fn bytes(&self) -> [u8; 32] {
-        let canonico = mont_mul(&self.0, &[1, 0, 0, 0], &P, N0_P);
+        let mut canonico = mont_mul(&self.0, &[1, 0, 0, 0], &P, N0_P);
         let mut saida = [0u8; 32];
         for i in 0..4 {
             saida[(3 - i) * 8..(4 - i) * 8].copy_from_slice(&canonico[i].to_be_bytes());
         }
+        crate::nucleo::segredo::sobrescrever(&mut canonico);
         saida
     }
 
@@ -228,7 +237,7 @@ impl Fp {
         Fp(escolher(
             &menos_p,
             &soma,
-            transporte != 0 || emprestimo == 0,
+            (transporte != 0) | (emprestimo == 0),
         ))
     }
 
@@ -293,6 +302,12 @@ impl Fp {
     pub fn e_impar(&self) -> bool {
         self.bytes()[31] & 1 == 1
     }
+
+    /// Apaga o elemento da memória com escrita volátil (melhor esforço, como
+    /// `fe_clear` na `libsecp256k1`).
+    pub fn zerar(&mut self) {
+        crate::nucleo::segredo::sobrescrever(&mut self.0);
+    }
 }
 
 /* --------------------------------------------------------------- corpo Fn */
@@ -335,35 +350,42 @@ impl Fn {
             limb[i] = u64::from_be_bytes(pedaco);
         }
         if !e_menor(&limb, &N) {
+            crate::nucleo::segredo::sobrescrever(&mut limb);
             return None;
         }
-        Some(Fn(mont_mul(&limb, &R2_N, &N, N0_N)))
+        let valor = Fn(mont_mul(&limb, &R2_N, &N, N0_N));
+        crate::nucleo::segredo::sobrescrever(&mut limb);
+        Some(valor)
     }
 
-    /// Reduz um valor de 256 bits módulo n (usado no hash da mensagem).
+    /// Reduz um valor de 256 bits módulo n sem ramo dependente do valor:
+    /// valor < 2^256 < 2n, então uma subtração condicional basta — a mesma
+    /// forma de `scalar_set_b32`/`scalar_reduce` da `libsecp256k1`.
     pub fn de_bytes_reduzindo(bytes: &[u8; 32]) -> Fn {
-        match Fn::de_bytes(bytes) {
-            Some(v) => v,
-            None => {
-                // valor − n, que é < n porque o valor < 2^256 < 2n
-                let mut limb = [0u64; 4];
-                for i in 0..4 {
-                    let mut pedaco = [0u8; 8];
-                    pedaco.copy_from_slice(&bytes[(3 - i) * 8..(4 - i) * 8]);
-                    limb[i] = u64::from_be_bytes(pedaco);
-                }
-                let (resto, _) = sbb4(&limb, &N);
-                Fn(mont_mul(&resto, &R2_N, &N, N0_N))
-            }
+        let mut limb = [0u64; 4];
+        for i in 0..4 {
+            let mut pedaco = [0u8; 8];
+            pedaco.copy_from_slice(&bytes[(3 - i) * 8..(4 - i) * 8]);
+            limb[i] = u64::from_be_bytes(pedaco);
         }
+        let (mut resto, emprestimo) = sbb4(&limb, &N);
+        // emprestimo == 1 significa valor < n: fica o próprio valor; senão,
+        // fica valor − n.
+        let mut reduzido = escolher(&limb, &resto, emprestimo == 1);
+        let valor = Fn(mont_mul(&reduzido, &R2_N, &N, N0_N));
+        crate::nucleo::segredo::sobrescrever(&mut limb);
+        crate::nucleo::segredo::sobrescrever(&mut resto);
+        crate::nucleo::segredo::sobrescrever(&mut reduzido);
+        valor
     }
 
     pub fn bytes(&self) -> [u8; 32] {
-        let canonico = mont_mul(&self.0, &[1, 0, 0, 0], &N, N0_N);
+        let mut canonico = mont_mul(&self.0, &[1, 0, 0, 0], &N, N0_N);
         let mut saida = [0u8; 32];
         for i in 0..4 {
             saida[(3 - i) * 8..(4 - i) * 8].copy_from_slice(&canonico[i].to_be_bytes());
         }
+        crate::nucleo::segredo::sobrescrever(&mut canonico);
         saida
     }
 
@@ -383,7 +405,7 @@ impl Fn {
         Fn(escolher(
             &menos_n,
             &soma,
-            transporte != 0 || emprestimo == 0,
+            (transporte != 0) | (emprestimo == 0),
         ))
     }
 
@@ -399,6 +421,30 @@ impl Fn {
 
     pub fn negar(&self) -> Fn {
         Fn::ZERO.subtrair(self)
+    }
+
+    /// Negação condicional sem ramo (`scalar_cond_negate` da libsecp256k1):
+    /// devolve `−self` quando `flag` é verdadeiro, senão `self`.
+    pub fn negar_condicional(&self, flag: bool) -> Fn {
+        let mut negativo = self.negar();
+        let m = mascara(flag);
+        let escolhido = Fn([
+            (negativo.0[0] & m) | (self.0[0] & !m),
+            (negativo.0[1] & m) | (self.0[1] & !m),
+            (negativo.0[2] & m) | (self.0[2] & !m),
+            (negativo.0[3] & m) | (self.0[3] & !m),
+        ]);
+        negativo.zerar();
+        escolhido
+    }
+
+    /// Movimento condicional sem ramo (`scalar_cmov`): copia `outro` para
+    /// `self` quando `flag` é verdadeiro.
+    pub fn cmov(&mut self, outro: &Fn, flag: bool) {
+        let m = mascara(flag);
+        for i in 0..4 {
+            self.0[i] = (outro.0[i] & m) | (self.0[i] & !m);
+        }
     }
 
     pub fn inverter(&self) -> Option<Fn> {
@@ -529,6 +575,21 @@ mod testes {
         n_mais_1[31] += 1;
         assert_eq!(Fn::de_bytes_reduzindo(&n_mais_1), Fn::UM);
 
+        // n − 1 fica n − 1; 2^256 − 1 reduz a 2^256 − 1 − n.
+        let mut n_menos_1 = n_bytes;
+        n_menos_1[31] -= 1;
+        let esperado = Fn::de_bytes(&n_menos_1).unwrap();
+        assert_eq!(Fn::de_bytes_reduzindo(&n_menos_1), esperado);
+        // (2^256 − 1) − n = 0x14551231950b75fc4402da1732fc9bebe.
+        let mut esperado_ff = [0u8; 32];
+        esperado_ff[15] = 1;
+        esperado_ff[16..]
+            .copy_from_slice(&0x4551_2319_50b7_5fc4_402d_a173_2fc9_bebe_u128.to_be_bytes());
+        assert_eq!(
+            Fn::de_bytes_reduzindo(&[0xff; 32]),
+            Fn::de_bytes(&esperado_ff).unwrap()
+        );
+
         let a = Fn::de_u64(12345);
         assert_eq!(a.inverter().unwrap().multiplicar(&a), Fn::UM);
         assert_eq!(a.somar(&a.negar()), Fn::ZERO);
@@ -547,5 +608,21 @@ mod testes {
         });
         assert!(!metade.e_alto());
         assert!(metade.somar(&Fn::UM).e_alto());
+    }
+
+    #[test]
+    fn negacao_condicional_e_cmov() {
+        let a = Fn::de_u64(7);
+        assert_eq!(a.negar_condicional(false), a);
+        assert_eq!(a.negar_condicional(true), a.negar());
+        assert_eq!(Fn::ZERO.negar_condicional(true), Fn::ZERO);
+        let mut b = Fn::de_u64(9);
+        b.cmov(&a, false);
+        assert_eq!(b, Fn::de_u64(9));
+        b.cmov(&a, true);
+        assert_eq!(b, a);
+        let mut z = a;
+        z.zerar();
+        assert!(z.e_zero());
     }
 }

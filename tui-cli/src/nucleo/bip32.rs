@@ -14,7 +14,7 @@ use super::base58;
 use super::hash::{hash160, hmac_sha512};
 use super::secp::campos::Fn;
 use super::secp::curva::Ponto;
-use super::segredo::Zeravel;
+use super::segredo::{sobrescrever, Zeravel};
 
 pub const XPRV: u32 = 0x0488_ade4;
 pub const XPUB: u32 = 0x0488_b21e;
@@ -171,9 +171,13 @@ impl Xpriv {
         let mut dados = Vec::with_capacity(37);
         if indice & ENDURECIDO != 0 {
             dados.push(0x00);
-            dados.extend_from_slice(&self.chave.bytes());
+            let mut chave_bytes = self.chave.bytes();
+            dados.extend_from_slice(&chave_bytes);
+            sobrescrever(&mut chave_bytes);
         } else {
-            dados.extend_from_slice(&self.chave_comprimida());
+            let mut comprimida = self.chave_comprimida();
+            dados.extend_from_slice(&comprimida);
+            sobrescrever(&mut comprimida);
         }
         dados.extend_from_slice(&indice.to_be_bytes());
 
@@ -269,22 +273,40 @@ impl Xpub {
             return None;
         }
         let mut dados = Vec::with_capacity(37);
-        dados.extend_from_slice(&self.ponto.comprimido()?);
+        let mut comprimido = self.ponto.comprimido()?;
+        dados.extend_from_slice(&comprimido);
+        sobrescrever(&mut comprimido);
         dados.extend_from_slice(&indice.to_be_bytes());
 
-        let i = hmac_sha512(&self.cadeia, &dados);
+        let mut i = hmac_sha512(&self.cadeia, &dados);
+        dados.zerar();
         let mut esquerda = [0u8; 32];
         esquerda.copy_from_slice(&i[..32]);
-        let il = Fn::de_bytes(&esquerda)?;
-        let ponto = Ponto::multiplicar_gerador(&il).somar(&self.ponto);
-        if ponto.e_infinito() {
-            return None;
-        }
         let mut cadeia = [0u8; 32];
         cadeia.copy_from_slice(&i[32..]);
+        i.zerar();
+        let mut il = match Fn::de_bytes(&esquerda) {
+            Some(v) => v,
+            None => {
+                esquerda.zerar();
+                cadeia.zerar();
+                return None;
+            }
+        };
+        esquerda.zerar();
+        let ponto = Ponto::multiplicar_gerador(&il).somar(&self.ponto);
+        il.zerar();
+        if ponto.e_infinito() {
+            cadeia.zerar();
+            return None;
+        }
+        let Some(profundidade) = self.profundidade.checked_add(1) else {
+            cadeia.zerar();
+            return None;
+        };
         Some(Xpub {
             versao: self.versao,
-            profundidade: self.profundidade.checked_add(1)?,
+            profundidade,
             impressao_pai: self.impressao(),
             filho: indice,
             cadeia,

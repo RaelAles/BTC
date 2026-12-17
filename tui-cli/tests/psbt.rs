@@ -164,6 +164,40 @@ fn analise_e_assinatura_batem_com_o_cofre() {
     }
 }
 
+/// O `aux` do Schnorr é pedido uma vez por entrada Taproot (não às entradas
+/// ECDSA) e um `aux` diferente muda a assinatura sem quebrar a validade: é a
+/// garantia de que o app não está reutilizando o mesmo sorteio.
+#[test]
+fn aux_e_pedido_so_para_taproot_e_muda_a_assinatura() {
+    let v = vetores();
+    let c = carteira(&v);
+    for (nome, caso) in v["casos"].as_object().expect("casos") {
+        let psbt = bytes(&caso["psbt"]);
+        let mut chamadas = 0usize;
+        let mut aux = || {
+            chamadas += 1;
+            [0x5au8; 32]
+        };
+        let _ = psbt::assinar(&psbt, &c, &mut aux)
+            .unwrap_or_else(|e| panic!("{nome}: assinatura com aux não-zero recusada: {e}"));
+        assert_eq!(
+            chamadas,
+            usize::from(nome == "p2tr"),
+            "{nome}: chamadas de aux"
+        );
+    }
+
+    // No caso Taproot, `aux` zero e `aux` não-zero produzem PSBTs diferentes
+    // (e ambos verificam, pois cada um foi conferido na assinatura).
+    let caso = &v["casos"]["p2tr"];
+    let psbt = bytes(&caso["psbt"]);
+    let com_zero = psbt::assinar(&psbt, &c, &mut || [0u8; 32]).expect("aux zero");
+    let com_sorteio = psbt::assinar(&psbt, &c, &mut || [0x5au8; 32]).expect("aux não-zero");
+    assert_ne!(com_zero.psbt_base64, com_sorteio.psbt_base64);
+    let outro_sorteio = psbt::assinar(&psbt, &c, &mut || [0xa5u8; 32]).expect("outro aux");
+    assert_ne!(com_sorteio.psbt_base64, outro_sorteio.psbt_base64);
+}
+
 /// PSBT finalizado não tem estimativa: a revisão mostra o vsize real, o mesmo
 /// que a assinatura do Cofre devolveu, e a taxa por vB sai desse número. Com a
 /// taxa calculada sobre a estimativa, o resumo misturava os dois.

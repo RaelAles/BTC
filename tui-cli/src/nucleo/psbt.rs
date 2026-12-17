@@ -17,6 +17,7 @@ use super::hash::sha256;
 use super::secp::assinatura;
 use super::secp::campos::Fn;
 use super::secp::curva::Ponto;
+use super::segredo::sobrescrever;
 use super::sighash;
 use super::tx::{escrever_varint, ler_varint, push_dados, Transacao, TxOut};
 
@@ -529,6 +530,13 @@ pub struct ChaveDeEntrada {
     pub publica: [u8; 33],
 }
 
+/// O escalar de assinatura não fica na memória depois que a chave cai.
+impl Drop for ChaveDeEntrada {
+    fn drop(&mut self) {
+        self.segredo.zerar();
+    }
+}
+
 fn bytes_do_caminho(caminho: &[u32]) -> Vec<u8> {
     let mut saida = Vec::with_capacity(caminho.len() * 4);
     for indice in caminho {
@@ -642,35 +650,84 @@ where
                 .ok_or_else(|| format!("entrada {indice}: não foi possível calcular o sighash"))?;
 
             // Chave interna com y par; o tweak do BIP341 entra no escalar.
-            let interna = Ponto::multiplicar_gerador(&chave.segredo);
-            let par = interna
-                .com_y_par()
-                .ok_or_else(|| format!("entrada {indice}: chave interna inválida"))?;
-            let x = par
-                .x_apenas()
-                .ok_or_else(|| format!("entrada {indice}: chave interna inválida"))?;
-            let tweak = Fn::de_bytes(&super::hash::tagged_hash("TapTweak", &x))
-                .ok_or_else(|| format!("entrada {indice}: tweak inválido"))?;
-            let saida = par
-                .ajustar(&tweak)
-                .com_y_par()
-                .ok_or_else(|| format!("entrada {indice}: chave de saída inválida"))?;
-            let chave_saida = saida
-                .x_apenas()
-                .ok_or_else(|| format!("entrada {indice}: chave de saída inválida"))?;
+            let mut interna = Ponto::multiplicar_gerador(&chave.segredo);
+            let mut par = match interna.com_y_par() {
+                Some(p) => p,
+                None => {
+                    interna.zerar();
+                    return Err(format!("entrada {indice}: chave interna inválida"));
+                }
+            };
+            let x = match par.x_apenas() {
+                Some(x) => x,
+                None => {
+                    par.zerar();
+                    interna.zerar();
+                    return Err(format!("entrada {indice}: chave interna inválida"));
+                }
+            };
+            let tweak = match Fn::de_bytes(&super::hash::tagged_hash("TapTweak", &x)) {
+                Some(t) => t,
+                None => {
+                    par.zerar();
+                    interna.zerar();
+                    return Err(format!("entrada {indice}: tweak inválido"));
+                }
+            };
+            let mut saida = match par.ajustar(&tweak).com_y_par() {
+                Some(s) => s,
+                None => {
+                    par.zerar();
+                    interna.zerar();
+                    return Err(format!("entrada {indice}: chave de saída inválida"));
+                }
+            };
+            let chave_saida = match saida.x_apenas() {
+                Some(k) => k,
+                None => {
+                    saida.zerar();
+                    par.zerar();
+                    interna.zerar();
+                    return Err(format!("entrada {indice}: chave de saída inválida"));
+                }
+            };
             if chave_saida[..] != prevout.1[2..] {
+                saida.zerar();
+                par.zerar();
+                interna.zerar();
                 return Err(format!(
                     "entrada {indice}: a chave derivada não corresponde à saída Taproot; PSBT inconsistente"
                 ));
             }
 
-            let base = if interna.afim().map(|(_, y)| y.e_impar()).unwrap_or(false) {
+            let interna_impar = interna.afim().map(|(_, y)| y.e_impar()).unwrap_or(false);
+            let mut base = if interna_impar {
                 chave.segredo.negar()
             } else {
                 chave.segredo
             };
-            let ajustada = base.somar(&tweak);
-            let assinatura = assinatura::schnorr_assinar(&digest, &ajustada, &aux(indice)?)
+            let mut ajustada = base.somar(&tweak);
+            let mut aux_bytes = match aux(indice) {
+                Ok(a) => a,
+                Err(e) => {
+                    ajustada.zerar();
+                    base.zerar();
+                    saida.zerar();
+                    par.zerar();
+                    interna.zerar();
+                    return Err(e);
+                }
+            };
+            let assinatura_res = assinatura::schnorr_assinar(&digest, &ajustada, &aux_bytes);
+            // `aux` pode ser público no BIP340, mas não precisa ficar na
+            // pilha depois de usado (e o chamador pode ter vindo de CSPRNG).
+            sobrescrever(&mut aux_bytes);
+            ajustada.zerar();
+            base.zerar();
+            saida.zerar();
+            par.zerar();
+            interna.zerar();
+            let assinatura = assinatura_res
                 .ok_or_else(|| format!("entrada {indice}: falha ao assinar no Taproot"))?;
             // Autoconferência como no ECDSA: uma falha aqui impede o arquivo.
             if !assinatura::schnorr_verificar(&digest, &chave_saida, &assinatura) {

@@ -9,10 +9,10 @@
 //! O Schnorr do Taproot (BIP340) soma um `aux` sorteado; com o mesmo `aux`, a
 //! saída é determinística e igual à da implementação de referência.
 
-use super::campos::Fn;
+use super::campos::{mascara, Fn, Fp};
 use super::curva::Ponto;
 use crate::nucleo::hash::hmac_sha256;
-use crate::nucleo::segredo::Zeravel;
+use crate::nucleo::segredo::{sobrescrever, Zeravel};
 
 /// Assinatura ECDSA: dois escalares.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,11 +112,15 @@ pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
             k.zerar();
             continue;
         }
-        let ponto = Ponto::multiplicar_gerador(&k);
+        let mut ponto = Ponto::multiplicar_gerador(&k);
         let Some((x, _)) = ponto.afim() else {
+            ponto.zerar();
             k.zerar();
             continue;
         };
+        // R.x é público na assinatura, mas o ponto intermediário veio do
+        // nonce secreto: limpa a cópia local como `gej_clear` da libsecp256k1.
+        ponto.zerar();
         let Some(r) = Fn::de_bytes(&x.bytes()) else {
             k.zerar();
             continue;
@@ -263,48 +267,85 @@ fn tagged(tag: &str, partes: &[&[u8]]) -> [u8; 32] {
 
 /// Assina no formato BIP340 (64 bytes: R.x || s). `aux` é o sorteio que o
 /// Taproot acrescenta; pode ser público, mas nunca repetido entre assinaturas.
+///
+/// O caminho segue a `libsecp256k1`: nonce sintético, negação condicional sem
+/// ramo, `cmov` para o caso raro de nonce zero, `memczero` da saída inválida e
+/// limpeza volátil dos escalares e pontos intermediários antes de retornar.
 pub fn schnorr_assinar(msg: &[u8], segredo: &Fn, aux: &[u8; 32]) -> Option<[u8; 64]> {
-    let ponto = Ponto::multiplicar_gerador(segredo);
-    if ponto.e_infinito() {
-        return None;
-    }
-    let (x, y) = ponto.afim()?;
-    // d é o escalar cuja chave pública tem y par.
-    let d = if y.e_impar() {
-        segredo.negar()
-    } else {
-        *segredo
-    };
-    let x_bytes = x.bytes();
-
-    let t = {
-        let a = tagged("BIP0340/aux", &[aux]);
-        let mut d_bytes = d.bytes();
-        for (alvo, valor) in d_bytes.iter_mut().zip(a.iter()) {
-            *alvo ^= valor;
+    let mut ponto = Ponto::multiplicar_gerador(segredo);
+    let (x, y) = match ponto.afim() {
+        Some(v) => v,
+        None => {
+            ponto.zerar();
+            return None;
         }
-        d_bytes
     };
-    let sorteio = tagged("BIP0340/nonce", &[&t, &x_bytes, msg]);
-    let k0 = Fn::de_bytes_reduzindo(&sorteio);
-    if k0.e_zero() {
-        return None;
-    }
-    let r_ponto = Ponto::multiplicar_gerador(&k0);
-    if r_ponto.e_infinito() {
-        return None;
-    }
-    let (r_x, r_y) = r_ponto.afim()?;
-    let k = if r_y.e_impar() { k0.negar() } else { k0 };
+    let mut x_bytes = x.bytes();
+    // d é o escalar cuja chave pública tem y par; a escolha é sem ramo.
+    let mut d = segredo.negar_condicional(y.e_impar());
 
-    let r_bytes = r_x.bytes();
-    let e = Fn::de_bytes_reduzindo(&tagged("BIP0340/challenge", &[&r_bytes, &x_bytes, msg]));
-    let s = k.somar(&e.multiplicar(&d));
+    let mut mascara_aux = tagged("BIP0340/aux", &[aux]);
+    let mut t = d.bytes();
+    for (alvo, valor) in t.iter_mut().zip(mascara_aux.iter()) {
+        *alvo ^= valor;
+    }
+    let mut sorteio = tagged("BIP0340/nonce", &[&t, &x_bytes, msg]);
+    let mut k0 = Fn::de_bytes_reduzindo(&sorteio);
+    // Como na libsecp256k1: nonce zero é substituído por 1 sem ramo e a
+    // validade viaja até o fim, onde a saída é zerada por máscara.
+    let valido = !k0.e_zero();
+    k0.cmov(&Fn::UM, !valido);
+
+    let mut r_ponto = Ponto::multiplicar_gerador(&k0);
+    let (r_x, r_y) = match r_ponto.afim() {
+        Some(v) => v,
+        None => {
+            ponto.zerar();
+            d.zerar();
+            k0.zerar();
+            r_ponto.zerar();
+            sobrescrever(&mut x_bytes);
+            sobrescrever(&mut mascara_aux);
+            sobrescrever(&mut t);
+            sobrescrever(&mut sorteio);
+            return None;
+        }
+    };
+    // k é o k0 com o sinal escolhido pela paridade de R.y, também sem ramo.
+    let mut k = k0.negar_condicional(r_y.e_impar());
+    let mut r_bytes = r_x.bytes();
+    let mut desafio = tagged("BIP0340/challenge", &[&r_bytes, &x_bytes, msg]);
+    let mut e = Fn::de_bytes_reduzindo(&desafio);
+    let mut s = k.somar(&e.multiplicar(&d));
 
     let mut saida = [0u8; 64];
     saida[..32].copy_from_slice(&r_bytes);
     saida[32..].copy_from_slice(&s.bytes());
-    Some(saida)
+    // memczero(sig, !ret): se o nonce era zero, a saída não pode sair.
+    let m = mascara(!valido) as u8;
+    for byte in saida.iter_mut() {
+        *byte &= !m;
+    }
+
+    ponto.zerar();
+    d.zerar();
+    k0.zerar();
+    k.zerar();
+    e.zerar();
+    s.zerar();
+    r_ponto.zerar();
+    sobrescrever(&mut x_bytes);
+    sobrescrever(&mut mascara_aux);
+    sobrescrever(&mut t);
+    sobrescrever(&mut sorteio);
+    sobrescrever(&mut desafio);
+    sobrescrever(&mut r_bytes);
+
+    if valido {
+        Some(saida)
+    } else {
+        None
+    }
 }
 
 /// Verifica uma assinatura BIP340 contra uma chave x-only.
@@ -316,7 +357,10 @@ pub fn schnorr_verificar(msg: &[u8], chave_x: &[u8; 32], assinatura: &[u8; 64]) 
     let mut s_bytes = [0u8; 32];
     r_bytes.copy_from_slice(&assinatura[..32]);
     s_bytes.copy_from_slice(&assinatura[32..]);
-    let Some(r) = Fn::de_bytes(&r_bytes) else {
+    // BIP340: r tem de ser elemento do corpo (r < p), não escalar (r < n);
+    // s tem de ser escalar válido (s < n). A libsecp256k1 faz a mesma
+    // distinção com `fe_set_b32_limit` para r e `scalar_set_b32` para s.
+    let Some(r_field) = Fp::de_bytes(&r_bytes) else {
         return false;
     };
     let Some(s) = Fn::de_bytes(&s_bytes) else {
@@ -330,7 +374,7 @@ pub fn schnorr_verificar(msg: &[u8], chave_x: &[u8; 32], assinatura: &[u8; 64]) 
     if y.e_impar() {
         return false;
     }
-    x.bytes() == r_bytes && r == Fn::de_bytes_reduzindo(&r_bytes)
+    x == r_field
 }
 
 #[cfg(test)]
