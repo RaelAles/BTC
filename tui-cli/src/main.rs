@@ -43,9 +43,10 @@ Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
     fonte.
   - Restaurar: importação das 24 palavras, um campo por palavra em três
     colunas, com autocompletar pela lista (ou listas) em que as palavras
-    anteriores cabem. Com o mnemônico válido e a última palavra confirmada
-    com Enter, o botão `importar` fica ativo; Enter nele (ou na passphrase)
-    confirma a importação.
+    anteriores cabem. Com o mnemônico válido e as palavras confirmadas ao
+    sair do campo (Enter, espaço, setas, clique fora ou colagem), o botão
+    `importar` fica ativo; Enter nele (ou na passphrase) confirma a
+    importação.
   - Sobre: explica o que é a ferramenta.
 Depois da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3,
 clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
@@ -55,9 +56,9 @@ entropia, as privadas e as públicas.
 Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba e
 já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
 menu sem fechar a lista, e as setas ◄/► não entram nem saem dela. Com a lista
-em foco, `1` e `2` ficam desativados; no menu Assinar (lista sem foco), `Esc`
-encerra a sessão como nas telas Chave e Sair. Na lista, ↑/↓ também alcançam o
-`voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar` e `cancelar` e `Enter`
+em foco, `1`, `2` e `3` ficam desativados; no menu Assinar (lista sem foco),
+`Esc` encerra a sessão como nas telas Chave e Sair. Na lista, ↑/↓ também
+alcançam o `voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar` e `cancelar` e `Enter`
 aciona o botão em foco. O PSBT assinado é gravado na mesma pasta, com
 `assinado-` no nome.
 Nada é gravado no sistema: a sessão é amnésica.
@@ -240,8 +241,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
     Esc e Tab devolvem o foco ao menu, sem fechar a lista. As setas ◄/► não
-    agem aqui e os atalhos `1` e `2` ficam desativados: o foco entra na lista
-    pelo `2` fora dela, pelo clique ou pelo Enter. */
+    agem aqui e os atalhos `1`, `2` e `3` ficam desativados: o foco entra na
+    lista pelo `2` fora dela, pelo clique ou pelo Enter; para sair, Esc duas
+    vezes ou o item `sair`. */
     if estado.foco_na_lista() {
         match codigo {
             Tecla::Esc | Tecla::Tab | Tecla::BackTab => estado.sair_da_lista(),
@@ -250,7 +252,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Baixo => estado.mover_seletor(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('3') => executar(estado, Acao::Sair),
             Tecla::Caractere('t') => estado.claro = !estado.claro,
             Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
@@ -832,7 +833,7 @@ mod testes {
     }
 
     #[test]
-    fn na_lista_os_atalhos_1_e_2_ficam_desativados() {
+    fn na_lista_os_atalhos_1_2_e_3_ficam_desativados() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
@@ -845,6 +846,10 @@ mod testes {
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert_eq!(app.aba, Aba::Assinar, "2 não troca de aba");
         assert!(app.foco_na_lista(), "2 não tira o foco da lista");
+
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert!(!app.sair, "3 não encerra a sessão com a lista em foco");
+        assert!(app.foco_na_lista(), "3 não tira o foco da lista");
     }
 
     #[test]
