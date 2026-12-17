@@ -3581,8 +3581,8 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         "a legenda anuncia as setas de conta: {rodape}"
     );
     assert!(
-        !rodape.contains("73c5da0a"),
-        "a aba QRCode oculta o fingerprint do rodapé: {rodape}"
+        rodape.contains("***") && !rodape.contains("73c5da0a"),
+        "a aba QRCode oculta o fingerprint com ***: {rodape}"
     );
 
     let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
