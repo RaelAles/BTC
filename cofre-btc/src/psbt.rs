@@ -25,7 +25,6 @@ const ENDURECIDO: u32 = 0x8000_0000;
 /// Conta pública da sessão: o xpub da conta (o que o lado watch-only tem) e a
 /// impressão digital dela, que o PSBT pode declarar.
 pub struct ContaPublica {
-    pub id: &'static str,
     pub path: String,
     pub caminho: Vec<u32>,
     pub tipo: Tipo,
@@ -46,12 +45,10 @@ pub struct Carteira {
 pub struct ChaveDerivada {
     pub caminho: Vec<u32>,
     pub path: String,
-    pub conta: &'static str,
     pub chain: u32,
     pub index: u32,
     pub tipo: Tipo,
     pub pubkey: [u8; 33],
-    pub xonly: Option<[u8; 32]>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -65,7 +62,6 @@ pub enum Destino {
 #[derive(Clone)]
 pub struct Entrada {
     pub index: usize,
-    pub outpoint: OutPoint,
     pub valor: u64,
     pub script: Vec<u8>,
     pub tipo: Tipo,
@@ -91,7 +87,6 @@ pub struct Analise {
     pub psbt: Psbt,
     pub entradas: Vec<Entrada>,
     pub saidas: Vec<Saida>,
-    pub total_in: u64,
     pub total_out: u64,
     pub fee: u64,
     pub vsize: u64,
@@ -108,16 +103,11 @@ pub struct Analise {
 }
 
 pub struct Assinado {
-    pub psbt: Vec<u8>,
     pub psbt_base64: String,
     pub tx_hex: String,
     pub txid: String,
     pub vsize: u64,
     pub fee: u64,
-    pub total_in: u64,
-    pub total_out: u64,
-    pub entradas: Vec<Entrada>,
-    pub saidas: Vec<Saida>,
 }
 
 /* ------------------------------------------------------------- carteira */
@@ -185,7 +175,6 @@ impl Carteira {
                 return Err(format!("conta desconhecida: {}", derivada.id));
             };
             contas.push(ContaPublica {
-                id: tabela.id,
                 path: derivada.path.to_string(),
                 caminho: indices_do_texto(derivada.path)?,
                 tipo: tabela.tipo,
@@ -561,9 +550,7 @@ fn tentar_conta(
     let mut caminho = conta.caminho.clone();
     caminho.push(chain);
     caminho.push(index);
-    Some(chave_derivada(
-        conta.id, caminho, chain, index, alvo.tipo, chave,
-    ))
+    Some(chave_derivada(caminho, chain, index, alvo.tipo, chave))
 }
 
 fn tentar_caminho(
@@ -595,15 +582,7 @@ fn tentar_caminho(
     } else {
         (0, 0)
     };
-    let texto = path_text(indices);
-    let conta = carteira
-        .contas
-        .iter()
-        .find(|c| texto.starts_with(&c.path))
-        .map(|c| c.id)
-        .unwrap_or("");
     Ok(Some(chave_derivada(
-        conta,
         indices.clone(),
         chain,
         index,
@@ -613,7 +592,6 @@ fn tentar_caminho(
 }
 
 fn chave_derivada(
-    conta: &'static str,
     caminho: Vec<u32>,
     chain: u32,
     index: u32,
@@ -621,20 +599,13 @@ fn chave_derivada(
     chave: Ponto,
 ) -> ChaveDerivada {
     let pubkey = chave.comprimido().expect("chave válida");
-    let xonly = if tipo == Tipo::P2tr {
-        chave.com_y_par().and_then(|p| p.x_apenas())
-    } else {
-        None
-    };
     ChaveDerivada {
         path: path_text(&caminho),
         caminho,
-        conta,
         chain,
         index,
         tipo,
         pubkey,
-        xonly,
     }
 }
 
@@ -798,7 +769,6 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             .ok_or("entradas somam mais que o limite representável")?;
         entradas.push(Entrada {
             index: i,
-            outpoint: psbt.tx.entradas[i].anterior.clone(),
             valor: prev.valor,
             endereco: endereco_do_script(&prev.script),
             script: prev.script.clone(),
@@ -945,7 +915,6 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         psbt,
         entradas,
         saidas,
-        total_in,
         total_out,
         fee,
         vsize,
@@ -1035,16 +1004,11 @@ pub fn assinar(
     }
     let fee = nucleo_psbt::taxa(&psbt)?;
     Ok(Assinado {
-        psbt: psbt.escrever(),
         psbt_base64: psbt.base64(),
         tx_hex: crate::nucleo::base64::codificar_hex(&final_tx.serializar()),
         txid: final_tx.txid_hex(),
         vsize: final_tx.vsize() as u64,
         fee,
-        total_in: analise.total_in,
-        total_out: analise.total_out,
-        entradas: analise.entradas,
-        saidas: analise.saidas,
     })
 }
 
@@ -1105,10 +1069,6 @@ mod testes {
     fn estimativa_de_vsize_cresce_com_as_entradas() {
         let entrada = |tipo| Entrada {
             index: 0,
-            outpoint: OutPoint {
-                txid: [0u8; 32],
-                vout: 0,
-            },
             valor: 1,
             script: vec![0u8; 22],
             tipo,
