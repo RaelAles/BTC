@@ -2,102 +2,33 @@
 //! menu de terminal que abre em quatro opções (gerar / restaurar / sobre /
 //! sair) e, depois da escolha, navega entre Chave e Assinar.
 //!
-//! `Assinar` lê e assina PSBT v0. O caminho de geração de chave é conferido
-//! contra os vetores oficiais dos BIPs 39/49/84/86 (`cargo test --locked`) e
-//! contra o Cofre (`npm run check:tui`).
+//! `Assinar` lê e assina PSBT v0. O binário é exclusivamente TUI: não há
+//! subcomandos nem argumentos de linha de comando. O caminho de geração de
+//! chave e o PSBT são conferidos pelos testes em `cargo test --locked`.
 
 use cofre_tui::app::{Aba, App, Coleta, Contexto, Fonte};
-use cofre_tui::nucleo::bip39::{self, Idioma};
-use cofre_tui::nucleo::contas;
+use cofre_tui::nucleo::bip39;
 use cofre_tui::nucleo::entropia;
 use cofre_tui::nucleo::segredo::Segredo;
 use cofre_tui::tela::{Buffer, Frame, Position, Rect};
 use cofre_tui::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
 use cofre_tui::ui::{self, Acao};
-use std::io::{self, BufRead, Write};
-
-const USO: &str = "\
-cofre-tui — assinador offline (menu)
-
-USO
-  cofre-tui [menu]                                   (sem argumento abre o menu)
-  cofre-tui gerar   [--idioma <nome>] [--entropia <256 bits>] [--hex <64 hex>] [--json]
-  cofre-tui derivar [--json]                         (frase e passphrase da entrada padrão)
-  cofre-tui ajuda
-
-A passphrase do keygen vem da variável COFRE_PASSPHRASE; `--passphrase <p>`
-existe só para o teste de paridade, porque argv é público (`ps`, histórico do
-shell). No menu, a passphrase é pedida na janela que vem depois da entropia.
-
-Menu: na abertura, Gerar, Restaurar, Sobre e Sair, centralizados.
-  - Gerar: escolha da lista BIP39 (as dez oficiais, com `1`–`9` e `0`,
-    setas e Enter ou clique; Esc volta) e depois a fonte de entropia: automático (CSPRNG do
-    sistema), moeda (cara/coroa, 256 lançamentos) ou dado (faces 1–6, 256
-    lançamentos; os dígitos viram uma sequência ASCII contínua e o SHA-256
-    dela é a entropia de 256 bits). Na coleta, as setas percorrem a grade
-    (◄ ► trocam de coluna no dado), `backspace` desfaz o último lançamento
-    (`DESFAZER`, inativo enquanto não há lançamento) e Esc cancela a coleta,
-    devolvendo à fonte. Com a frase pronta,
-    a janela da passphrase (opcional)
-    vem antes da tela Chave: Enter ou `criar` geram a chave, Esc volta à
-    fonte.
-  - Restaurar: importação das 24 palavras, um campo por palavra em três
-    colunas, com autocompletar pela lista (ou listas) em que as palavras
-    anteriores cabem. Com o mnemônico válido e as palavras confirmadas ao
-    sair do campo (Enter, espaço, setas, clique fora ou colagem), o botão
-    `importar` fica ativo; Enter nele (ou na passphrase) confirma a
-    importação.
-  - Sobre: explica o que é a ferramenta.
-Depois da escolha, a coluna traz Chave, Assinar e Sair: ↑ ↓, Tab, 1 2 3,
-clique; Enter aciona o item em foco (as setas alcançam o sair), e Esc sai.
-Em qualquer tela, `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse rolam o
-conteúdo que passa da janela; na tela Chave ficam à vista a frase, a
-entropia, as privadas e as públicas.
-Na tela Assinar, a lista de arquivos da pasta atual abre junto com a aba e
-já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
-menu sem fechar a lista, e as setas ◄/► não entram nem saem dela. Com a lista
-em foco, `1`, `2` e `3` ficam desativados; no menu Assinar (lista sem foco),
-`Esc` encerra a sessão como nas telas Chave e Sair. Na lista, ↑/↓ também
-alcançam o `voltar` no fim; na revisão, ↑/↓/Tab percorrem `assinar` e `cancelar` e `Enter`
-aciona o botão em foco. O PSBT assinado é gravado na mesma pasta, com
-`assinado-` no nome.
-Nada é gravado no sistema: a sessão é amnésica.
-
-Em `derivar`, a entrada padrão tem duas linhas: a frase de 24 palavras e, na
-segunda, a passphrase (vazia quando não houver). Nada de frase por argv.
-
-Idiomas: english, spanish, french, italian, czech, portuguese, japanese,
-korean, chinese-simplified, chinese-traditional.
-";
+use std::io;
 
 fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let codigo = match args.first().map(String::as_str) {
-        None => menu(),
-        Some("menu") => menu(),
-        Some("gerar") => gerar(&args[1..]),
-        Some("derivar") => derivar(&args[1..]),
-        Some("ajuda") | Some("--help") | Some("-h") => {
-            print!("{USO}");
-            0
-        }
-        Some(outro) => {
-            eprintln!("erro: subcomando desconhecido: {outro}\n");
-            eprint!("{USO}");
-            2
-        }
-    };
-    std::process::exit(codigo);
+    std::process::exit(menu());
 }
 
 /* ------------------------------------------------------------------- menu */
 
 fn menu() -> i32 {
+    /* Desliga core dump e ptrace antes de qualquer segredo existir. Em Tails
+    o processo roda sem swap; o resto da memória é responsabilidade do SO. */
+    cofre_tui::nucleo::endurecimento::endurecer_processo();
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
-    recado e o caminho de quem só quer a linha de comando. */
+    recado e o código de erro. */
     let Some(mut sessao) = term::Sessao::entrar() else {
-        eprintln!("erro: o menu precisa de um terminal interativo");
-        eprintln!("sem terminal, use: cofre-tui gerar | derivar | ajuda");
+        eprintln!("erro: este assinador precisa de um terminal interativo (TUI)");
         return 2;
     };
     let resultado = laco(&mut sessao);
@@ -509,7 +440,7 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::SairDaLista => estado.sair_da_lista(),
         Acao::CancelarAnalise => estado.cancelar_analise(),
         Acao::AssinarPsbt => {
-            if let Err(e) = estado.assinar_psbt() {
+            if let Err(e) = estado.acionar_assinatura() {
                 estado.aviso = Some(e);
             }
         }
@@ -592,242 +523,12 @@ fn concluir_coleta(estado: &mut App) {
     }
 }
 
-/* ------------------------------------------------------------ linha de comando */
-
-/// Opções da linha de comando lidas uma vez só, sem confundir o valor de uma
-/// opção (uma passphrase pode começar por `--`) com outra opção. Qualquer
-/// opção desconhecida, sem valor ou repetida é erro: cair no CSPRNG ou numa
-/// passphrase vazia em silêncio geraria uma carteira diferente da pedida.
-struct Opcoes<'a> {
-    valores: Vec<(&'a str, &'a str)>,
-    booleanas: Vec<&'a str>,
-}
-
-impl<'a> Opcoes<'a> {
-    fn ler(args: &'a [String], com_valor: &[&str], booleanas: &[&str]) -> Result<Self, String> {
-        let mut opcoes = Opcoes {
-            valores: Vec::new(),
-            booleanas: Vec::new(),
-        };
-        let mut i = 0usize;
-        while i < args.len() {
-            let nome: &'a str = args[i].as_str();
-            if booleanas.contains(&nome) {
-                if opcoes.booleanas.contains(&nome) {
-                    return Err(format!("opção repetida: {nome}"));
-                }
-                opcoes.booleanas.push(nome);
-                i += 1;
-            } else if com_valor.contains(&nome) {
-                if opcoes.valores.iter().any(|(n, _)| *n == nome) {
-                    return Err(format!("opção repetida: {nome}"));
-                }
-                let Some(valor) = args.get(i + 1).map(String::as_str) else {
-                    return Err(format!("a opção {nome} precisa de um valor"));
-                };
-                opcoes.valores.push((nome, valor));
-                i += 2;
-            } else {
-                return Err(format!("opção desconhecida: {nome}"));
-            }
-        }
-        Ok(opcoes)
-    }
-
-    fn valor(&self, nome: &str) -> Option<&'a str> {
-        self.valores
-            .iter()
-            .find(|(n, _)| *n == nome)
-            .map(|(_, valor)| *valor)
-    }
-
-    fn tem(&self, nome: &str) -> bool {
-        self.booleanas.iter().any(|n| *n == nome)
-    }
-}
-
-/// Passphrase do keygen em `gerar`. O caminho normal é a variável de
-/// ambiente; `--passphrase` continua atendendo o teste de paridade, mas fica
-/// visível em `ps` e no histórico do shell, então não é o caminho documentado.
-fn passphrase_do_keygen(opcoes: &Opcoes<'_>) -> Result<String, String> {
-    if let Some(p) = opcoes.valor("--passphrase") {
-        return Ok(p.to_string());
-    }
-    match std::env::var("COFRE_PASSPHRASE") {
-        Ok(p) => Ok(p),
-        Err(std::env::VarError::NotPresent) => Ok(String::new()),
-        Err(e) => Err(format!("COFRE_PASSPHRASE ilegível: {e}")),
-    }
-}
-
-fn idioma(nome: &str) -> Result<Idioma, String> {
-    contas::idioma_por_nome(nome)
-}
-
-fn gerar(args: &[String]) -> i32 {
-    let opcoes = match Opcoes::ler(
-        args,
-        &["--idioma", "--entropia", "--hex", "--passphrase"],
-        &["--json"],
-    ) {
-        Ok(opcoes) => opcoes,
-        Err(e) => return erro(&e),
-    };
-    let json = opcoes.tem("--json");
-    let passphrase = match passphrase_do_keygen(&opcoes) {
-        Ok(p) => p,
-        Err(msg) => return erro(&msg),
-    };
-
-    let tem_bits = opcoes.valor("--entropia").is_some();
-    let tem_hex = opcoes.valor("--hex").is_some();
-    if tem_bits && tem_hex {
-        return erro("use só uma fonte de entropia: --entropia ou --hex");
-    }
-    let bits = if let Some(bits) = opcoes.valor("--entropia") {
-        match entropia::de_bits(bits) {
-            Ok(b) => b,
-            Err(e) => return erro(&e),
-        }
-    } else if let Some(hex) = opcoes.valor("--hex") {
-        match entropia::de_hex(hex) {
-            Ok(b) => b,
-            Err(e) => return erro(&e),
-        }
-    } else {
-        entropia::do_sistema()
-    };
-
-    let lang = match opcoes.valor("--idioma") {
-        Some(nome) => match idioma(nome) {
-            Ok(l) => l,
-            Err(e) => return erro(&e),
-        },
-        None => Idioma::English,
-    };
-
-    let Some(frase) = bip39::entropia_para_frase(bits.as_ref(), lang) else {
-        return erro("entropia recusada pelo BIP39");
-    };
-    imprimir(&frase, &passphrase, json)
-}
-
-fn derivar(args: &[String]) -> i32 {
-    let opcoes = match Opcoes::ler(args, &["--passphrase"], &["--json"]) {
-        Ok(opcoes) => opcoes,
-        Err(e) => return erro(&e),
-    };
-    let json = opcoes.tem("--json");
-    let passphrase_no_argv = opcoes.valor("--passphrase");
-
-    let entrada = io::stdin().lock();
-    let mut linhas = entrada.lines();
-    let frase = match linhas.next() {
-        Some(Ok(linha)) => linha,
-        Some(Err(e)) => return erro(&format!("não foi possível ler a frase da entrada padrão: {e}")),
-        None => String::new(),
-    };
-    let da_entrada = match linhas.next() {
-        Some(Ok(linha)) => Some(linha),
-        Some(Err(e)) => {
-            return erro(&format!(
-                "não foi possível ler a passphrase da entrada padrão: {e}"
-            ))
-        }
-        None => None,
-    };
-    let frase = frase.trim();
-    if frase.is_empty() {
-        return erro("frase vazia: a entrada padrão tem de trazer a frase de 24 palavras");
-    }
-    let passphrase = match (passphrase_no_argv, da_entrada) {
-        (Some(p), _) => p.to_string(),
-        (None, Some(p)) => p.trim_end_matches(['\r', '\n']).to_string(),
-        (None, None) => String::new(),
-    };
-
-    let Some(lang) = bip39::idioma_da_frase(frase) else {
-        return erro("frase não reconhecida em nenhuma lista do BIP39");
-    };
-    if !bip39::validar(frase, lang) {
-        return erro("frase inválida: palavra fora da lista ou checksum errado");
-    }
-    imprimir(frase, &passphrase, json)
-}
-
-fn erro(msg: &str) -> i32 {
-    eprintln!("erro: {msg}");
-    1
-}
-
-fn escapar(s: &str) -> String {
-    let mut out = String::with_capacity(s.len() + 2);
-    for c in s.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out
-}
-
-fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
-    let seed = bip39::frase_para_seed(frase, passphrase);
-    let Some(mestre) =
-        cofre_tui::nucleo::bip32::Xpriv::mestre(&seed[..], cofre_tui::nucleo::bip32::XPRV)
-    else {
-        return erro("BIP32 recusou a seed");
-    };
-    let fp = contas::impressao_digital(&mestre);
-    let derivadas = contas::derivar(&mestre);
-
-    let mut saida = io::stdout().lock();
-    let resultado: io::Result<()> = (|| {
-        if json {
-            let contas_json: Vec<String> = derivadas
-                .iter()
-                .map(|c| {
-                    format!(
-                        "{{\"id\":\"{}\",\"path\":\"{}\",\"kind\":\"{}\",\"xprv\":\"{}\",\"xpub\":\"{}\",\"recebimento\":\"{}\",\"troco\":\"{}\"}}",
-                        c.id, c.path, c.kind, c.xprv, c.xpub, c.recebimento, c.troco
-                    )
-                })
-                .collect();
-            writeln!(
-                saida,
-                "{{\"fingerprint\":\"{}\",\"frase\":\"{}\",\"contas\":[{}]}}",
-                fp,
-                escapar(frase),
-                contas_json.join(",")
-            )?;
-        } else {
-            writeln!(saida, "frase  {frase}")?;
-            writeln!(saida, "fp     {fp}")?;
-            for c in &derivadas {
-                writeln!(saida, "\n{}  {}  {}", c.id, c.path, c.kind)?;
-                writeln!(saida, "  xprv  {}", c.xprv)?;
-                writeln!(saida, "  xpub  {}", c.xpub)?;
-                writeln!(saida, "  rec   {}", c.recebimento)?;
-                writeln!(saida, "  troco {}", c.troco)?;
-            }
-        }
-        saida.flush()
-    })();
-    match resultado {
-        Ok(()) => 0,
-        Err(e) => erro(&format!("não foi possível escrever a saída: {e}")),
-    }
-}
-
 #[cfg(test)]
 mod testes {
     use super::*;
     use cofre_tui::app::CampoImportacao;
+    use cofre_tui::nucleo::bip39::Idioma;
+    use cofre_tui::nucleo::contas;
 
     /// Pasta temporária que se apaga no fim do teste, mesmo quando um
     /// `assert` falha.
@@ -1121,36 +822,5 @@ mod testes {
             "o arquivo importado aparece na lista"
         );
         assert!(app.foco_na_lista(), "o foco entra na lista");
-    }
-
-    #[test]
-    fn opcoes_recusam_o_que_nao_e_opcao_e_o_valor_nao_vira_opcao() {
-        let args = |lista: &[&str]| -> Vec<String> {
-            lista.iter().map(|a| (*a).to_string()).collect()
-        };
-        assert!(
-            Opcoes::ler(&args(&["--hex"]), &["--hex"], &[]).is_err(),
-            "opção sem valor não pode cair no automático"
-        );
-        assert!(
-            Opcoes::ler(&args(&["--passphrase"]), &["--passphrase"], &[]).is_err(),
-            "passphrase sem valor não pode virar vazia"
-        );
-        assert!(
-            Opcoes::ler(&args(&["--desconhecida"]), &[], &[]).is_err(),
-            "opção desconhecida não pode ser ignorada"
-        );
-        assert!(
-            Opcoes::ler(&args(&["--json", "--json"]), &[], &["--json"]).is_err(),
-            "opção repetida"
-        );
-        // O valor de --passphrase é consumido como valor, mesmo começando
-        // por `--`; não vira a opção `--hex`.
-        let validos = args(&["--passphrase", "--hex", "--json"]);
-        let opcoes = Opcoes::ler(&validos, &["--passphrase", "--hex"], &["--json"])
-            .expect("opções válidas");
-        assert_eq!(opcoes.valor("--passphrase"), Some("--hex"));
-        assert_eq!(opcoes.valor("--hex"), None);
-        assert!(opcoes.tem("--json"));
     }
 }

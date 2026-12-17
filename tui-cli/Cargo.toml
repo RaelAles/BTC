@@ -28,6 +28,17 @@ bitcoin = { version = "=0.32.102", features = ["base64"] }
 bip39 = { version = "=3.0.0", features = ["all-languages"] }
 serde_json = "=1.0.157"
 
+[profile.release]
+# Build de release determinístico: um só CGU, LTO inteiro e sem incremental.
+# O caminho do checkout é removido pelo `--remap-path-prefix` em
+# `tools/build-repro.sh`; com o mesmo Cargo.lock e o mesmo toolchain o sha256
+# do binário tem de ser idêntico em qualquer diretório.
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+incremental = false
+debug = false
+
 [[bin]]
 name = "cofre-tui"
 path = "src/main.rs"

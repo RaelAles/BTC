@@ -12,6 +12,7 @@ pub mod bip32;
 pub mod bip39;
 pub mod contas;
 pub mod endereco;
+pub mod endurecimento;
 pub mod entropia;
 pub mod hash;
 pub mod nfkd;

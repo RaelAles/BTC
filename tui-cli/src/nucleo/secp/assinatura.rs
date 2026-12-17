@@ -44,6 +44,7 @@ impl Drbg {
         dados.extend_from_slice(msg);
         k = hmac_sha256(&k, &dados);
         v = hmac_sha256(&k, &v);
+        dados.zerar();
 
         let mut dados = Vec::with_capacity(97);
         dados.extend_from_slice(&v);
@@ -52,6 +53,7 @@ impl Drbg {
         dados.extend_from_slice(msg);
         k = hmac_sha256(&k, &dados);
         v = hmac_sha256(&k, &v);
+        dados.zerar();
 
         Drbg {
             k,
@@ -66,6 +68,7 @@ impl Drbg {
             dados.push(0x00);
             self.k = hmac_sha256(&self.k, &dados);
             self.v = hmac_sha256(&self.k, &self.v);
+            dados.zerar();
         }
         self.ja_pediu = true;
         self.v = hmac_sha256(&self.k, &self.v);
@@ -87,32 +90,46 @@ impl Drop for Drbg {
 /// manda repetir e que não se repetem na prática.
 pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
     let e = Fn::de_bytes_reduzindo(msg);
-    let mut drbg = Drbg::novo(&segredo.bytes(), msg);
+    let mut segredo_bytes = segredo.bytes();
+    let mut drbg = Drbg::novo(&segredo_bytes, msg);
+    segredo_bytes.zerar();
 
     for _ in 0..100 {
-        let pedaco = drbg.proximo();
+        let mut pedaco = drbg.proximo();
         // k >= n não é reduzido: a RFC manda pedir outro (é o que o
         // libsecp256k1 faz com o "overflow").
-        let Some(k) = Fn::de_bytes(&pedaco) else {
+        let k_opt = Fn::de_bytes(&pedaco);
+        pedaco.zerar();
+        let Some(mut k) = k_opt else {
             continue;
         };
         if k.e_zero() {
+            k.zerar();
             continue;
         }
         let ponto = Ponto::multiplicar_gerador(&k);
         let Some((x, _)) = ponto.afim() else {
+            k.zerar();
             continue;
         };
         let Some(r) = Fn::de_bytes(&x.bytes()) else {
+            k.zerar();
             continue;
         };
         if r.e_zero() {
+            k.zerar();
             continue;
         }
-        let Some(k_inv) = k.inverter() else {
-            continue;
+        let mut k_inv = match k.inverter() {
+            Some(k_inv) => k_inv,
+            None => {
+                k.zerar();
+                continue;
+            }
         };
+        k.zerar();
         let s = k_inv.multiplicar(&e.somar(&r.multiplicar(segredo)));
+        k_inv.zerar();
         if s.e_zero() {
             continue;
         }

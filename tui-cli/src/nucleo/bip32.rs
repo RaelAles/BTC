@@ -36,7 +36,7 @@ const VERSOES_PRIVADAS: [u32; 6] = [XPRV, YPRV, ZPRV, UPRV, VPRV, TPRV];
 const VERSOES_PUBLICAS: [u32; 6] = [XPUB, YPUB, ZPUB, UPUB, VPUB, TPUB];
 
 /// Chave estendida privada.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Xpriv {
     pub versao: u32,
     pub profundidade: u8,
@@ -44,6 +44,19 @@ pub struct Xpriv {
     pub filho: u32,
     pub cadeia: [u8; 32],
     pub chave: Fn,
+}
+
+impl std::fmt::Debug for Xpriv {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Xpriv")
+            .field("versao", &self.versao)
+            .field("profundidade", &self.profundidade)
+            .field("impressao_pai", &self.impressao_pai)
+            .field("filho", &self.filho)
+            .field("cadeia", &"<segredo>")
+            .field("chave", &"<segredo>")
+            .finish()
+    }
 }
 
 impl Zeravel for Xpriv {
@@ -99,13 +112,23 @@ fn dados_do_filho(
 impl Xpriv {
     /// Chave mestra: `I = HMAC-SHA512("Bitcoin seed", seed)`.
     pub fn mestre(seed: &[u8], versao: u32) -> Option<Xpriv> {
-        let i = hmac_sha512(b"Bitcoin seed", seed);
-        let mut chave = [0u8; 32];
-        chave.copy_from_slice(&i[..32]);
+        let mut i = hmac_sha512(b"Bitcoin seed", seed);
+        let mut chave_bytes = [0u8; 32];
+        chave_bytes.copy_from_slice(&i[..32]);
         let mut cadeia = [0u8; 32];
         cadeia.copy_from_slice(&i[32..]);
-        let chave = Fn::de_bytes(&chave)?;
+        i.zerar();
+        let chave = match Fn::de_bytes(&chave_bytes) {
+            Some(chave) => chave,
+            None => {
+                chave_bytes.zerar();
+                cadeia.zerar();
+                return None;
+            }
+        };
+        chave_bytes.zerar();
         if chave.e_zero() {
+            cadeia.zerar();
             return None;
         }
         Some(Xpriv {
@@ -154,19 +177,35 @@ impl Xpriv {
         }
         dados.extend_from_slice(&indice.to_be_bytes());
 
-        let i = hmac_sha512(&self.cadeia, &dados);
+        let mut i = hmac_sha512(&self.cadeia, &dados);
+        dados.zerar();
         let mut esquerda = [0u8; 32];
         esquerda.copy_from_slice(&i[..32]);
-        let il = Fn::de_bytes(&esquerda)?;
-        let nova = il.somar(&self.chave);
-        if nova.e_zero() {
-            return None;
-        }
         let mut cadeia = [0u8; 32];
         cadeia.copy_from_slice(&i[32..]);
+        i.zerar();
+        let mut il = match Fn::de_bytes(&esquerda) {
+            Some(il) => il,
+            None => {
+                esquerda.zerar();
+                cadeia.zerar();
+                return None;
+            }
+        };
+        esquerda.zerar();
+        let nova = il.somar(&self.chave);
+        il.zerar();
+        if nova.e_zero() {
+            cadeia.zerar();
+            return None;
+        }
+        let Some(profundidade) = self.profundidade.checked_add(1) else {
+            cadeia.zerar();
+            return None;
+        };
         Some(Xpriv {
             versao: self.versao,
-            profundidade: self.profundidade.checked_add(1)?,
+            profundidade,
             impressao_pai: self.impressao(),
             filho: indice,
             cadeia,

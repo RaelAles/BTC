@@ -3127,7 +3127,10 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     );
     assert!(corpo.contains("taxa"), "taxa revisada");
     assert!(!corpo.contains("vsize"), "vsize não está dentro do PSBT");
-    assert!(!corpo.contains("sat/vB"), "taxa por vB não está dentro do PSBT");
+    assert!(
+        !corpo.contains("sat/vB"),
+        "taxa por vB não está dentro do PSBT"
+    );
     assert!(
         corpo.contains("sequência"),
         "a sequência autorizada aparece"
@@ -3390,21 +3393,42 @@ fn a_legenda_da_revisao_nao_anuncia_enter() {
     app.abrir_psbt(&arquivo).expect("análise do PSBT");
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
-    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
-    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
-    assert!(rodape.contains("[ esc ] cancelar"), "Esc segue na legenda: {rodape}");
+    assert!(
+        !rodape.contains("[ enter ] assinar"),
+        "sem legenda de assinar: {rodape}"
+    );
+    assert!(
+        !rodape.contains("[ enter ] cancelar"),
+        "sem legenda de cancelar: {rodape}"
+    );
+    assert!(
+        rodape.contains("[ esc ] cancelar"),
+        "Esc segue na legenda: {rodape}"
+    );
 
     app.mover_foco_revisao(1);
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
-    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
-    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
+    assert!(
+        !rodape.contains("[ enter ] assinar"),
+        "sem legenda de assinar: {rodape}"
+    );
+    assert!(
+        !rodape.contains("[ enter ] cancelar"),
+        "sem legenda de cancelar: {rodape}"
+    );
 
     app.mover_foco_revisao(-1);
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
-    assert!(!rodape.contains("[ enter ] assinar"), "sem legenda de assinar: {rodape}");
-    assert!(!rodape.contains("[ enter ] cancelar"), "sem legenda de cancelar: {rodape}");
+    assert!(
+        !rodape.contains("[ enter ] assinar"),
+        "sem legenda de assinar: {rodape}"
+    );
+    assert!(
+        !rodape.contains("[ enter ] cancelar"),
+        "sem legenda de cancelar: {rodape}"
+    );
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
@@ -3417,7 +3441,9 @@ fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
     let arquivo = dir.join("teste.psbt");
     fs::write(
         &arquivo,
-        caso["assinado"]["psbtBase64"].as_str().expect("psbt assinado"),
+        caso["assinado"]["psbtBase64"]
+            .as_str()
+            .expect("psbt assinado"),
     )
     .expect("arquivo");
 
@@ -3464,3 +3490,37 @@ fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
+#[test]
+fn assinar_exige_confirmacao_em_dois_acionamentos() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("psbt-confirmar");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+    app.abrir_psbt(&arquivo).expect("análise do PSBT");
+
+    app.ativar_foco_revisao();
+    assert!(app.assinado.is_none(), "o primeiro acionamento não assina");
+    assert!(app.confirmar_assinatura, "o primeiro acionamento arma");
+    assert!(app
+        .aviso
+        .as_deref()
+        .is_some_and(|m| m.contains("novamente")));
+    assert!(
+        app.assinado_em.is_none(),
+        "nenhum arquivo gravado antes da confirmação"
+    );
+
+    // Mover o foco desarma: não basta um Enter perdido.
+    app.mover_foco_revisao(1);
+    assert!(!app.confirmar_assinatura, "mudar o foco desarma");
+    app.mover_foco_revisao(-1);
+
+    app.ativar_foco_revisao();
+    assert!(app.assinado.is_none(), "armou de novo");
+    app.ativar_foco_revisao();
+    assert!(app.assinado.is_some(), "o segundo acionamento assina");
+    assert!(app.assinado_em.is_some());
+    fs::remove_dir_all(dir).expect("limpeza");
+}

@@ -3,7 +3,7 @@
 
 use crate::nucleo::bip39::{self, Idioma as Language};
 use crate::nucleo::contas::Derivada;
-use crate::nucleo::segredo::Segredo as Zeroizing;
+use crate::nucleo::segredo::{Segredo as Zeroizing, Zeravel};
 use crate::psbt::{self, Analise, Assinado};
 use crate::tema::{self, Tema};
 use std::cell::Cell;
@@ -192,6 +192,20 @@ impl Progresso {
     }
 }
 
+impl Drop for Importacao {
+    fn drop(&mut self) {
+        for palavra in &mut self.palavras {
+            palavra.zerar();
+        }
+        self.passphrase.zerar();
+    }
+}
+
+fn substituir_texto(alvo: &mut String, novo: String) {
+    let mut velho = std::mem::replace(alvo, novo);
+    velho.zerar();
+}
+
 /// A forma das listas do BIP39 é NFKD minúscula: normalizar aqui é o que faz
 /// "é" digitado (NFC) encontrar "e" + acento combinante da lista francesa.
 fn normalizar(texto: &str) -> String {
@@ -203,12 +217,13 @@ fn normalizar(texto: &str) -> String {
 /// incompleta vale como começo. Sem nenhuma palavra anterior, são as dez
 /// listas; se nada casar, também, para o campo não ficar sem ajuda.
 fn listas_para(palavras: &[String], indice: usize) -> Vec<Language> {
-    let anteriores: Vec<String> = palavras[..indice]
+    let mut anteriores: Vec<String> = palavras[..indice]
         .iter()
         .map(|p| normalizar(p.trim()))
         .filter(|p| !p.is_empty())
         .collect();
     let mut listas: Vec<Language> = TODAS.to_vec();
+    let mut vazio = false;
     for palavra in &anteriores {
         let exatas: Vec<Language> = listas
             .iter()
@@ -223,10 +238,18 @@ fn listas_para(palavras: &[String], indice: usize) -> Vec<Language> {
             listas = exatas;
         }
         if listas.is_empty() {
-            return TODAS.to_vec();
+            vazio = true;
+            break;
         }
     }
-    listas
+    for palavra in &mut anteriores {
+        palavra.zerar();
+    }
+    if vazio {
+        TODAS.to_vec()
+    } else {
+        listas
+    }
 }
 
 /// `prefixo` é começo de alguma palavra de alguma lista candidata? É a regra
@@ -283,15 +306,17 @@ impl Importacao {
         if self.palavras.iter().any(|p| p.trim().is_empty()) {
             return false;
         }
-        let frase = self
+        let mut frase = self
             .palavras
             .iter()
             .map(|p| normalizar(p.trim()))
             .collect::<Vec<_>>()
             .join(" ");
-        bip39::idioma_da_frase(&frase)
+        let valida = bip39::idioma_da_frase(&frase)
             .map(|idioma| bip39::validar(&frase, idioma))
-            .unwrap_or(false)
+            .unwrap_or(false);
+        frase.zerar();
+        valida
     }
 
     pub fn listas_anteriores(&self, indice: usize) -> Vec<Language> {
@@ -309,7 +334,7 @@ impl Importacao {
         todas. */
         let mut todas = false;
         for i in 0..PALAVRAS {
-            let palavra = normalizar(self.palavras[i].trim());
+            let mut palavra = normalizar(self.palavras[i].trim());
             let candidatas: &[Language] = if todas { TODAS } else { listas.as_slice() };
             completa[i] = !palavra.is_empty()
                 && candidatas
@@ -317,6 +342,7 @@ impl Importacao {
                     .any(|lang| lang.posicao(&palavra).is_some());
             /* Campo vazio não estreita as listas, como em `listas_para`. */
             if palavra.is_empty() || todas {
+                palavra.zerar();
                 continue;
             }
             let exatas: Vec<Language> = listas
@@ -330,6 +356,7 @@ impl Importacao {
             } else {
                 listas = exatas;
             }
+            palavra.zerar();
         }
         Progresso {
             fronteira: (0..PALAVRAS).find(|i| !completa[*i]),
@@ -393,7 +420,7 @@ impl Importacao {
         self.sem_lista_comum_24 = false;
         self.sugestoes = match self.campo {
             CampoImportacao::Palavra(i) => {
-                let prefixo = normalizar(self.palavras[i].trim());
+                let mut prefixo = normalizar(self.palavras[i].trim());
                 let mut saida: Vec<&'static str> = Vec::new();
                 /* Sem prefixo a lista não fica vazia: entram todas as
                 palavras candidatas (na primeira, as dez listas). */
@@ -401,7 +428,7 @@ impl Importacao {
                 if i == PALAVRAS - 1 {
                     /* No 24º campo só entram as oito palavras que fecham o
                     checksum das 23 primeiras, por idioma candidato. */
-                    let normalizadas: Vec<String> = self.palavras[..i]
+                    let mut normalizadas: Vec<String> = self.palavras[..i]
                         .iter()
                         .map(|p| normalizar(p.trim()))
                         .collect();
@@ -428,6 +455,9 @@ impl Importacao {
                                 && TODAS.iter().any(|lang| lang.posicao(palavra).is_some())
                         });
                     }
+                    for palavra in &mut normalizadas {
+                        palavra.zerar();
+                    }
                 } else {
                     for lang in self.listas_anteriores(i) {
                         for palavra in lang.com_prefixo(&prefixo, 2048) {
@@ -443,6 +473,7 @@ impl Importacao {
                     let exata = saida.remove(pos);
                     saida.insert(0, exata);
                 }
+                prefixo.zerar();
                 saida
             }
             _ => Vec::new(),
@@ -590,7 +621,7 @@ impl Importacao {
     fn escolher_destaque(&mut self) {
         if let CampoImportacao::Palavra(i) = self.campo {
             if let Some(palavra) = self.sugestoes.get(self.destaque) {
-                self.palavras[i] = (*palavra).to_string();
+                substituir_texto(&mut self.palavras[i], (*palavra).to_string());
             }
         }
     }
@@ -1113,6 +1144,10 @@ pub struct App {
     /// Enter continuar assinando sem precisar descer até o botão. Use
     /// `foco_revisao_em_vigor`/`revisao_em_foco`, que respeitam `acoes_revisao()`.
     foco_revisao: AcaoRevisao,
+    /// Primeiro acionamento do `assinar`: exige um segundo acionamento
+    /// explícito (Enter/clique) antes de abrir a chave e gravar o arquivo.
+    /// Qualquer mudança de foco ou cancelamento desarma.
+    pub confirmar_assinatura: bool,
     /// O `voltar` da lista está em foco, depois da última entrada. Use
     /// `lista_no_voltar`; só vale com o foco na lista.
     foco_lista_voltar: bool,
@@ -1156,6 +1191,7 @@ impl App {
             assinado_em: None,
             psbt_caminho: None,
             foco_revisao: AcaoRevisao::Assinar,
+            confirmar_assinatura: false,
             foco_lista_voltar: false,
             ponteiro: None,
         }
@@ -1357,7 +1393,31 @@ impl App {
         let total = acoes.len() as isize;
         let posicao = acoes.iter().position(|a| *a == atual).unwrap_or(0) as isize;
         let i = (posicao + delta).rem_euclid(total) as usize;
+        if delta != 0 {
+            self.confirmar_assinatura = false;
+            if self
+                .aviso
+                .as_deref()
+                .is_some_and(|m| m.contains("pressione assinar"))
+            {
+                self.aviso = None;
+            }
+        }
         self.foco_revisao = acoes[i];
+    }
+
+    /// Aciona o botão `assinar` com confirmação em dois passos: o primeiro
+    /// Enter/clique arma a confirmação e mostra o recado; o segundo assina de
+    /// verdade. Cancelar, mover o foco ou abrir outro PSBT desarma. Um Enter
+    /// repetido por acidente depois de abrir o arquivo não grava a assinatura
+    /// no primeiro toque.
+    pub fn acionar_assinatura(&mut self) -> Result<(), String> {
+        if !self.confirmar_assinatura {
+            self.confirmar_assinatura = true;
+            self.aviso = Some("pressione assinar novamente para confirmar; Esc cancela.".into());
+            return Ok(());
+        }
+        self.assinar_psbt()
     }
 
     /// Enter na revisão: aciona o botão em foco. Sem botões (resumo do
@@ -1371,7 +1431,7 @@ impl App {
         }
         match self.foco_revisao_em_vigor() {
             Some(AcaoRevisao::Assinar) => {
-                if let Err(e) = self.assinar_psbt() {
+                if let Err(e) = self.acionar_assinatura() {
                     self.aviso = Some(e);
                 }
             }
@@ -1649,9 +1709,7 @@ impl App {
     /// a janela fecha.
     pub fn enter_passfrase(&mut self) {
         match self.passfrase.as_ref().map(|p| p.campo) {
-            Some(CampoPassfrase::Texto | CampoPassfrase::BotaoCriar) => {
-                self.confirmar_passfrase()
-            }
+            Some(CampoPassfrase::Texto | CampoPassfrase::BotaoCriar) => self.confirmar_passfrase(),
             Some(CampoPassfrase::BotaoVoltar) => self.voltar_passfrase(),
             None => {}
         }
@@ -1743,6 +1801,7 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.psbt_caminho = None;
+        self.confirmar_assinatura = false;
         let entropia =
             entropia_da_frase(&frase).expect("a frase guardada já foi validada na derivação");
         self.chave = Some(Chave {
@@ -1866,9 +1925,12 @@ impl App {
                 guardado é a forma minúscula da lista, não a tecla. */
                 let mut candidato = i.palavras[n].clone();
                 candidato.push(c);
-                let normalizado = normalizar(&candidato);
+                let mut normalizado = normalizar(&candidato);
+                let aceito = prefixo_aceito(&i.palavras, n, &normalizado);
+                candidato.zerar();
+                normalizado.zerar();
                 /* Fora da lista, a tecla é simplesmente ignorada. */
-                if prefixo_aceito(&i.palavras, n, &normalizado) {
+                if aceito {
                     i.palavras[n].extend(c.to_lowercase());
                     i.confirmadas[n] = false;
                     i.atualizar_sugestoes();
@@ -1894,13 +1956,22 @@ impl App {
                     if n >= PALAVRAS {
                         break;
                     }
-                    let normalizada = normalizar(palavra);
-                    if !prefixo_aceito(&tentativa, n, &normalizada) {
+                    let mut normalizada = normalizar(palavra);
+                    let aceita = prefixo_aceito(&tentativa, n, &normalizada);
+                    normalizada.zerar();
+                    if !aceita {
+                        for p in &mut tentativa {
+                            p.zerar();
+                        }
                         return;
                     }
-                    tentativa[n] = palavra.to_lowercase();
+                    let nova = palavra.to_lowercase();
+                    substituir_texto(&mut tentativa[n], nova);
                     confirmadas[n] = true;
                     n += 1;
+                }
+                for p in &mut i.palavras {
+                    p.zerar();
                 }
                 i.palavras = tentativa;
                 i.confirmadas = confirmadas;
@@ -1955,7 +2026,7 @@ impl App {
     /// derivação não tem o que recusar num mnemônico válido, mas se recusar o
     /// motivo vai para o aviso em vez de sumir.
     pub fn confirmar_importacao(&mut self) {
-        let Some((palavras, passphrase)) = self.importacao.as_ref().and_then(|i| {
+        let Some((mut palavras, mut passphrase)) = self.importacao.as_ref().and_then(|i| {
             i.pode_importar().then(|| {
                 let palavras: Vec<String> =
                     i.palavras.iter().map(|p| p.trim().to_string()).collect();
@@ -1964,7 +2035,10 @@ impl App {
         }) else {
             return;
         };
-        let frase = palavras.join(" ");
+        let mut frase = palavras.join(" ");
+        for palavra in &mut palavras {
+            palavra.zerar();
+        }
         match crate::contas::derivar_frase(&frase, &passphrase) {
             Ok((fingerprint, derivadas)) => {
                 self.importacao = None;
@@ -1975,7 +2049,11 @@ impl App {
                     derivadas,
                 );
             }
-            Err(e) => self.aviso = Some(e),
+            Err(e) => {
+                frase.zerar();
+                passphrase.zerar();
+                self.aviso = Some(e);
+            }
         }
     }
 
@@ -2056,6 +2134,7 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.psbt_caminho = Some(caminho.to_path_buf());
+        self.confirmar_assinatura = false;
         self.aviso = None;
         self.entrar_aba_assinar();
         Ok(())
@@ -2073,6 +2152,7 @@ impl App {
         self.analise = None;
         self.assinado = None;
         self.assinado_em = None;
+        self.confirmar_assinatura = false;
         self.aviso = None;
         self.foco_revisao = AcaoRevisao::Assinar;
         self.seletor = Some(Seletor::novo(dir));
@@ -2132,10 +2212,14 @@ impl App {
             /* Não deixa um `assinado-` pela metade no disco: o arquivo só
             existe para o usuário quando a gravação inteira terminou. */
             let _ = fs::remove_file(&destino);
-            return Err(format!("não foi possível gravar {}: {e}", destino.display()));
+            return Err(format!(
+                "não foi possível gravar {}: {e}",
+                destino.display()
+            ));
         }
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
+        self.confirmar_assinatura = false;
         self.aviso = None;
         Ok(())
     }
@@ -3474,7 +3558,10 @@ mod testes {
         app.entrar_na_lista();
 
         app.mover_seletor(-1);
-        assert!(!app.lista_no_voltar(), "▲ na lista vazia não pula ao voltar");
+        assert!(
+            !app.lista_no_voltar(),
+            "▲ na lista vazia não pula ao voltar"
+        );
         app.mover_seletor(1);
         assert!(app.lista_no_voltar(), "▼ na lista vazia alcança o voltar");
     }
