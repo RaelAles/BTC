@@ -6,13 +6,13 @@
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
 //! chave e o PSBT são conferidos pelos testes em `cargo test --locked`.
 
-use cofre_btc_tui::app::{Aba, App, Coleta, Contexto, Fonte};
-use cofre_btc_tui::nucleo::bip39;
-use cofre_btc_tui::nucleo::entropia;
-use cofre_btc_tui::nucleo::segredo::Segredo;
-use cofre_btc_tui::tela::{Buffer, Frame, Position, Rect};
-use cofre_btc_tui::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
-use cofre_btc_tui::ui::{self, Acao};
+use cofre_btc::app::{Aba, App, Coleta, Contexto, Fonte};
+use cofre_btc::nucleo::bip39;
+use cofre_btc::nucleo::entropia;
+use cofre_btc::nucleo::segredo::Segredo;
+use cofre_btc::tela::{Buffer, Frame, Position, Rect};
+use cofre_btc::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
+use cofre_btc::ui::{self, Acao};
 use std::io;
 
 fn main() {
@@ -24,7 +24,7 @@ fn main() {
 fn menu() -> i32 {
     /* Desliga core dump e ptrace antes de qualquer segredo existir. Em Tails
     o processo roda sem swap; o resto da memória é responsabilidade do SO. */
-    cofre_btc_tui::nucleo::endurecimento::endurecer_processo();
+    cofre_btc::nucleo::endurecimento::endurecer_processo();
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
     recado e o código de erro. */
     let Some(mut sessao) = term::Sessao::entrar() else {
@@ -526,9 +526,9 @@ fn concluir_coleta(estado: &mut App) {
 #[cfg(test)]
 mod testes {
     use super::*;
-    use cofre_btc_tui::app::CampoImportacao;
-    use cofre_btc_tui::nucleo::bip39::Idioma;
-    use cofre_btc_tui::nucleo::contas;
+    use cofre_btc::app::CampoImportacao;
+    use cofre_btc::nucleo::bip39::Idioma;
+    use cofre_btc::nucleo::contas;
 
     /// Pasta temporária que se apaga no fim do teste, mesmo quando um
     /// `assert` falha.
@@ -540,10 +540,8 @@ mod testes {
                 .duration_since(std::time::UNIX_EPOCH)
                 .expect("relógio")
                 .as_nanos();
-            let dir = std::env::temp_dir().join(format!(
-                "cofre-btc-tui-{nome}-{}-{carimbo}",
-                std::process::id()
-            ));
+            let dir = std::env::temp_dir()
+                .join(format!("cofre-btc-{nome}-{}-{carimbo}", std::process::id()));
             std::fs::create_dir_all(&dir).expect("pasta temporária");
             PastaTemporaria(dir)
         }
@@ -592,7 +590,7 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc_tui::app::Seletor::novo(dir.path().to_path_buf()));
+        app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
         assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
         let indice = app
             .seletor
