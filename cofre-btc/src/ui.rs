@@ -26,6 +26,7 @@ use crate::app::{
 };
 use crate::nucleo::bip39::Idioma;
 use crate::nucleo::segredo::Zeravel;
+use crate::qr;
 use crate::tela::{
     largura_texto, Alignment, Color, Frame, Line, Modifier, Paragraph, Position, Rect, Span, Style,
     Wrap,
@@ -48,6 +49,11 @@ pub const MINIMO: (u16, u16) = (40, 9);
 /// Medida de leitura do texto corrido (`--measure: 72ch` no sistema): a
 /// coluna da prosa para aqui e se centraliza no card.
 pub const LARGURA_TEXTO: u16 = 72;
+
+/// Cores fixas do QR: o código precisa de contraste preto/branco para o
+/// leitor óptico, independente do tema da sessão (inclusive `NO_COLOR`).
+const QR_ESCURO: Color = Color::Rgb(0, 0, 0);
+const QR_CLARO: Color = Color::Rgb(255, 255, 255);
 
 /// As dez listas oficiais do BIP39, no próprio idioma. O português abre a
 /// lista; as outras seguem em ordem alfabética pelo nome exibido (os nomes não
@@ -299,6 +305,10 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Inicial => acoes.extend(tela_inicial(f, app, tela, &t)),
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
         Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
+        /* O QR usa a altura inteira do painel de conteúdo (sem o respiro
+        vertical): com a zona de silêncio de 4 módulos ele precisa de 26
+        linhas, e a tela em 100x30 tem exatamente 26 no painel. */
+        Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, borda, &t)),
         Contexto::Lista
         | Contexto::ListaSemFoco
         | Contexto::Revisao
@@ -307,8 +317,11 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         | Contexto::Assinar => acoes.extend(tela_assinar(f, app, tela, &t)),
     }
     /* A marca entra depois das telas: o `Paragraph` de cada uma pinta a área
-    toda com `--fg` e trocaria a cor do glifo se ele viesse antes. */
-    desenhar_marca(f, tela, &t);
+    toda com `--fg` e trocaria a cor do glifo se ele viesse antes. No QRCode
+    ela fica de fora: a zona de silêncio branca precisa ficar limpa. */
+    if app.contexto() != Contexto::Qrcode {
+        desenhar_marca(f, tela, &t);
+    }
     acoes.extend(desenhar_status(f, app, status, &t));
 
     /* As setas entram por último no desenho (ficam sobre a borda do conteúdo)
@@ -337,6 +350,7 @@ fn tela_em_vigor(app: &App) -> Tela {
         Contexto::Inicial => Tela::Inicial,
         Contexto::Sair => Tela::Sair,
         Contexto::Chave => Tela::Chave,
+        Contexto::Qrcode => Tela::Qrcode,
         /* Lista e revisão têm rolagens de unidades diferentes (itens e
         linhas): cada uma tem a sua `Tela`, e a troca entre elas zera a
         rolagem sem depender de reset manual. */
@@ -535,6 +549,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] assinar",
+            "[ 3 ] qrcode",
             "[ esc ] sair",
         ],
         Contexto::Inicial => vec![
@@ -550,6 +565,14 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] assinar",
+            "[ 3 ] qrcode",
+            "[ esc ] sair",
+        ],
+        Contexto::Qrcode => vec![
+            "[ ▲ ▼ ] mover",
+            "[ ◄ ► ] conta",
+            "[ 1 ] chave",
+            "[ 2 ] assinar",
             "[ esc ] sair",
         ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
@@ -560,6 +583,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] assinar",
+            "[ 3 ] qrcode",
             "[ esc ] sair",
         ],
         Contexto::Revisao => {
@@ -583,6 +607,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] assinar",
+            "[ 3 ] qrcode",
             "[ esc ] sair",
         ],
     }
@@ -1561,6 +1586,120 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
         .collect()
 }
 
+/* ------------------------------------------------------------------- qrcode */
+
+/// Aba QRCode: um QR por chave pública estendida (`xpub`), uma conta por vez,
+/// com as setas ◄/► girando entre as quatro. O QR é desenhado com blocos
+/// (`█`, `▀`, `▄`) e duas linhas de módulo por linha de terminal, o que dá
+/// módulos quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas)
+/// em cima/embaixo quando há altura para isso; em terminal mais baixo cai para
+/// 2 módulos (1 linha) e, se nem assim couber, explica o que falta em vez de
+/// cortar o código.
+fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    let Some(chave) = &app.chave else {
+        f.render_widget(
+            Paragraph::new(metadado(
+                "[ vazio ] nenhuma chave nesta sessão".to_string(),
+                t,
+            )),
+            Rect::new(
+                area.x + RESPIRO_H,
+                area.y + RESPIRO_V,
+                area.width.saturating_sub(RESPIRO_H * 2),
+                1,
+            ),
+        );
+        return Vec::new();
+    };
+    let Some((indice, conta)) = app.conta_qrcode() else {
+        return Vec::new();
+    };
+    let Some(qr) = qr::codificar(conta.xpub.as_bytes()) else {
+        f.render_widget(
+            Paragraph::new(metadado(
+                "[ erro ] a chave pública não cabe no QR".to_string(),
+                t,
+            )),
+            Rect::new(
+                area.x + RESPIRO_H,
+                area.y,
+                area.width.saturating_sub(RESPIRO_H * 2),
+                1,
+            ),
+        );
+        return Vec::new();
+    };
+    const QUIET_H: usize = 4;
+    let lado = qr.lado;
+    let largura = lado + 2 * QUIET_H;
+    let linhas = |quiet_v: usize| (lado + 2 * quiet_v).div_ceil(2);
+    let vertical = if largura <= area.width as usize && area.height as usize > linhas(4) {
+        Some(4)
+    } else if largura <= area.width as usize && area.height as usize > linhas(2) {
+        Some(2)
+    } else {
+        None
+    };
+    let Some(quiet_v) = vertical else {
+        f.render_widget(
+            Paragraph::new(metadado(
+                "[ erro ] terminal pequeno para o QR; aumente a janela".to_string(),
+                t,
+            )),
+            Rect::new(
+                area.x + RESPIRO_H,
+                area.y,
+                area.width.saturating_sub(RESPIRO_H * 2),
+                1,
+            ),
+        );
+        return Vec::new();
+    };
+    let total_linhas = 1 + linhas(quiet_v);
+    let topo = area.y + area.height.saturating_sub(total_linhas as u16) / 2;
+    let rotulo = Line::from(vec![
+        Span::styled(format!("{}  ", conta.id), Style::new().fg(t.support)),
+        Span::styled(format!("{}  ", conta.path), Style::new().fg(t.dim)),
+        Span::styled(
+            format!("{}/{}", indice + 1, chave.contas.len()),
+            Style::new().fg(t.dim),
+        ),
+    ]);
+    f.render_widget(
+        Paragraph::new(rotulo).alignment(Alignment::Center),
+        Rect::new(area.x, topo, area.width, 1),
+    );
+    let x0 = area.x + area.width.saturating_sub(largura as u16) / 2;
+    let estilo = Style::new().fg(QR_ESCURO).bg(QR_CLARO);
+    let escuro = |mx: isize, my: isize| -> bool {
+        if mx < 0 || my < 0 || mx >= lado as isize || my >= lado as isize {
+            return false;
+        }
+        qr.escuro(mx as usize, my as usize)
+    };
+    let buf = f.buffer_mut();
+    for cy in 0..linhas(quiet_v) {
+        let y = topo + 1 + cy as u16;
+        let cima = 2 * cy as isize - quiet_v as isize;
+        let baixo = cima + 1;
+        for cx in 0..largura {
+            let mx = cx as isize - QUIET_H as isize;
+            let (acima, abaixo) = (escuro(mx, cima), escuro(mx, baixo));
+            let simbolo = match (acima, abaixo) {
+                (true, true) => "█",
+                (true, false) => "▀",
+                (false, true) => "▄",
+                (false, false) => " ",
+            };
+            if let Some(celula) = buf.cell_mut(Position::new(x0 + cx as u16, y)) {
+                celula.set_symbol(simbolo);
+                celula.set_style(estilo);
+            }
+        }
+    }
+    Vec::new()
+}
+
 /* ------------------------------------------------------------------- chave */
 
 fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
@@ -2450,9 +2589,10 @@ mod testes {
     #[test]
     fn os_itens_ficam_empilhados_e_nao_se_sobrepoem() {
         let abas = abas_de(area());
-        assert_eq!(abas.len(), 2);
+        assert_eq!(abas.len(), 3);
         assert_eq!(abas[0].0, Aba::Chave);
         assert_eq!(abas[1].0, Aba::Assinar);
+        assert_eq!(abas[2].0, Aba::Qrcode);
         for par in abas.windows(2) {
             let (_, a) = par[0];
             let (_, b) = par[1];
@@ -2468,14 +2608,16 @@ mod testes {
         };
         let (_, chave) = mapa.abas[0];
         let (_, assinar) = mapa.abas[1];
+        let (_, qrcode) = mapa.abas[2];
         assert_eq!(mapa.aba_em(Position::new(1, chave.y)), Some(Aba::Chave));
         assert_eq!(
             mapa.aba_em(Position::new(1, assinar.y + 1)),
             Some(Aba::Assinar)
         );
+        assert_eq!(mapa.aba_em(Position::new(1, qrcode.y)), Some(Aba::Qrcode));
         assert_eq!(mapa.aba_em(Position::new(40, chave.y)), None);
         assert_eq!(
-            mapa.aba_em(Position::new(1, assinar.y + 2 + 2)),
+            mapa.aba_em(Position::new(1, qrcode.y + 2 + 2)),
             None,
             "fora da lista"
         );
@@ -2497,14 +2639,14 @@ mod testes {
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
         );
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
         assert_eq!(
-            legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            legenda(&app, 100),
+            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
@@ -2513,17 +2655,19 @@ mod testes {
         app.aba = Aba::Assinar;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
         );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
         voltar e como fechar. */
         app.ir_para(Aba::Assinar);
         app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Qrcode);
+        app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
         );
     }
 
@@ -2537,7 +2681,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
         );
     }
 
