@@ -12,8 +12,7 @@
 //! confiável; recusar cedo é mais seguro que "consertar".
 
 use super::base64::{codificar_base64, codificar_hex, decodificar_base64, decodificar_hex};
-use super::endereco::{Rede, Tipo};
-use super::hash::sha256;
+use super::endereco::Tipo;
 use super::secp::assinatura;
 use super::secp::campos::Fn;
 use super::secp::curva::Ponto;
@@ -1004,42 +1003,6 @@ pub fn taxa(psbt: &Psbt) -> Result<u64, String> {
         .ok_or_else(|| "as saídas somam mais que as entradas".to_string())
 }
 
-/// Endereço de cada saída, quando o script é reconhecido.
-pub fn endereco_da_saida(saida: &TxOut, rede: Rede) -> Option<String> {
-    super::endereco::de_script(&saida.script, rede)
-}
-
-/// Identificador interno da assinatura (para diagnose e testes).
-pub fn digest_da_entrada(psbt: &Psbt, indice: usize, tipo: Tipo) -> Option<[u8; 32]> {
-    let prevouts = psbt.prevouts().ok()?;
-    let mapa = psbt.entradas.get(indice)?;
-    let tipo_sighash = tipo_de_sighash(mapa, tipo).ok()?;
-    match tipo {
-        Tipo::P2tr => sighash::taproot(&psbt.tx, indice, &prevouts, tipo_sighash as u8),
-        Tipo::P2pkh => Some(sighash::legado(
-            &psbt.tx,
-            indice,
-            &prevouts[indice].1,
-            tipo_sighash,
-        )),
-        _ => {
-            let chave = mapa.do_tipo(0x06).first().map(|c| c.chave[1..].to_vec())?;
-            let mut pubkey = [0u8; 33];
-            if chave.len() != 33 {
-                return None;
-            }
-            pubkey.copy_from_slice(&chave);
-            sighash::segwit_v0(
-                &psbt.tx,
-                indice,
-                &script_p2pkh(&pubkey),
-                prevouts[indice].0,
-                tipo_sighash,
-            )
-        }
-    }
-}
-
 /// Confere se uma assinatura ECDSA final de uma entrada é válida, inclusive
 /// que o scriptSig/testemunha e a pubkey correspondem ao scriptPubKey do UTXO.
 pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
@@ -1211,17 +1174,6 @@ pub fn verificar_final_schnorr(psbt: &Psbt, indice: usize) -> bool {
     let mut chave = [0u8; 32];
     chave.copy_from_slice(&script[2..]);
     assinatura::schnorr_verificar(&digest, &chave, &assinatura)
-}
-
-/// Só para o teste: exige que a saída seja reconhecida pelo script.
-pub fn script_da_saida(psbt: &Psbt, indice: usize) -> Vec<u8> {
-    psbt.tx.saidas[indice].script.clone()
-}
-
-/// Identificador do PSBT finalizado, útil para comparar arquivos.
-pub fn impressao(psbt: &Psbt) -> String {
-    let hash = sha256(&psbt.escrever());
-    hash.iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 #[cfg(test)]

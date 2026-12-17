@@ -496,15 +496,6 @@ impl Fn {
     pub fn limbos_canonicos(&self) -> [u64; 4] {
         mont_mul(&self.0, &[1, 0, 0, 0], &N, N0_N)
     }
-
-    /// Um escalar aleatório a partir de 32 bytes, reduzido. Usado só nos
-    /// testes e no teste diferencial; o app usa `getrandom`/CSPRNG do sistema.
-    pub fn de_limbos(limbos: [u64; 4]) -> Option<Fn> {
-        if !e_menor(&limbos, &N) {
-            return None;
-        }
-        Some(Fn(mont_mul(&limbos, &R2_N, &N, N0_N)))
-    }
 }
 
 #[cfg(test)]
