@@ -12,9 +12,7 @@ use cofre_tui::nucleo::secp::assinatura;
 use cofre_tui::nucleo::secp::campos::{Fn, Fp};
 use cofre_tui::nucleo::secp::curva::Ponto;
 
-use bitcoin::secp256k1::{
-    ecdsa, schnorr, Keypair, Message, PublicKey, Scalar, Secp256k1, SecretKey,
-};
+use secp256k1::{ecdsa, schnorr, Keypair, Message, PublicKey, Scalar, SecretKey};
 
 /// Gerador determinístico só para os testes (xorshift64*).
 struct Sorteio(u64);
@@ -143,12 +141,11 @@ fn schnorr_vetores_oficiais_do_bip340() {
 
 #[test]
 fn chaves_publicas_batem_com_a_referencia() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0x5ec9_2564_1c0f_fee1);
     for _ in 0..24 {
         let d = sorteio.escalar();
-        let sk = SecretKey::from_slice(&d.bytes()).expect("chave da referência");
-        let pk = PublicKey::from_secret_key(&secp, &sk);
+        let sk = SecretKey::from_secret_bytes(d.bytes()).expect("chave da referência");
+        let pk = PublicKey::from_secret_key(&sk);
 
         let nosso = Ponto::multiplicar_gerador(&d);
         assert_eq!(
@@ -164,19 +161,19 @@ fn chaves_publicas_batem_com_a_referencia() {
         let (x_only, paridade) = pk.x_only_public_key();
         assert_eq!(
             nosso.x_apenas().unwrap().to_vec(),
-            x_only.serialize().to_vec(),
+            x_only.to_byte_array().to_vec(),
             "x-only"
         );
         assert_eq!(
             nosso.afim().unwrap().1.e_impar(),
-            paridade == bitcoin::secp256k1::Parity::Odd,
+            paridade == secp256k1::Parity::Odd,
             "paridade"
         );
 
         // E o caminho de volta: ler o que a referência escreveu.
         assert_eq!(Ponto::de_sec1(&pk.serialize()).unwrap(), nosso);
         assert_eq!(
-            Ponto::de_x_apenas(&x_only.serialize()).unwrap(),
+            Ponto::de_x_apenas(&x_only.to_byte_array()).unwrap(),
             nosso.com_y_par().unwrap()
         );
     }
@@ -186,15 +183,15 @@ fn chaves_publicas_batem_com_a_referencia() {
 
 #[test]
 fn ecdsa_igual_a_referencia_byte_a_byte() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0xec05_a123_4567_89ab);
     for caso in 0..24 {
         let d = sorteio.escalar();
         let msg = sorteio.bytes32();
-        let sk = SecretKey::from_slice(&d.bytes()).expect("chave");
+        let sk = SecretKey::from_secret_bytes(d.bytes()).expect("chave");
 
         let nossa = assinatura::assinar(&msg, &d).expect("assinatura");
-        let deles = secp.sign_ecdsa(&Message::from_digest(msg), &sk);
+        let mensagem = Message::from_digest(msg);
+        let deles = ecdsa::sign(mensagem, &sk);
         assert_eq!(
             hex(&assinatura::der_codificar(&nossa)),
             hex(&deles.serialize_der()),
@@ -206,12 +203,10 @@ fn ecdsa_igual_a_referencia_byte_a_byte() {
         );
 
         // A referência aceita a nossa e nós aceitamos a dela.
-        let pk = PublicKey::from_secret_key(&secp, &sk);
+        let pk = PublicKey::from_secret_key(&sk);
         let ponto = Ponto::de_sec1(&pk.serialize()).unwrap();
         assert!(assinatura::verificar(&msg, &ponto, &nossa));
-        assert!(secp
-            .verify_ecdsa(&Message::from_digest(msg), &deles, &pk)
-            .is_ok());
+        assert!(ecdsa::verify(&deles, mensagem, &pk).is_ok());
     }
 }
 
@@ -245,21 +240,24 @@ fn ecdsa_recusa_assinatura_adulterada() {
 
 #[test]
 fn schnorr_igual_a_referencia_byte_a_byte() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0xb1d0_3400_0000_0001);
     for caso in 0..24 {
         let d = sorteio.escalar();
         let msg = sorteio.bytes32();
         let aux = sorteio.bytes32();
-        let sk = SecretKey::from_slice(&d.bytes()).expect("chave");
-        let par = Keypair::from_secret_key(&secp, &sk);
+        let sk = SecretKey::from_secret_bytes(d.bytes()).expect("chave");
+        let par = Keypair::from_secret_key(&sk);
 
         let nossa = assinatura::schnorr_assinar(&msg, &d, &aux).expect("assinatura");
-        let deles = secp.sign_schnorr_with_aux_rand(&Message::from_digest(msg), &par, &aux);
-        assert_eq!(hex(&nossa), hex(deles.as_ref()), "Schnorr do caso {caso}");
+        let deles = schnorr::sign_with_aux_rand(&msg, &par, &aux);
+        assert_eq!(
+            hex(&nossa),
+            hex(&deles.to_byte_array()),
+            "Schnorr do caso {caso}"
+        );
 
         let (x_only, _) = par.x_only_public_key();
-        let x = x_only.serialize();
+        let x = x_only.to_byte_array();
         assert!(assinatura::schnorr_verificar(&msg, &x, &nossa));
     }
 }
@@ -270,15 +268,14 @@ fn schnorr_igual_a_referencia_byte_a_byte() {
 /// inclusive nos casos de borda (zero, n−1, n, p−1, p, infinito, dobra).
 #[test]
 fn escalares_e_pontos_batem_com_a_referencia() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0x0f1e_2d3c_4b5a_6978);
     for _ in 0..16 {
         let a = sorteio.escalar();
         let b = sorteio.escalar();
-        let ska = SecretKey::from_slice(&a.bytes()).expect("chave A");
-        let skb = SecretKey::from_slice(&b.bytes()).expect("chave B");
-        let pka = PublicKey::from_secret_key(&secp, &ska);
-        let pkb = PublicKey::from_secret_key(&secp, &skb);
+        let ska = SecretKey::from_secret_bytes(a.bytes()).expect("chave A");
+        let skb = SecretKey::from_secret_bytes(b.bytes()).expect("chave B");
+        let pka = PublicKey::from_secret_key(&ska);
+        let pkb = PublicKey::from_secret_key(&skb);
         let pa = Ponto::multiplicar_gerador(&a);
         let pb = Ponto::multiplicar_gerador(&b);
 
@@ -301,7 +298,7 @@ fn escalares_e_pontos_batem_com_a_referencia() {
         let neg_pa = Ponto::multiplicar_gerador(&menos_a);
         assert_eq!(
             neg_pa.comprimido().unwrap().to_vec(),
-            pka.negate(&secp).serialize().to_vec(),
+            pka.negate().serialize().to_vec(),
             "-P"
         );
         assert!(pa.somar(&neg_pa).e_infinito(), "P+(-P)=0");
@@ -319,7 +316,7 @@ fn escalares_e_pontos_batem_com_a_referencia() {
         // Multiplicação de ponto por escalar e de escalar por escalar.
         let escalar_b = Scalar::from_be_bytes(b.bytes()).expect("escalar B");
         let mul = pa.multiplicar(&b);
-        let mul_deles = pka.mul_tweak(&secp, &escalar_b).expect("mul_tweak");
+        let mul_deles = pka.mul_tweak(&escalar_b).expect("mul_tweak");
         assert_eq!(
             mul.comprimido().unwrap().to_vec(),
             mul_deles.serialize().to_vec(),
@@ -329,14 +326,14 @@ fn escalares_e_pontos_batem_com_a_referencia() {
         let sk_produto = ska.mul_tweak(&escalar_b).expect("produto");
         assert_eq!(
             produto.bytes().to_vec(),
-            sk_produto.secret_bytes().to_vec(),
+            sk_produto.to_secret_bytes().to_vec(),
             "a*b mod n"
         );
         let soma_escalar = a.somar(&b);
         match ska.add_tweak(&escalar_b) {
             Ok(sk_soma) => assert_eq!(
                 soma_escalar.bytes().to_vec(),
-                sk_soma.secret_bytes().to_vec(),
+                sk_soma.to_secret_bytes().to_vec(),
                 "a+b mod n"
             ),
             Err(_) => assert!(soma_escalar.e_zero(), "a+b = 0"),
@@ -359,7 +356,7 @@ fn escalares_e_pontos_batem_com_a_referencia() {
     assert!(Fn::de_bytes_reduzindo(&n).e_zero());
     assert_eq!(Fn::de_bytes_reduzindo(&n_mais_1), Fn::UM);
     assert!(Fn::de_bytes(&[0u8; 32]).unwrap().e_zero());
-    assert!(SecretKey::from_slice(&[0u8; 32]).is_err());
+    assert!(SecretKey::from_secret_bytes([0u8; 32]).is_err());
 
     let p = bytes32_hex(P_HEX);
     let mut p_menos_1 = p;
@@ -376,7 +373,6 @@ fn escalares_e_pontos_batem_com_a_referencia() {
 /// s < n) têm de dar o mesmo veredito da referência, inclusive rejeições.
 #[test]
 fn schnorr_verificar_bordas_batem_com_a_referencia() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0xb0da_1234_5678_9abc);
     let n = bytes32_hex(N_HEX);
     let p = bytes32_hex(P_HEX);
@@ -391,14 +387,12 @@ fn schnorr_verificar_bordas_batem_com_a_referencia() {
         let d = sorteio.escalar();
         let msg = sorteio.bytes32();
         let aux = sorteio.bytes32();
-        let sk = SecretKey::from_slice(&d.bytes()).unwrap();
-        let par = Keypair::from_secret_key(&secp, &sk);
+        let sk = SecretKey::from_secret_bytes(d.bytes()).unwrap();
+        let par = Keypair::from_secret_key(&sk);
         let (x_only, _) = par.x_only_public_key();
-        let x = x_only.serialize();
-        let mensagem = Message::from_digest(msg);
-        let base_sig = secp.sign_schnorr_with_aux_rand(&mensagem, &par, &aux);
-        let mut base = [0u8; 64];
-        base.copy_from_slice(base_sig.as_ref());
+        let x = x_only.to_byte_array();
+        let base_sig = schnorr::sign_with_aux_rand(&msg, &par, &aux);
+        let base = base_sig.to_byte_array();
 
         let mut candidatos = vec![base];
         for r in [zero, n_menos_1, n, p_menos_1, p, max] {
@@ -422,10 +416,8 @@ fn schnorr_verificar_bordas_batem_com_a_referencia() {
         }
         for (indice, sig) in candidatos.iter().enumerate() {
             let nossa = assinatura::schnorr_verificar(&msg, &x, sig);
-            let deles = match schnorr::Signature::from_slice(sig) {
-                Ok(parsed) => secp.verify_schnorr(&parsed, &mensagem, &x_only).is_ok(),
-                Err(_) => false,
-            };
+            let deles =
+                schnorr::verify(&schnorr::Signature::from_byte_array(*sig), &msg, &x_only).is_ok();
             assert_eq!(nossa, deles, "caso {indice}");
         }
     }
@@ -435,23 +427,22 @@ fn schnorr_verificar_bordas_batem_com_a_referencia() {
 
 #[test]
 fn ajuste_de_chave_bate_com_a_referencia() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0x7e57_a0d0_1234_5678);
     for _ in 0..12 {
         let d = sorteio.escalar();
         let t = sorteio.escalar();
-        let sk = SecretKey::from_slice(&d.bytes()).expect("chave");
+        let sk = SecretKey::from_secret_bytes(d.bytes()).expect("chave");
         let tweak = Scalar::from_be_bytes(t.bytes()).expect("tweak");
 
         // Escalar: (d + t) mod n.
         let novo_sk = sk.add_tweak(&tweak).expect("soma de escalar");
         let nosso_d = d.somar(&t);
-        assert_eq!(novo_sk.secret_bytes().to_vec(), nosso_d.bytes().to_vec());
+        assert_eq!(novo_sk.to_secret_bytes().to_vec(), nosso_d.bytes().to_vec());
 
         // Ponto: P + t·G.
-        let pk = PublicKey::from_secret_key(&secp, &sk);
+        let pk = PublicKey::from_secret_key(&sk);
         let nosso_p = Ponto::de_sec1(&pk.serialize()).unwrap().ajustar(&t);
-        let deles = pk.add_exp_tweak(&secp, &tweak).expect("soma de ponto");
+        let deles = pk.add_exp_tweak(&tweak).expect("soma de ponto");
         assert_eq!(
             nosso_p.comprimido().unwrap().to_vec(),
             deles.serialize().to_vec()
@@ -459,20 +450,20 @@ fn ajuste_de_chave_bate_com_a_referencia() {
 
         // x-only com y par, como o BIP341 faz.
         let (x_only, _) = pk.x_only_public_key();
-        let nosso_tweak = x_only.add_tweak(&secp, &tweak).expect("x-only");
-        let nosso_par = meu_x_only_tweak(x_only.serialize(), &t);
+        let nosso_tweak = x_only.add_tweak(&tweak).expect("x-only");
+        let nosso_par = meu_x_only_tweak(x_only.to_byte_array(), &t);
         assert_eq!(
             nosso_par.to_vec(),
-            nosso_tweak.0.serialize().to_vec(),
+            nosso_tweak.0.to_byte_array().to_vec(),
             "x-only ajustado"
         );
         // Partindo de x-only (y par), como o BIP341 faz. Note que `nosso_p` já
         // está ajustado: o x que serve é o da chave, não o do resultado.
-        let x = x_only.serialize();
+        let x = x_only.to_byte_array();
         let a_partir_de_x = meu_x_only_tweak(x, &t);
         assert_eq!(
             a_partir_de_x.to_vec(),
-            nosso_tweak.0.serialize().to_vec(),
+            nosso_tweak.0.to_byte_array().to_vec(),
             "x-only ajustado a partir do x"
         );
         let par_a_partir_de_x = Ponto::de_x_apenas(&x)
@@ -483,7 +474,7 @@ fn ajuste_de_chave_bate_com_a_referencia() {
             .1;
         assert_eq!(
             par_a_partir_de_x.e_impar(),
-            nosso_tweak.1 == bitcoin::secp256k1::Parity::Odd,
+            nosso_tweak.1 == secp256k1::Parity::Odd,
             "paridade do ajuste x-only"
         );
     }
@@ -525,21 +516,20 @@ fn recusa_os_mesmos_pontos_que_a_referencia() {
     assert!(Ponto::de_sec1(&com_prefixo_errado).is_none());
 
     // Escalar zero e escalar n são recusados como chave.
-    assert!(SecretKey::from_slice(&[0u8; 32]).is_err());
+    assert!(SecretKey::from_secret_bytes([0u8; 32]).is_err());
     assert!(Fn::de_bytes(&[0u8; 32]).unwrap().e_zero());
 }
 
 #[test]
 fn ecdsa_da_referencia_verifica_aqui() {
     // Assinatura produzida só pela referência, verificada só por nós.
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0xc0ff_ee00_1122_3344);
     for _ in 0..12 {
         let d = sorteio.escalar();
         let msg = sorteio.bytes32();
-        let sk = SecretKey::from_slice(&d.bytes()).unwrap();
-        let pk = PublicKey::from_secret_key(&secp, &sk);
-        let sig = secp.sign_ecdsa(&Message::from_digest(msg), &sk);
+        let sk = SecretKey::from_secret_bytes(d.bytes()).unwrap();
+        let pk = PublicKey::from_secret_key(&sk);
+        let sig = ecdsa::sign(Message::from_digest(msg), &sk);
 
         let deles = assinatura::der_decodificar(&sig.serialize_der()).expect("DER da referência");
         let ponto = Ponto::de_sec1(&pk.serialize()).unwrap();
@@ -555,23 +545,21 @@ fn ecdsa_da_referencia_verifica_aqui() {
 
 #[test]
 fn schnorr_da_referencia_verifica_aqui() {
-    let secp = Secp256k1::new();
     let mut sorteio = Sorteio::novo(0x50cc_fe12_3456_789b);
     for _ in 0..12 {
         let d = sorteio.escalar();
         let msg = sorteio.bytes32();
         let aux = sorteio.bytes32();
-        let sk = SecretKey::from_slice(&d.bytes()).unwrap();
-        let par = Keypair::from_secret_key(&secp, &sk);
-        let sig = secp.sign_schnorr_with_aux_rand(&Message::from_digest(msg), &par, &aux);
-        let mut sig_bytes = [0u8; 64];
-        sig_bytes.copy_from_slice(sig.as_ref());
+        let sk = SecretKey::from_secret_bytes(d.bytes()).unwrap();
+        let par = Keypair::from_secret_key(&sk);
+        let sig = schnorr::sign_with_aux_rand(&msg, &par, &aux);
+        let sig_bytes = sig.to_byte_array();
         let (x_only, _) = par.x_only_public_key();
         assert!(assinatura::schnorr_verificar(
             &msg,
-            &x_only.serialize(),
+            &x_only.to_byte_array(),
             &sig_bytes
         ));
-        let _ = schnorr::Signature::from_slice(&sig_bytes);
+        assert!(schnorr::verify(&sig, &msg, &x_only).is_ok());
     }
 }
