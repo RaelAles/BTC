@@ -238,17 +238,23 @@ pub fn fechamento_24(primeiras: &[&str], idioma: Idioma) -> Option<Vec<&'static 
             bits.push(((posicao >> i) & 1) as u8);
         }
     }
+    /* Os 253 bits das 23 primeiras palavras ocupam a entropia quase toda;
+    cada sufixo completa os 3 bits restantes e o SHA-256 fornece o checksum
+    de 8 bits. O índice da 24ª palavra é o grupo de 11 bits
+    `(sufixo << 8) | checksum`. */
+    let mut base = [0u8; 32];
+    for (i, bit) in bits.iter().enumerate() {
+        if *bit == 1 {
+            base[i / 8] |= 0x80 >> (i % 8);
+        }
+    }
     let mut saida = Vec::with_capacity(8);
     for sufixo in 0u16..8 {
-        let mut entropia = [0u8; 32];
-        for (i, bit) in bits.iter().enumerate() {
-            if *bit == 1 {
-                entropia[i / 8] |= 0x80 >> (i % 8);
-            }
-        }
+        let mut entropia = base;
         for i in 0..3 {
-            if (sufixo >> (2 - i)) & 1 == 1 {
-                let pos = 253 + i;
+            let pos = 253 + i;
+            let bit = (sufixo >> (2 - i)) & 1;
+            if bit == 1 {
                 entropia[pos / 8] |= 0x80 >> (pos % 8);
             }
         }
@@ -366,19 +372,27 @@ mod testes {
     #[test]
     fn fechamento_24_devolve_as_oito_palavras_validas() {
         for idioma in IDIOMAS {
-            let entropia = [0x7fu8; 32];
-            let frase = entropia_para_frase(&entropia, idioma).expect("frase");
-            let palavras: Vec<&str> = frase.split_whitespace().collect();
-            let validas = fechamento_24(&palavras[..23], idioma).expect("fechamento");
-            assert_eq!(validas.len(), 8);
-            assert!(validas.contains(&palavras[23]), "{}", idioma.nome());
-            let mut distintas = validas.clone();
-            distintas.sort_unstable();
-            distintas.dedup();
-            assert_eq!(distintas.len(), 8, "distintas em {}", idioma.nome());
-            for ultima in &validas {
-                let completa = format!("{} {ultima}", palavras[..23].join(" "));
-                assert!(validar(&completa, idioma), "{}: {ultima}", idioma.nome());
+            for entropia in [[0x7fu8; 32], [0x00; 32], [0x5a; 32]] {
+                let frase = entropia_para_frase(&entropia, idioma).expect("frase");
+                let palavras: Vec<&str> = frase.split_whitespace().collect();
+                let validas = fechamento_24(&palavras[..23], idioma).expect("fechamento");
+                assert_eq!(validas.len(), 8);
+                assert!(validas.contains(&palavras[23]), "{}", idioma.nome());
+                let mut distintas = validas.clone();
+                distintas.sort_unstable();
+                distintas.dedup();
+                assert_eq!(distintas.len(), 8, "distintas em {}", idioma.nome());
+                for (sufixo, ultima) in validas.iter().enumerate() {
+                    let posicao = idioma.posicao(ultima).expect("palavra da lista");
+                    assert_eq!(
+                        posicao >> 8,
+                        sufixo as u16,
+                        "ordem dos índices em {}",
+                        idioma.nome()
+                    );
+                    let completa = format!("{} {ultima}", palavras[..23].join(" "));
+                    assert!(validar(&completa, idioma), "{}: {ultima}", idioma.nome());
+                }
             }
         }
         let mut fora = vec!["abandon"; 23];

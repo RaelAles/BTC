@@ -2458,6 +2458,93 @@ fn a_24a_palavra_avisa_quando_as_23_primeiras_faltam() {
 }
 
 #[test]
+fn a_24a_palavra_avisa_quando_as_23_nao_fecham_numa_lista() {
+    let mut app = App::novo();
+    app.abrir_importacao();
+    {
+        let imp = app.importacao.as_mut().expect("aberta");
+        for p in imp.palavras.iter_mut().take(22) {
+            *p = "abandon".to_string();
+        }
+        imp.palavras[22] = "abacate".to_string();
+        imp.campo = CampoImportacao::Palavra(23);
+        imp.atualizar_sugestoes();
+    }
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(
+        corpo.contains("[ as 23 não fecham numa lista ]"),
+        "aviso próprio para listas misturadas: {corpo}"
+    );
+    assert!(
+        !corpo.contains("[ complete as 23 primeiras palavras ]"),
+        "não pede para completar o que já está completo: {corpo}"
+    );
+}
+
+#[test]
+fn o_recado_longo_ocupa_duas_linhas_em_vez_de_truncar() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("recado-longo");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+    app.abrir_psbt(&arquivo).expect("análise");
+    let inicio = "falha ao assinar o psbt com a chave da sessão; ";
+    let fim = "detalhe-final-987654";
+    app.aviso = Some(format!("{}{fim}", inicio.repeat(2)));
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains("[ erro ]"), "marcador do recado: {corpo}");
+    assert!(
+        corpo.contains(fim),
+        "o fim da mensagem longa não some em duas linhas: {corpo}"
+    );
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn a_revisao_nao_desenha_acoes_fora_da_area_em_janela_baixa() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("revisao-baixa");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+    app.abrir_psbt(&arquivo).expect("análise");
+
+    for (largura, altura) in [(ui::MINIMO.0, ui::MINIMO.1), (40, 12)] {
+        let (terminal, mapa) = desenhar_em(&app, largura, altura);
+        let tela = texto(&terminal, Rect::new(0, 0, largura, altura));
+        /* A régua `=` do título fica intacta: nenhum botão a sobrescreve. */
+        let regua = texto(
+            &terminal,
+            Rect::new(
+                ui::LARGURA_MENU + ui::RESPIRO_H,
+                3,
+                largura - ui::LARGURA_MENU - 2 * ui::RESPIRO_H,
+                1,
+            ),
+        );
+        assert!(
+            regua.chars().all(|c| c == '='),
+            "régua do título intacta em {largura}x{altura}: {tela}"
+        );
+        /* Nenhuma ação da revisão escapa da área (topo do corpo em y=5). */
+        for (acao, r) in &mapa.acoes {
+            if matches!(acao, Acao::AssinarPsbt | Acao::CancelarAnalise) {
+                assert!(
+                    r.y >= 5 && r.y + r.height <= altura - 4,
+                    "{acao:?} fora da área em {largura}x{altura}: {tela}"
+                );
+            }
+        }
+    }
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
 fn o_painel_de_sugestoes_aparece_sem_nada_digitado() {
     let mut app = App::novo();
     app.abrir_importacao();
