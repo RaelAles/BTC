@@ -451,7 +451,14 @@ impl Fn {
         if self == &Fn::ZERO {
             return None;
         }
-        Some(Fn(potencia(&self.0, &EXP_N_MENOS_2, &N, N0_N)))
+        Some(self.inverter_nao_zero())
+    }
+
+    /// Inversão sem o teste de zero, para quem já confirmou que o escalar é
+    /// não nulo (o nonce do ECDSA, por exemplo). Evita um ramo sobre o
+    /// segredo no caminho quente, como `scalar_inverse` da libsecp256k1.
+    pub fn inverter_nao_zero(&self) -> Fn {
+        Fn(potencia(&self.0, &EXP_N_MENOS_2, &N, N0_N))
     }
 
     pub fn e_zero(&self) -> bool {
@@ -461,14 +468,16 @@ impl Fn {
     /// Devolve o representante baixo (s ≤ (n−1)/2), por seleção sem ramo: a
     /// assinatura ECDSA do Bitcoin sempre entrega o `s` baixo.
     pub fn normalizar_baixo(&self) -> Fn {
-        let negativo = self.negar();
+        let mut negativo = self.negar();
         let m = mascara(self.e_alto());
-        Fn([
+        let escolhido = Fn([
             (negativo.0[0] & m) | (self.0[0] & !m),
             (negativo.0[1] & m) | (self.0[1] & !m),
             (negativo.0[2] & m) | (self.0[2] & !m),
             (negativo.0[3] & m) | (self.0[3] & !m),
-        ])
+        ]);
+        negativo.zerar();
+        escolhido
     }
 
     /// `true` se o valor canônico está na metade de cima: s > (n − 1)/2.
@@ -612,6 +621,9 @@ mod testes {
 
     #[test]
     fn negacao_condicional_e_cmov() {
+        let mut f = Fp::de_u64(7);
+        f.zerar();
+        assert!(f.e_zero());
         let a = Fn::de_u64(7);
         assert_eq!(a.negar_condicional(false), a);
         assert_eq!(a.negar_condicional(true), a.negar());
