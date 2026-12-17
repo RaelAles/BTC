@@ -48,7 +48,7 @@ def main():
     print("//! Listas oficiais do BIP39 — ARQUIVO GERADO, não edite à mão.")
     print("//!")
     print("//! Fonte: https://github.com/bitcoin/bips/tree/master/bip-0039")
-    print("//! Gerador: tui-cli/tools/gerar-bip39.py")
+    print("//! Gerador: cofre-btc/tools/gerar-bip39.py")
     print("//! sha256 de cada arquivo (conferido em tests/bip39_bip32_endereco.rs):")
     hashes = []
     for _, nome in IDIOMAS:

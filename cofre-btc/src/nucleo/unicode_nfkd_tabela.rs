@@ -2,7 +2,7 @@
 //!
 //! Fonte: UnicodeData.txt oficial, Unicode 15.1.0.
 //! sha256 do UnicodeData.txt: 2fc713e6a31a87c4850a37fe2caffa4218180fadb5de86b43a143ddb4581fb86
-//! Gerador: tui-cli/tools/gerar-nfkd.py
+//! Gerador: cofre-btc/tools/gerar-nfkd.py
 //!
 //! As decomposições já vêm expandidas (recursivas), então a tabela é
 //! consultada uma vez por code point. Hangul é algorítmico e não está
