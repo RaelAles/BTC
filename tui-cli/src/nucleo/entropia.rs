@@ -101,7 +101,7 @@ fn preencher_urandom(destino: &mut [u8]) {
     }
 }
 
-/// 256 bits vindos de um texto de 0/1 (a moeda do TUI ou `--entropia`).
+/// 256 bits vindos de um texto de 0/1 (a moeda do TUI ou uma chamada direta).
 /// Aceita só `0` e `1`, exige exatamente 256. Não há cópia intermediária do
 /// texto: os bits vão direto para o `Segredo`.
 pub fn de_bits(texto: &str) -> Result<Segredo<[u8; 32]>, String> {

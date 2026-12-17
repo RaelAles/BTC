@@ -1,15 +1,20 @@
 # tui-cli — assinador offline em terminal
 
-Status: **fases 3, 4 e 5 implementadas, com o binário sem dependência
-externa.** Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras
-(lista deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA
-(RFC 6979) / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário,
-sobre código escrito no próprio crate: `[dependencies]` está vazio e o CI
-recusa qualquer coisa que apareça ali.
+Status: **assinador exclusivamente TUI, sem CLI e sem dependência externa.**
+Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
+deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA (RFC 6979)
+/ Schnorr (BIP 340, com `aux` novo por entrada) estão no binário, sobre código
+escrito no próprio crate: `[dependencies]` está vazio e o CI recusa qualquer
+coisa que apareça ali. O binário não aceita subcomandos nem argumentos: abre
+direto o menu, e a única entrada de dados é o teclado/mouse do terminal.
+
 A paridade do PSBT com o núcleo do Cofre é conferida byte a byte em
-`tests/psbt.rs`; a conferência no Bitcoin Core e a transmissão em regtest
-continuam pendentes (ver “Contrato de verificação”). O binário não participa
-de nenhum caminho de publicação.
+`tests/psbt.rs`; a assinatura cruzada no Bitcoin Core em regtest tem harness
+em `tests/psbt_core_regtest.rs` (roda quando `bitcoind`/`bitcoin-cli` estão no
+PATH; sem eles, o teste avisa e é pulado). A conferência no Core ainda não foi
+executada nesta máquina, e o critério de release reprodutível está em
+`tools/build-repro.sh`. O binário não participa de nenhum caminho de
+publicação.
 
 ## Menu
 
@@ -269,8 +274,9 @@ bytes, o mesmo txid e o mesmo vsize. As recusas (taxa zero, dois destinos
 externos, P2WSH, script não padronizado, origem ausente, `non_witness_utxo`
 ausente, time lock, `witness_script`, SIGHASH diferente de `SIGHASH_DEFAULT`
 no Taproot e de `SIGHASH_ALL` fora dele, prevout que não fecha com o txid,
-`witness_utxo` e `non_witness_utxo` divergentes e PSBT já assinado) também são
-as do Cofre. O arquivo é versionado; para refazê-lo quando o Cofre mudar:
+`witness_utxo` e `non_witness_utxo` divergentes, PSBT já assinado, outpoint
+repetido e assinatura parcial existente) também são verificadas. O arquivo é
+versionado; para refazê-lo quando o Cofre mudar:
 
 ```bash
 node tui-cli/tests/gerar-psbt-vectors.mjs
@@ -280,57 +286,53 @@ Antes de qualquer build de release:
 
 ```bash
 cd tui-cli
-cargo test --locked          # 100 testes: vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
-cargo run --locked           # abre na tela gerar / restaurar / sobre / sair
+cargo test --locked          # vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
+cargo build --release --locked --offline
+cargo run --locked           # TUI: abre na tela gerar / restaurar / sobre / sair
 ```
 
-Para ver a derivação de uma frase (a frase vem da entrada padrão; nada de
-segredo em `argv`, que ficaria no histórico do shell):
+Não existe mais subcomando de linha de comando: a derivação, a geração, a
+revisão e a assinatura só acontecem pela TUI. Para a assinatura cruzada no
+Bitcoin Core (regtest, sem rede), se `bitcoind` e `bitcoin-cli` estiverem
+instalados:
 
 ```bash
-printf 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about\n\n' \
-  | cargo run --locked --quiet -- derivar
+cargo test --locked --test psbt_core_regtest -- --nocapture
 ```
 
-Outros comandos:
+O teste sobe o Core, deriva os endereços das quatro contas por descritor,
+financia cada uma, assina um PSBT com o núcleo do TUI e exige que
+`sendrawtransaction` aceite a transação com o mesmo txid. Sem o Core no PATH
+ele apenas imprime um aviso e é pulado.
+
+Para conferir o build reprodutível (duas cópias do checkout em caminhos
+diferentes, mesmo `Cargo.lock` e mesmo toolchain):
 
 ```bash
-cargo run --locked --quiet -- gerar                    # 256 bits do CSPRNG do sistema
-cargo run --locked --quiet -- gerar --idioma portuguese
-COFRE_PASSPHRASE='<passphrase>' cargo run --locked --quiet -- gerar --hex <64 hex> --json
-cargo run --locked --quiet -- ajuda
-```
-
-A passphrase do `gerar` vem de `COFRE_PASSPHRASE`, não de `argv`: o que
-passa por argumento fica visível em `ps` e no histórico do shell. O
-`--passphrase` continua aceito para o teste de paridade (`npm run check:tui`),
-que roda o binário sem terminal.
-
-E a conferência cruzada da derivação e dos endereços (a revisão e a assinatura
-do PSBT são conferidas por `tests/psbt.rs`, com os vetores do Cofre):
-
-```bash
-cd ..
-cargo build --release --locked --manifest-path tui-cli/Cargo.toml
-npm run check:tui            # TUI x Cofre x núcleo embutido, byte a byte
+tools/verificar-build-repro.sh
+tools/build-repro.sh build   # grava build/cofre-tui e build/cofre-tui.sha256
 ```
 
 ## Por que um TUI, se o `cofre-btc.html` já assina
 
-Não por "oficialidade". A única biblioteca de Bitcoin que merece esse nome é o
-`libsecp256k1` (C, do Bitcoin Core), e é ele que um binário nativo consegue
-ligar. O ganho real sobre o Cofre é:
+Não por "oficialidade". O TUI existe para ter uma superfície menor que o
+navegador e para não carregar código de terceiro: o binário só usa `std` e
+`extern "C"` do Linux (`termios`, `poll`, `getrandom`, `prctl`, `setrlimit`).
 
 | Risco | `cofre-btc.html` | TUI nativo |
 | --- | --- | --- |
-| Curva sem tempo constante | `BigInt` em JS (documentado em `SECURITY.md`) | `libsecp256k1` |
-| Segredo em memória | `BigInt`/string, o coletor copia e não dá para zerar | `zeroize` sobre tipos próprios |
-| Superfície de entrada | HTML/CSS/fonte + motor do browser | terminal |
-| Instalação | arquivo único, hash conferível | build reprodutível |
+| Curva sem tempo constante | `BigInt` em JS (documentado em `SECURITY.md`) | curva própria em Rust, com seleção por máscara; conferida contra `libsecp256k1` nos testes |
+| Segredo em memória | `BigInt`/string, o coletor copia e não dá para zerar | `Segredo` com escrita volátil e zerização dos buffers principais; `Importacao`, `Derivada` e `Xpriv` também |
+| Processo | motor do browser | `PR_SET_DUMPABLE=0` e `RLIMIT_CORE=0`; sem subcomandos nem argv de segredo |
+| Dependências de runtime | nenhuma (um HTML) | nenhum crate de terceiro; `libc` do sistema e toolchain Rust |
+| Instalação | arquivo único, hash conferível | build reprodutível em `tools/verificar-build-repro.sh` |
 
-O preço, e ele é real: um TUI importa código de terceiro (crates) e passa a
-depender de um toolchain. O Cofre não importa nada. Por isso o TUI **não
-substitui** o Cofre: os dois ficam, e precisam concordar.
+O preço, e ele é real: a criptografia da curva, do hash e do BIP32 é escrita
+no próprio crate, então precisa de auditoria independente; e um binário
+compilado não é auditável no editor. Os testes diferenciais contra
+`libsecp256k1`/`bitcoin` e os vetores oficiais são o portão, não uma prova de
+ausência de bugs. O Cofre continua sendo a implementação de referência em
+JavaScript para a paridade dos PSBTs; os dois precisam concordar.
 
 ## Escopo
 
@@ -394,31 +396,37 @@ O TUI só é publicável quando passar, no mesmo commit:
 
 1. ✅ `cargo test --locked` — os mesmos vetores dos BIPs 39/49/84/86 contra o
    binário: conta, endereço de recebimento, troco, `internal_key`,
-   `output_key` e `scriptPubKey`;
-2. ⏳ `npm run check:core` — `deriveaddresses` do Bitcoin Core contra o binário,
-   quatro contas, ramos 0 e 1;
-3. ✅ paridade com o Cofre em duas camadas: `npm run check:tui` (derivação e
-   endereços) e `tests/psbt.rs` (análise e assinatura byte a byte, com os
-   vetores gerados pelo núcleo do Cofre; o `aux` do Schnorr entra fixo, zeros,
-   na comparação);
-4. ⏳ assinatura cruzada: PSBT assinado pelo TUI tem de verificar no Core
-   (`testmempoolaccept` em regtest, com o witness/scriptSig conferido) e o
-   resultado tem de ser idêntico ao do Cofre para o mesmo PSBT — exceto o
-   `aux` do Schnorr, que é aleatório por desenho;
-5. ⏳ build reprodutível: mesmo `Cargo.lock` + mesmo toolchain ⇒ mesmo sha256,
-   com o hash publicado junto do release.
+   `output_key` e `scriptPubKey`, além da comparação das quatro contas contra
+   o crate de referência;
+2. 🔶 `tests/psbt_core_regtest.rs` deriva os endereços das quatro contas pelo
+   Bitcoin Core (`deriveaddresses`) e confere os scripts; o teste só roda numa
+   máquina com `bitcoind`/`bitcoin-cli` — nesta máquina ele foi pulado;
+3. ✅ paridade com o Cofre nos vetores versionados: `tests/psbt.rs` compara
+   análise e assinatura byte a byte (com o `aux` do Schnorr fixo, zeros) e
+   `tests/vetores.rs` confere os vetores oficiais contra o crate de referência;
+4. 🔶 assinatura cruzada em regtest: o harness `tests/psbt_core_regtest.rs`
+   assina PSBTs das quatro contas e exige `sendrawtransaction` aceito pelo
+   Core; pendente de execução numa máquina com o Core instalado;
+5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
+   commit em dois caminhos diferentes e compara o binário e o sha256;
+   `tools/build-repro.sh` gera `cofre-tui.sha256`, a publicar junto do
+   release. Falta o ato de publicação no release.
 
-Enquanto 2 e 4 não passarem, o binário é experimental e não deve ser usado com
-fundos reais.
+Enquanto 2 e 4 não forem executados numa máquina com o Bitcoin Core, o binário
+é experimental e não deve ser usado com fundos reais.
 
 ## Modelo de ameaças (resumo)
 
 Igual ao do Cofre no que importa: máquina isolada, aba/terminal aberto só para a
 operação, sem rede. O que muda:
 
-- o TUI roda como processo de usuário num SO de uso geral: keylogger, rootkit,
-  swap e core dump veem o segredo. Mitigação: máquina dedicada, sem swap,
-  `mlock`, e o alerta explícito na tela inicial;
+- o TUI roda como processo de usuário num SO de uso geral: keylogger, rootkit
+  e swap veem o segredo; core dump e ptrace são desligados por
+  `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). `mlock` não é
+  global de propósito (travar toda a memória faria uma alocação grande do TUI
+  falhar); a mitigação principal é Tails sem swap + máquina dedicada;
+  cópias temporárias menores ainda podem existir em buffers do alocador, e a
+  frase/chaves ficam visíveis na tela e no buffer do terminal;
 - binário compilado não é auditável no editor. Mitigação: build reprodutível e
   hash publicado — ou o TUI é pior que o Cofre, não melhor;
 - terminal é superfície: sequência de escape, colagem, histórico de shell. O
@@ -434,8 +442,9 @@ operação, sem rede. O que muda:
 1. ~~**Esqueleto**~~: diretório, plano, `Cargo.toml`, `main.rs` que só dizia que
    não estava pronto.
 2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas; critérios 1 e
-   3 verdes (`cargo test --locked` e `npm run check:tui`). Hoje o núcleo é
-   escrito no crate; o `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
+   3 verdes (`cargo test --locked`, com os vetores oficiais e o diferencial
+   contra `bitcoin`/`bip39`). Hoje o núcleo é escrito no crate; o
+   `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
    clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
@@ -444,9 +453,12 @@ operação, sem rede. O que muda:
    `analyzePsbt`, com `tests/psbt.rs` comparando com os vetores do Cofre.
 4. ✅ **Assinatura**: ECDSA RFC 6979 e BIP 340 com `aux` novo por entrada,
    finalização, txid/vsize reais e o arquivo `assinado-` gravado ao lado do
-   original; paridade byte a byte com o Cofre. A assinatura cruzada no Core
-   (critério 4) continua pendente.
-5. **TUI e release**: decisões de release, build reprodutível, hash publicado.
+   original; paridade byte a byte com o Cofre. O harness de assinatura cruzada
+   no Core existe (`tests/psbt_core_regtest.rs`), mas ainda precisa ser rodado
+   numa máquina com `bitcoind`/`bitcoin-cli` para fechar o critério 4.
+5. 🔶 **TUI e release**: TUI exclusiva, sem CLI; build reprodutível em
+   `tools/verificar-build-repro.sh`; falta publicar o hash junto do release e
+   rodar os testes que dependem do Bitcoin Core.
 
 Cada fase é um commit que deixa o repositório consistente: `npm test` verde e
 nenhum artefato pela metade.

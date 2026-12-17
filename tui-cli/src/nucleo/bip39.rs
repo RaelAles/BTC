@@ -13,7 +13,7 @@
 use super::bip39_tabela::*;
 use super::hash::{pbkdf2_hmac_sha512, sha256};
 use super::nfkd::nfkd;
-use super::segredo::{Segredo, Zeravel};
+use super::segredo::{sobrescrever, Segredo, Zeravel};
 
 /// As dez listas oficiais do BIP39.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,7 +162,7 @@ pub fn entropia_para_frase(entropia: &[u8], idioma: Idioma) -> Option<String> {
     if !(128..=256).contains(&bits) || !bits.is_multiple_of(32) {
         return None;
     }
-    let resumo = sha256(entropia);
+    let mut resumo = sha256(entropia);
 
     // Bit a bit: a entropia inteira e, depois, os primeiros ENT/32 bits do
     // SHA-256 da entropia (o checksum). Cada 11 bits viram uma palavra.
@@ -185,41 +185,54 @@ pub fn entropia_para_frase(entropia: &[u8], idioma: Idioma) -> Option<String> {
         }
         saida.push(palavras[indice]);
     }
-    Some(saida.join(" "))
+    let frase = saida.join(" ");
+    sobrescrever(fluxo.as_mut_slice());
+    resumo.zerar();
+    Some(frase)
 }
 
 /// Frase → entropia. Recusa palavra fora da lista e checksum errado.
 pub fn frase_para_entropia(frase: &str, idioma: Idioma) -> Option<Vec<u8>> {
-    let normalizada = nfkd(frase);
+    let mut normalizada = nfkd(frase);
     let palavras: Vec<&str> = normalizada.split_whitespace().collect();
     if !matches!(palavras.len(), 12 | 15 | 18 | 21 | 24) {
+        normalizada.zerar();
         return None;
     }
     let total_bits = palavras.len() * 11;
     let bits_entropia = total_bits * 32 / 33;
-
     let mut fluxo: Vec<u16> = Vec::with_capacity(total_bits);
-    for palavra in &palavras {
-        let posicao = idioma.posicao(palavra)?;
-        for i in (0..11).rev() {
-            fluxo.push((posicao >> i) & 1);
-        }
-    }
+    let mut resumo = [0u8; 32];
 
-    let mut entropia = vec![0u8; bits_entropia / 8];
-    for (i, bit) in fluxo[..bits_entropia].iter().enumerate() {
-        if *bit == 1 {
-            entropia[i / 8] |= 0x80 >> (i % 8);
+    let resultado = (|| -> Option<Vec<u8>> {
+        for palavra in &palavras {
+            let posicao = idioma.posicao(palavra)?;
+            for i in (0..11).rev() {
+                fluxo.push((posicao >> i) & 1);
+            }
         }
-    }
 
-    let resumo = sha256(&entropia);
-    for (i, bit) in fluxo[bits_entropia..].iter().enumerate() {
-        if *bit != ((resumo[i / 8] >> (7 - (i % 8))) & 1) as u16 {
-            return None;
+        let mut entropia = vec![0u8; bits_entropia / 8];
+        for (i, bit) in fluxo[..bits_entropia].iter().enumerate() {
+            if *bit == 1 {
+                entropia[i / 8] |= 0x80 >> (i % 8);
+            }
         }
-    }
-    Some(entropia)
+
+        resumo = sha256(&entropia);
+        for (i, bit) in fluxo[bits_entropia..].iter().enumerate() {
+            if *bit != ((resumo[i / 8] >> (7 - (i % 8))) & 1) as u16 {
+                entropia.zerar();
+                return None;
+            }
+        }
+        Some(entropia)
+    })();
+
+    sobrescrever(fluxo.as_mut_slice());
+    resumo.zerar();
+    normalizada.zerar();
+    resultado
 }
 
 /// As oito palavras que fecham uma frase de 24 palavras com checksum válido,
@@ -233,7 +246,13 @@ pub fn fechamento_24(primeiras: &[&str], idioma: Idioma) -> Option<Vec<&'static 
     // do topo da 24ª palavra; os 8 bits seguintes são o checksum.
     let mut bits = Vec::with_capacity(23 * 11);
     for palavra in primeiras {
-        let posicao = idioma.posicao(palavra)?;
+        let posicao = match idioma.posicao(palavra) {
+            Some(posicao) => posicao,
+            None => {
+                bits.zerar();
+                return None;
+            }
+        };
         for i in (0..11).rev() {
             bits.push(((posicao >> i) & 1) as u8);
         }
@@ -259,9 +278,12 @@ pub fn fechamento_24(primeiras: &[&str], idioma: Idioma) -> Option<Vec<&'static 
             }
         }
         let checksum = sha256(&entropia)[0];
+        entropia.zerar();
         let indice = (sufixo << 8) | u16::from(checksum);
         saida.push(idioma.palavras()[indice as usize]);
     }
+    base.zerar();
+    bits.zerar();
     Some(saida)
 }
 
@@ -277,28 +299,29 @@ pub fn validar(frase: &str, idioma: Idioma) -> bool {
 /// depois a lista em que todas as palavras existem (para a mensagem de erro de
 /// checksum) e, por fim, a que contém a primeira palavra.
 pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
-    let normalizada = nfkd(frase);
+    let mut normalizada = nfkd(frase);
     let palavras: Vec<&str> = normalizada.split_whitespace().collect();
-    if palavras.is_empty() {
-        return None;
-    }
-    if let Some(idioma) = IDIOMAS
+    let resultado = if palavras.is_empty() {
+        None
+    } else if let Some(idioma) = IDIOMAS
         .into_iter()
         .find(|idioma| frase_para_entropia(&normalizada, *idioma).is_some())
     {
-        return Some(idioma);
-    }
-    if let Some(idioma) = IDIOMAS.into_iter().find(|idioma| {
+        Some(idioma)
+    } else if let Some(idioma) = IDIOMAS.into_iter().find(|idioma| {
         palavras
             .iter()
             .all(|palavra| idioma.posicao(palavra).is_some())
     }) {
-        return Some(idioma);
-    }
-    let primeira = palavras[0];
-    IDIOMAS
-        .into_iter()
-        .find(|idioma| idioma.posicao(primeira).is_some())
+        Some(idioma)
+    } else {
+        let primeira = palavras[0];
+        IDIOMAS
+            .into_iter()
+            .find(|idioma| idioma.posicao(primeira).is_some())
+    };
+    normalizada.zerar();
+    resultado
 }
 
 /// Frase + passphrase → seed de 64 bytes (PBKDF2-HMAC-SHA512, 2048 voltas).
@@ -454,8 +477,8 @@ mod testes {
             e[0] = 0x05;
             e
         };
-        let frase = entropia_para_frase(&entropia, Idioma::ChineseTraditional)
-            .expect("frase tradicional");
+        let frase =
+            entropia_para_frase(&entropia, Idioma::ChineseTraditional).expect("frase tradicional");
         assert!(validar(&frase, Idioma::ChineseTraditional));
         assert_eq!(idioma_da_frase(&frase), Some(Idioma::ChineseTraditional));
     }

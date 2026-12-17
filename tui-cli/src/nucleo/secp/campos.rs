@@ -298,8 +298,15 @@ impl Fp {
 /* --------------------------------------------------------------- corpo Fn */
 
 /// Escalar módulo n, em forma de Montgomery.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Fn([u64; 4]);
+
+/// Nunca imprime o valor do escalar: um segredo não vaza por `{:?}`.
+impl std::fmt::Debug for Fn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("<escalar>")
+    }
+}
 
 impl PartialEq for Fn {
     fn eq(&self, outro: &Self) -> bool {
