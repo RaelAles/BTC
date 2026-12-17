@@ -6,15 +6,13 @@
       arquivo que existe em public/ e leva `integrity` igual ao sha384 dos
       bytes publicados. O SRI é a única coisa que prende o navegador ao
       arquivo do repositório.
-   2. Nenhum `<link>`/`<script>` do index (script, folha, preload, ícone) e
-      nenhum do Cofre aponta para fora do host. O Cofre é standalone e o
-      index não pode voltar a buscar CDN por acidente. Tags de mídia
-      (`img`/`video`/`audio`) não são lidas aqui; hoje nenhuma tem `src`
-      nas páginas publicadas.
+   2. Nenhum `<link>`/`<script>` do index (script, folha, preload, ícone)
+      aponta para fora do host: o index não pode voltar a buscar CDN por
+      acidente. Tags de mídia (`img`/`video`/`audio`) não são lidas aqui;
+      hoje nenhuma tem `src` nas páginas publicadas.
 
-   E mais duas invariantes da postura de rede: a CSP do próprio Cofre (sem
-   `unsafe-eval`/wasm) segue literal, o arquivo não chama API de rede nenhuma
-   e nenhum script publicado executa código dinâmico (eval/new Function).
+   E mais uma invariante: nenhum script publicado executa código dinâmico
+   (eval/new Function).
 
    O teste de "dist em dia com as fontes" continua em
    test/build/assets-build.test.mjs, que precisa de esbuild e não roda no
@@ -88,7 +86,7 @@ function subresources(html) {
 }
 
 /* ---------------- 2. nenhuma tag aponta para fora do host ---------------- */
-for (const arquivo of ['public/index.html', 'public/cofre-btc.html']) {
+for (const arquivo of ['public/index.html']) {
   const html = read(arquivo).toString('utf8');
   for (const item of subresources(html)) {
     assert.ok(!/^[a-z][a-z0-9+.-]*:/i.test(item.url) || item.url.startsWith('data:'),
@@ -98,39 +96,12 @@ for (const arquivo of ['public/index.html', 'public/cofre-btc.html']) {
     if (item.url.startsWith('data:')) continue;
     localFile(item.url, arquivo);
   }
-  /* O Cofre é arquivo único: fora `data:`, nenhum subrecurso. */
-  if (arquivo.endsWith('cofre-btc.html')) {
-    const deRede = subresources(html).filter((item) => !item.url.startsWith('data:'));
-    assert.deepEqual(deRede.map((item) => item.url), [],
-      'o Cofre standalone não carrega subrecurso de rede');
-  }
   console.log('ok   ' + arquivo + ' não busca nada fora do próprio host');
 }
 
-/* -------------- 3. o Cofre não tem como falar com a rede -------------- */
+/* -------- 3. nenhuma execução dinâmica nos scripts publicados ------- */
 {
-  const html = read('public/cofre-btc.html').toString('utf8');
-  /* A CSP do próprio arquivo é a segunda barreira, depois do arquivo não
-     carregar subrecurso: `default-src 'none'` e nada de eval/wasm. Se alguém
-     afrouxar esta linha (por exemplo para encaixar um `.wasm`), o teste cai. */
-  const meta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]*)">/);
-  assert.ok(meta, 'o Cofre declara a CSP no próprio arquivo');
-  assert.equal(meta[1],
-    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; " +
-    "img-src data:; font-src data:; base-uri 'none'; form-action 'none'",
-    'a CSP do Cofre é a de arquivo único, sem eval e sem wasm');
-  const REDE = [/\bfetch\s*\(/, /\bXMLHttpRequest\b/, /\bWebSocket\b/, /\bsendBeacon\b/,
-    /\bimportScripts\b/, /\bnavigator\.serviceWorker\b/, /\bEventSource\b/];
-  for (const api of REDE) {
-    assert.doesNotMatch(html, api, 'o Cofre standalone não chama ' + api);
-  }
-  assert.doesNotMatch(html, /<form\b/i, 'o Cofre não tem formulário que possa postar');
-  console.log('ok   CSP do Cofre intacta e nenhuma API de rede no arquivo');
-}
-
-/* -------- 4. nenhuma execução dinâmica nos scripts publicados ------- */
-{
-  for (const arquivo of ['public/cofre-btc.html', 'public/app.js', 'public/wallet-local.js']) {
+  for (const arquivo of ['public/app.js', 'public/wallet-local.js']) {
     const texto = read(arquivo).toString('utf8');
     /* Sem eval/new Function: código que só existe em runtime não passa por SRI
        nem pela revisão do arquivo, e o index publicado não libera `unsafe-eval`. */

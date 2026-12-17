@@ -1,10 +1,9 @@
-//! PSBT: paridade byte a byte com o Cofre e as recusas do BIP174.
+//! PSBT: paridade byte a byte com os vetores versionados e as recusas do BIP174.
 //!
 //! Os 5 casos de `tests/psbt-vectors.json` trazem o PSBT de entrada e o PSBT
-//! assinado **pelo núcleo embutido em `public/cofre-btc.html`**, com o `aux` do
-//! Schnorr zerado para ser determinístico. O nosso núcleo tem de produzir
-//! exatamente os mesmos bytes — o que só acontece se os campos finais, a ordem
-//! deles e o que é apagado ao finalizar estiverem iguais.
+//! assinado com o `aux` do Schnorr zerado para ser determinístico. O nosso
+//! núcleo tem de produzir exatamente os mesmos bytes — o que só acontece se os
+//! campos finais, a ordem deles e o que é apagado ao finalizar estiverem iguais.
 
 use cofre_tui::nucleo::base64::{decodificar_base64, decodificar_hex};
 use cofre_tui::nucleo::bip32::Xpriv;
@@ -93,10 +92,10 @@ fn de_hex(texto: &str) -> Vec<u8> {
     decodificar_hex(texto).expect("hex")
 }
 
-/* ------------------------------------------------------- paridade com o Cofre */
+/* ------------------------------------------------------- paridade com os vetores */
 
 #[test]
-fn assinatura_bate_byte_a_byte_com_o_cofre() {
+fn assinatura_bate_byte_a_byte_com_os_vetores() {
     let v = vetores();
     let mestre = mestre(&v);
     let impressao = impressao_do_vetor(&v);
@@ -133,7 +132,7 @@ fn assinatura_bate_byte_a_byte_com_o_cofre() {
         assert_eq!(
             psbt.base64(),
             esperado["psbtBase64"].as_str().expect("psbtBase64"),
-            "{nome}: o PSBT assinado não bate com o do Cofre"
+            "{nome}: o PSBT assinado não bate com o do vetor"
         );
         assert_eq!(
             hex(&psbt::transacao_final(&psbt).expect("final").serializar()),
@@ -146,7 +145,7 @@ fn assinatura_bate_byte_a_byte_com_o_cofre() {
             "{nome}: txid"
         );
 
-        // Números que a análise do Cofre publica.
+        // Números que a análise de referência publica.
         let final_tx = psbt::transacao_final(&psbt).unwrap_or_else(|e| panic!("{nome}: {e}"));
         // `analise.vsize` é estimativa para os formatos antigos; o número real
         // é o do PSBT assinado, e o nosso `vsize` tem de ser esse.
@@ -220,7 +219,7 @@ fn chave_canonica(mestre: &Xpriv, impressao: [u8; 4], indice: usize, tipo: Tipo)
 }
 
 #[test]
-fn recusas_do_cofre_que_o_nucleo_tambem_aplica() {
+fn recusas_dos_vetores_que_o_nucleo_tambem_aplica() {
     let v = vetores();
     let mestre = mestre(&v);
     let impressao = impressao_do_vetor(&v);
@@ -267,7 +266,7 @@ fn recusas_do_cofre_que_o_nucleo_tambem_aplica() {
         let resultado = psbt::assinar(&mut psbt, &chaves, |_| Ok([0u8; 32]));
         assert!(
             resultado.is_err(),
-            "{nome}: o núcleo assinou um PSBT que o Cofre recusa (erro esperado: {})",
+            "{nome}: o núcleo assinou um PSBT que o vetor recusa (erro esperado: {})",
             caso["erro"].as_str().unwrap_or("")
         );
         vistas += 1;

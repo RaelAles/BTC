@@ -208,7 +208,7 @@
 
             <div class="rule rule-dots" aria-hidden="true"></div>
 
-            <!-- O PSBT assinado volta do Cofre BTC. Escolher o arquivo
+            <!-- O PSBT assinado volta do TUI. Escolher o arquivo
                  só confere (entradas, saídas, taxa) contra esta carteira;
                  publicar é o clique em confirmar, porque a transmissão não
                  tem volta. -->
@@ -277,7 +277,7 @@
                elegibilidade e pelo sinal BIP125. A filha gasta uma saída da
                transação pendente e devolve o resto para a carteira; a
                substituição mantém as entradas e os destinos e tira a taxa
-               extra do troco. Os PSBTs saem sem assinatura para o Cofre BTC,
+               extra do troco. Os PSBTs saem sem assinatura para o TUI,
                como o do envio. O clique baixa o arquivo assim que ele fica
                pronto; se a ação falhar, a outra elegível é tentada; só as duas
                falhando desabilitam o botão com o motivo. -->
@@ -291,14 +291,14 @@
             <h3><span class="prompt" aria-hidden="true">##</span> o que é esta ferramenta</h3>
             <p>O Monitor BTC é uma carteira de acompanhamento. Você cola a chave pública da sua carteira Bitcoin (<code>xpub</code>, <code>zpub</code> ou <code>ypub</code>) e ele mostra o saldo, os endereços para receber e o histórico de transações. Ele não pede senha, não guarda nada e não tem a chave privada: só lê o que já existe na rede.</p>
             <p>A derivação acontece no navegador: a xpub não é enviada ao servidor; ele recebe só scripthashes, txids e transações.</p>
-            <p>Ele também prepara o envio. Você informa o valor e o destino; a taxa é calculada ao vivo e a ferramenta monta um arquivo de transação (PSBT) para ser assinado em outro programa. Depois de assinado, o arquivo volta para cá e pode ser transmitido. Quem assina é você, no <a class="prose-link" href="https://github.com/RaelAles/BTC/releases/latest/download/cofre-btc.html" download="cofre-btc.html" title="baixar o Cofre BTC (arquivo standalone)" aria-label="baixar o Cofre BTC (arquivo standalone)">Cofre BTC</a>, offline; a chave privada nunca passa por esta tela.</p>
+            <p>Ele também prepara o envio. Você informa o valor e o destino; a taxa é calculada ao vivo e a ferramenta monta um arquivo de transação (PSBT) para ser assinado em outro programa. Depois de assinado, o arquivo volta para cá e pode ser transmitido. Quem assina é você, no <a class="prose-link" href="https://github.com/RaelAles/BTC/tree/main/tui-cli">TUI</a>, offline; a chave privada nunca passa por esta tela.</p>
             <p>Nada fica guardado: a chave, o saldo, os endereços e os arquivos ficam só na memória da aba e somem ao fechar ou recarregar a página; o navegador não guarda nem o tema nem o idioma.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> como usar</h3>
             <p><b>Acompanhar.</b> Na tela “carteira”, cole a chave pública no campo indicado. O saldo e os endereços aparecem sozinhos. Em “receber”, copie o endereço do tipo que o pagador aceita. Em “histórico”, veja as transações agrupadas pelo txid, com o que entrou, o que saiu e a taxa.</p>
-            <p><b>Enviar.</b> Ainda em “carteira”, desça até “enviar”. Digite o valor e o destino; a taxa aparece sozinha e o arquivo é montado na hora. Clique em “baixar”. Assine esse arquivo no Cofre BTC, offline. Depois volte, abra “transmitir”, escolha o arquivo assinado, confira o resumo e clique em “confirmar”.</p>
-            <p><b>Cofre BTC.</b> O assinador é o <a class="prose-link" href="https://github.com/RaelAles/BTC/releases/latest/download/cofre-btc.html" download="cofre-btc.html" title="baixar o Cofre BTC (arquivo standalone)" aria-label="baixar o Cofre BTC (arquivo standalone)">Cofre BTC</a>, um arquivo único que funciona offline, sem servidor e sem internet. Clique no nome para baixar o standalone e abra-o no computador que guarda a chave.</p>
-            <p><b>Acelerar.</b> Se uma transação sua ficar presa no mempool, o histórico oferece a ação <b>acelerar</b>, que escolhe sozinha entre substituir a transação e criar uma filha. O RBF mantém as entradas e os destinos e tira a taxa extra do troco; o CPFP monta um PSBT filho que gasta uma saída sua e devolve o resto para a carteira; o pai não muda. Um recebimento pendente também aceita o CPFP: a filha gasta a saída que chegou para você, e quem pagou não precisa assinar nada. A taxa do pacote exige a taxa de quem pagou, então esse clique pede ao servidor as transações anteriores do pagador — só as que faltam, e só nesse momento; o botão avisa antes. Assine o arquivo no Cofre BTC e importe em “carteira”, no bloco “transmitir”. Se o Cofre mostrar a saída como externa, não assine. Se o caminho escolhido for recusado, o outro é tentado sozinho e o PSBT dele baixa no mesmo clique; só quando os dois caminhos falham o botão fica indisponível com um motivo curto.</p>
+            <p><b>Enviar.</b> Ainda em “carteira”, desça até “enviar”. Digite o valor e o destino; a taxa aparece sozinha e o arquivo é montado na hora. Clique em “baixar”. Assine esse arquivo no TUI, offline. Depois volte, abra “transmitir”, escolha o arquivo assinado, confira o resumo e clique em “confirmar”.</p>
+            <p><b>TUI.</b> O assinador é o <a class="prose-link" href="https://github.com/RaelAles/BTC/tree/main/tui-cli">TUI</a>, um programa de terminal em Rust que funciona offline, sem servidor e sem internet. Compile ou baixe o binário em <code>tui-cli/</code> e rode-o no computador que guarda a chave.</p>
+            <p><b>Acelerar.</b> Se uma transação sua ficar presa no mempool, o histórico oferece a ação <b>acelerar</b>, que escolhe sozinha entre substituir a transação e criar uma filha. O RBF mantém as entradas e os destinos e tira a taxa extra do troco; o CPFP monta um PSBT filho que gasta uma saída sua e devolve o resto para a carteira; o pai não muda. Um recebimento pendente também aceita o CPFP: a filha gasta a saída que chegou para você, e quem pagou não precisa assinar nada. A taxa do pacote exige a taxa de quem pagou, então esse clique pede ao servidor as transações anteriores do pagador — só as que faltam, e só nesse momento; o botão avisa antes. Assine o arquivo no TUI e importe em “carteira”, no bloco “transmitir”. Se o TUI mostrar a saída como externa, não assine. Se o caminho escolhido for recusado, o outro é tentado sozinho e o PSBT dele baixa no mesmo clique; só quando os dois caminhos falham o botão fica indisponível com um motivo curto.</p>
             <p><b>Telas.</b> O menu no alto alterna entre “carteira”, “histórico” e “sobre”.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> apoiar</h3>
@@ -386,8 +386,8 @@
   </main>
 </div>
 
-<script src="/dist/wallet-local.min.js" defer integrity="sha384-AAlX2gNEvIhDkHGXha7/FVpAPBJJTDb0VCeM6zFGG9oCEJnL4YKXdMqGA14tzwsn"></script>
+<script src="/dist/wallet-local.min.js" defer integrity="sha384-E68G3qKldPYBGk+eWv/KgnYiTCNec1RjXTZ1zkuX7wKF7TLLwCMAA7kZBLtafY+/"></script>
 <script src="/dist/qr-local.min.js" defer integrity="sha384-Mz5VhkPz/isy179yj8f1by/Ra3vck65gKkGb/yVpUt3PN8Cim11bGbs4jH1q0scm"></script>
-<script src="/dist/app.min.js" defer integrity="sha384-QP51WuD7QEtHC0P1o16cKvfHEEltQDfy9z8Lnjo4Zvj6o7YDWIV56kPJu3RkejVN"></script>
+<script src="/dist/app.min.js" defer integrity="sha384-leg83uOPa5lrsB0Dh8G2GPRs9Q2Du38hcQ97wzoGAlUQ/IM4Ro6dbuMQjxuu+fz/"></script>
 </body>
 </html>

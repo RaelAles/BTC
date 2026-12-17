@@ -10,8 +10,8 @@ Carteira Bitcoin **watch-only** em Cloudflare Workers. O navegador lê a
 **xpub** da conta (ou `zpub`/`ypub`), deriva os endereços e **scripthashes**
 localmente e consulta históricos/transações pelo Worker, que só faz proxy do
 **Electrum**. O navegador calcula saldo, histórico, UTXOs, PSBT, CPFP e RBF; o
-Worker só transmite a transação assinada que volta do **Cofre BTC**, o
-assinador offline.
+Worker só transmite a transação assinada que volta do **TUI** (`tui-cli/`),
+o assinador offline em terminal.
 
 Nada fica guardado: nem dados da carteira no navegador, nem banco de dados na
 Cloudflare, e a xpub não é enviada ao Worker.
@@ -150,7 +150,7 @@ uma fonte de dados e pode mentir.
 - O navegador escolhe UTXOs confirmados e o próprio troco pendente, calcula a
   vsize, a taxa, o troco e o pó, e escreve o PSBT v0.
 - Toda entrada leva `witness_utxo`, origem BIP32 e a transação anterior inteira
-  (`non_witness_utxo`); o Cofre exige a transação anterior, confere valor,
+  (`non_witness_utxo`); o TUI exige a transação anterior, confere valor,
   script, destino e taxa e recusa a entrada sem ela.
 - O envio sinaliza RBF (`sequence` 0xfffffffd). Para uma transação pendente
   com todas as entradas confirmadas e troco não gasto, o sistema pode escolher
@@ -200,7 +200,7 @@ uma fonte de dados e pode mentir.
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
 - Uma xpub importada é uma conta, e cada tipo de linha deriva os próprios
-  endereços dessa mesma conta. O Cofre assina a entrada cuja chave e script
+  endereços dessa mesma conta. O TUI assina a entrada cuja chave e script
   coincidem com a derivação mesmo quando o formato do endereço difere da
   versão da xpub: é um endereço da conta, não só do tipo nativo dela. Os
   tipos compartilham a chave de cada índice, então gastar uma saída
@@ -209,83 +209,19 @@ uma fonte de dados e pode mentir.
   roubo, só perda de privacidade; o BIP341 recomenda não reutilizar chaves
   em saídas Taproot.
 
-## O Cofre BTC
+## O TUI
 
-O Cofre é um arquivo HTML único, `public/cofre-btc.html`, servido como
-download em `/cofre-btc` (ou `/cofre-btc.html`). Ele funciona offline, no
-navegador, sem servidor. A tela **gerar** registra 256 bits de entropia pelo
-método que você escolher; os dois botões registram `1` e `0` diretamente, e rolar um
-dado é só uma sugestão (1–3 = `0`, 4–6 = `1`). Os bits viram uma frase de 24
-palavras e derivam as quatro contas. Ao completar os 256 bits, o Cofre pede o
-idioma da frase e traz as dez listas oficiais do BIP39 (inglês, japonês,
-coreano, espanhol, chinês simplificado e tradicional, francês, italiano,
-tcheco e português); a lista escolhida é a que codifica a entropia na frase e
-define a seed. A frase japonesa sai com espaço ASCII, que é o que o Cofre
-espera ao reimportar as 24 palavras uma por campo; outras carteiras podem
-exibir o espaço ideográfico (U+3000), que dá a mesma seed.
-A tela **chave** também aceita as 24 palavras digitadas à mão e deduz a
-lista pelas próprias palavras, sem seletor de idioma, para restaurar uma
-frase de qualquer uma das dez listas: cada campo só guarda o que ainda pode
-virar palavra de uma lista compatível com a frase já preenchida, e a lista de
-sugestões mostra todas as palavras que casam com o prefixo, sem teto, com
-rolagem quando não cabe. Enquanto as palavras couberem em mais de uma das dez
-listas, todas continuam valendo; é a checagem do BIP39 que decide a lista
-quando a frase fecha. Enquanto o campo está em edição, a palavra é só prefixo
-e não escolhe a lista; ela passa a contar quando a posição é encerrada
-(Enter, Tab ou saída do campo), que é quando a sugestão e a derivação usam a
-lista da frase. Uma frase com palavras que não pertencem todas à mesma lista
-não fecha a checagem e não gera chave.
-Ao importar um
-PSBT, ele confere a conta, a derivação, a chave pública, o script, as saídas e
-a taxa antes de assinar. Ele recusa o arquivo na importação quando há mais
-de um destino externo, uma saída própria sem origem BIP32 (o troco não pode
-ser identificado) ou uma saída com script não padronizado — inclusive
-quando o PSBT já vem assinado. Sem esses problemas, um PSBT já assinado é só
-exibido. A chave privada nunca passa pelo Monitor. Ele
-exige a transação anterior (`non_witness_utxo`) em todas as entradas; um
-PSBT externo que traga só
-`witness_utxo` é recusado de propósito. Isso ancora o valor ao txid, mas não
-prova que o outpoint existe on-chain. A taxa é calculada a partir dos valores
-do próprio PSBT (entradas menos saídas); taxa zero recusa o arquivo na
-importação, e taxa fora da faixa de 0,1 a 500 sat/vB é aceita com a marca na
-legenda da linha “taxa” do resumo. O Cofre não compara com o `estimatefee`
-nem com uma fonte independente.
+O assinador offline é o TUI em `tui-cli/`: um programa de terminal em Rust, sem
+dependência de terceiro em runtime, que gera ou importa a frase BIP39, deriva as
+quatro contas e lê e assina PSBT v0 montado pelo Monitor. Ele funciona offline,
+sem servidor e sem rede; o binário é exclusivamente TUI, sem subcomandos nem
+argumentos com segredo. As regras de análise, as recusas, o modelo de ameaça e o
+build reprodutível estão em [`tui-cli/README.md`](tui-cli/README.md).
 
-`signPsbt(bytes, hd, auxRand)` aceita 32 bytes fixos ou uma função geradora
-que devolve 32 bytes novos por entrada Taproot; sem `auxRand`, valem 32 bytes
-zerados, e qualquer outro valor é recusado. Com a função, assinar o mesmo
-PSBT Taproot duas vezes gera assinaturas diferentes, todas válidas, enquanto
-o txid de uma transação só-keypath não muda; entradas ECDSA continuam
-determinísticas. A mesma regra é aplicada dentro de `bip340Sign`, exportado
-pelo núcleo.
-
-**Modelo de ameaça.** O Cofre não é uma carteira de hardware: o uso previsto é
-uma máquina isolada ou de confiança, com a aba aberta só durante a operação.
-A aritmética da secp256k1 é escrita sem ramo dependente de valor — a
-multiplicação escalar tem 66 janelas fixas de 4 bits (264 dobras e 66 somas)
-com a janela entrando só por seleção aritmética sobre uma tabela precomputada,
-a adição é a mesma em todos os casos (as exceções saem de uma seleção
-aritmética) e a inversão modular usa expoente público, não o Euclides
-estendido —, mas o runtime não promete tempo constante: `BigInt` gasta tempo
-dependente do valor dentro da engine, o JIT pode reescrever laços e o coletor
-de lixo pode pausar. A análise de um PSBT deriva chaves da chave pública da
-conta (`ckdPub`); a chave privada só é aberta ao assinar, no caminho exato da
-entrada, e é conferida contra a chave pública que a análise já validou contra
-o script. O apagamento é o possível em JavaScript: o Cofre zera os buffers que
-controla e corta as referências, sem prometer sobrescrever tudo.
-
-Antes de abrir, confira o hash publicado: sha256 do arquivo publicado é
-`7478d66d99f2795e853d960f5f198ca6446d92ebbdbd0cc0a2fd20dbfb1dc17e` — rode
-`sha256sum cofre-btc.html` no arquivo baixado; o asset do release tem sempre
-esse nome fixo. A tela “sobre” do Cofre
-pede a mesma conferência. Qualquer edição no Cofre exige atualizar este
-valor; o `npm test` acusa hash vencido.
-
-A tela “chave” tem um campo opcional **passphrase**: ele entra no PBKDF2
-do BIP39 depois das 24 palavras, não muda a frase e muda a seed, as contas e
-os endereços. Editar ou apagar o campo refaz a derivação; vazio, vale a
-passphrase vazia. Quem perder a passphrase perde a carteira que ela
-define.
+A conferência no Bitcoin Core em regtest (`cargo test --locked --test
+psbt_core_regtest -- --nocapture`) foi executada contra o Core 32.1: o Core
+derivou os endereços das quatro contas e aceitou as transações assinadas pelo
+TUI com o mesmo txid.
 
 ## Requisitos
 
@@ -295,7 +231,7 @@ define.
   `electrum.jhoenicke.de:50002`, `e.keff.org:50002`, `fulcrum.grey.pw:51002`
   e `electrum.diynodes.com:50022`. A conexão é aberta em paralelo com todos e
   fica a que responder primeiro.
-- Um navegador moderno para a interface e o Cofre. O Cofre funciona offline.
+- Um navegador moderno para a interface do Monitor. O TUI funciona offline no terminal.
 
 ## Desenvolvimento
 
@@ -308,13 +244,9 @@ npm run check:assets    # confere dist e SRI sem gravar (precisa de esbuild)
 npm run test:build      # roda test/build (é o único teste que precisa de esbuild)
 npm run oracle:vetores  # regrava test/vectors do oráculo (só quando acrescentar caso)
 npm run icons           # gera os ícones da PWA a partir do icon.svg (precisa do Chromium)
-npm run sync:cofre-css  # reinjeta o estilo embutido no Cofre (mantenedor)
 npm run sync:browser-core # gera a derivação local usada pela tela
 ```
 
-O `sync:cofre-css` lê por padrão o `estilo.css` da skill ascii-ui; passe um
-caminho para usar outro arquivo. Ele regrava só o bloco marcado e o hash em
-`public/cofre-btc.html`, e o `npm test` acusa a cópia fora de sincronia.
 O `sync:browser-core` gera `public/wallet-local.js` a partir dos módulos de
 `src/` usados por `scripts/sync-browser-core.mjs`; depois de rodar, rode
 `npm run build` para regerar `public/dist` e o SRI. O `npm run test:build`
@@ -328,11 +260,11 @@ e `createRequire(...)`). O único teste que precisa de esbuild é
 testes vive em `scripts/gen-oracle-vectors.mjs`: ele importa
 `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib`, roda à mão e só grava
 `test/vectors/oracle-core.json`; o `test/core-oracle.test.mjs` confere o
-núcleo do `src/` e o embutido no Cofre contra esse JSON sem importar nada.
+núcleo do `src/` contra esse JSON sem importar nada.
 
 Os vetores oficiais ficam separados: `test/vectors/official-bip.json` guarda
 valores transcritos à mão dos BIPs (BIP39, BIP49, BIP84, BIP86) e
-`test/official-bip.test.mjs` roda as duas cópias do núcleo contra eles sem
+`test/official-bip.test.mjs` roda o núcleo contra eles sem
 oráculo de terceiro no meio — é a especificação contra o código. O que nenhum
 BIP publica (conta BIP44, índice `i`, ramo de troco) é conferido pelo Bitcoin
 Core: `npm run check:core` sobe um `bitcoind` em regtest sem rede, pede os
@@ -343,10 +275,10 @@ O assinador em terminal (`tui-cli/`) tem o mesmo tratamento: `cargo test
 --locked` roda os vetores oficiais e os diferenciais contra os crates de
 referência no núcleo em Rust; não entra no `npm test`. O binário é
 exclusivamente TUI (sem subcomandos nem argumentos de linha de comando), já lê
-e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra o Cofre
-em `tests/psbt.rs`), e tem um harness de assinatura cruzada no Bitcoin Core em
-regtest (`tui-cli/tests/psbt_core_regtest.rs`) que roda quando
-`bitcoind`/`bitcoin-cli` estão no PATH (foi pulado na máquina sem o Core).
+e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra os
+vetores versionados em `tests/psbt.rs`), e tem um harness de assinatura cruzada
+no Bitcoin Core em regtest (`tui-cli/tests/psbt_core_regtest.rs`) que roda quando
+`bitcoind`/`bitcoin-cli` estão no PATH (executado e aprovado contra o Core 32.1).
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 
@@ -356,7 +288,7 @@ node test/dev-server.mjs
 ```
 
 O cenário usa uma carteira de teste bip44 e imprime no terminal a xpub e a
-frase de 24 palavras. A frase serve para assinar os PSBTs no Cofre BTC; é só
+frase de 24 palavras. A frase serve para assinar os PSBTs no TUI; é só
 teste, nunca use para fundos reais. O cenário cobre as ações do histórico:
 RBF, CPFP e nenhuma ação, além de uma filha com entrada ainda pendente e uma
 transação com troco já gasto. O Electrum falso aceita broadcast, remove a
@@ -389,9 +321,8 @@ O CSS de `@font-face` é ligado no `<head>` antes da folha de estilo, como no
 sistema ASCII UI. O `font-display: block` mantém o texto oculto só enquanto o
 woff2 carrega, em vez de pintar a monoespaçada do sistema e trocar o tamanho
 aparente depois; a face regular é pré-carregada, então ela viaja junto da
-folha de estilo, não depois. O `fontes.css` de origem mantém os data URIs (o
-Cofre standalone copia esse texto), mas o CSS publicado só aponta para
-`/fontes/`. As réguas da moldura já chegam desenhadas no `index.html`,
+folha de estilo, não depois. O `fontes.css` de origem mantém os data URIs, mas
+o CSS publicado só aponta para `/fontes/`. As réguas da moldura já chegam desenhadas no `index.html`,
 então o maior texto entra na primeira pintura e não depois do
 `app.min.js`; o `fillFrames()` reescreve o mesmo conteúdo no arranque.
 Mantenha a minificação e o Rocket Loader da Cloudflare desligados: o SRI é
@@ -515,15 +446,15 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   o id enquanto a tela estiver aberta consegue consultar scripthashes/txids e
   assinar/ver notificações, não ler saldo, endereços ou PSBT. Ele é aleatório e
   deixa de existir quando a última tela fecha.
-- O Monitor nunca vê chave privada. O PSBT sai sem assinatura e o Cofre BTC
-  faz a conferência que vale antes de assinar.
+- O Monitor nunca vê chave privada. O PSBT sai sem assinatura e o TUI faz a
+  conferência que vale antes de assinar.
 - O PSBT de envio, o filho de CPFP e a substituição RBF são montados no navegador com as transações
   cruas; o Worker não escolhe moedas nem troco. O Worker ainda fornece as
   transações cruas e a estimativa, e pode omitir dados ou mentir; a soma local
-  é conferida contra o saldo e o Cofre confere o PSBT antes de assinar.
+  é conferida contra o saldo e o TUI confere o PSBT antes de assinar.
 - O resumo da transmissão é calculado no navegador: confere entradas da
   carteira, valores, destinos e taxa, mas quem valida as assinaturas é a rede.
-  A conferência do Cofre antes de assinar é a que importa.
+  A conferência do TUI antes de assinar é a que importa.
 - Toda resposta leva HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP e CORP. O
   `public/_headers` dos estáticos e o `SECURITY_HEADERS` de `src/config.js`
@@ -546,13 +477,10 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   motivo.
 - Cadeia de suprimentos: as páginas publicadas não carregam biblioteca de
   terceiro. O `index.html` só aponta para `/dist/*`, `/fontes/*` e os ícones do
-  próprio host, com SRI; o Cofre é arquivo único e não tem subrecurso de rede
-  em `<link>`/`<script>` (um teste confere as duas coisas). As versões em
-  `devDependencies` são exatas, o `package-lock.json` tem `integrity` de todos
-  os pacotes e o CI instala com `npm ci --ignore-scripts`. O `npm test` não
-  importa pacote, então o job de release do Cofre roda sem executar código de
-  terceiro — ele nem usa npm: confere o sha256 do arquivo do commit contra o
-  dos READMEs em shell puro e publica.
+  próprio host, com SRI (um teste confere). As versões em `devDependencies`
+  são exatas, o `package-lock.json` tem `integrity` de todos os pacotes e o CI
+  instala com `npm ci --ignore-scripts`. O `npm test` não importa pacote, então
+  o CI roda os testes sem executar código de terceiro.
 
 ## Testes
 
@@ -569,33 +497,30 @@ projeto. A produção é coberta por `proxy.test.mjs`, `proxy-watcher.test.mjs`,
 | `electrum.test.mjs` | Protocolo, pipelining, timeouts e erros. |
 | `address-totals.test.mjs` | Confirmado, troco próprio pendente e pagamento de terceiro no mempool. |
 | `coin-selection.test.mjs` | Regra de escolha em carteiras aleatórias. |
-| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente (com a cadeia pendente do pagador), substituição e CPFP em conta Taproot assinadas pelo núcleo embutido do Cofre e recusas. |
+| `rbf.test.mjs` | Substituição com as mesmas entradas, taxa extra tirada do troco, fallback para CPFP, CPFP de recebimento pendente (com a cadeia pendente do pagador), substituição e CPFP em conta Taproot assinadas pelo núcleo e recusas. |
 | `app-boost.test.mjs` | Preferência RBF/CPFP, ordem do fallback e recusas transitórias. |
-| `cofre-ui.test.mjs` | Telas do Cofre, a dedução do idioma da frase, as nove colunas de i18n e o hash do CSS embutido. |
 | `proxy.test.mjs` | Proxy: lote permitido, broadcast, taxas e ausência de rotas de carteira. |
 | `proxy-watcher.test.mjs` | Durable Object novo: só scripthashes, sem carteira. |
 | `browser-core.test.mjs` | `wallet-local.js` em dia e paridade de derivação/PSBT/CPFP com os módulos Node. |
-| `core-oracle.test.mjs` | Núcleo do `src/` e núcleo embutido no Cofre contra `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, endereços, transação, os três sighashes e PSBT). |
-| `official-bip.test.mjs` | As duas cópias do núcleo contra os vetores publicados nos BIPs 39, 49, 84 e 86 (contas, endereços, internal/output key do Taproot), sem oráculo de terceiro no meio. |
+| `core-oracle.test.mjs` | Núcleo do `src/` contra `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, endereços, transação, os três sighashes e PSBT). |
+| `official-bip.test.mjs` | O núcleo contra os vetores publicados nos BIPs 39, 49, 84 e 86 (contas, endereços, internal/output key do Taproot), sem oráculo de terceiro no meio. |
 | `no-third-party.test.mjs` | Nenhum import de npm no caminho do `npm test`, versões travadas e `integrity` no lockfile, oráculo só no gerador. |
-| `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhum `<link>`/`<script>` busca fora do host, a CSP do Cofre segue literal e nenhum script publicado executa código dinâmico. |
+| `sri-integrity.test.mjs` | SRI do `index.html` confere com os bytes de `public/`, nenhum `<link>`/`<script>` busca fora do host e nenhum script publicado executa código dinâmico. |
 | `build/assets-build.test.mjs` | `public/dist` e o SRI do `index.html` em dia com as fontes. Precisa de esbuild; roda em `npm run test:build`. |
 | `hardening.test.mjs` | Tetos do lote, freio de abuso, Origin do WebSocket e configuração do Electrum. |
-| `security-headers.test.mjs` | Cabeçalhos iguais, CSP, SRI dos bundles e o hash do Cofre nos dois READMEs. |
+| `security-headers.test.mjs` | Cabeçalhos iguais, CSP e SRI dos bundles. |
 | `http-surface.test.mjs` | Status 404 em caminho desconhecido e a superfície somente leitura dos estáticos. |
 | `well-known-manifest.test.mjs` | Manifestos ARD/ai-catalog, `rel="ard"` e a rota `.well-known`. |
-| `cofre-core.test.mjs` / `cofre-core-parity.test.mjs` | Núcleo embutido do Cofre e paridade com `src/btc-core.js`. |
 
 ## Estrutura
 
 ```text
 .github/assets/          botões de apoio usados por este README
-.github/workflows/       CI e publicação de releases do Cofre
+.github/workflows/       CI
 public/
   app.js                 cliente do navegador (fonte do bundle)
   wallet-local.js        derivação, UTXOs e PSBT locais gerados para o navegador (fonte do bundle)
   apple-touch-icon.png   ícone da tela inicial do iOS
-  cofre-btc.html         gerador de chave e assinador PSBT standalone e offline
   fontes.css             @font-face embutido (fonte do bundle)
   index.html             página publicada
   llms.txt               orientação para modelos de linguagem
@@ -622,8 +547,6 @@ public/
 scripts/
   build-assets.mjs       minifica em public/dist, extrai as faces e atualiza o SRI do index.html
   build-icons.mjs        gera os ícones da PWA a partir do icon.svg
-  sync-cofre-core.mjs    extrai o núcleo do Cofre para os testes de paridade
-  sync-cofre-css.mjs     reinjeta o estilo da skill no Cofre
   sync-browser-core.mjs  gera public/wallet-local.js a partir do núcleo
 src/
   btc-core.js            núcleo BTC (chaves, endereços, tx, PSBT, assinatura)
@@ -659,9 +582,9 @@ package.json
 - **Limite da margem.** Endereços depois de 50 vazios seguidos ficam
   invisíveis; uma varredura interrompida mostra “busca incompleta” em vez de
   apresentar o saldo como final.
-- **Mnemônica exibida em NFC.** O Cofre mostra a frase composta (NFC) e dobra a
-  frase e a passphrase para NFKD na derivação da seed, como o BIP39 pede.
-  Uma frase copiada para uma carteira que não normalize não gera a mesma seed.
+- **Mnemônica exibida em NFC.** O TUI e o leitor do Monitor trabalham com
+  frases normalizadas; uma frase copiada para uma carteira que não normalize
+  pode não gerar a mesma seed.
 - **As assinaturas cobrem os scripthashes usados e a cauda da margem**, não a
   carteira inteira. Um pagamento além da cauda só aparece numa nova varredura.
 - **Sem vigilância 24/7.** Fechar a página encerra a sessão; não há
@@ -694,13 +617,13 @@ package.json
   tenta de novo depois do `Retry-After`.
 - **O Electrum vê os scripthashes consultados** (o TLS esconde do caminho da
   rede, não do servidor) — incluindo, num clique em **acelerar** de um
-  recebimento pendente, o endereço de origem do pagador. O Cofre continua
+  recebimento pendente, o endereço de origem do pagador. O TUI continua
   sendo o assinador que vale.
 - **O Worker vê scripthashes, txids, transações cruas e a transação assinada
   no broadcast**; as transações cruas contêm scripts públicos. Não recebe xpub
   nem a lista derivada de endereços/pubkeys. Um Worker
   comprometido ainda pode mentir sobre dados, taxa ou censurar; a conferência
-  no Cofre é a defesa final antes de assinar.
+  no TUI é a defesa final antes de assinar.
 - **Disponibilidade dos dados e confirmação.** O navegador confere os UTXOs a
   partir das transações cruas que o Worker devolve, mas não tem nó próprio. Se
   o servidor omitir uma transação que a tela já conhece, o saldo local não
@@ -724,7 +647,7 @@ package.json
   gasto; quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
   substituição mantém as entradas e os destinos externos, tira a taxa extra do
   troco e paga mais taxa absoluta e por vbyte. Transações antigas sem sinal
-  dependem de full RBF. O Cofre não guarda a transação original: ele confere e
+  dependem de full RBF. O TUI não guarda a transação original: ele confere e
   assina a substituição. Sinalizar não impede que terceiros substituam sob
   full RBF.
 

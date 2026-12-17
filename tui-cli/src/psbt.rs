@@ -2,8 +2,8 @@
 //!
 //! A análise é a tela de revisão: é ela que decide o que a pessoa vê antes de
 //! assinar (valor, destino, troco, taxa, vsize, locktime) e é ela que recusa o
-//! que o assinador não deve assinar. As regras são as do `cofre-btc.html`, uma
-//! a uma, porque é essa a paridade que `tests/psbt.rs` cobra.
+//! que o assinador não deve assinar. As regras são as do Monitor BTC, uma a
+//! uma, porque é essa a paridade que `tests/psbt.rs` cobra.
 //!
 //! A chave privada só é aberta no momento de assinar; a análise usa as contas
 //! públicas (`crate::nucleo::contas`) para achar a origem de cada entrada.
@@ -79,7 +79,7 @@ pub struct Saida {
     pub index: usize,
     pub valor: u64,
     pub script: Vec<u8>,
-    /// Tipo do contrato do Cofre; `None` para script fora dele.
+    /// Tipo do contrato do assinador; `None` para script fora dele.
     pub tipo: Option<Tipo>,
     pub endereco: String,
     pub destino: Destino,
@@ -326,7 +326,7 @@ fn tipo_da_entrada(script: &[u8]) -> Result<Tipo, String> {
         Classe::P2wpkh => Ok(Tipo::P2wpkh),
         Classe::P2tr => Ok(Tipo::P2tr),
         Classe::P2wsh => Err(
-            "uma entrada: P2WSH não suportado; o Cofre assina p2pkh, p2sh-p2wpkh, p2wpkh e p2tr key path."
+            "uma entrada: P2WSH não suportado; o assinador assina p2pkh, p2sh-p2wpkh, p2wpkh e p2tr key path."
                 .into(),
         ),
         Classe::Witness | Classe::Outro => Err(
@@ -340,7 +340,7 @@ fn script_de_pub(chave: &Ponto, tipo: Tipo) -> Option<Vec<u8>> {
     Some(endereco::de_chave(tipo, chave, Rede::Principal)?.script)
 }
 
-/// O cofre só suporta mainnet: a revisão sempre formata o endereço com o
+/// O assinador só suporta mainnet: a revisão sempre formata o endereço com o
 /// prefixo/HRP principal. PSBT de testnet/regtest não é suportado.
 fn endereco_do_script(script: &[u8]) -> String {
     endereco::de_script(script, Rede::Principal)
@@ -732,13 +732,13 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             || mapa.simples(0x18).is_some()
         {
             return Err(
-                "uma entrada: Taproot com script path não suportado; o Cofre só assina key path."
+                "uma entrada: Taproot com script path não suportado; o assinador só assina key path."
                     .into(),
             );
         }
         if mapa.simples(0x11).is_some() || mapa.simples(0x12).is_some() {
             return Err(
-                "uma entrada: time lock exigido pelo PSBT não suportado; o Cofre não confere travas de tempo."
+                "uma entrada: time lock exigido pelo PSBT não suportado; o assinador não confere travas de tempo."
                     .into(),
             );
         }
@@ -752,7 +752,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
 
         if chave.is_none() && !ja_assinado {
             return Err(
-                "uma entrada: sem origem BIP32 de uma chave do Cofre; inclua o caminho de derivação no PSBT."
+                "uma entrada: sem origem BIP32 de uma chave do assinador; inclua o caminho de derivação no PSBT."
                     .into(),
             );
         }
@@ -783,12 +783,12 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             };
             if tipo == Tipo::P2tr && hash != 0x00 {
                 return Err(format!(
-                    "uma entrada: SIGHASH {hash} no Taproot; o Cofre só assina SIGHASH_DEFAULT (0x00)."
+                    "uma entrada: SIGHASH {hash} no Taproot; o assinador só assina SIGHASH_DEFAULT (0x00)."
                 ));
             }
             if tipo != Tipo::P2tr && hash != 0x01 {
                 return Err(format!(
-                    "uma entrada: SIGHASH {hash}; o Cofre só assina SIGHASH_ALL (0x01) fora do Taproot."
+                    "uma entrada: SIGHASH {hash}; o assinador só assina SIGHASH_ALL (0x01) fora do Taproot."
                 ));
             }
         }
@@ -807,7 +807,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             chave,
         });
 
-        /* O Cofre confere o non_witness_utxo depois das validações da entrada;
+        /* O assinador confere o non_witness_utxo depois das validações da entrada;
         a checagem fica aqui para manter a mesma ordem de recusa. */
         if !tem_nwu {
             return Err(
@@ -870,7 +870,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
 
     if saidas.iter().any(|s| s.destino == Destino::Outro) {
         return Err(
-            "uma saída: script não padronizado; o Cofre só assina PSBT com saídas padronizadas."
+            "uma saída: script não padronizado; o assinador só assina PSBT com saídas padronizadas."
                 .into(),
         );
     }
@@ -886,7 +886,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             );
         }
         return Err(
-            "uma saída: mais de um destino externo; o Cofre só assina um pagamento externo por PSBT."
+            "uma saída: mais de um destino externo; o assinador só assina um pagamento externo por PSBT."
                 .into(),
         );
     }
@@ -970,7 +970,7 @@ pub fn assinar(
     let analise = analisar(bytes, carteira)?;
     if analise.ja_assinado {
         return Err(
-            "este PSBT já tem assinatura (parcial ou final); o Cofre só assina PSBT sem assinatura."
+            "este PSBT já tem assinatura (parcial ou final); o assinador só assina PSBT sem assinatura."
                 .into(),
         );
     }
@@ -982,7 +982,7 @@ pub fn assinar(
         let chave = entrada
             .chave
             .as_ref()
-            .ok_or("uma entrada: sem chave do Cofre para assinar")?;
+            .ok_or("uma entrada: sem chave do assinador para assinar")?;
         let mut no = mestre.clone();
         for indice in &chave.caminho {
             no = no
