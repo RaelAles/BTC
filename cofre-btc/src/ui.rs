@@ -2026,7 +2026,9 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
             (t.dim, "  ")
         };
         let numero = format!("{:02} ", i + 1);
-        /* O número usa a cor dos botões; só o ► do foco muda. */
+        /* O número segue o rótulo do campo: em foco vai para `--support`,
+        como nos demais itens selecionáveis. */
+        let cor_numero = if focado { t.support } else { t.accent };
         let disponivel =
             (largura as usize).saturating_sub(marcador.chars().count() + numero.chars().count());
         let mut texto = imp.palavras[i].clone();
@@ -2044,7 +2046,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         f.render_widget(
             Paragraph::new(Line::from(vec![
                 Span::styled(marcador.to_string(), Style::new().fg(cor_marca)),
-                Span::styled(numero, Style::new().fg(t.accent)),
+                Span::styled(numero, Style::new().fg(cor_numero)),
                 Span::styled(texto, Style::new().fg(cor)),
             ])),
             Rect::new(x, linha, largura, 1),
@@ -2068,8 +2070,16 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let rotulo = "passphrase";
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
+        let cor_rotulo = if focado_senha {
+            t.support
+        } else {
+            t.accent
+        };
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(rotulo, Style::new().fg(t.accent)))),
+            Paragraph::new(Line::from(Span::styled(
+                rotulo,
+                Style::new().fg(cor_rotulo),
+            ))),
             Rect::new(x, y_senha as u16, largura, 1),
         );
         if focado_senha && x > area.x + 1 {
