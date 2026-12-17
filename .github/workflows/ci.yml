@@ -97,13 +97,6 @@ jobs:
 
       # O mesmo commit em dois diretórios diferentes tem de gerar o mesmo
       # binário byte a byte (Cargo.lock + toolchain fixos, path remapeado).
-      # O sha256 do build reprodutível fica no sumário do job.
-      - name: Build reprodutível e hash
-        run: |
-          set -euo pipefail
-          ./tui-cli/tools/verificar-build-repro.sh
-          ./tui-cli/tools/build-repro.sh tui-cli/build
-          echo '### sha256 do cofre-tui' >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat tui-cli/build/cofre-tui.sha256 >> "$GITHUB_STEP_SUMMARY"
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      # A publicação do sha256 no release fica para depois da validação final.
+      - name: Build reprodutível
+        run: ./tui-cli/tools/verificar-build-repro.sh

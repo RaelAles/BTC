@@ -390,6 +390,35 @@ caminho qualificado de crate externo dentro de `src/nucleo` e `src/term.rs`.
 Versões de *dev* são **exatas** (`=`) e o `Cargo.lock` está commitado; o build
 de release usa `cargo --locked --offline`.
 
+## Auditoria confrontada com implementações externas
+
+O núcleo não é conferido apenas contra testes escritos no próprio projeto:
+cada peça é confrontada com uma referência externa, e o valor esperado não é
+calculado pelo nosso código.
+
+| Peça | Referência externa | Onde |
+| --- | --- | --- |
+| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `bitcoin_hashes` (crate de terceiro) e vetores FIPS/RFC | `tests/hash_vectors.rs` |
+| NFKD | `NormalizationTest.txt` oficial do Unicode | `tests/nfkd_conformance.rs` |
+| BIP39/BIP32/endereços | crates `bip39` e `bitcoin` (rust-bitcoin/libsecp256k1) e vetores oficiais dos BIPs | `tests/bip39_bip32_endereco.rs`, `tests/vetores.rs` |
+| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `libsecp256k1` (C do Bitcoin Core, via crate `secp256k1`) e vetores oficiais BIP340 | `tests/secp_diferencial.rs` |
+| ECDSA/Schnorr/Taproot/BIP32/endereços/sighash/PSBT | `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib` no oráculo versionado `test/vectors/oracle-core.json` | `tests/oracle_externo.rs` |
+| Transação, sighash e PSBT | crate `bitcoin`/`bitcoin_hashes` e vetores oficiais BIP143/BIP341 | `tests/sighash_diferencial.rs`, `tests/psbt_diferencial.rs` |
+| PSBT assinado | vetores gerados pelo núcleo do Cofre e, quando o Core está instalado, `bitcoind` em regtest | `tests/psbt.rs`, `tests/psbt_core_regtest.rs` |
+
+O teste `tests/oracle_externo.rs` foi o que revelou um erro real de borda no
+RFC 6979: o nonce usava o digest cru em vez de `bits2octets(h1)` (reduzido
+módulo `n`), então um digest `>= n` gerava uma assinatura diferente do
+libsecp256k1/noble. Foi corrigido e está coberto pelo oráculo.
+
+O que isso **não** substitui: o harness de teste e a integração são escritos no
+projeto; um erro de integração ou uma omissão nos casos só aparece em revisão
+humana independente. Para uma auditoria de terceiro, o material verificável é
+o `Cargo.lock`, os vetores versionados, o oráculo externo e o hash do build
+reprodutível. O script `scripts/check-core-concordance.mjs` do repositório
+raiz pertence ao Cofre web (compara os dois núcleos JavaScript contra o Core) e
+não depende do TUI; o TUI tem o próprio harness em Rust.
+
 ## Contrato de verificação (critério de pronto, não sugestão)
 
 O TUI só é publicável quando passar, no mesmo commit:
@@ -400,17 +429,21 @@ O TUI só é publicável quando passar, no mesmo commit:
    o crate de referência;
 2. 🔶 `tests/psbt_core_regtest.rs` deriva os endereços das quatro contas pelo
    Bitcoin Core (`deriveaddresses`) e confere os scripts; o teste só roda numa
-   máquina com `bitcoind`/`bitcoin-cli` — nesta máquina ele foi pulado;
+   máquina com `bitcoind`/`bitcoin-cli` — nesta máquina ele foi pulado. A
+   execução está agendada para breve numa máquina com o Core;
 3. ✅ paridade com o Cofre nos vetores versionados: `tests/psbt.rs` compara
-   análise e assinatura byte a byte (com o `aux` do Schnorr fixo, zeros) e
-   `tests/vetores.rs` confere os vetores oficiais contra o crate de referência;
+   análise e assinatura byte a byte (com o `aux` do Schnorr fixo, zeros),
+   `tests/vetores.rs` confere os vetores oficiais contra o crate de referência
+   e `tests/oracle_externo.rs` confronta o núcleo com o oráculo de terceiro
+   `test/vectors/oracle-core.json` (noble/curves, scure/bip32, bitcoinjs-lib);
 4. 🔶 assinatura cruzada em regtest: o harness `tests/psbt_core_regtest.rs`
    assina PSBTs das quatro contas e exige `sendrawtransaction` aceito pelo
-   Core; pendente de execução numa máquina com o Core instalado;
+   Core; execução agendada para breve numa máquina com o Core instalado;
 5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
    commit em dois caminhos diferentes e compara o binário e o sha256;
-   `tools/build-repro.sh` gera `cofre-tui.sha256`, a publicar junto do
-   release. Falta o ato de publicação no release.
+   `tools/build-repro.sh` gera `cofre-tui.sha256`. A publicação do hash no
+   release fica para depois da validação final; o CI só verifica a
+   reprodutibilidade.
 
 Enquanto 2 e 4 não forem executados numa máquina com o Bitcoin Core, o binário
 é experimental e não deve ser usado com fundos reais.
