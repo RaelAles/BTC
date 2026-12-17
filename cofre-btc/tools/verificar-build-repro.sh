@@ -16,5 +16,5 @@ if [ "$A" != "$B" ]; then
     echo "  b: $B" >&2
     exit 1
 fi
-cmp "$TMP/out-a/cofre-btc-tui" "$TMP/out-b/cofre-btc-tui"
+cmp "$TMP/out-a/cofre-btc" "$TMP/out-b/cofre-btc"
 echo "ok   build reprodutível: $B"

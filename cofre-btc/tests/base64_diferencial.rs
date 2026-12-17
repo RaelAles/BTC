@@ -4,7 +4,7 @@
 //! `tests/nucleo_sem_dependencias.rs` exige que o núcleo não importe crate de
 //! terceiro **nem nos testes que ficam lá dentro**.
 
-use cofre_btc_tui::nucleo::base64::{codificar_base64, decodificar_base64};
+use cofre_btc::nucleo::base64::{codificar_base64, decodificar_base64};
 
 #[test]
 fn base64_igual_ao_crate_em_todos_os_tamanhos() {

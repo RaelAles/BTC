@@ -4,7 +4,7 @@
 //! apêndices de teste dos dois BIPs, com o sha256 do texto de origem. Nenhum
 //! valor foi calculado por este projeto.
 
-use cofre_btc_tui::nucleo::bech32::{self, Variante};
+use cofre_btc::nucleo::bech32::{self, Variante};
 use serde_json::Value;
 
 fn vetores() -> Value {
