@@ -524,8 +524,13 @@ impl std::ops::IndexMut<Position> for Buffer {
 /// BIP39 em japonês, chinês e coreano ocupam duas colunas por sinal.
 pub fn largura_de(c: char) -> u16 {
     let u = c as u32;
+    /* Controle (inclusive ESC) é desenhado como um caractere de substituição
+    de uma coluna; nunca sai cru no fluxo do terminal. */
+    if c.is_control() {
+        return 1;
+    }
     /* Marca combinante e sinal que não ocupa coluna. */
-    if c == '\0' || matches!(u, 0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F | 0xFEFF) {
+    if matches!(u, 0x0300..=0x036F | 0x200B..=0x200F | 0xFE00..=0xFE0F | 0xFEFF) {
         return 0;
     }
     /* Leste Asiático largo ou de largura total. */
@@ -581,7 +586,13 @@ impl Span {
 
     fn glifos(&self, base: Style) -> Vec<Glifo> {
         let estilo = base.patch(self.style);
-        self.content.chars().map(|c| Glifo { c, estilo }).collect()
+        self.content
+            .chars()
+            .map(|c| Glifo {
+                c: if c.is_control() { '\u{FFFD}' } else { c },
+                estilo,
+            })
+            .collect()
     }
 }
 
@@ -1306,6 +1317,17 @@ mod testes {
         /* Ideograma que só caberia pela metade fica de fora. */
         let buffer = desenhar(Paragraph::new("a日"), 2, 1);
         assert_eq!(buffer.texto(Rect::new(0, 0, 2, 1)), "a ");
+    }
+
+    #[test]
+    fn caractere_de_controle_nao_sai_cru_no_terminal() {
+        // Um nome de arquivo ou recado com ESC não pode injetar sequência
+        // ANSI no desenho: vira caractere de substituição de uma coluna.
+        assert_eq!(largura_de('\x1b'), 1);
+        let buffer = desenhar(Paragraph::new("a\x1b[31mb"), 9, 1);
+        let texto = buffer.texto(Rect::new(0, 0, 9, 1));
+        assert!(!texto.contains('\x1b'), "ESC cru no quadro: {texto:?}");
+        assert!(texto.contains('\u{FFFD}'));
     }
 
     #[test]

@@ -2124,9 +2124,16 @@ impl App {
                 ),
                 _ => format!("não foi possível gravar {}: {e}", destino.display()),
             })?;
-        arquivo
+        let gravacao = arquivo
             .write_all(assinado.psbt_base64.as_bytes())
-            .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display()))?;
+            .and_then(|()| arquivo.sync_all());
+        if let Err(e) = gravacao {
+            drop(arquivo);
+            /* Não deixa um `assinado-` pela metade no disco: o arquivo só
+            existe para o usuário quando a gravação inteira terminou. */
+            let _ = fs::remove_file(&destino);
+            return Err(format!("não foi possível gravar {}: {e}", destino.display()));
+        }
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
         self.aviso = None;

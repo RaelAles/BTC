@@ -270,12 +270,32 @@ pub fn validar(frase: &str, idioma: Idioma) -> bool {
     frase_para_entropia(frase, idioma).is_some()
 }
 
-/// Descobre a lista da frase pela primeira palavra que casar. Duas listas
-/// podem compartilhar palavras; a frase inteira decide, e o chamador deve
-/// conferir o checksum depois (é o que `frase_para_entropia` faz).
+/// Descobre a lista da frase. Duas listas compartilham palavras (o inglês e o
+/// francês têm cem palavras iguais em índices diferentes; o chinês simplificado
+/// e o tradicional compartilham 1275), então a primeira palavra sozinha não
+/// decide: primeiro vale a lista em que a frase inteira fecha o checksum,
+/// depois a lista em que todas as palavras existem (para a mensagem de erro de
+/// checksum) e, por fim, a que contém a primeira palavra.
 pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
     let normalizada = nfkd(frase);
-    let primeira = normalizada.split_whitespace().next()?;
+    let palavras: Vec<&str> = normalizada.split_whitespace().collect();
+    if palavras.is_empty() {
+        return None;
+    }
+    if let Some(idioma) = IDIOMAS
+        .into_iter()
+        .find(|idioma| frase_para_entropia(&normalizada, *idioma).is_some())
+    {
+        return Some(idioma);
+    }
+    if let Some(idioma) = IDIOMAS.into_iter().find(|idioma| {
+        palavras
+            .iter()
+            .all(|palavra| idioma.posicao(palavra).is_some())
+    }) {
+        return Some(idioma);
+    }
+    let primeira = palavras[0];
     IDIOMAS
         .into_iter()
         .find(|idioma| idioma.posicao(primeira).is_some())
@@ -286,9 +306,11 @@ pub fn idioma_da_frase(frase: &str) -> Option<Idioma> {
 /// `String`/`Vec` e também são zerados antes do retorno.
 pub fn frase_para_seed(frase: &str, passphrase: &str) -> Segredo<[u8; 64]> {
     let mut senha = nfkd(frase);
-    let mut sal = Vec::with_capacity(8 + passphrase.len());
+    let mut senha_extra = nfkd(passphrase);
+    let mut sal = Vec::with_capacity(8 + senha_extra.len());
     sal.extend_from_slice(b"mnemonic");
-    sal.extend_from_slice(nfkd(passphrase).as_bytes());
+    sal.extend_from_slice(senha_extra.as_bytes());
+    senha_extra.zerar();
     let mut seed = [0u8; 64];
     pbkdf2_hmac_sha512(senha.as_bytes(), &sal, 2048, &mut seed);
     senha.zerar();
@@ -410,5 +432,35 @@ mod testes {
             frase_para_seed(&frase, "TREZOR"),
             frase_para_seed(&com_ideografico, "TREZOR")
         );
+    }
+
+    #[test]
+    fn frase_valida_nao_e_roubada_por_lista_que_compartilha_a_primeira_palavra() {
+        // O francês tem "abandon" no índice 1, o inglês no índice 0. A frase
+        // francesa começa por "abandon" e é válida só na lista francesa; o
+        // detector não pode escolher o inglês pela primeira palavra.
+        let mut entropia = [0u8; 32];
+        entropia[0] = 0x00;
+        entropia[1] = 0x20;
+        let frase = entropia_para_frase(&entropia, Idioma::French).expect("frase francesa");
+        assert_eq!(bip39_primeira(frase.as_str()), "abandon");
+        assert!(validar(&frase, Idioma::French));
+        assert_eq!(idioma_da_frase(&frase), Some(Idioma::French));
+
+        // Chinês tradicional: a primeira palavra ("同") também existe na lista
+        // simplificada, mas "無" só existe na tradicional.
+        let entropia = {
+            let mut e = [0u8; 32];
+            e[0] = 0x05;
+            e
+        };
+        let frase = entropia_para_frase(&entropia, Idioma::ChineseTraditional)
+            .expect("frase tradicional");
+        assert!(validar(&frase, Idioma::ChineseTraditional));
+        assert_eq!(idioma_da_frase(&frase), Some(Idioma::ChineseTraditional));
+    }
+
+    fn bip39_primeira(frase: &str) -> &str {
+        frase.split_whitespace().next().unwrap_or("")
     }
 }

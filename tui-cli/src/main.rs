@@ -594,18 +594,63 @@ fn concluir_coleta(estado: &mut App) {
 
 /* ------------------------------------------------------------ linha de comando */
 
-fn valor<'a>(args: &'a [String], nome: &str) -> Option<&'a str> {
-    args.iter()
-        .position(|a| a == nome)
-        .and_then(|i| args.get(i + 1))
-        .map(String::as_str)
+/// Opções da linha de comando lidas uma vez só, sem confundir o valor de uma
+/// opção (uma passphrase pode começar por `--`) com outra opção. Qualquer
+/// opção desconhecida, sem valor ou repetida é erro: cair no CSPRNG ou numa
+/// passphrase vazia em silêncio geraria uma carteira diferente da pedida.
+struct Opcoes<'a> {
+    valores: Vec<(&'a str, &'a str)>,
+    booleanas: Vec<&'a str>,
+}
+
+impl<'a> Opcoes<'a> {
+    fn ler(args: &'a [String], com_valor: &[&str], booleanas: &[&str]) -> Result<Self, String> {
+        let mut opcoes = Opcoes {
+            valores: Vec::new(),
+            booleanas: Vec::new(),
+        };
+        let mut i = 0usize;
+        while i < args.len() {
+            let nome: &'a str = args[i].as_str();
+            if booleanas.contains(&nome) {
+                if opcoes.booleanas.contains(&nome) {
+                    return Err(format!("opção repetida: {nome}"));
+                }
+                opcoes.booleanas.push(nome);
+                i += 1;
+            } else if com_valor.contains(&nome) {
+                if opcoes.valores.iter().any(|(n, _)| *n == nome) {
+                    return Err(format!("opção repetida: {nome}"));
+                }
+                let Some(valor) = args.get(i + 1).map(String::as_str) else {
+                    return Err(format!("a opção {nome} precisa de um valor"));
+                };
+                opcoes.valores.push((nome, valor));
+                i += 2;
+            } else {
+                return Err(format!("opção desconhecida: {nome}"));
+            }
+        }
+        Ok(opcoes)
+    }
+
+    fn valor(&self, nome: &str) -> Option<&'a str> {
+        self.valores
+            .iter()
+            .find(|(n, _)| *n == nome)
+            .map(|(_, valor)| *valor)
+    }
+
+    fn tem(&self, nome: &str) -> bool {
+        self.booleanas.iter().any(|n| *n == nome)
+    }
 }
 
 /// Passphrase do keygen em `gerar`. O caminho normal é a variável de
 /// ambiente; `--passphrase` continua atendendo o teste de paridade, mas fica
 /// visível em `ps` e no histórico do shell, então não é o caminho documentado.
-fn passphrase_do_keygen(args: &[String]) -> Result<String, String> {
-    if let Some(p) = valor(args, "--passphrase") {
+fn passphrase_do_keygen(opcoes: &Opcoes<'_>) -> Result<String, String> {
+    if let Some(p) = opcoes.valor("--passphrase") {
         return Ok(p.to_string());
     }
     match std::env::var("COFRE_PASSPHRASE") {
@@ -615,27 +660,36 @@ fn passphrase_do_keygen(args: &[String]) -> Result<String, String> {
     }
 }
 
-fn tem(args: &[String], nome: &str) -> bool {
-    args.iter().any(|a| a == nome)
-}
-
 fn idioma(nome: &str) -> Result<Idioma, String> {
     contas::idioma_por_nome(nome)
 }
 
 fn gerar(args: &[String]) -> i32 {
-    let json = tem(args, "--json");
-    let passphrase = match passphrase_do_keygen(args) {
+    let opcoes = match Opcoes::ler(
+        args,
+        &["--idioma", "--entropia", "--hex", "--passphrase"],
+        &["--json"],
+    ) {
+        Ok(opcoes) => opcoes,
+        Err(e) => return erro(&e),
+    };
+    let json = opcoes.tem("--json");
+    let passphrase = match passphrase_do_keygen(&opcoes) {
         Ok(p) => p,
         Err(msg) => return erro(&msg),
     };
 
-    let bits = if let Some(bits) = valor(args, "--entropia") {
+    let tem_bits = opcoes.valor("--entropia").is_some();
+    let tem_hex = opcoes.valor("--hex").is_some();
+    if tem_bits && tem_hex {
+        return erro("use só uma fonte de entropia: --entropia ou --hex");
+    }
+    let bits = if let Some(bits) = opcoes.valor("--entropia") {
         match entropia::de_bits(bits) {
             Ok(b) => b,
             Err(e) => return erro(&e),
         }
-    } else if let Some(hex) = valor(args, "--hex") {
+    } else if let Some(hex) = opcoes.valor("--hex") {
         match entropia::de_hex(hex) {
             Ok(b) => b,
             Err(e) => return erro(&e),
@@ -644,7 +698,7 @@ fn gerar(args: &[String]) -> i32 {
         entropia::do_sistema()
     };
 
-    let lang = match valor(args, "--idioma") {
+    let lang = match opcoes.valor("--idioma") {
         Some(nome) => match idioma(nome) {
             Ok(l) => l,
             Err(e) => return erro(&e),
@@ -659,13 +713,29 @@ fn gerar(args: &[String]) -> i32 {
 }
 
 fn derivar(args: &[String]) -> i32 {
-    let json = tem(args, "--json");
-    let passphrase_no_argv = valor(args, "--passphrase");
+    let opcoes = match Opcoes::ler(args, &["--passphrase"], &["--json"]) {
+        Ok(opcoes) => opcoes,
+        Err(e) => return erro(&e),
+    };
+    let json = opcoes.tem("--json");
+    let passphrase_no_argv = opcoes.valor("--passphrase");
 
     let entrada = io::stdin().lock();
-    let mut linhas = entrada.lines().map_while(Result::ok);
-    let frase = linhas.next().unwrap_or_default();
-    let da_entrada = linhas.next();
+    let mut linhas = entrada.lines();
+    let frase = match linhas.next() {
+        Some(Ok(linha)) => linha,
+        Some(Err(e)) => return erro(&format!("não foi possível ler a frase da entrada padrão: {e}")),
+        None => String::new(),
+    };
+    let da_entrada = match linhas.next() {
+        Some(Ok(linha)) => Some(linha),
+        Some(Err(e)) => {
+            return erro(&format!(
+                "não foi possível ler a passphrase da entrada padrão: {e}"
+            ))
+        }
+        None => None,
+    };
     let frase = frase.trim();
     if frase.is_empty() {
         return erro("frase vazia: a entrada padrão tem de trazer a frase de 24 palavras");
@@ -717,36 +787,41 @@ fn imprimir(frase: &str, passphrase: &str, json: bool) -> i32 {
     let derivadas = contas::derivar(&mestre);
 
     let mut saida = io::stdout().lock();
-    if json {
-        let contas_json: Vec<String> = derivadas
-            .iter()
-            .map(|c| {
-                format!(
-                    "{{\"id\":\"{}\",\"path\":\"{}\",\"kind\":\"{}\",\"xprv\":\"{}\",\"xpub\":\"{}\",\"recebimento\":\"{}\",\"troco\":\"{}\"}}",
-                    c.id, c.path, c.kind, c.xprv, c.xpub, c.recebimento, c.troco
-                )
-            })
-            .collect();
-        let _ = writeln!(
-            saida,
-            "{{\"fingerprint\":\"{}\",\"frase\":\"{}\",\"contas\":[{}]}}",
-            fp,
-            escapar(frase),
-            contas_json.join(",")
-        );
-    } else {
-        let _ = writeln!(saida, "frase  {frase}");
-        let _ = writeln!(saida, "fp     {fp}");
-        for c in &derivadas {
-            let _ = writeln!(saida, "\n{}  {}  {}", c.id, c.path, c.kind);
-            let _ = writeln!(saida, "  xprv  {}", c.xprv);
-            let _ = writeln!(saida, "  xpub  {}", c.xpub);
-            let _ = writeln!(saida, "  rec   {}", c.recebimento);
-            let _ = writeln!(saida, "  troco {}", c.troco);
+    let resultado: io::Result<()> = (|| {
+        if json {
+            let contas_json: Vec<String> = derivadas
+                .iter()
+                .map(|c| {
+                    format!(
+                        "{{\"id\":\"{}\",\"path\":\"{}\",\"kind\":\"{}\",\"xprv\":\"{}\",\"xpub\":\"{}\",\"recebimento\":\"{}\",\"troco\":\"{}\"}}",
+                        c.id, c.path, c.kind, c.xprv, c.xpub, c.recebimento, c.troco
+                    )
+                })
+                .collect();
+            writeln!(
+                saida,
+                "{{\"fingerprint\":\"{}\",\"frase\":\"{}\",\"contas\":[{}]}}",
+                fp,
+                escapar(frase),
+                contas_json.join(",")
+            )?;
+        } else {
+            writeln!(saida, "frase  {frase}")?;
+            writeln!(saida, "fp     {fp}")?;
+            for c in &derivadas {
+                writeln!(saida, "\n{}  {}  {}", c.id, c.path, c.kind)?;
+                writeln!(saida, "  xprv  {}", c.xprv)?;
+                writeln!(saida, "  xpub  {}", c.xpub)?;
+                writeln!(saida, "  rec   {}", c.recebimento)?;
+                writeln!(saida, "  troco {}", c.troco)?;
+            }
         }
+        saida.flush()
+    })();
+    match resultado {
+        Ok(()) => 0,
+        Err(e) => erro(&format!("não foi possível escrever a saída: {e}")),
     }
-    let _ = saida.flush();
-    0
 }
 
 #[cfg(test)]
@@ -1046,5 +1121,36 @@ mod testes {
             "o arquivo importado aparece na lista"
         );
         assert!(app.foco_na_lista(), "o foco entra na lista");
+    }
+
+    #[test]
+    fn opcoes_recusam_o_que_nao_e_opcao_e_o_valor_nao_vira_opcao() {
+        let args = |lista: &[&str]| -> Vec<String> {
+            lista.iter().map(|a| (*a).to_string()).collect()
+        };
+        assert!(
+            Opcoes::ler(&args(&["--hex"]), &["--hex"], &[]).is_err(),
+            "opção sem valor não pode cair no automático"
+        );
+        assert!(
+            Opcoes::ler(&args(&["--passphrase"]), &["--passphrase"], &[]).is_err(),
+            "passphrase sem valor não pode virar vazia"
+        );
+        assert!(
+            Opcoes::ler(&args(&["--desconhecida"]), &[], &[]).is_err(),
+            "opção desconhecida não pode ser ignorada"
+        );
+        assert!(
+            Opcoes::ler(&args(&["--json", "--json"]), &[], &["--json"]).is_err(),
+            "opção repetida"
+        );
+        // O valor de --passphrase é consumido como valor, mesmo começando
+        // por `--`; não vira a opção `--hex`.
+        let validos = args(&["--passphrase", "--hex", "--json"]);
+        let opcoes = Opcoes::ler(&validos, &["--passphrase", "--hex"], &["--json"])
+            .expect("opções válidas");
+        assert_eq!(opcoes.valor("--passphrase"), Some("--hex"));
+        assert_eq!(opcoes.valor("--hex"), None);
+        assert!(opcoes.tem("--json"));
     }
 }

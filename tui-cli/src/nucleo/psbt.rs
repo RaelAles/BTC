@@ -564,10 +564,12 @@ fn tipo_de_sighash(mapa: &Mapa, tipo: Tipo) -> Result<u32, String> {
 
 fn entradas_ja_assinadas(psbt: &Psbt) -> bool {
     psbt.entradas.iter().any(|mapa| {
-        mapa.simples(0x02).is_some()
+        // partial_sig tem chave `0x02 || pubkey`: não é `simples(0x02)`.
+        mapa.do_tipo(0x02).iter().any(|c| !c.valor.is_empty())
             || mapa.simples(0x07).is_some()
             || mapa.simples(0x08).is_some()
             || mapa.simples(0x13).is_some()
+            || !mapa.do_tipo(0x14).is_empty()
     })
 }
 
@@ -653,7 +655,10 @@ where
                 .ajustar(&tweak)
                 .com_y_par()
                 .ok_or_else(|| format!("entrada {indice}: chave de saída inválida"))?;
-            if saida.x_apenas().map(|x| x.to_vec()) != Some(prevout.1[2..].to_vec()) {
+            let chave_saida = saida
+                .x_apenas()
+                .ok_or_else(|| format!("entrada {indice}: chave de saída inválida"))?;
+            if chave_saida[..] != prevout.1[2..] {
                 return Err(format!(
                     "entrada {indice}: a chave derivada não corresponde à saída Taproot; PSBT inconsistente"
                 ));
@@ -667,6 +672,12 @@ where
             let ajustada = base.somar(&tweak);
             let assinatura = assinatura::schnorr_assinar(&digest, &ajustada, &aux(indice)?)
                 .ok_or_else(|| format!("entrada {indice}: falha ao assinar no Taproot"))?;
+            // Autoconferência como no ECDSA: uma falha aqui impede o arquivo.
+            if !assinatura::schnorr_verificar(&digest, &chave_saida, &assinatura) {
+                return Err(format!(
+                    "entrada {indice}: falha interna ao verificar a assinatura Schnorr; nenhum arquivo foi gerado"
+                ));
+            }
 
             let mut testemunha = escrever_varint(1);
             testemunha.extend(escrever_varint(assinatura.len() as u64));
@@ -688,6 +699,12 @@ where
             if mapa.simples(0x00).is_none() {
                 return Err(format!(
                     "entrada {indice}: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido"
+                ));
+            }
+            let ponto = Ponto::multiplicar_gerador(&chave.segredo);
+            if ponto.comprimido() != Some(chave.publica) {
+                return Err(format!(
+                    "entrada {indice}: a chave pública não corresponde à privada; PSBT inconsistente"
                 ));
             }
             let (script_code, eh_segwit) = match chave.tipo {
@@ -723,7 +740,6 @@ where
             let assinatura = assinatura::assinar(&digest, &chave.segredo)
                 .ok_or_else(|| format!("entrada {indice}: falha ao assinar"))?;
             // Autoconferência: se não verificar aqui, nada sai.
-            let ponto = Ponto::multiplicar_gerador(&chave.segredo);
             if !assinatura::verificar(&digest, &ponto, &assinatura) {
                 return Err(format!(
                     "entrada {indice}: falha interna ao verificar a assinatura; nenhum arquivo foi gerado"
