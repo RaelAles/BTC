@@ -213,7 +213,7 @@ fn bip39_igual_ao_crate_de_referencia() {
 
 #[test]
 fn bip32_vetores_oficiais() {
-    let vetores = json("tui-cli/tests/data/bip32-vetores.json");
+    let vetores = json("cofre-btc/tests/data/bip32-vetores.json");
     let validos = vetores["validos"].as_array().expect("vetores válidos");
     let mut cadeias = 0;
     for vetor in validos {
@@ -240,7 +240,7 @@ fn bip32_vetores_oficiais() {
 
 #[test]
 fn bip32_recusa_todas_as_chaves_invalidas_do_bip() {
-    let vetores = json("tui-cli/tests/data/bip32-vetores.json");
+    let vetores = json("cofre-btc/tests/data/bip32-vetores.json");
     let invalidos = vetores["invalidos"].as_array().expect("vetores inválidos");
     assert!(invalidos.len() >= 16);
     for caso in invalidos {

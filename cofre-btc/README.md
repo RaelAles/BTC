@@ -280,7 +280,7 @@ verificadas.
 Antes de qualquer build de release:
 
 ```bash
-cd tui-cli
+cd cofre-btc
 cargo test --locked          # vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
 cargo build --release --locked --offline
 cargo run --locked           # TUI: abre na tela gerar / restaurar / sobre / sair

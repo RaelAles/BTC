@@ -1,5 +1,5 @@
 # Assinador em terminal. Cada dependência está justificada em
-# tui-cli/README.md ("Política de dependências"). Versões exatas (`=`) e
+# cofre-btc/README.md ("Política de dependências"). Versões exatas (`=`) e
 # `Cargo.lock` commitado: o build de release usa `cargo --locked --offline`, e
 # o lock foi gerado numa compilação real (`rustc 1.100.1`), não escrito à mão.
 
