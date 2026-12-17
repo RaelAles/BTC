@@ -24,7 +24,11 @@ description = "Assinador offline de PSBT v0"
 # diferenciais (secp256k1/libsecp256k1, BIP32, PSBT, endereços, mnemônico) e
 # nos vetores oficiais. `serde_json` lê os vetores, o mesmo arquivo que o
 # test/official-bip.test.mjs usa.
-bitcoin = { version = "=0.32.102", features = ["base64"] }
+bitcoin = { version = "=0.32.103", features = ["base64"] }
+# Referência direta do teste diferencial do secp256k1. O `bitcoin` acima ainda
+# carrega a série 0.29 para os tipos de BIP32/endereço dele; aqui usamos a
+# ligação atual para confrontar o nosso núcleo com a libsecp256k1 mais nova.
+secp256k1 = "=0.33.1"
 bip39 = { version = "=3.0.0", features = ["all-languages"] }
 serde_json = "=1.0.157"
 

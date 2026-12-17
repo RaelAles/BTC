@@ -425,9 +425,11 @@ não depende do TUI; o TUI tem o próprio harness em Rust.
 
 ### Confronto funcional com a `libsecp256k1`
 
-A referência lida foi o C vendorizado em `secp256k1-sys 0.10.1`
-(`libsecp256k1 0.4.1`) e o upstream atual (`0.8.x`/master). Para cada peça que
-o TUI usa e que a `libsecp256k1` também oferece, a decisão foi:
+A referência dos testes é o C vendorizado em `secp256k1-sys 0.14.1`
+(`libsecp256k1 0.8.0`, via `secp256k1 0.33.1`); o `bitcoin` continua na série
+`0.32.103`, que traz a `secp256k1 0.29.100` apenas para os tipos de BIP32 e
+endereço do próprio crate. Para cada peça que o TUI usa e que a
+`libsecp256k1` também oferece, a decisão foi:
 
 | Nossa peça | Referência (`libsecp256k1`) | Decisão |
 | --- | --- | --- |
