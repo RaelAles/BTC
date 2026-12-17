@@ -278,6 +278,24 @@ fn recusas_do_cofre_que_o_nucleo_tambem_aplica() {
 /* -------------------------------------------------- recusas de arquivo inválido */
 
 #[test]
+fn psbt_com_assinatura_parcial_e_recusado_pelo_nucleo() {
+    // `partial_sig` tem chave `0x02 || pubkey`; o detector do núcleo precisa
+    // olhar o tipo (do_tipo), não `simples(0x02)`, que nunca existe.
+    let v = vetores();
+    let mestre = mestre(&v);
+    let impressao = impressao_do_vetor(&v);
+    let bytes = decodificar_base64(v["casos"]["p2wpkh"]["psbt"].as_str().unwrap()).unwrap();
+    let mut psbt = psbt::ler(&bytes).expect("psbt do vetor");
+    let chave = chave_da_entrada(&mestre, impressao, 0, Tipo::P2wpkh, "m/84'/0'/0'/0/0");
+    let mut chave_mapa = vec![0x02u8];
+    chave_mapa.extend_from_slice(&chave.publica);
+    psbt.entradas[0].definir(chave_mapa, vec![0x30, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01]);
+    let erro = psbt::assinar(&mut psbt, &[chave], |_| Ok([0u8; 32]))
+        .expect_err("PSBT com assinatura parcial não pode ser assinado de novo");
+    assert!(erro.contains("já tem assinatura"), "erro: {erro}");
+}
+
+#[test]
 fn psbt_malformado_e_recusado() {
     let v = vetores();
     let bytes = decodificar_base64(v["casos"]["p2wpkh"]["psbt"].as_str().unwrap()).unwrap();

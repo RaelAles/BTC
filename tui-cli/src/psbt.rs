@@ -287,13 +287,13 @@ fn classe_do_script(script: &[u8]) -> Classe {
     if script.len() == 23 && script[..2] == [0xa9, 0x14] && script[22] == 0x87 {
         return Classe::P2sh;
     }
-    if script.len() == 22 && script[0] == 0x00 {
+    if script.len() == 22 && script[0] == 0x00 && script[1] == 20 {
         return Classe::P2wpkh;
     }
-    if script.len() == 34 && script[0] == 0x00 {
+    if script.len() == 34 && script[0] == 0x00 && script[1] == 32 {
         return Classe::P2wsh;
     }
-    if script.len() == 34 && script[0] == 0x51 {
+    if script.len() == 34 && script[0] == 0x51 && script[1] == 32 {
         return Classe::P2tr;
     }
     if (4..=42).contains(&script.len())
@@ -1109,5 +1109,29 @@ mod testes {
         assert_eq!(fp_de_hex("73c5da0a").unwrap(), [0x73, 0xc5, 0xda, 0x0a]);
         assert!(fp_de_hex("73c5").is_err());
         assert!(fp_de_hex("zzzzzzzz").is_err());
+    }
+
+    #[test]
+    fn script_de_testemunha_exige_o_tamanho_no_segundo_byte() {
+        let mut p2wpkh = vec![0x00, 0x14];
+        p2wpkh.extend_from_slice(&[0u8; 20]);
+        assert!(matches!(classe_do_script(&p2wpkh), Classe::P2wpkh));
+        let mut malformado = p2wpkh.clone();
+        malformado[1] = 0x13;
+        assert!(matches!(classe_do_script(&malformado), Classe::Outro));
+
+        let mut p2wsh = vec![0x00, 0x20];
+        p2wsh.extend_from_slice(&[0u8; 32]);
+        assert!(matches!(classe_do_script(&p2wsh), Classe::P2wsh));
+        let mut malformado = p2wsh.clone();
+        malformado[1] = 0x13;
+        assert!(matches!(classe_do_script(&malformado), Classe::Outro));
+
+        let mut p2tr = vec![0x51, 0x20];
+        p2tr.extend_from_slice(&[0u8; 32]);
+        assert!(matches!(classe_do_script(&p2tr), Classe::P2tr));
+        let mut malformado = p2tr.clone();
+        malformado[1] = 0x13;
+        assert!(matches!(classe_do_script(&malformado), Classe::Outro));
     }
 }
