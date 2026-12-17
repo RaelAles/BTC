@@ -8,9 +8,10 @@
    deriveaddresses.
 
    Este script sobe um bitcoind em regtest (sem rede: -listen=0, -dnsseed=0,
-   sem conexões), pede ao Core os endereços pelos descriptors e compara byte a
-   byte com as duas cópias do código de uso — src/btc-core.js e o núcleo
-   embutido em public/cofre-btc.html. Qualquer divergência é falha.
+   sem conexões), pede ao Core os endereços pelos descriptors, extrai o
+   scriptPubKey de cada endereço com validateaddress e compara byte a byte com
+   as duas cópias do código de uso — src/btc-core.js e o núcleo embutido em
+   public/cofre-btc.html. Qualquer divergência é falha.
 
    Ele NÃO roda no `npm test`: bitcoind é binário externo, e o projeto mantém a
    suíte sem dependência de terceiro. Aqui é ao contrário: o Core é a
@@ -36,10 +37,10 @@ import { loadCofreCore } from '../test/cofre-core-fixture.mjs';
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
 const PASSPHRASE = '';
 
-/* O descriptor de cada conta, na forma que o Core entende. A chave vai como
-   xpub de mainnet (0x0488b21e) em todas as contas: o Core não aceita zpub
-   (BIP84) nem ypub (BIP49) no descriptor. */
-const VERSAO_XPUB = 0x0488b21e;
+/* O descriptor de cada conta, na forma que o Core entende. Em regtest o Core
+   exige a versão de chave estendida da própria rede (tpub, 0x043587cf): não
+   aceita xpub de mainnet, zpub (BIP84) nem ypub (BIP49) no descriptor. */
+const VERSAO_TPUB = 0x043587cf;
 const DESCRIPTOR = {
   bip44: (xpub) => 'pkh(' + xpub + '/0/*)',
   bip49: (xpub) => 'sh(wpkh(' + xpub + '/0/*))',
@@ -182,7 +183,7 @@ async function contaDoCofre(K, conta) {
   const master = await K.masterFromSeed(seed);
   const node = await K.derivePath(master, conta.path);
   const pub = K.pubCompressed(K.pointFromD(node.d));
-  return { node, xpub: K.extendedKey(VERSAO_XPUB, node, false, pub) };
+  return { node, xpub: K.extendedKey(VERSAO_TPUB, node, false, pub) };
 }
 
 /* ------------------------------------------------------------------ conferir */
@@ -216,12 +217,21 @@ async function conferir(conn, nome, conta) {
     }
     for (let i = 0; i <= RANGE; i++) {
       const caminho = conta.path + '/' + ramo + '/' + i;
+      const enderecoCore = doCore[i];
+      const infoCore = cli(conn, 'validateaddress', enderecoCore);
+      if (!infoCore || infoCore.isvalid !== true || typeof infoCore.scriptPubKey !== 'string') {
+        throw new Error('validateaddress não devolveu scriptPubKey para ' + enderecoCore);
+      }
+      const scriptCore = infoCore.scriptPubKey;
       for (const [rotulo, K] of CORES) {
         const filho = await K.derivePath(nos.get(rotulo), 'm/' + ramo + '/' + i);
-        const nosso = K.addressFor(conta.kind, K.pointFromD(filho.d));
+        const nosso = K.bytesToHex(K.scriptForKind(conta.kind, K.pointFromD(filho.d)));
         conferidos += 1;
-        if (nosso !== doCore[i]) {
-          falhas.push({ caminho, rotulo, nosso, core: doCore[i], campo: 'endereço' });
+        if (nosso !== scriptCore) {
+          falhas.push({
+            caminho, rotulo, nosso, core: scriptCore,
+            campo: 'scriptPubKey de ' + enderecoCore
+          });
         }
       }
     }
