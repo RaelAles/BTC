@@ -10,7 +10,7 @@
 //!   cargo test --locked --test psbt_core_regtest -- --nocapture
 
 use cofre_tui::nucleo::base64::{codificar_hex, decodificar_hex};
-use cofre_tui::nucleo::bip32::{self, ChaveEstendida, XPUB};
+use cofre_tui::nucleo::bip32::{self, ChaveEstendida, TPUB};
 use cofre_tui::nucleo::psbt::{Mapa, Psbt};
 use cofre_tui::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
 use cofre_tui::psbt::{self, Carteira};
@@ -187,7 +187,7 @@ fn xpub_canonica(
         Some(ChaveEstendida::Publica(xpub)) => xpub,
         _ => return Err("xpub inválida na conta".into()),
     };
-    xpub.versao = XPUB;
+    xpub.versao = TPUB;
     let ponto = xpub
         .derivar(0)
         .and_then(|p| p.derivar(0))
