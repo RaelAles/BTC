@@ -93,10 +93,26 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | --- | --- | --- |
 | Chave | clique | `1`, `↑↓`, `Tab` |
 | Assinar | clique | `2` |
-| Sair | clique | `3`, `Esc` |
+| QRCode | clique | `3`, `↑↓`, `Tab` |
+| Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
+
+A aba **QRCode** mostra as chaves públicas estendidas (`xpub`) das quatro
+contas, uma por vez, cada uma num QR de 41×41 módulos (versão 6, nível L,
+modo byte, 111 caracteres em base58): no topo ficam o nome da conta, o
+caminho e o contador `n/4`, e o código vem abaixo, com zona de silêncio de 4
+módulos (2 módulos em cima/embaixo quando a janela é mais baixa). As setas
+◄/► giram entre as quatro contas e a legenda anuncia o atalho. O QR é
+desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
+terminal, para os módulos ficarem quadrados) em preto e branco fixos,
+independentes do tema e de `NO_COLOR`, porque o leitor óptico precisa de
+contraste. São dados públicos: nada de frase, passphrase ou chave privada
+entra no QR. A aba precisa de pelo menos 67 colunas por 28 linhas de terminal;
+abaixo disso ela mostra `[ erro ] terminal pequeno para o QR` em vez de cortar
+o código, e sem chave na sessão mostra o estado vazio como a tela Chave. A
+marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
 seções e na ordem da derivação (`## entropia`, `## mnemonic`,
@@ -250,7 +266,7 @@ a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
 movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
 foco só) e link de salto.
 
-Seis adaptações, e o motivo:
+Sete adaptações, e o motivo:
 
 1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
    produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
@@ -269,7 +285,11 @@ Seis adaptações, e o motivo:
    `..`, pastas antes dos arquivos e o mesmo `►` de foco. A lista já aparece
    quando a aba abre; o `►` só passa do menu para ela com `Enter`, e `Esc` o
    devolve ao menu.
-6. **importação em grade** — o Monitor usa campos para as 24 palavras; o
+6. **QR em blocos** — a aba QRCode usa `█`, `▀` e `▄` (blocos Unicode) em
+   preto e branco fixos, fora do repertório ASCII do resto da tela: é a
+   exceção necessária para o código ser lido por câmera com módulos quadrados.
+   O QR é escrito no próprio crate (`src/qr.rs`), sem dependência nova.
+7. **importação em grade** — o Monitor usa campos para as 24 palavras; o
    terminal mostra um campo por palavra em três colunas centralizadas, com a
    numeração descendo por coluna, e o painel de sugestões embaixo. O `►` marca
    o campo em foco (e a sugestão em destaque), e a lista aparece já no campo
@@ -430,6 +450,7 @@ BIP32, endereços, transação, sighash, PSBT, segredo em memória) e em
 | Transação e sighash (legado, BIP143, BIP341) | `src/nucleo/tx.rs`, `sighash.rs` | vetores oficiais do BIP341 e diferencial contra o `bitcoin` |
 | PSBT v0 | `src/nucleo/psbt.rs` | paridade byte a byte com os vetores versionados e as 13 recusas |
 | Terminal | `src/term.rs` | testes do decodificador (teclado, mouse, colagem) e do renderizador ANSI |
+| QR Code (modo byte, nível L, versões 1–10) | `src/qr.rs`, escrito aqui | matriz conferida contra implementação externa da ISO/IEC 18004 e reconstruída célula a célula a partir da tela |
 | Segredo em memória | `src/nucleo/segredo.rs` | escrita volátil e barreira de compilação |
 
 As bibliotecas de referência (`bitcoin`, `bip39`) ficam em `[dev-dependencies]`:
@@ -566,7 +587,7 @@ Máquina isolada, terminal aberto só para a operação, sem rede:
    contra `bitcoin`/`bip39`). Hoje o núcleo é escrito no crate; o
    `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
-   clicável com as telas Chave e Assinar sobre o núcleo. O desenho é conferido
+   clicável com as telas Chave, Assinar e QRCode sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
 3. ✅ **Leitura de PSBT v0 e revisão**: entradas com valor e endereço,
    saídas/destino, troco/endereço, taxa, locktime, sequência e as recusas do
