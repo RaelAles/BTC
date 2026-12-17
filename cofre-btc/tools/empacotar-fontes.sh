@@ -1,0 +1,40 @@
+#!/bin/sh
+# Empacota os arquivos de cofre-btc/ para compilar na própria máquina.
+# Uso: tools/empacotar-fontes.sh [diretório-de-saída]
+# Gera cofre-btc-<versão>-src.tar.gz com prefixo cofre-btc-<versão>/,
+# incluindo Cargo.lock e LICENSE. O pacote é determinístico: ordem estável,
+# mtime fixo e gzip sem nome nem timestamp.
+set -eu
+RAIZ=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
+REPO=$(CDPATH= cd -- "$RAIZ/.." && pwd)
+DESTINO=${1:-"$RAIZ/build"}
+mkdir -p "$DESTINO"
+DESTINO=$(CDPATH= cd -- "$DESTINO" && pwd)
+VERSAO=$(awk -F'"' '
+    /^\[package\]/ { pacote = 1; next }
+    /^\[/ { pacote = 0 }
+    pacote && /^version = / { print $2; exit }
+' "$RAIZ/Cargo.toml")
+if [ -z "$VERSAO" ]; then
+    echo "erro: versão não encontrada em Cargo.toml" >&2
+    exit 1
+fi
+NOME="cofre-btc-$VERSAO"
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP/$NOME"
+tar -C "$RAIZ" --exclude=target --exclude=build --exclude=.git \
+    -cf - . | tar -C "$TMP/$NOME" -xf -
+# A licença fica na raiz do repositório; o pacote precisa levá-la junto.
+if [ -f "$RAIZ/LICENSE" ]; then
+    cp "$RAIZ/LICENSE" "$TMP/$NOME/LICENSE"
+elif [ -f "$REPO/LICENSE" ]; then
+    cp "$REPO/LICENSE" "$TMP/$NOME/LICENSE"
+else
+    echo "erro: LICENSE não encontrado" >&2
+    exit 1
+fi
+tar -C "$TMP" --sort=name --mtime='UTC 1970-01-01' \
+    --owner=0 --group=0 --numeric-owner -cf - "$NOME" |
+    gzip -n > "$DESTINO/$NOME-src.tar.gz"
+ls -l "$DESTINO/$NOME-src.tar.gz"
