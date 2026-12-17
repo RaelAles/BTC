@@ -2982,8 +2982,8 @@ fn numeros_e_passphrase_usam_a_cor_das_acoes() {
             })
             .expect("campo clicável")
     };
-    /* Célula: ► 01 — só o ► (e o espaço dele) do foco fica em --support; o
-    número é --accent. */
+    /* Célula: ► 01 — com o campo em foco, o ►, o espaço dele e o número
+    ficam em --support, como nos demais itens selecionáveis. */
     let primeiro = campo(0);
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x, primeiro.y)),
@@ -2997,11 +2997,13 @@ fn numeros_e_passphrase_usam_a_cor_das_acoes() {
     );
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x + 2, primeiro.y)),
-        t.accent
+        t.support,
+        "número em foco"
     );
     assert_eq!(
         cor_da_celula(&terminal, Position::new(primeiro.x + 3, primeiro.y)),
-        t.accent
+        t.support,
+        "número em foco"
     );
     let segundo = campo(1);
     assert_eq!(
@@ -3026,14 +3028,31 @@ fn numeros_e_passphrase_usam_a_cor_das_acoes() {
         Acao::CancelarImportacao
     );
 
-    /* O rótulo da passphrase (e o valor digitado) seguem os botões. */
+    /* O rótulo da passphrase (e o valor digitado) seguem os botões; com o
+    campo em foco, o rótulo vai para --support. */
     let senha = botao(Acao::FocarImportacao(CampoImportacao::Passphrase));
     let linha = texto(&terminal, senha);
     let desloc = linha.len() - linha.trim_start().len();
     assert_eq!(
         cor_da_celula(&terminal, Position::new(senha.x + desloc as u16, senha.y)),
         t.accent,
-        "rótulo da passphrase"
+        "rótulo da passphrase sem foco"
+    );
+    app.colar_importacao(&frase_valida());
+    app.focar_importacao(CampoImportacao::Passphrase);
+    let (terminal, mapa) = desenhar(&app);
+    let senha = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::FocarImportacao(CampoImportacao::Passphrase)).then_some(*r))
+        .expect("ação clicável");
+    let linha = texto(&terminal, senha);
+    let byte = linha.find("passphrase").expect("rótulo da passphrase");
+    let desloc = linha[..byte].chars().count();
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(senha.x + desloc as u16, senha.y)),
+        t.support,
+        "rótulo da passphrase em foco"
     );
 }
 
