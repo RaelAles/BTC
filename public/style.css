@@ -1731,7 +1731,7 @@
   .value-out { color: var(--error); }
   .value-none { color: var(--dim); }
   /* Destino externo na revisão do PSBT: o marcador "[ externo ]" ao fim do
-     endereço usa o --warning do "[ atenção ]" do Cofre BTC, o aviso no
+     endereço usa o --warning do "[ atenção ]" do TUI, o aviso no
      lugar do dado que ele aponta. O marcador não quebra entre os colchetes;
      se não couber depois do endereço, desce inteiro. */
   .review-external { color: var(--warning); white-space: nowrap; }
@@ -1969,7 +1969,7 @@
   /* Ações de CPFP/RBF: depois dos endereços da transação, centralizadas na
      coluna dos endereços. O divisor de pontos fecha o bloco pendente inteiro,
      abaixo de todas elas. O vão e o respiro dos botões repetem as ações do
-     Cofre (psbt-actions). */
+     TUI (psbt-actions). */
   .history-actions {
     display: flex;
     flex-wrap: wrap;

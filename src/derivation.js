@@ -140,7 +140,7 @@ export function scriptForType(type, node) {
 
 /* Caminho da conta da xpub importada. zpub/ypub identificam o propósito
    pela versão; a xpub simples não identifica (BIP44 e BIP86 usam a mesma
-   versão), então o caminho continua vindo do tipo da linha e o Cofre
+   versão), então o caminho continua vindo do tipo da linha e o núcleo
    resolve a conta pela impressão digital.
 
    O índice da conta vem da própria xpub (o filho endurecido de

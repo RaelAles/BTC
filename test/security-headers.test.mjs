@@ -1,7 +1,7 @@
 /* Cabeçalhos de segurança: as duas cópias (Worker e public/_headers) têm
    que sair iguais, o hash do script inline do tema, o SRI (integrity) de
-   app.js/folhas de estilo e o sha256 do Cofre publicado no README têm que
-   estar em dia e nenhuma resposta pode escapar sem os nove cabeçalhos.
+   app.js/folhas de estilo têm que estar em dia e nenhuma resposta pode
+   escapar sem os nove cabeçalhos.
 
    node test/security-headers.test.mjs */
 import assert from 'node:assert/strict';
@@ -184,22 +184,8 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
   console.log('ok   handshake 101 do WebSocket passa intacto');
 }
 
-/* ---------------- 6. o Cofre é servido em /cofre-btc ---------------- */
+/* ---------------- 6. o asset layer recebe o caminho sem reescrita ---------------- */
 {
-  const blocos = blocosDeHeaders(read('public/_headers'));
-  for (const rota of ['/cofre-btc', '/cofre-btc.html']) {
-    assert.ok(blocos[rota], 'public/_headers tem bloco para ' + rota);
-    assert.equal(blocos[rota]['content-disposition'],
-      'attachment; filename="cofre-btc.html"', rota + ' continua baixando o arquivo');
-    for (const nome of NOMES) {
-      assert.equal(blocos[rota][nome] || blocos['/*'][nome], ESPERADO[nome],
-        rota + ' recebe ' + nome + ' do bloco /*');
-    }
-  }
-  /* A rota sem extensão só serve o HTML enquanto o asset layer faz
-     /cofre-btc → cofre-btc.html; o valor explícito prende esse comportamento. */
-  assert.match(read('wrangler.jsonc'), /"html_handling":\s*"auto-trailing-slash"/,
-    'wrangler.jsonc mantém html_handling auto-trailing-slash');
   /* Todo caminho precisa passar pelo Worker: o asset layer devolve o
      index.html com 200 para caminho desconhecido (SPA fallback), e é o
      Worker quem troca o status para 404. */
@@ -209,8 +195,7 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
      Worker em produção, embora o `includes` antigo ainda passasse. */
   assert.deepEqual(JSON.parse('[' + rwf[1].trim() + ']'), ['/*'],
     'run_worker_first é exatamente ["/*"], sem negações');
-  /* O Worker não reescreve caminho de estático: o asset layer vê a rota crua,
-     e é ele quem aplica o Content-Disposition de public/_headers. */
+  /* O Worker não reescreve caminho de estático: o asset layer vê a rota crua. */
   const vistos = [];
   const env = {
     ASSETS: {
@@ -222,16 +207,13 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
       }
     }
   };
-  for (const rota of ['/cofre-btc', '/cofre-btc.html', '/']) {
-    const r = await worker.fetch(new Request('https://x' + rota), env);
-    assert.equal(r.status, 200, rota + ' é servido pelo asset layer');
-    for (const nome of NOMES) {
-      assert.equal(r.headers.get(nome), ESPERADO[nome], rota + ' leva ' + nome);
-    }
+  const r = await worker.fetch(new Request('https://x/'), env);
+  assert.equal(r.status, 200, '/ é servido pelo asset layer');
+  for (const nome of NOMES) {
+    assert.equal(r.headers.get(nome), ESPERADO[nome], '/ leva ' + nome);
   }
-  assert.deepEqual(vistos, ['/cofre-btc', '/cofre-btc.html', '/'],
-    'o caminho chega ao asset layer sem reescrita');
-  console.log('ok   /cofre-btc e /cofre-btc.html servidos sem reescrita e com os cabeçalhos');
+  assert.deepEqual(vistos, ['/'], 'o caminho chega ao asset layer sem reescrita');
+  console.log('ok   / servido sem reescrita e com os cabeçalhos');
 }
 
 /* ---------------- 7. privacidade dos logs ---------------- */
@@ -260,26 +242,6 @@ for (const [nome, valor] of Object.entries(SECURITY_HEADERS)) ESPERADO[nome.toLo
     });
   }
   console.log('ok   observability desligada e nenhum log de URL/cabeçalho no Worker');
-}
-
-/* ---------------- 8. sha256 do Cofre publicado nos READMEs ---------------- */
-{
-  /* A tela “sobre” do Cofre manda conferir o sha256 do arquivo antes de
-     abrir, então o valor precisa estar publicado e em dia nos dois idiomas:
-     o leitor de língua portuguesa confere o mesmo arquivo, e o aviso é "se o
-     hash não bater, não abra". O bloco `>` do README é removido para a busca
-     não depender da quebra de linha. */
-  const hash = createHash('sha256')
-    .update(fs.readFileSync(path.join(root, 'public/cofre-btc.html')))
-    .digest('hex');
-  for (const arquivo of ['README.md', 'README.pt-BR.md']) {
-    const texto = read(arquivo).replace(/^>\s?/gm, '');
-    const m = texto.match(/sha256 (?:do arquivo publicado é|of the published\s+file is)\s*`([0-9a-f]{64})`/);
-    assert.ok(m, arquivo + ' publica o sha256 do Cofre');
-    assert.equal(m[1], hash,
-      'sha256 do Cofre em ' + arquivo + ' está em dia (mexeu em public/cofre-btc.html?): ' + hash);
-  }
-  console.log('ok   sha256 do Cofre nos READMEs confere com o arquivo');
 }
 
 console.log('\ntestes dos cabeçalhos de segurança passaram');

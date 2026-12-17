@@ -40,12 +40,12 @@ function envComAssets(chamadas) {
 
 /* ---------------- 2. páginas publicadas continuam 200 ---------------- */
 {
-  for (const path of ['/', '/cofre-btc', '/cofre-btc.html', '/cofre-btc/']) {
+  for (const path of ['/']) {
     const env = envComAssets([]);
     const r = await worker.fetch(new Request('https://x' + path), env);
     assert.equal(r.status, 200, path + ' continua 200');
   }
-  console.log('ok   /, /cofre-btc, /cofre-btc.html e /cofre-btc/ continuam 200');
+  console.log('ok   / continua 200');
 }
 
 /* ---------------- 3. só GET/HEAD chegam ao asset layer ---------------- */

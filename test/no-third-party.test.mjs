@@ -1,7 +1,7 @@
 /* Trava da fronteira com terceiros.
 
    O projeto tem uma promessa concreta: o que roda no `npm test` — e portanto
-   no job que publica o Cofre — não executa código de terceiro. Isso só vale
+   no job de CI — não executa código de terceiro. Isso só vale
    se alguém vigiar, porque a forma natural de "resolver rápido" é importar um
    pacote no teste. Aqui três coisas falham o build:
 
@@ -36,11 +36,8 @@ const PERMITIDO = new Map([
   ['scripts/gen-oracle-vectors.mjs', new Set(['@noble/curves/secp256k1', '@scure/bip32', 'bitcoinjs-lib'])]
 ]);
 
-/* Único arquivo que pode montar require dinâmico: ele carrega o núcleo
-   embutido de um .cjs temporário. */
-const REQUIREDINAMICO = new Set([
-  'test/cofre-core-fixture.mjs'
-]);
+/* Nenhum arquivo pode montar require dinâmico. */
+const REQUIREDINAMICO = new Set();
 
 /* npm test = `node --test test/*.test.mjs`. */
 const ENTRADAS = fs.readdirSync(path.join(root, 'test'))
@@ -100,12 +97,11 @@ export function importsDe(texto) {
   for (const arquivo of ESCOPO) {
     const texto = read(arquivo);
     const permitidos = PERMITIDO.get(arquivo) || new Set();
-    /* Um require dinâmico pode esconder o especificador numa variável. Fora
-       do único arquivo que monta o núcleo embutido, é recusado. */
+    /* Um require dinâmico pode esconder o especificador numa variável e é
+       recusado em todo o escopo do npm test. */
     if (!REQUIREDINAMICO.has(arquivo)) {
       assert.doesNotMatch(texto, USA_REQUIRE_DINAMICO,
-        arquivo + ' monta require dinâmico; só ' + [...REQUIREDINAMICO].join(', ') +
-        ' pode fazer isso');
+        arquivo + ' monta require dinâmico; nenhum arquivo do npm test pode fazer isso');
     }
     assert.doesNotMatch(texto, /\brequire\s*\(/,
       arquivo + ' chama require; o npm test só aceita import de node:/projeto');
