@@ -1383,6 +1383,15 @@ impl App {
         self.foco_revisao_em_vigor() == Some(acao)
     }
 
+    /// Marca o botão `acao` como foco da revisão sem desarmar a confirmação:
+    /// o atalho `1` e o clique no `assinar`/`confirmar` marcam o botão antes
+    /// de acioná-lo, como nos demais atalhos numéricos.
+    pub fn focar_revisao(&mut self, acao: AcaoRevisao) {
+        if self.acoes_revisao().contains(&acao) {
+            self.foco_revisao = acao;
+        }
+    }
+
     /// ▲▼/Tab: percorre os botões da revisão, circulando. O índice é o da
     /// fatia `acoes_revisao()` em vigor, não o da ordem global.
     pub fn mover_foco_revisao(&mut self, delta: isize) {
