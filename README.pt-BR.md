@@ -219,9 +219,9 @@ argumentos com segredo. As regras de análise, as recusas, o modelo de ameaça e
 build reprodutível estão em [`cofre-btc/README.md`](cofre-btc/README.md).
 
 A conferência no Bitcoin Core em regtest (`cargo test --locked --test
-psbt_core_regtest -- --nocapture`) foi executada contra o Core 32.1: o Core
-derivou os endereços das quatro contas e aceitou as transações assinadas pelo
-TUI com o mesmo txid.
+psbt_core_regtest -- --ignored --nocapture`) fica marcada `#[ignore]` por
+padrão e foi executada contra o Core 32.1: o Core derivou os endereços das
+quatro contas e aceitou as transações assinadas pelo TUI com o mesmo txid.
 
 ## Requisitos
 
@@ -277,8 +277,9 @@ referência no núcleo em Rust; não entra no `npm test`. O binário é
 exclusivamente TUI (sem subcomandos nem argumentos de linha de comando), já lê
 e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra os
 vetores versionados em `tests/psbt.rs`), e tem um harness de assinatura cruzada
-no Bitcoin Core em regtest (`cofre-btc/tests/psbt_core_regtest.rs`) que roda quando
-`bitcoind`/`bitcoin-cli` estão no PATH (executado e aprovado contra o Core 32.1).
+no Bitcoin Core em regtest (`cofre-btc/tests/psbt_core_regtest.rs`), marcado
+`#[ignore]` (rode com `-- --ignored` quando `bitcoind`/`bitcoin-cli` estiverem
+no PATH; executado e aprovado contra o Core 32.1).
 
 Para uma interface totalmente offline, com Electrum falso e cenário fixo:
 
