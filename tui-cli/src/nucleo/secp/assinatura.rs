@@ -129,13 +129,10 @@ pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
             k.zerar();
             continue;
         }
-        let mut k_inv = match k.inverter() {
-            Some(k_inv) => k_inv,
-            None => {
-                k.zerar();
-                continue;
-            }
-        };
+        // `k` já foi confirmado diferente de zero no teste acima; a inversão
+        // aqui não precisa repetir o ramo de zero (como no scalar_inverse da
+        // libsecp256k1).
+        let mut k_inv = k.inverter_nao_zero();
         k.zerar();
         let s = k_inv.multiplicar(&e.somar(&r.multiplicar(segredo)));
         k_inv.zerar();

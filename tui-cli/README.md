@@ -423,6 +423,29 @@ reprodutível. O script `scripts/check-core-concordance.mjs` do repositório
 raiz pertence ao Cofre web (compara os dois núcleos JavaScript contra o Core) e
 não depende do TUI; o TUI tem o próprio harness em Rust.
 
+### Confronto funcional com a `libsecp256k1`
+
+A referência lida foi o C vendorizado em `secp256k1-sys 0.10.1`
+(`libsecp256k1 0.4.1`) e o upstream atual (`0.8.x`/master). Para cada peça que
+o TUI usa e que a `libsecp256k1` também oferece, a decisão foi:
+
+| Nossa peça | Referência (`libsecp256k1`) | Decisão |
+| --- | --- | --- |
+| `Fp` (corpo) e `Fn` (escalares) — Montgomery, soma/sub/mul/negação/`de_bytes`/`de_bytes_reduzindo` | `fe_*`, `scalar_*` | Mantida a aritmética Montgomery (diferencial contra a referência passa). Portados: máscara volátil, `de_bytes_reduzindo` sem ramo, `cmov`/`negar_condicional` e limpeza dos temporários. `safegcd` é só desempenho; ficou a exponenciação de expoente público. |
+| Inversão (`Fp::inverter`/`Fn::inverter`) | `fe_inv`/`scalar_inverse` (`safegcd`) | Mantida a exponenciação (expoente público, mais simples). No ECDSA a inversão do nonce já confirmado não nulo usa `inverter_nao_zero`, sem ramo extra. |
+| `Ponto` — `somar`, `dobrar`, `multiplicar`, `multiplicar_gerador`, `afim`, SEC1/x-only | `gej_*`, `ge_*`, `ecmult`, `ecmult_gen` | Mantida a janela fixa de 4 bits com seleção por máscara (sem ramo dependente de segredo). Portados `Ponto::zerar` e limpeza da tabela/acumulador. Tabela pré-computada grande e *blinding* opcional não foram portados (desempenho/DPA físico; continuam possíveis). |
+| ECDSA RFC 6979 e DER | `ecdsa_sign_inner`, `ecdsa_sig_sign`, `nonce_function_rfc6979`, `ecdsa_verify` | Paridade byte a byte nos testes. Mantidos RFC 6979 e low-s; portada a limpeza do ponto R; o `Drbg` já zerava `k`/`v` no `Drop`. |
+| Schnorr BIP 340 | `nonce_function_bip340`, `schnorrsig_sign_internal`, `schnorrsig_verify` | Portados: `cmov` para nonce zero, `memczero` da saída inválida, negação condicional sem ramo e zerização de `d`/`t`/`k`/etc. Corrigida a verificação para `r < p` (corpo) e `s < n` (escalar), como `fe_set_b32_limit`/`scalar_set_b32`. Mantida a autoverificação pós-assinatura (a libsecp não faz dentro de `sign`). |
+| Ajuste de chave x-only/BIP341 | `keypair_xonly_tweak_add`, `xonly_pubkey_tweak_add` | Paridade com a referência nos vetores e no teste diferencial; sem alteração de lógica. |
+| SHA-256/HMAC/RFC 6979 e BIP 340 tagged hash | `hash_impl.h` (`sha256`, `hmac_sha256`, `rfc6979_hmac_sha256`) | Mantidos os nossos (vetores/diferencial batem; já limpam buffers). *Midstates* pré-computados não portados (desempenho). |
+| Limpeza de segredo | `scalar_clear`, `fe_clear`, `gej_clear`, `memclear_explicit`, `sha256_clear` | Portado o padrão onde o segredo passa: escalares, pontos, `ChaveDeEntrada` (`Drop`), `aux` e temporários de BIP32; limpeza volátil. Continua melhor esforço, como na própria libsecp. |
+| Módulos não usados | `ecdh`, `musig`, `ellswift`, `recovery`, `silentpayments`, `scratch` | Fora do escopo do TUI; não portados. |
+
+Evidência: `tests/secp_diferencial.rs` (somas, dobras, negação e
+multiplicação de pontos; bordas de `Fn`/`Fp`; e verificação BIP340 em bordas
+de `r`/`s`), `tests/psbt_diferencial.rs`, `tests/oracle_externo.rs`,
+`tests/psbt.rs` e `tests/hash_vectors.rs`.
+
 ## Contrato de verificação (critério de pronto, não sugestão)
 
 O TUI só é publicável quando passar, no mesmo commit:
