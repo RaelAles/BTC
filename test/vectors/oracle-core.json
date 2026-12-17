@@ -2,9 +2,9 @@
   "aviso": "Gerado por scripts/gen-oracle-vectors.mjs; não edite à mão. As libs de terceiro são oráculo e só rodam nesse script.",
   "geradoPor": {
     "node": "v22.24.0",
-    "@noble/curves": "1.9.7",
-    "@scure/bip32": "1.7.0",
-    "bitcoinjs-lib": "6.1.10"
+    "@noble/curves": "2.5.0",
+    "@scure/bip32": "2.5.0",
+    "bitcoinjs-lib": "7.0.5"
   },
   "bip39": [
     {
