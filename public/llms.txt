@@ -9,5 +9,5 @@
 ## Limites
 
 - O Monitor BTC só lê a rede principal do Bitcoin.
-- O envio monta um PSBT sem assinatura; a assinatura acontece no TUI (tui-cli/), offline.
+- O envio monta um PSBT sem assinatura; a assinatura acontece no Cofre BTC (TUI) (tui-cli/), offline.
 - Não há API pública para agentes; o catálogo de recursos agênticos está vazio.

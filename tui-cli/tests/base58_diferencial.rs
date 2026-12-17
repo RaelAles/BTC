@@ -3,7 +3,7 @@
 //! Fora de `src/nucleo` porque o invariante exige que o núcleo não importe
 //! crate de terceiro nem nos testes que ficam lá dentro.
 
-use cofre_tui::nucleo::base58::{codificar, codificar_check, decodificar, decodificar_check};
+use cofre_btc_tui::nucleo::base58::{codificar, codificar_check, decodificar, decodificar_check};
 
 #[test]
 fn base58_e_base58check_iguais_ao_crate() {

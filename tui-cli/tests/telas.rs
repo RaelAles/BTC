@@ -5,16 +5,16 @@ mostra, que cada retângulo devolvido como clicável está sobre o rótulo do
 botão e — o que a identidade exige — que a moldura é ASCII e que os sinais
 são só os do sistema (`+ - | = · [ ] ▲ ▼ ◄ ► ♠ ● ○`). */
 
-use cofre_tui::app::{
+use cofre_btc_tui::app::{
     frase_de_teste as frase_valida, Aba, App, CampoImportacao, CampoPassfrase, Chave, Coleta,
     Fonte, Seletor, LANCAMENTOS,
 };
-use cofre_tui::contas::Derivada;
-use cofre_tui::nucleo::bip39::Idioma;
-use cofre_tui::nucleo::segredo::Segredo as Zeroizing;
-use cofre_tui::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
-use cofre_tui::ui::{self, Acao};
-use cofre_tui::{contas, entropia, tema};
+use cofre_btc_tui::contas::Derivada;
+use cofre_btc_tui::nucleo::bip39::Idioma;
+use cofre_btc_tui::nucleo::segredo::Segredo as Zeroizing;
+use cofre_btc_tui::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
+use cofre_btc_tui::ui::{self, Acao};
+use cofre_btc_tui::{contas, entropia, tema};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
@@ -569,7 +569,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
     );
     let largura_bloco = ui::IDIOMAS
         .iter()
-        .map(|(_, nome)| cofre_tui::tela::Line::from(nome.to_uppercase()).width() as u16)
+        .map(|(_, nome)| cofre_btc_tui::tela::Line::from(nome.to_uppercase()).width() as u16)
         .max()
         .expect("idiomas");
     let esquerda = (inicio[0] - ui::RESPIRO_H) as i32;
@@ -1073,7 +1073,7 @@ fn a_coleta_de_dado_mostra_1_a_6_e_fecha_os_256_lancamentos() {
     /* As 256 faces viram uma string ASCII; o SHA-256 dela é a entropia de
     256 bits que fecha uma frase BIP39 de 24 palavras. */
     let hash = entropia::de_rolagens(&coleta.rolagens[..]).expect("sequência de 256 faces válidas");
-    let frase = cofre_tui::nucleo::bip39::entropia_para_frase(hash.as_ref(), coleta.idioma)
+    let frase = cofre_btc_tui::nucleo::bip39::entropia_para_frase(hash.as_ref(), coleta.idioma)
         .expect("entropia de 256 bits");
     assert_eq!(frase.split_whitespace().count(), 24);
 }
@@ -2346,8 +2346,10 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
         .duration_since(UNIX_EPOCH)
         .expect("relógio")
         .as_nanos();
-    let dir =
-        std::env::temp_dir().join(format!("cofre-tui-{}-{nome}-{carimbo}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "cofre-btc-tui-{}-{nome}-{carimbo}",
+        std::process::id()
+    ));
     fs::create_dir_all(&dir).expect("pasta temporária");
     dir
 }

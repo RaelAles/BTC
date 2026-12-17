@@ -6,7 +6,7 @@
 //! Bosselaers, Preneel) e a RFC 4231 (HMAC). O caso do PBKDF2 é o do BIP39,
 //! conferido também contra o crate `bip39`.
 
-use cofre_tui::nucleo::hash as H;
+use cofre_btc_tui::nucleo::hash as H;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()

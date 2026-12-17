@@ -1374,7 +1374,7 @@ fn desenhar_setas(f: &mut Frame, area: Rect, t: &Tema, app: &App) -> Vec<AlvoAca
 /// da entropia e da coleta, então o menu não pula de uma tela para outra. Nada
 /// é lido nem gravado: o estado nasce vazio a cada execução.
 fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "TUI", t);
+    titulo(f, area, "Cofre BTC", t);
     let itens = [
         ("gerar", Acao::IniciarGerar),
         ("restaurar", Acao::IniciarRestaurar),

@@ -4,7 +4,7 @@
 # o lock foi gerado numa compilação real (`rustc 1.100.1`), não escrito à mão.
 
 [package]
-name = "cofre-tui"
+name = "cofre-btc-tui"
 version = "0.2.0"
 edition = "2021"
 publish = false
@@ -44,9 +44,9 @@ incremental = false
 debug = false
 
 [[bin]]
-name = "cofre-tui"
+name = "cofre-btc-tui"
 path = "src/main.rs"
 
 [lib]
-name = "cofre_tui"
+name = "cofre_btc_tui"
 path = "src/lib.rs"

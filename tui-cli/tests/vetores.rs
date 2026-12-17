@@ -13,7 +13,7 @@ use bitcoin::hashes::Hash as _;
 use bitcoin::key::{CompressedPublicKey, TapTweak};
 use bitcoin::secp256k1::Secp256k1;
 use bitcoin::NetworkKind;
-use cofre_tui::contas;
+use cofre_btc_tui::contas;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -381,10 +381,10 @@ fn as_quatro_contas_batem_com_a_referencia() {
 fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
     // SHA-256 da sequência ASCII das faces, com o piso de 100 faces
     // (ceil(256 / log2 6)) antes de virar entropia de 256 bits.
-    let minimo = cofre_tui::nucleo::entropia::MINIMO_ROLAGENS;
+    let minimo = cofre_btc_tui::nucleo::entropia::MINIMO_ROLAGENS;
     let mut rolagens = b"123456".repeat(17);
     rolagens.truncate(minimo);
-    let hash = cofre_tui::entropia::de_rolagens(&rolagens).expect("faces válidas");
+    let hash = cofre_btc_tui::entropia::de_rolagens(&rolagens).expect("faces válidas");
     let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
     assert_eq!(
         hex,
@@ -392,25 +392,25 @@ fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
     );
 
     assert!(
-        cofre_tui::entropia::de_rolagens(b"123456").is_err(),
+        cofre_btc_tui::entropia::de_rolagens(b"123456").is_err(),
         "sequência curta não vira entropia de 256 bits"
     );
     let curtas = vec![b'1'; minimo - 1];
     assert!(
-        cofre_tui::entropia::de_rolagens(&curtas).is_err(),
+        cofre_btc_tui::entropia::de_rolagens(&curtas).is_err(),
         "uma face abaixo do piso é recusada"
     );
 
     let mut com_face_invalida = vec![b'1'; minimo];
     com_face_invalida[0] = b'0';
     assert!(
-        cofre_tui::entropia::de_rolagens(&com_face_invalida).is_err(),
+        cofre_btc_tui::entropia::de_rolagens(&com_face_invalida).is_err(),
         "recusa face fora de 1 a 6"
     );
     let mut com_espaco = vec![b'1'; minimo];
     com_espaco[50] = b' ';
     assert!(
-        cofre_tui::entropia::de_rolagens(&com_espaco).is_err(),
+        cofre_btc_tui::entropia::de_rolagens(&com_espaco).is_err(),
         "recusa separador: a string tem de ser contínua"
     );
 }
@@ -419,20 +419,20 @@ fn entropia_de_rolagens_usa_o_sha256_do_artigo() {
 fn entropia_de_bits_e_de_hex_concordam() {
     // 256 bits vindos de texto e de hex dão a mesma frase e a mesma chave.
     let bits = "1".repeat(256);
-    let de_bits = cofre_tui::entropia::de_bits(&bits).expect("256 bits válidos");
-    let de_hex = cofre_tui::entropia::de_hex(&"ff".repeat(32)).expect("hex válido");
+    let de_bits = cofre_btc_tui::entropia::de_bits(&bits).expect("256 bits válidos");
+    let de_hex = cofre_btc_tui::entropia::de_hex(&"ff".repeat(32)).expect("hex válido");
     assert_eq!(&de_bits[..], &de_hex[..], "mesmos bytes pelas duas rotas");
 
     assert!(
-        cofre_tui::entropia::de_bits("0101").is_err(),
+        cofre_btc_tui::entropia::de_bits("0101").is_err(),
         "recusa menos de 256 bits"
     );
     assert!(
-        cofre_tui::entropia::de_bits(&"2".repeat(256)).is_err(),
+        cofre_btc_tui::entropia::de_bits(&"2".repeat(256)).is_err(),
         "recusa bit diferente de 0 e 1"
     );
     assert!(
-        cofre_tui::entropia::de_hex("ff").is_err(),
+        cofre_btc_tui::entropia::de_hex("ff").is_err(),
         "recusa hex curto"
     );
 }
