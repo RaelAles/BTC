@@ -165,6 +165,9 @@ pub struct Importacao {
     /// O 24º campo está sem sugestões porque as 23 primeiras palavras ainda
     /// não permitem calcular o fechamento do checksum.
     sem_fechamento_checksum: bool,
+    /// O 24º campo está sem sugestões mesmo com as 23 palavras inteiras:
+    /// elas não pertencem todas à mesma lista candidata.
+    sem_lista_comum_24: bool,
 }
 
 /// Situação das 24 palavras calculada de uma vez (ver `Importacao::progresso`).
@@ -246,6 +249,7 @@ impl Importacao {
             ultima_palavra: 0,
             confirmadas: [false; PALAVRAS],
             sem_fechamento_checksum: false,
+            sem_lista_comum_24: false,
         };
         /* O campo já nasce com a lista das palavras candidatas à vista. */
         importacao.atualizar_sugestoes();
@@ -257,6 +261,17 @@ impl Importacao {
     /// palavra/sugestão, não a importação.
     pub fn importar_ativo(&self) -> bool {
         self.pode_importar() && !matches!(self.campo, CampoImportacao::Palavra(_))
+    }
+
+    /// O Enter confirma a importação no campo em foco? Só na passphrase e no
+    /// botão `importar`; no `cancelar` o Enter cancela e numa palavra ele
+    /// confirma a palavra/sugestão.
+    pub fn enter_confirma_importacao(&self) -> bool {
+        self.pode_importar()
+            && matches!(
+                self.campo,
+                CampoImportacao::Passphrase | CampoImportacao::BotaoImportar
+            )
     }
 
     /// As 24 palavras formam um mnemônico BIP39 válido (palavras conhecidas e
@@ -367,8 +382,15 @@ impl Importacao {
         self.sem_fechamento_checksum
     }
 
+    /// O 24º campo está com a lista vazia porque as 23 palavras já estão
+    /// inteiras, mas não fecham numa única lista?
+    pub fn fechamento_sem_lista_comum(&self) -> bool {
+        self.sem_lista_comum_24
+    }
+
     pub fn atualizar_sugestoes(&mut self) {
         self.sem_fechamento_checksum = false;
+        self.sem_lista_comum_24 = false;
         self.sugestoes = match self.campo {
             CampoImportacao::Palavra(i) => {
                 let prefixo = normalizar(self.palavras[i].trim());
@@ -397,6 +419,15 @@ impl Importacao {
                         }
                     }
                     self.sem_fechamento_checksum = !algum_fechamento;
+                    if !algum_fechamento {
+                        /* Todas as 23 são palavras inteiras de alguma lista,
+                        mas não de uma mesma lista: o aviso não pode pedir
+                        para completar o que já está completo. */
+                        self.sem_lista_comum_24 = normalizadas.iter().all(|palavra| {
+                            !palavra.is_empty()
+                                && TODAS.iter().any(|lang| lang.posicao(palavra).is_some())
+                        });
+                    }
                 } else {
                     for lang in self.listas_anteriores(i) {
                         for palavra in lang.com_prefixo(&prefixo, 2048) {
@@ -424,6 +455,17 @@ impl Importacao {
         self.destaque = 0;
     }
 
+    /// Confirma a palavra do campo em foco quando o foco sai dele: uma
+    /// palavra já inteira não pode ficar pendente só porque o operador
+    /// navegou com as setas em vez de apertar Enter/espaço.
+    fn confirmar_campo_atual(&mut self, progresso: &Progresso) {
+        if let CampoImportacao::Palavra(i) = self.campo {
+            if progresso.completa[i] {
+                self.confirmadas[i] = true;
+            }
+        }
+    }
+
     /// ►: anda entre as palavras preenchidas e a fronteira (a última não
     /// preenchida) e, depois da 24ª, desce à passphrase — a 25ª palavra da
     /// sequência. Na palavra incompleta, sai para o cancelar; depois da
@@ -432,6 +474,7 @@ impl Importacao {
     /// ao contrário): a seta dá a volta no lugar de parar.
     pub fn avancar(&mut self) {
         let progresso = self.progresso();
+        self.confirmar_campo_atual(&progresso);
         self.campo = match self.campo {
             CampoImportacao::Palavra(i) if !progresso.completa[i] => CampoImportacao::BotaoCancelar,
             CampoImportacao::Palavra(i) if i == PALAVRAS - 1 => self.opcao_abaixo(&progresso),
@@ -458,6 +501,7 @@ impl Importacao {
     /// palavra — o mesmo "limite" de onde ◄ entra no cancelar.
     pub fn retroceder(&mut self) {
         let progresso = self.progresso();
+        self.confirmar_campo_atual(&progresso);
         self.campo = match self.campo {
             CampoImportacao::Palavra(i)
                 if !self.palavras[i].trim().is_empty() && !progresso.completa[i] =>
@@ -499,6 +543,7 @@ impl Importacao {
             if self.destaque + 1 < self.sugestoes.len() {
                 self.destaque += 1;
             } else if progresso.completa[i] {
+                self.confirmar_campo_atual(&progresso);
                 self.campo = self.opcao_abaixo(&progresso);
                 self.atualizar_sugestoes();
             }
@@ -1744,6 +1789,10 @@ impl App {
             incompleto) e, com a lista inteira, a passphrase. */
             if !i.pode_focar(campo) {
                 return;
+            }
+            if i.campo != campo {
+                let progresso = i.progresso();
+                i.confirmar_campo_atual(&progresso);
             }
             i.campo = campo;
             i.atualizar_sugestoes();
@@ -3138,6 +3187,98 @@ mod testes {
         app.apagar_importacao();
         app.digitar_importacao('t');
         assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+    }
+
+    #[test]
+    fn digitar_as_24_palavras_com_setas_e_enter_na_passphrase_importa() {
+        /* Nenhum campo é confirmado com Enter no meio do caminho: as setas
+        que saem de cada palavra inteira já a confirmam. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let frase = frase_valida();
+        for (i, palavra) in frase.split_whitespace().enumerate() {
+            for c in palavra.chars() {
+                app.digitar_importacao(c);
+            }
+            app.avancar_importacao();
+            let esperado = if i + 1 < PALAVRAS {
+                CampoImportacao::Palavra(i + 1)
+            } else {
+                CampoImportacao::Passphrase
+            };
+            assert_eq!(
+                app.importacao.as_ref().expect("aberta").campo,
+                esperado,
+                "depois de {} palavras",
+                i + 1
+            );
+        }
+        assert!(app.importacao.as_ref().expect("aberta").pode_importar());
+        app.enter_importacao();
+        assert!(app.chave.is_some(), "o Enter na passphrase importa");
+    }
+
+    #[test]
+    fn clicar_na_passphrase_confirma_a_ultima_palavra_digitada() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        let frase = frase_valida();
+        let palavras: Vec<&str> = frase.split_whitespace().collect();
+        app.colar_importacao(&palavras[..PALAVRAS - 1].join(" "));
+        for c in palavras[PALAVRAS - 1].chars() {
+            app.digitar_importacao(c);
+        }
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        app.focar_importacao(CampoImportacao::Passphrase);
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert_eq!(imp.campo, CampoImportacao::Passphrase);
+        assert!(
+            imp.pode_importar(),
+            "sair da palavra pelo clique a confirma"
+        );
+    }
+
+    #[test]
+    fn editar_palavra_anterior_e_sair_com_seta_reativa_importar() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao(&frase_valida());
+        app.focar_importacao(CampoImportacao::Palavra(PALAVRAS - 2));
+        app.apagar_importacao();
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+        app.digitar_importacao('n');
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+
+        app.avancar_importacao();
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").campo,
+            CampoImportacao::Palavra(PALAVRAS - 1)
+        );
+        app.avancar_importacao();
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert_eq!(imp.campo, CampoImportacao::Passphrase);
+        assert!(imp.pode_importar());
+        assert!(imp.importar_ativo(), "o botão volta a ficar ativo");
+    }
+
+    #[test]
+    fn as_23_palavras_de_listas_diferentes_nao_pedem_para_completar() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        {
+            let i = app.importacao.as_mut().expect("aberta");
+            for p in i.palavras.iter_mut().take(PALAVRAS - 2) {
+                *p = "abandon".to_string();
+            }
+            i.palavras[PALAVRAS - 2] = "abacate".to_string();
+            i.campo = CampoImportacao::Palavra(PALAVRAS - 1);
+            i.atualizar_sugestoes();
+        }
+        let imp = app.importacao.as_ref().expect("aberta");
+        assert!(imp.sugestoes.is_empty());
+        assert!(imp.fechamento_pendente());
+        assert!(imp.fechamento_sem_lista_comum());
     }
 
     #[test]

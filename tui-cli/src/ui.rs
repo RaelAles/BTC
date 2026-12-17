@@ -475,10 +475,15 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
         Contexto::Importacao => {
             let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
-            /* A legenda do Enter aparece só quando o botão `importar` está
-            ativo (mnemônico válido, última palavra confirmada e foco fora da
-            lista de palavras). */
-            if app.importacao.as_ref().is_some_and(|i| i.importar_ativo()) {
+            /* A legenda do Enter aparece só quando o Enter confirma de fato a
+            importação: mnemônico válido, palavras confirmadas e foco na
+            passphrase ou no botão `importar` (no `cancelar`, o Enter cancela;
+            na lista de palavras, confirma a palavra/sugestão). */
+            if app
+                .importacao
+                .as_ref()
+                .is_some_and(|i| i.enter_confirma_importacao())
+            {
                 lista.push("[ enter ] importar");
             }
             lista.push("[ esc ] cancelar");
@@ -497,11 +502,17 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             lista.push("[ esc ] cancelar");
             lista
         }
-        Contexto::Passfrase => vec![
-            "[ ▲ ▼ ] mover",
-            "[ enter ] criar",
-            "[ esc ] cancelar",
-        ],
+        Contexto::Passfrase => {
+            let mut lista = vec!["[ ▲ ▼ ] mover"];
+            /* No `cancelar`, o Enter fecha a janela em vez de criar a chave. */
+            if app.passfrase.as_ref().is_some_and(|p| {
+                matches!(p.campo, CampoPassfrase::Texto | CampoPassfrase::BotaoCriar)
+            }) {
+                lista.push("[ enter ] criar");
+            }
+            lista.push("[ esc ] cancelar");
+            lista
+        }
         Contexto::IdiomaEscolhido => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] automático",
@@ -537,11 +548,11 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ esc ] sair",
         ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
-        /* A lista está à vista, mas o foco ainda é do menu: o Enter é a
-        porta de entrada dela (buscar o arquivo), e o Esc encerra a sessão
-        como nos menus Chave e Sair. */
+        /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
+        entrar nela, e o Esc encerra a sessão como nos menus Chave e Sair. */
         Contexto::ListaSemFoco => vec![
             "[ ▲ ▼ ] mover",
+            "[ enter ] escolher",
             "[ 1 ] chave",
             "[ 2 ] assinar",
             "[ esc ] sair",
@@ -1199,16 +1210,17 @@ fn metadado(texto: String, t: &Tema) -> Line {
 }
 
 /// Recado da tela (o `.status-msg` do sistema): marcador entre colchetes e
-/// texto na mesma cor, alinhados à esquerda na coluna do conteúdo, na linha
-/// reservada no fim da tela — abaixo das ações e acima do respiro da marca —
-/// para o corpo não pular quando o recado aparece. O `ok` usa o `--success`,
-/// a atenção o `--warning` e a falha o `--error`.
+/// texto na mesma cor, alinhados à esquerda na coluna do conteúdo, nas duas
+/// linhas reservadas no fim da tela — abaixo das ações e acima do respiro da
+/// marca — para o corpo não pular quando o recado aparece e para o texto
+/// longo quebrar em vez de sumir. O `ok` usa o `--success`, a atenção o
+/// `--warning` e a falha o `--error`.
 fn recado(f: &mut Frame, area: Rect, y: u16, prefixo: &str, texto: &str, cor: Color, t: &Tema) {
     escrever(
         f,
         area,
         y,
-        1,
+        2,
         vec![Line::from(vec![
             Span::styled(format!("{prefixo} "), Style::new().fg(cor)),
             Span::styled(texto.to_string(), Style::new().fg(cor)),
@@ -1961,7 +1973,9 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     if let CampoImportacao::Palavra(indice) = imp.campo {
         if altura_sug > 0 {
             if imp.sugestoes.is_empty() {
-                let aviso = if imp.fechamento_pendente() {
+                let aviso = if imp.fechamento_sem_lista_comum() {
+                    Some("[ as 23 não fecham numa lista ]")
+                } else if imp.fechamento_pendente() {
                     Some("[ complete as 23 primeiras palavras ]")
                 } else if !imp.palavras[indice].trim().is_empty() {
                     Some(if indice == PALAVRAS - 1 {
@@ -2070,10 +2084,11 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 
 /* ---------------------------------------------------------------- arquivo */
 
-/// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre, mas
-/// só recebe o foco com Enter no menu ou com o clique numa entrada: aí o `►`
-/// passa da coluna para o item em foco, e Esc devolve o foco ao menu. As setas
-/// ◄/► não entram nem saem dela.
+/// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre e
+/// recebe o foco pelo `2`, pelo clique na aba/entrada ou pelo Enter no menu;
+/// aí o `►` passa da coluna para o item em foco, e Esc/Tab devolvem o foco ao
+/// menu sem fechar a lista. Com o foco nela, os atalhos `1`, `2` e `3` ficam
+/// desativados; as setas ◄/► não entram nem saem dela.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
@@ -2094,10 +2109,12 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
         t,
     );
 
-    let y_voltar = area.y + area.height.saturating_sub(3);
-    let y_hint = y_voltar.saturating_sub(1);
+    /* O recado ocupa as duas linhas do fim (acima do respiro da marca); a
+    última ação e o fim da lista ficam logo acima dela. */
+    let y_recado = area.y + area.height.saturating_sub(3);
+    let y_voltar = y_recado.saturating_sub(1);
     let inicio_lista = topo + 2;
-    let altura = y_hint.saturating_sub(inicio_lista);
+    let altura = y_voltar.saturating_sub(inicio_lista);
     /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
     acompanha, como nas setas ▲/▼ do sistema. O cálculo é puro em
     `App::janela_da_lista`; o desenho só grava o início em `rolagem`. */
@@ -2149,14 +2166,17 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     }
 
     if let Some(erro) = &sel.erro {
-        /* A falha ao abrir o arquivo escolhido é o recado da tela, no fim,
-        abaixo do `voltar` e acima do respiro da marca (VG-FRM-06). */
-        let y_recado = area.y + area.height.saturating_sub(2);
-        recado(f, area, y_recado, "[ erro ]", erro, t.error, t);
+        /* A falha ao abrir o arquivo escolhido é o recado da tela, nas duas
+        linhas do fim, abaixo do `voltar` e acima do respiro da marca
+        (VG-FRM-06). */
+        if y_recado >= inicio_lista {
+            recado(f, area, y_recado, "[ erro ]", erro, t.error, t);
+        }
     }
     /* O voltar só existe com o foco na lista: sem ele, quem responde ao Esc
-    e às setas é a coluna do menu. */
-    if em_foco {
+    e às setas é a coluna do menu. Em janela baixa fica de fora em vez de
+    sobrescrever o título. */
+    if em_foco && y_voltar > topo {
         acoes.push((
             Acao::SairDaLista,
             acao(f, area, y_voltar, "voltar", app.lista_no_voltar(), t),
@@ -2171,11 +2191,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     titulo(f, area, "Assinar", t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
-    /* A última linha de ação e a linha reservada do recado, logo abaixo dela
-    e acima do respiro da marca: o `status-msg` fica no fim da tela, depois
-    das ações, alinhado à esquerda, como no sistema (VG-FRM-06 e VG-ABS-07). */
-    let y_acoes = area.y + area.height.saturating_sub(3);
-    let y_recado = area.y + area.height.saturating_sub(2);
+    /* A última linha de ação e as duas linhas reservadas do recado, logo
+    abaixo dela e acima do respiro da marca: o `status-msg` fica no fim da
+    tela, depois das ações, alinhado à esquerda, como no sistema (VG-FRM-06 e
+    VG-ABS-07). */
+    let y_acoes = area.y + area.height.saturating_sub(4);
+    let y_recado = area.y + area.height.saturating_sub(3);
 
     /* A lista de arquivos é a tela da aba enquanto não há PSBT em revisão:
     ela entra já no primeiro desenho, antes da revisão. */
@@ -2196,20 +2217,17 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     /* Como na janela Chave, a de Assinar só existe com a chave na sessão;
     sem ela, a tela diz o que falta em vez de ficar em branco. */
     if app.chave.is_none() {
-        escrever(
-            f,
-            area,
-            topo,
-            1,
-            vec![Line::from(vec![
-                Span::styled("[ erro ] ", Style::new().fg(t.error)),
-                Span::styled(
-                    "gere ou importe a chave antes de abrir um PSBT",
-                    Style::new().fg(t.error),
-                ),
-            ])],
-            t,
-        );
+        if y_recado >= topo {
+            recado(
+                f,
+                area,
+                y_recado,
+                "[ erro ]",
+                "gere ou importe a chave antes de abrir um PSBT",
+                t.error,
+                t,
+            );
+        }
         return acoes;
     }
 
@@ -2221,20 +2239,24 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
         }
         linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
-        escrever_tela(f, linhas, y_acoes.saturating_sub(topo + 1));
-        acoes.push((
-            Acao::CancelarAnalise,
-            acao(f, area, y_acoes, "voltar", true, t),
-        ));
-        recado(
-            f,
-            area,
-            y_recado,
-            "[ ok ]",
-            "PSBT assinado; arquivo gravado.",
-            t.success,
-            t,
-        );
+        escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
+        if y_acoes >= topo {
+            acoes.push((
+                Acao::CancelarAnalise,
+                acao(f, area, y_acoes, "voltar", true, t),
+            ));
+        }
+        if y_recado >= topo {
+            recado(
+                f,
+                area,
+                y_recado,
+                "[ ok ]",
+                "PSBT assinado; arquivo gravado.",
+                t.success,
+                t,
+            );
+        }
         return acoes;
     }
 
@@ -2314,38 +2336,44 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         }
         linhas.push(Line::from(taxa));
         /* Com dois botões, o `assinar` sobe uma linha para o `cancelar` ficar
-        logo acima do recado, como o `voltar` das demais janelas. */
-        let y_assinar = if a.ja_assinado {
+        logo acima do recado, como o `voltar` das demais janelas. Em janela
+        baixa o `assinar` não sobe para fora da área/título: o par só cabe
+        quando `y_acoes` fica abaixo do topo do corpo. */
+        let y_assinar = if a.ja_assinado || y_acoes <= topo {
             y_acoes
         } else {
-            y_acoes.saturating_sub(1)
+            y_acoes - 1
         };
-        escrever_tela(f, linhas, y_assinar.saturating_sub(topo + 1));
+        escrever_tela(f, linhas, y_assinar.saturating_sub(topo));
 
         if !a.ja_assinado {
-            acoes.push((
-                Acao::AssinarPsbt,
-                acao(
-                    f,
-                    area,
-                    y_assinar,
-                    "assinar",
-                    app.revisao_em_foco(AcaoRevisao::Assinar),
-                    t,
-                ),
-            ));
-            acoes.push((
-                Acao::CancelarAnalise,
-                acao(
-                    f,
-                    area,
-                    y_acoes,
-                    "cancelar",
-                    app.revisao_em_foco(AcaoRevisao::Cancelar),
-                    t,
-                ),
-            ));
-        } else {
+            if y_assinar >= topo && y_assinar < y_acoes {
+                acoes.push((
+                    Acao::AssinarPsbt,
+                    acao(
+                        f,
+                        area,
+                        y_assinar,
+                        "assinar",
+                        app.revisao_em_foco(AcaoRevisao::Assinar),
+                        t,
+                    ),
+                ));
+            }
+            if y_acoes >= topo {
+                acoes.push((
+                    Acao::CancelarAnalise,
+                    acao(
+                        f,
+                        area,
+                        y_acoes,
+                        "cancelar",
+                        app.revisao_em_foco(AcaoRevisao::Cancelar),
+                        t,
+                    ),
+                ));
+            }
+        } else if y_acoes >= topo {
             acoes.push((
                 Acao::CancelarAnalise,
                 acao(
@@ -2360,18 +2388,20 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         }
         /* O recado fica no fim, abaixo das ações: a falha ou recusa em vigor
         vence o aviso estático do PSBT já assinado. */
-        if let Some(aviso) = &app.aviso {
-            recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
-        } else if a.ja_assinado {
-            recado(
-                f,
-                area,
-                y_recado,
-                "[ atenção ]",
-                "este PSBT já tem assinatura; ele só pode ser exibido.",
-                t.warning,
-                t,
-            );
+        if y_recado >= topo {
+            if let Some(aviso) = &app.aviso {
+                recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
+            } else if a.ja_assinado {
+                recado(
+                    f,
+                    area,
+                    y_recado,
+                    "[ atenção ]",
+                    "este PSBT já tem assinatura; ele só pode ser exibido.",
+                    t.warning,
+                    t,
+                );
+            }
         }
         return acoes;
     }
@@ -2383,6 +2413,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 mod testes {
     use super::*;
     use crate::app::Seletor;
+    use crate::nucleo::segredo::Segredo as Zeroizing;
     use std::path::PathBuf;
 
     fn area() -> Rect {
@@ -2470,7 +2501,7 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_da_lista_sem_foco_nao_anuncia_buscar_e_anuncia_sair() {
+    fn a_legenda_da_lista_sem_foco_anuncia_enter_e_sair() {
         let mut app = App::novo();
         app.inicial = false;
         app.aba = Aba::Assinar;
@@ -2478,8 +2509,8 @@ mod testes {
         app.seletor = Some(Seletor::novo(PathBuf::from(".")));
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
-            legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
+            legenda(&app, 100),
+            "[ ▲ ▼ ] mover · [ enter ] escolher · [ 1 ] chave · [ 2 ] assinar · [ esc ] sair"
         );
     }
 
@@ -2518,14 +2549,14 @@ mod testes {
 
         let sem_enter = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
 
-        for campo in [
-            CampoImportacao::BotaoImportar,
-            CampoImportacao::BotaoCancelar,
-            CampoImportacao::Passphrase,
-        ] {
+        for campo in [CampoImportacao::BotaoImportar, CampoImportacao::Passphrase] {
             app.focar_importacao(campo);
             assert_eq!(legenda(&app, 100), com_enter, "foco em {campo:?}");
         }
+
+        /* No `cancelar`, o Enter cancela: o rodapé não pode mandar importar. */
+        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        assert_eq!(legenda(&app, 100), sem_enter, "foco no cancelar");
 
         for campo in [
             CampoImportacao::Palavra(0),
@@ -2534,6 +2565,24 @@ mod testes {
             app.focar_importacao(campo);
             assert_eq!(legenda(&app, 100), sem_enter, "foco na lista em {campo:?}");
         }
+    }
+
+    #[test]
+    fn a_legenda_da_passfrase_so_anuncia_criar_quando_o_enter_cria() {
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Zeroizing::novo("frase pendente".to_string()),
+            Idioma::Portuguese,
+            Fonte::Automatico,
+        );
+        let com_criar = "[ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
+        let sem_criar = "[ ▲ ▼ ] mover · [ esc ] cancelar";
+        app.focar_passfrase(CampoPassfrase::Texto);
+        assert_eq!(legenda(&app, 100), com_criar, "foco no texto");
+        app.focar_passfrase(CampoPassfrase::BotaoCriar);
+        assert_eq!(legenda(&app, 100), com_criar, "foco em criar");
+        app.focar_passfrase(CampoPassfrase::BotaoVoltar);
+        assert_eq!(legenda(&app, 100), sem_criar, "foco em cancelar");
     }
 
     #[test]
