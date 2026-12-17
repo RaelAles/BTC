@@ -1,7 +1,7 @@
 //! Entropia do keygen, sem dependência.
 //!
 //! Duas fontes, e a diferença importa: o dado físico não depende de nenhum
-//! gerador; o CSPRNG do kernel é a fonte automática. O Cofre sugere o dado
+//! gerador; o CSPRNG do kernel é a fonte automática. O Monitor sugere o dado
 //! justamente porque 256 bits lançados à mão não têm a confiança depositada
 //! num PRNG. Aqui as duas entram no mesmo lugar.
 //!

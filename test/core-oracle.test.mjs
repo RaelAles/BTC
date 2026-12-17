@@ -4,12 +4,11 @@
    scripts/gen-oracle-vectors.mjs com noble/curves (curva) e bitcoinjs-lib
    (serialização/endereço/sighash), ancorados em vetores oficiais (BIP340#0,
    BIP86, BIP32#1/#2). Este teste NÃO importa nenhuma delas: lê o JSON, roda
-   as duas cópias do código de uso — src/btc-core.js e o núcleo embutido em
-   public/cofre-btc.html — e confere byte a byte.
+   o código de uso — src/btc-core.js — e confere byte a byte.
 
    Consequências de propósito:
-     - `npm test` continua sem node_modules; o job de release, que publica o
-       Cofre, não executa código de terceiro;
+     - `npm test` continua sem node_modules; o job de CI não executa código de
+       terceiro;
      - o oráculo não pode afrouxar o produto: nenhuma linha de public/ ou
        src/ importa as libs (test/no-third-party.test.mjs vigia isso);
      - o JSON é o diff revisável: acrescentar caso = regenerar e ler o diff.
@@ -28,16 +27,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import BTC from '../src/btc-core.js';
-import { loadCofreCore } from './cofre-core-fixture.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const V = JSON.parse(fs.readFileSync(path.join(root, 'test/vectors/oracle-core.json'), 'utf8'));
-const C = loadCofreCore();
 
-/* As duas cópias do código de uso recebem exatamente o mesmo caso. */
+/* O código de uso recebe exatamente este caso. */
 const CORES = [
-  ['src/btc-core.js', BTC],
-  ['public/cofre-btc.html', C]
+  ['src/btc-core.js', BTC]
 ];
 async function confrontar(secao, cada) {
   for (const [nome, K] of CORES) {
@@ -167,17 +163,9 @@ await confrontar('tx', (K) => {
   }
 });
 
-await confrontar('sighash', (K, nome) => {
+await confrontar('sighash', (K) => {
   for (const caso of V.sighash) {
     const tx = K.readTx(bytes(caso.tx));
-    if (caso.tipo === 'taproot' && caso.hashType !== 0 && nome === 'public/cofre-btc.html') {
-      /* Divergência de propósito: o Cofre é o assinador e só assina
-         SIGHASH_DEFAULT (0x00); o src/btc-core.js aceita também 0x01. O
-         oráculo confere o digest que o Cofre recusa, e a recusa é o esperado. */
-      assert.throws(() => K.sighashTaproot(tx, caso.index, [], 1), /SIGHASH/,
-        'o Cofre recusa SIGHASH_ALL no Taproot');
-      continue;
-    }
     let digest;
     if (caso.tipo === 'legacy') {
       digest = K.sighashLegacy(tx, caso.index, bytes(caso.scriptCode), caso.hashType);
@@ -203,6 +191,6 @@ await confrontar('psbt', (K) => {
   }
 });
 
-console.log('ok   vetores do oráculo conferem com as duas cópias do núcleo (' +
+console.log('ok   vetores do oráculo conferem com o núcleo (' +
   (V.bip39.length + V.bip32.length + V.ecdsa.length + V.schnorr.length + V.taproot.length +
    V.tweak.length + V.address.length + V.tx.length + V.sighash.length + V.psbt.length) + ' casos)');

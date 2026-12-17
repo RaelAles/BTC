@@ -61,8 +61,8 @@ impl Core {
             "-regtest".to_string(),
             format!("-datadir={}", datadir.display()),
             format!("-rpcport={porta}"),
-            "-rpcuser=cofre".to_string(),
-            "-rpcpassword=cofre".to_string(),
+            "-rpcuser=tui".to_string(),
+            "-rpcpassword=tui".to_string(),
         ];
         let processo = Command::new("bitcoind")
             .args([
@@ -76,8 +76,8 @@ impl Core {
                 "-rpcbind=127.0.0.1",
                 "-rpcallowip=127.0.0.1",
                 &format!("-rpcport={porta}"),
-                "-rpcuser=cofre",
-                "-rpcpassword=cofre",
+                "-rpcuser=tui",
+                "-rpcpassword=tui",
                 "-txindex=1",
                 "-fallbackfee=0.0001",
                 "-printtoconsole=0",

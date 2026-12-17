@@ -848,7 +848,7 @@ var BTC = (function () {
     if (n <= 0xffffffff) return concatBytes(new Uint8Array([0xfe]), le32(n));
     throw new Error('varint grande demais');
   }
-  /* CompactSize só na forma mínima, como no Cofre: a forma alongada daria
+  /* CompactSize só na forma mínima, como no assinador: a forma alongada daria
      duas grafias para o mesmo número, e o valor de 9 bytes fica em BigInt
      até a conferência porque acima de 2^53 o Number deixa de ser exato. */
   var VARINT_MAX = 9007199254740991n;
@@ -990,7 +990,7 @@ var BTC = (function () {
     }
     return 'outro';
   }
-  /* O script P2SH não diz qual é o redeem; neste cofre só existe P2SH-P2WPKH. */
+  /* O script P2SH não diz qual é o redeem; neste projeto só existe P2SH-P2WPKH. */
   function normalizeKind(kind) { return kind === 'p2sh' ? 'p2sh-p2wpkh' : kind; }
   function addressFromScript(script) {
     var kind = scriptKind(script);
@@ -1137,7 +1137,7 @@ var BTC = (function () {
   }
   /* BIP174/BIP371: cada tipo conhecido tem uma forma fixa de chave e valor;
      tipo desconhecido é preservado. O PSBT malformado é recusado na leitura.
-     Portado do núcleo do Cofre BTC: as duas cópias recusam o mesmo arquivo. */
+     Regra compartilhada com o TUI: o arquivo malformado é recusado. */
   function validPubkey(kd) {
     return (kd.length === 33 && (kd[0] === 0x02 || kd[0] === 0x03)) ||
       (kd.length === 65 && kd[0] === 0x04);
@@ -1298,7 +1298,7 @@ var BTC = (function () {
     return concatBytes.apply(null, parts);
   }
 
-  /* PSBT v0 sem assinatura, pronto para o Cofre BTC.
+  /* PSBT v0 sem assinatura, pronto para o TUI.
 
      spec.inputs: [{ txid, vout, value, script (bytes), kind, pub (bytes),
                      path ("m/..."), fingerprint (hex), rawTx? (bytes) }]
@@ -1488,7 +1488,7 @@ var BTC = (function () {
      impressão digital da conta, que o PSBT carrega, identifica a conta. Isso
      só oferece candidatos: a autorização é a conferência de chave e script
      em findKeyForScript. */
-  /* Conta do cofre cujo caminho é exatamente `accPath` (m/84'/0'/0', ...). */
+  /* Conta do projeto cujo caminho é exatamente `accPath` (m/84'/0'/0', ...). */
   function accountByPath(hd, accPath) {
     for (var id in hd.accounts) {
       var acc = hd.accounts[id];
@@ -1550,7 +1550,7 @@ var BTC = (function () {
     function fromNode(node, chain, index, indices) {
       return { d: node.d, Q: pointFromD(node.d), chain: chain, index: index, indices: indices };
     }
-    /* As contas do Cofre, na cadeia e no índice do caminho declarado. Só a
+    /* As contas do projeto, na cadeia e no índice do caminho declarado. Só a
        conferência de chave e script decide qual delas (se alguma) assina. */
     async function fromAccounts(chain, index, key) {
       for (var id in session.hd.accounts) {
@@ -1581,7 +1581,7 @@ var BTC = (function () {
       var wellFormed = idxs.length >= 5 &&
         chain < 0x80000000 && index < 0x80000000;
 
-      /* Caminho no formato do cofre: conta nos três primeiros níveis, cadeia e
+      /* Caminho no formato do projeto: conta nos três primeiros níveis, cadeia e
          índice nos dois últimos. Aqui a conta sai do próprio caminho e a chave
          da derivação pública — a chave privada não participa. Sem casar, o
          resto da função tenta a conta pela impressão digital (o prefixo
@@ -1589,7 +1589,7 @@ var BTC = (function () {
       if (idxs.length === 5 && wellFormed) {
         var idCaminho = accountByPath(session.hd, pathText(idxs.slice(0, 3)));
         /* A impressão digital continua sendo parte da origem: só entra o
-           caminho cuja conta é a declarada (ou a raiz do cofre). */
+           caminho cuja conta é a declarada (ou a raiz do projeto). */
         if (idCaminho && (fp === session.hd.fingerprint || accountFingerprint(session.hd, idCaminho) === fp)) {
           var hitC = keyFrom(await session.at(idCaminho, chain, index), d.key);
           if (hitC) return hitC;
@@ -1602,7 +1602,7 @@ var BTC = (function () {
          completo. */
       if (fp === session.hd.fingerprint) {
         /* Caminho de cinco níveis: a raiz não diz de que conta é, mas o par
-           final é cadeia/índice e as quatro contas do cofre bastam, tudo pela
+           final é cadeia/índice e as quatro contas do projeto bastam, tudo pela
            derivação pública. Só o caminho fora desse formato (seis níveis ou
            índice endurecido) precisa da raiz privada. */
         if (idxs.length !== 5 || !wellFormed) {
@@ -1982,12 +1982,12 @@ var BTC = (function () {
     /* Estrutura das saídas: o Monitor monta um pagamento externo e, no
        máximo, um troco próprio. PSBT fora desta régua é recusado na análise,
        não só na assinatura, inclusive quando já vem assinado: um arquivo que
-       o Cofre não assinaria não chega a ser carregado. Script não padronizado
+       o TUI não assinaria não chega a ser carregado. Script não padronizado
        (inclusive OP_RETURN) e taxa zero também são recusados. Taxa acima de
        500 sat/vB é aceita com aviso. */
     outputs.forEach(function (out) {
       if (out.own === 'outro') {
-        throw new Error('saída ' + out.index + ' tem script não padronizado; o cofre só assina PSBT com saídas padronizadas');
+        throw new Error('saída ' + out.index + ' tem script não padronizado; o assinador só assina PSBT com saídas padronizadas');
       }
     });
     var externals = outputs.filter(function (o) { return o.own === 'externo'; });
@@ -1995,7 +1995,7 @@ var BTC = (function () {
       var missingOrigin = externals.some(function (o) { return !o.declaredOrigin; });
       throw new Error(missingOrigin
         ? 'uma saída: há saída própria sem origem BIP32; o troco não pode ser identificado; confira no coordenador.'
-        : 'uma saída: mais de um destino externo; o cofre só assina um pagamento externo por PSBT.');
+        : 'uma saída: mais de um destino externo; o assinador só assina um pagamento externo por PSBT.');
     }
     if (totalIn < totalOut) throw new Error('as saídas somam mais que as entradas');
     var fee = totalIn - totalOut;
@@ -2009,7 +2009,7 @@ var BTC = (function () {
     if (fee === 0n) throw new Error('PSBT com taxa zero: a rede pode recusar a transação');
     /* Acima de 500 sat/vB a taxa leva uma marca no resumo em vez de recusa:
        a transação continua assinável. Abaixo do piso de relay não há marca: o
-       Cofre é offline e não consulta o servidor, então não sabe o piso daquele
+       O assinador é offline e não consulta o servidor, então não sabe o piso daquele
        momento (o Monitor, que consulta, mostra o aviso na revisão dele). */
     var feeNotice = feerate > 500 ? 'acima de 500 sat/vB' : '';
     /* O valor da entrada só pode ser conferido contra a transação anterior.
@@ -2946,7 +2946,7 @@ function scriptForType(type, node) {
 
 /* Caminho da conta da xpub importada. zpub/ypub identificam o propósito
    pela versão; a xpub simples não identifica (BIP44 e BIP86 usam a mesma
-   versão), então o caminho continua vindo do tipo da linha e o Cofre
+   versão), então o caminho continua vindo do tipo da linha e o núcleo
    resolve a conta pela impressão digital.
 
    O índice da conta vem da própria xpub (o filho endurecido de
@@ -3154,7 +3154,7 @@ var __psbt = (function (BTC) {
 
    O lado watch-only só tem chaves públicas/scripts derivados: escolhe UTXOs, calcula a taxa pela vsize
    estimada, deriva o troco e escreve o PSBT com a origem BIP32 de cada
-   entrada. A chave privada nunca chega aqui; quem assina é o Cofre BTC,
+   entrada. A chave privada nunca chega aqui; quem assina é o TUI,
    offline.
 
    A origem leva a impressão digital da CONTA, e não a da raiz: é o máximo
@@ -3737,7 +3737,7 @@ return {
 var __broadcast = (function (BTC, DUST_SATS, RELAY_MIN_KVB) {
 /* Transmissão do PSBT assinado (fecha o ciclo do Monitor BTC).
 
-   O Cofre BTC assina offline e devolve um PSBT v0 com todas
+   O TUI assina offline e devolve um PSBT v0 com todas
    as entradas finalizadas. Aqui ele é conferido contra a carteira watch-only
    antes de qualquer coisa sair para a rede:
 
@@ -4842,7 +4842,7 @@ class WalletScanner {
      sinaliza BIP125 (sequence 0xfffffffd) e paga mais taxa absoluta e por
      vbyte que a original. A elegibilidade do payload é conservadora, mas as
      guardas se repetem aqui: chamada direta ou cache de UI velho não pode
-     montar um PSBT que o Cofre recusaria. */
+     montar um PSBT que o TUI recusaria. */
   async prepareRbf({ txid, feeRate, minIncrementKvb }) {
     const { entry, info } = this.requireOwnPending(txid, 'rbf');
     for (const input of entry.inputs) {
@@ -5199,7 +5199,7 @@ class WalletScanner {
   }
 
   /* Monta o PSBT de envio com os UTXOs desta sessão. A transação não é
-     assinada nem enviada; o resultado é o arquivo para o Cofre BTC. */
+     assinada nem enviada; o resultado é o arquivo para o TUI. */
   prepareUtxos() {
     return this.utxos
       .map(u => ({ ...u, row: this.byScript.get(u.script) }))

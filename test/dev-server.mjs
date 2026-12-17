@@ -2,7 +2,7 @@
    Electrum falso em 127.0.0.1 com um cenário fixo, injeta o transporte no
    lugar de `cloudflare:sockets` e serve o Worker + a UI.
 
-   O cenário usa uma carteira de teste conhecida (bip44) para que o Cofre BTC
+   O cenário usa uma carteira de teste conhecida (bip44) para que o TUI
    consiga assinar os PSBTs baixados. Ele cobre as ações do histórico: RBF,
    CPFP e nenhuma ação. O servidor falso também simula o envio: ao receber
    `blockchain.transaction.broadcast`, atualiza o mempool, remove a transação

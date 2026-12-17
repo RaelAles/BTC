@@ -4,8 +4,8 @@
    O index publicado aponta para os arquivos de dist. A folha de fontes é
    ligada antes da folha de estilo, como no sistema ASCII UI.
 
-   fontes.css guarda os recortes em data URI (o Cofre standalone copia o
-   mesmo texto), mas o index publicado não precisa carregar ~63 KiB de base64
+   fontes.css guarda os recortes em data URI, mas o index publicado não
+   precisa carregar ~63 KiB de base64
    no caminho crítico: o build extrai as faces para public/fontes/*.woff2 e
    deixa no dist/fontes.min.css só o @font-face apontando para elas. Assim o
    CSS render-blocking fica pequeno e o index pré-carrega a face regular.

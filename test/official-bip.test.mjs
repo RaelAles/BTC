@@ -1,9 +1,8 @@
 /* Confronto com as especificações oficiais do Bitcoin (bitcoin/bips).
 
    O arquivo test/vectors/official-bip.json guarda valores transcritos à mão
-   dos BIPs. Este teste NÃO calcula vetor e NÃO importa terceiro: roda as duas
-   cópias do código de uso — src/btc-core.js e o núcleo embutido em
-   public/cofre-btc.html — contra o que a especificação publica.
+   dos BIPs. Este teste NÃO calcula vetor e NÃO importa terceiro: roda o
+   código de uso — src/btc-core.js — contra o que a especificação publica.
 
    Por que ele existe separado de core-oracle.test.mjs: aquele compara com
    noble/curves e bitcoinjs-lib, que são oráculos de terceiro. Este compara com
@@ -13,7 +12,7 @@
    O que cobre: BIP39 (seed e master, inclusive NFKD com acento e passphrase),
    BIP32 (xprv/xpub nas versões zpub/ypub/uprv), BIP49 (testnet), BIP84 e
    BIP86 (conta, endereços de recebimento e de troco, internal key, output key
-   e scriptPubKey do Taproot) e o conjunto fixo de contas que o Cofre deriva.
+   e scriptPubKey do Taproot) e o conjunto fixo de contas do projeto.
 
    O que NÃO cobre: BIP44 — o BIP44 não publica vetor de teste. A conta
    m/44'/0'/0' é coberta por scripts/check-core-concordance.mjs, que confere
@@ -25,15 +24,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import BTC from '../src/btc-core.js';
-import { loadCofreCore } from './cofre-core-fixture.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const V = JSON.parse(fs.readFileSync(path.join(root, 'test/vectors/official-bip.json'), 'utf8'));
-const C = loadCofreCore();
 
 const CORES = [
-  ['src/btc-core.js', BTC],
-  ['public/cofre-btc.html', C]
+  ['src/btc-core.js', BTC]
 ];
 
 const hex = (b) => Buffer.from(b).toString('hex');
@@ -64,13 +60,13 @@ async function filho(K, master, caminho) {
 }
 /* O JSON tem de ter as quatro contas e as três premissas do BIP39. */
 assert.deepEqual(V.contas.map((c) => c.id), ['bip86', 'bip84', 'bip49', 'bip44'],
-  'official-bip.json lista as quatro contas na ordem do Cofre');
+  'official-bip.json lista as quatro contas na ordem do projeto');
 assert.equal(V.bip39.length, 3, 'official-bip.json tem os três casos do BIP39');
 assert.ok(V.fonte.transcricao && V.fonte.bip84 && V.fonte.bip86 && V.fonte.bip49,
   'official-bip.json registra a fonte de cada seção');
 
-/* ---------------------------------------- conjunto fixo de contas do Cofre */
-/* O Cofre não aceita caminho arbitrário: ele deriva exatamente estas quatro
+/* ---------------------------------------- conjunto fixo de contas do projeto */
+/* O projeto não aceita caminho arbitrário: ele deriva exatamente estas quatro
    contas. Se o caminho ou o byte de versão sair do BIP, esta é a falha. */
 await confrontar('contas', (K) => {
   for (const esperado of V.contas) {
@@ -82,7 +78,7 @@ await confrontar('contas', (K) => {
     assert.equal(conta.xpub, ver(esperado.versaoXpub), 'versão xpub da conta ' + esperado.id);
   }
 });
-console.log('ok   as quatro contas do Cofre seguem BIP86/84/49/44 (caminho, tipo e versão)');
+console.log('ok   as quatro contas do projeto seguem BIP86/84/49/44 (caminho, tipo e versão)');
 
 /* --------------------------------------------------------------- BIP39 */
 await confrontar('bip39', async (K) => {
@@ -146,10 +142,10 @@ await confrontar('bip86', async (K) => {
 console.log('ok   BIP86: conta, tweak Taproot e os três endereços de bc1p');
 
 /* --------------------------------------------------------------- BIP49 */
-/* O único vetor publicado é de testnet, e o Cofre não tem endereço de testnet:
-   o caminho aqui é montar o endereço peça por peça, com o prefixo 0xc4 do
-   próprio vetor. Isso confere hash160, script de resgate e base58check sem
-   pedir ao Cofre um formato que ele não emite. */
+/* O único vetor publicado é de testnet, e o projeto não deriva endereço de
+   testnet: o caminho aqui é montar o endereço peça por peça, com o prefixo
+   0xc4 do próprio vetor. Isso confere hash160, script de resgate e
+   base58check sem pedir ao código um formato que ele não emite. */
 await confrontar('bip49', async (K) => {
   const caso = V.bip49;
   const { master, node } = await raizEconta(K, caso);

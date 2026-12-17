@@ -1,4 +1,4 @@
-//! As quatro contas do Cofre, derivadas com o núcleo: `m/44'`, `m/49'`,
+//! As quatro contas do Monitor, derivadas com o núcleo: `m/44'`, `m/49'`,
 //! `m/84'` e `m/86'`, com os bytes de versão de chave estendida que cada BIP
 //! usa para exibir (`xprv`, `yprv`, `zprv`, `uprv`).
 //!
@@ -25,7 +25,7 @@ pub struct Conta {
     pub tipo: Tipo,
 }
 
-/// As quatro contas, na ordem em que o Cofre as mostra.
+/// As quatro contas, na ordem em que o Monitor as mostra.
 pub const CONTAS: [Conta; 4] = [
     Conta {
         id: "bip86",
