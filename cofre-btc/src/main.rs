@@ -449,6 +449,9 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::SairDaLista => estado.sair_da_lista(),
         Acao::CancelarAnalise => estado.cancelar_analise(),
         Acao::AssinarPsbt => {
+            /* O atalho `1` e o clique marcam o botão antes de acioná-lo, para
+            o `Enter` seguinte confirmar em vez de cancelar. */
+            estado.focar_revisao(cofre_btc::app::AcaoRevisao::Assinar);
             if let Err(e) = estado.acionar_assinatura() {
                 estado.aviso = Some(e);
             }
@@ -857,14 +860,49 @@ mod testes {
         app.abrir_psbt(&arquivo).expect("análise do PSBT");
         assert_eq!(app.contexto(), Contexto::Revisao);
 
+        /* Mesmo com o foco no cancelar, o atalho marca o botão assinar
+        antes de acioná-lo: o Enter seguinte confirma, não cancela. */
+        app.mover_foco_revisao(1);
+        assert!(app.revisao_em_foco(cofre_btc::app::AcaoRevisao::Cancelar));
+
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert_eq!(app.aba, Aba::Assinar, "1 não troca de aba na revisão");
         assert!(app.assinado.is_none(), "o primeiro toque só arma");
-        assert!(app.confirmar_assinatura, "o primeiro toque arma a confirmação");
+        assert!(
+            app.confirmar_assinatura,
+            "o primeiro toque arma a confirmação"
+        );
+        assert!(
+            app.revisao_em_foco(cofre_btc::app::AcaoRevisao::Assinar),
+            "1 marca o botão assinar/confirmar"
+        );
         assert!(app.analise.is_some(), "a revisão segue aberta");
 
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.assinado.is_some(), "o Enter confirma no botão marcado");
+        assert_eq!(app.aba, Aba::Assinar);
+
+        /* O segundo toque do próprio `1` também confirma. */
+        let dir2 = PastaTemporaria::nova("revisao-1-dois");
+        let arquivo2 = dir2.path().join("teste.psbt");
+        std::fs::write(
+            &arquivo2,
+            v["casos"]["p2wpkh"]["psbt"].as_str().expect("psbt"),
+        )
+        .expect("arquivo");
+        let mut app = App::novo();
+        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        app.guardar(
+            Segredo::novo(frase.to_string()),
+            Segredo::novo(String::new()),
+            fingerprint,
+            derivadas,
+        );
+        app.ir_para(Aba::Assinar);
+        app.abrir_psbt(&arquivo2).expect("análise do PSBT");
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert!(app.confirmar_assinatura);
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert!(app.assinado.is_some(), "o segundo toque assina");
-        assert_eq!(app.aba, Aba::Assinar);
     }
 }
