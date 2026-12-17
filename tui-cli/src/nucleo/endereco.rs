@@ -49,7 +49,7 @@ impl Rede {
     }
 }
 
-/// Os quatro tipos de conta do Cofre.
+/// Os quatro tipos de conta do Monitor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tipo {
     P2pkh,

@@ -205,9 +205,7 @@ function handleHealth(env) {
   });
 }
 
-const HTML_ROUTES = new Set([
-  '/', '/index.html', '/cofre-btc', '/cofre-btc.html', '/cofre-btc/'
-]);
+const HTML_ROUTES = new Set(['/', '/index.html']);
 const REWRITE_HEADERS = ['x-original-url', 'x-rewrite-url', 'x-forwarded-prefix'];
 
 function hasRewriteHeader(request) {

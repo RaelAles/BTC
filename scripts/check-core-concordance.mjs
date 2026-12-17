@@ -2,7 +2,7 @@
 /* Concordância com o Bitcoin Core (o juiz oficial que existe em software).
 
    test/official-bip.test.mjs cobre o que a especificação publica: BIP39,
-   BIP49, BIP84 e BIP86. Falta o resto da derivação que o Cofre usa e nenhum BIP
+   BIP49, BIP84 e BIP86. Falta o resto da derivação que o Monitor usa e nenhum BIP
    publica — a conta BIP44, o índice i de recebimento, o índice i de troco e a
    chave pública de cada índice. Quem publica isso é o Bitcoin Core, com
    deriveaddresses.
@@ -10,8 +10,7 @@
    Este script sobe um bitcoind em regtest (sem rede: -listen=0, -dnsseed=0,
    sem conexões), pede ao Core os endereços pelos descriptors, extrai o
    scriptPubKey de cada endereço com validateaddress e compara byte a byte com
-   as duas cópias do código de uso — src/btc-core.js e o núcleo embutido em
-   public/cofre-btc.html. Qualquer divergência é falha.
+   o código de uso — src/btc-core.js. Qualquer divergência é falha.
 
    Ele NÃO roda no `npm test`: bitcoind é binário externo, e o projeto mantém a
    suíte sem dependência de terceiro. Aqui é ao contrário: o Core é a
@@ -31,7 +30,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import net from 'node:net';
 import BTC from '../src/btc-core.js';
-import { loadCofreCore } from '../test/cofre-core-fixture.mjs';
 
 /* Mnemônico de teste, o mesmo dos vetores oficiais. Nunca use um real aqui. */
 const MNEMONIC = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
@@ -171,14 +169,12 @@ async function subir(datadir, args, conn) {
   throw new Error('bitcoind não respondeu em 60s:\n' + saida.trim().slice(-2000));
 }
 
-/* ------------------------------------------------------- derivação do Cofre */
-const C = loadCofreCore();
+/* ------------------------------------------------------- derivação do projeto */
 const CORES = [
-  ['src/btc-core.js', BTC],
-  ['public/cofre-btc.html', C]
+  ['src/btc-core.js', BTC]
 ];
 
-async function contaDoCofre(K, conta) {
+async function contaDoProjeto(K, conta) {
   const seed = await K.bip39Seed(MNEMONIC, PASSPHRASE);
   const master = await K.masterFromSeed(seed);
   const node = await K.derivePath(master, conta.path);
@@ -197,7 +193,7 @@ async function conferir(conn, nome, conta) {
   const nos = new Map();
   const xpubs = new Map();
   for (const [rotulo, K] of CORES) {
-    const { node, xpub } = await contaDoCofre(K, conta);
+    const { node, xpub } = await contaDoProjeto(K, conta);
     nos.set(rotulo, node);
     xpubs.set(rotulo, xpub);
   }
@@ -283,7 +279,7 @@ try {
   } else {
     console.log('ok   ' + total + ' endereços conferidos contra o Bitcoin Core, '
       + BTC.HD_ACCOUNTS.length + ' contas, ramos 0 e 1, índices 0..' + RANGE);
-    console.log('ok   nenhuma divergência: as duas cópias do Cofre concordam com o Core');
+    console.log('ok   nenhuma divergência: o Monitor BTC concorda com o Core');
   }
 } catch (erro) {
   console.error('erro: ' + erro.message);

@@ -10,8 +10,8 @@ Watch-only Bitcoin wallet on Cloudflare Workers. The browser reads the
 account **xpub** (or `zpub`/`ypub`), derives addresses and **scripthashes**
 locally and queries histories/transactions through the Worker, which only acts
 as an **Electrum** proxy. The browser computes balance, history, UTXOs, PSBT and
-CPFP and RBF; the Worker only broadcasts the signed transaction that comes back from
-the offline **Cofre BTC** signer.
+CPFP and RBF; the Worker only broadcasts the signed transaction that comes back
+from the offline **TUI** signer (`tui-cli/`).
 
 Nothing is stored: no wallet data in the browser, no database in Cloudflare,
 and the xpub is not sent to the Worker.
@@ -152,7 +152,7 @@ computed in the browser. The Worker remains a data source and can lie.
 - The browser selects confirmed UTXOs and its own pending change, computes
   vsize, fee, change and dust, and writes the PSBT v0.
 - Every input carries `witness_utxo`, the BIP32 origin and the full previous
-  transaction (`non_witness_utxo`); the Cofre requires the previous
+  transaction (`non_witness_utxo`); the TUI requires the previous
   transaction, checks value, script, destination and fee, and refuses an
   input without it.
 - Sends signal RBF (`sequence` 0xfffffffd). For a pending transaction with
@@ -205,7 +205,7 @@ computed in the browser. The Worker remains a data source and can lie.
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.
 - An imported xpub is one account, and each row type derives its own
-  addresses from that same account. The Cofre signs an input whose key and
+  addresses from that same account. The TUI signs an input whose key and
   script match the derivation even when the address format differs from the
   xpub version: it signs an address of the account, not only of its native
   type. The types share the key of each index, so spending a p2pkh/p2wpkh
@@ -213,85 +213,18 @@ computed in the browser. The Worker remains a data source and can lie.
   key of that index, which links the addresses. There is no theft risk, only
   a privacy loss; BIP341 recommends never reusing Taproot output keys.
 
-## The Cofre BTC
+## The TUI
 
-The Cofre is a single standalone HTML file, `public/cofre-btc.html`, served
-as a download at `/cofre-btc` (or `/cofre-btc.html`). It runs offline, in the
-browser, without a server. The **generate** screen records 256 bits of entropy
-using the method you choose; the two buttons enter `1` and `0` directly, and
-rolling a die is just one suggestion (1–3 = `0`, 4–6 = `1`). The bits become a
-24-word phrase and derive the four accounts. Once the 256 bits are in, the
-Cofre asks for the phrase language and offers the ten official BIP39 lists
-(English, Japanese, Korean, Spanish, Chinese simplified and traditional,
-French, Italian, Czech and Portuguese); the chosen list is what encodes the
-entropy into the phrase and defines the seed. The Japanese phrase uses an
-ASCII space, which is what the Cofre expects when reimporting the 24 words one
-per field; other wallets may show the ideographic space (U+3000), which gives
-the same seed.
-The **key** screen also accepts the 24 words typed by hand and infers the
-list from the words themselves, with no language selector, to restore a
-phrase from any of the ten lists: each field only keeps what can still become
-a word of a list compatible with the phrase already filled in, and the
-suggestion list shows every word that matches the prefix, with no cap,
-scrolling when it does not fit. While the words fit more than one of the ten
-lists, all of them stay in play; the BIP39 checksum decides the list when the
-phrase closes. While a field is being edited, its word is only a prefix and
-does not choose the list; it starts to count when the field is committed
-(Enter, Tab or leaving the field), which is when the suggestion and the
-derivation use the phrase's list. A phrase whose words do not all belong to a
-single list does not close the checksum and produces no key. When a PSBT is
-imported, it checks the account, the derivation, the public key, the script,
-the outputs and the fee before signing. It refuses the file on import when
-there is more than one external destination, an own output without a BIP32
-origin (the change cannot be identified) or an output with a non-standard
-script — including when the PSBT already carries a signature. Without those
-problems, a signed PSBT is display-only. The private key never reaches the
-Monitor. It requires the
-previous transaction (`non_witness_utxo`) for every input; an external PSBT
-that carries only `witness_utxo` is rejected on purpose. That anchors the
-value to the txid, but does not prove the outpoint exists on-chain. The fee
-is computed from the PSBT values (inputs minus outputs); zero fee refuses the
-file on import, and a fee outside 0.1–500 sat/vB is accepted with a marker on
-the summary's fee label. The Cofre does not compare it with `estimatefee` or
-an
-independent source.
+The offline signer is the TUI in `tui-cli/`: a Rust terminal program with no
+runtime third-party dependencies that generates or imports the BIP39 phrase,
+derives the four accounts and reviews and signs PSBT v0 built by the Monitor.
+It runs offline, without a server or network; the binary is a TUI only, with no
+subcommands or secret arguments. The analysis rules, refusals, threat model and
+reproducible build are in [`tui-cli/README.md`](tui-cli/README.md).
 
-`signPsbt(bytes, hd, auxRand)` accepts either 32 fixed bytes or a generator
-function that returns 32 fresh bytes for each Taproot input; omitting
-`auxRand` uses 32 zero bytes, and any other value is rejected. With a
-generator, signing the same Taproot PSBT twice produces different but valid
-signatures, while the txid of a key-path-only transaction stays the same;
-ECDSA inputs remain deterministic. The same rule is enforced inside
-`bip340Sign`, which is exported by the core.
-
-**Threat model.** Cofre is not a hardware wallet: the intended use is an
-isolated or trusted machine, with the tab open only during the operation. The
-secp256k1 arithmetic is written without value-dependent branching — scalar
-multiplication runs 66 fixed 4-bit windows (264 doublings and 66 additions)
-with the window entering only as an arithmetic selection over a precomputed
-table, addition is the same in every case (exceptions come out of an arithmetic
-select) and modular inversion uses a public exponent instead of the extended
-Euclidean algorithm — but the runtime does not promise constant time:
-`BigInt` spends value-dependent time inside the engine, the JIT may rewrite
-loops and the garbage collector may pause. PSBT analysis derives keys from the
-account public key (`ckdPub`); the private key is opened only when signing, for
-the exact input path, and is checked against the public key the analysis already
-validated against the script. Erasing is what JavaScript allows: Cofre zeroes
-the buffers it controls and drops the references, without promising to
-overwrite everything.
-
-Before opening it, compare the published hash: the sha256 of the published
-file is `7478d66d99f2795e853d960f5f198ca6446d92ebbdbd0cc0a2fd20dbfb1dc17e` —
-run `sha256sum cofre-btc.html` on the downloaded file; the release asset
-always has this fixed name. The Cofre's about
-screen asks for the same check. Any edit to the Cofre requires updating this
-value; `npm test` fails when the hash is out of date.
-
-The “key” screen has an optional **secret phrase** field: it goes into the
-BIP39 PBKDF2 after the 24 words, does not change the phrase, and changes the
-seed, the accounts and the addresses. Editing or clearing the field reruns
-the derivation; empty, it is the empty passphrase. Whoever loses the secret
-phrase loses the wallet it defines.
+The Bitcoin Core regtest check (`cargo test --locked --test psbt_core_regtest
+-- --nocapture`) was run against Core 32.1: Core derived the four accounts'
+addresses and accepted the transactions signed by the TUI with the same txid.
 
 ## Requirements
 
@@ -301,7 +234,7 @@ phrase loses the wallet it defines.
   `electrum.jhoenicke.de:50002`, `e.keff.org:50002`, `fulcrum.grey.pw:51002`
   and `electrum.diynodes.com:50022`. The connection is opened in parallel
   with all of them and the first to answer wins.
-- A modern browser for the interface and the Cofre. The Cofre works offline.
+- A modern browser for the Monitor interface. The TUI works offline in the terminal.
 
 ## Development
 
@@ -314,13 +247,9 @@ npm run check:assets    # check dist and SRI without writing (needs esbuild)
 npm run test:build      # run test/build (the only test that needs esbuild)
 npm run oracle:vetores  # rewrite test/vectors from the oracle (new cases only)
 npm run icons           # render the PWA icons from icon.svg (needs Chromium)
-npm run sync:cofre-css  # re-inject the embedded style into the Cofre (maintainer)
 npm run sync:browser-core # generate the local derivation used by the screen
 ```
 
-`sync:cofre-css` reads the ascii-ui skill's `estilo.css` by default; pass a
-path to use another file. It rewrites only the marked block and its hash in
-`public/cofre-btc.html`, and `npm test` fails when the copy is out of sync.
 `sync:browser-core` generates `public/wallet-local.js` from the `src/` modules
 listed in `scripts/sync-browser-core.mjs`; after running it, run
 `npm run build` to regenerate `public/dist` and the SRI. `npm run test:build`
@@ -334,12 +263,11 @@ depending on npm (including side-effect imports, `require(...)` and
 oracle lives in `scripts/gen-oracle-vectors.mjs`: it imports
 `@noble/curves`, `@scure/bip32` and `bitcoinjs-lib`, runs by hand and only
 writes `test/vectors/oracle-core.json`; `test/core-oracle.test.mjs` checks the
-`src/` core and the one embedded in the Cofre against that JSON, importing
-nothing.
+`src/` core against that JSON, importing nothing.
 
 The official vectors live apart: `test/vectors/official-bip.json` holds values
 transcribed by hand from the BIPs (BIP39, BIP49, BIP84, BIP86) and
-`test/official-bip.test.mjs` runs both copies of the core against them with no
+`test/official-bip.test.mjs` runs the core against them with no
 third-party oracle in between — the specification against the code. What no BIP
 publishes (the BIP44 account, index `i`, the change branch) is checked against
 Bitcoin Core: `npm run check:core` starts a networkless `bitcoind` on regtest,
@@ -350,10 +278,10 @@ The terminal signer (`tui-cli/`) gets the same treatment: `cargo test
 --locked` runs the official vectors and the reference-crate differentials
 against the Rust core; it is not part of `npm test`. The binary is exclusively
 a TUI (no CLI subcommands or arguments), now reviews and signs PSBT v0
-(analysis and signing match the Cofre byte for byte in `tests/psbt.rs`), and
-has a Bitcoin Core regtest cross-sign harness in
+(analysis and signing match the versioned vectors byte for byte in
+`tests/psbt.rs`), and has a Bitcoin Core regtest cross-sign harness in
 `tui-cli/tests/psbt_core_regtest.rs` that runs when `bitcoind`/`bitcoin-cli`
-are in PATH (it was skipped on the machine that did not have Core installed).
+are in PATH (executed and passed against Core 32.1).
 
 For a fully offline UI with a fake Electrum and a fixed scenario:
 
@@ -363,7 +291,7 @@ node test/dev-server.mjs
 ```
 
 The scenario uses a bip44 test wallet and prints the xpub and the 24-word
-phrase in the terminal. The phrase is for signing the PSBTs in Cofre BTC; it
+phrase in the terminal. The phrase is for signing the PSBTs in the TUI; it
 is test-only, never use it for real funds. The scenario covers the history
 actions: RBF, CPFP and no action, plus a child with an unconfirmed input and a
 transaction whose change was already spent. The fake Electrum accepts
@@ -395,9 +323,8 @@ The `@font-face` CSS is linked in the `<head>` before the stylesheet, as in
 the ASCII UI system. `font-display: block` hides the text only while the woff2
 loads, instead of painting the system monospace and changing the apparent size
 later; the regular face is preloaded, so it travels next to the stylesheet
-instead of after it. The `fontes.css` source keeps the data URIs (the
-standalone Cofre copies that text), but the published CSS only points to
-`/fontes/`. The frame rulers already come drawn in `index.html`, so the
+instead of after it. The `fontes.css` source keeps the data URIs, but the
+published CSS only points to `/fontes/`. The frame rulers already come drawn in `index.html`, so the
 largest text enters at the first paint instead of after
 `app.min.js`; `fillFrames()` rewrites the same content on startup.
 
@@ -520,16 +447,16 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   the screen is open can query scripthashes/txids and subscribe to changes,
   not read balance, addresses or PSBT. It is random and disappears when the
   last screen closes.
-- The Monitor never sees a private key. The PSBT leaves unsigned and the Cofre
-  BTC performs the authoritative check before signing.
+- The Monitor never sees a private key. The PSBT leaves unsigned and the TUI
+  performs the authoritative check before signing.
 - The send PSBT, the CPFP child and the RBF replacement are built in the browser from the raw
   transactions; the Worker does not choose coins or change. The Worker
   still supplies the raw transactions and the estimate, and can omit data or
-  lie; the local sum is checked against the balance and the Cofre checks the
-  PSBT before signing.
+  lie; the local sum is checked against the balance and the TUI checks the PSBT
+  before signing.
 - The broadcast summary is computed in the browser: it checks wallet inputs,
   values, destinations and fee, but the network validates the signatures. The
-  Cofre check before signing is the one that matters.
+  TUI check before signing is the one that matters.
 - All responses carry HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP and CORP. The static
   `public/_headers` and `SECURITY_HEADERS` in `src/config.js` keep those nine
@@ -552,13 +479,10 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   Keep Cloudflare minification and Rocket Loader off for the same reason.
 - Supply chain: the published pages load no third-party library. The
   `index.html` points only at `/dist/*`, `/fontes/*` and icons on its own host,
-  with SRI; the Cofre is a single file and has no network `<link>`/`<script>`
-  subresource (a test checks both). Versions in `devDependencies` are exact,
-  every package in `package-lock.json` carries `integrity`, and CI installs
-  with `npm ci --ignore-scripts`. `npm test` imports nothing, so the Cofre
-  release job needs no third-party code — it does not even use npm: it checks
-  the committed file's sha256 against the one published in both READMEs with
-  plain shell and publishes.
+  with SRI (a test checks it). Versions in `devDependencies` are exact, every
+  package in `package-lock.json` carries `integrity`, and CI installs with
+  `npm ci --ignore-scripts`. `npm test` imports nothing, so CI runs the tests
+  without executing third-party code.
 
 ## Tests
 
@@ -575,33 +499,30 @@ own BTC core. Production is covered by `proxy.test.mjs`,
 | `electrum.test.mjs` | Protocol, pipelining, timeouts and errors. |
 | `address-totals.test.mjs` | Confirmed, own pending change and third-party mempool accounting. |
 | `coin-selection.test.mjs` | Selection rule over randomized wallets. |
-| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment (with the payer's pending chain), replacement and CPFP on a Taproot account signed by the Cofre's embedded core, and refusals. |
+| `rbf.test.mjs` | Replacement with the same inputs, extra fee from change, fallback to CPFP, CPFP for a pending incoming payment (with the payer's pending chain), replacement and CPFP on a Taproot account signed by the core, and refusals. |
 | `app-boost.test.mjs` | RBF/CPFP preference, fallback order and transient refusals. |
-| `cofre-ui.test.mjs` | Cofre screens, the inference of the phrase language, the nine i18n columns and the embedded CSS hash. |
 | `proxy.test.mjs` | Proxy: allowed batch, broadcast, fees and no wallet routes. |
 | `proxy-watcher.test.mjs` | New Durable Object: scripthashes only, no wallet. |
 | `browser-core.test.mjs` | `wallet-local.js` up to date and derivation/PSBT/CPFP parity with the Node modules. |
-| `core-oracle.test.mjs` | The `src/` core and the Cofre's embedded core against `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, addresses, transaction, the three sighashes and PSBT). |
-| `official-bip.test.mjs` | Both copies of the core against the vectors published in BIPs 39, 49, 84 and 86 (accounts, addresses, Taproot internal/output key), with no third-party oracle in between. |
+| `core-oracle.test.mjs` | The `src/` core against `test/vectors/oracle-core.json` (BIP39, BIP32, ECDSA, BIP340, Taproot, addresses, transaction, the three sighashes and PSBT). |
+| `official-bip.test.mjs` | The core against the vectors published in BIPs 39, 49, 84 and 86 (accounts, addresses, Taproot internal/output key), with no third-party oracle in between. |
 | `no-third-party.test.mjs` | No npm import on the `npm test` path, exact versions and lockfile `integrity`, oracle only in the generator. |
-| `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no `<link>`/`<script>` loads from another host, the Cofre CSP stays literal and no published script executes dynamic code. |
+| `sri-integrity.test.mjs` | `index.html` SRI matches the bytes in `public/`, no `<link>`/`<script>` loads from another host and no published script executes dynamic code. |
 | `build/assets-build.test.mjs` | `public/dist` and the `index.html` SRI up to date with the sources. Needs esbuild; runs under `npm run test:build`. |
 | `hardening.test.mjs` | Batch caps, abuse brake, WebSocket Origin and Electrum config. |
-| `security-headers.test.mjs` | Header parity, CSP, bundle SRI and the Cofre hash in both READMEs. |
+| `security-headers.test.mjs` | Header parity, CSP and bundle SRI. |
 | `http-surface.test.mjs` | 404 status for unknown paths and the read-only asset surface. |
 | `well-known-manifest.test.mjs` | ARD/ai-catalog manifests, `rel="ard"` and the `.well-known` route. |
-| `cofre-core.test.mjs` / `cofre-core-parity.test.mjs` | The embedded Cofre core and its parity with `src/btc-core.js`. |
 
 ## Structure
 
 ```text
 .github/assets/          support buttons used by this README
-.github/workflows/       CI and Cofre release automation
+.github/workflows/       CI
 public/
   app.js                 browser client (bundle source)
   wallet-local.js        generated browser derivation, UTXOs and PSBT (bundle source)
   apple-touch-icon.png   iOS home-screen icon
-  cofre-btc.html         standalone offline key generator and PSBT signer
   fontes.css             embedded @font-face (bundle source)
   index.html             published page
   llms.txt               guidance for language models
@@ -628,8 +549,6 @@ public/
 scripts/
   build-assets.mjs       minifies into public/dist, extracts the faces and updates the index.html SRI
   build-icons.mjs        renders the PWA icons from icon.svg
-  sync-cofre-core.mjs    extracts the Cofre core for parity tests
-  sync-cofre-css.mjs     reinjects the skill's style.css into the Cofre
   sync-browser-core.mjs  generates public/wallet-local.js from the core
 src/
   btc-core.js            BTC core (keys, addresses, tx, PSBT, signing helpers)
@@ -663,10 +582,9 @@ package.json
   scripthashes. The Durable Object only stays awake while a screen is open.
 - **Gap limit.** Addresses after 50 consecutive unused ones are invisible; an
   interrupted scan shows "incomplete search" instead of a final balance.
-- **Mnemonic shown in NFC.** The Cofre displays the phrase composed (NFC) and
-  folds both the phrase and the secret phrase to NFKD for the seed, as BIP39
-  requires. A phrase copied into a wallet that does not normalize would not
-  produce the same seed.
+- **Mnemonic shown in NFC.** The TUI and the Monitor reader work with
+  normalized phrases; a phrase copied into a wallet that does not normalize may
+  not produce the same seed.
 - **Subscriptions cover used scripthashes and the gap tail**, not the whole
   wallet. A payment beyond the tail only appears in a new scan.
 - **No 24/7 watch.** Closing the page ends the session; there is no monitoring
@@ -699,13 +617,13 @@ package.json
   retries after `Retry-After`.
 - **Electrum sees the queried scripthashes** (TLS hides them from the network
   path, not from the server) — including, on a **speed up** click for a pending
-  incoming payment, the payer's source address. The Cofre remains the
+  incoming payment, the payer's source address. The TUI remains the
   authoritative signer.
 - **The Worker sees scripthashes, txids, raw transactions and the signed
   transaction at broadcast**; raw transactions contain their public scripts.
   It does not receive the xpub or the derived address/pubkey list. A
   compromised Worker can still lie about data, fee or censor; the
-  Cofre check is the final defense before signing.
+  TUI check is the final defense before signing.
 - **Data availability and confirmation.** The browser checks UTXOs from the
   raw transactions returned by the Worker, but has no node of its own. If the
   server omits a transaction the screen already knows, the local balance does
@@ -728,7 +646,7 @@ package.json
   when the original does not signal and CPFP fits, the screen prefers CPFP.
   The replacement keeps the inputs and external destinations, takes the extra
   fee from the change and pays a higher absolute fee and a higher fee per
-  vbyte. Older transactions without signaling depend on full RBF. The Cofre
+  vbyte. Older transactions without signaling depend on full RBF. The TUI
   does not keep the original transaction: it checks and signs the replacement.
   Signaling does not stop third parties from replacing under full RBF.
 

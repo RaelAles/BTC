@@ -2167,7 +2167,7 @@ impl App {
     }
 
     /// Assina o PSBT em revisão e grava `assinado-<nome>` na mesma pasta do
-    /// arquivo original, como o `assinado-` do Cofre. O destino nunca é
+    /// arquivo original, como o `assinado-` do Monitor. O destino nunca é
     /// sobrescrito: um `assinado-` que já exista (da rodada anterior) para a
     /// assinatura e pede outro nome, em vez de apagar a anterior em silêncio.
     pub fn assinar_psbt(&mut self) -> Result<(), String> {

@@ -2338,7 +2338,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
 /* --------------------------------------------------- importação e PSBT */
 
 fn vetores_psbt() -> Value {
-    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do Cofre")
+    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do PSBT")
 }
 
 fn pasta_temporaria(nome: &str) -> PathBuf {
@@ -3168,8 +3168,8 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         gravado.trim(),
         caso["assinado"]["psbtBase64"]
             .as_str()
-            .expect("base64 do Cofre"),
-        "o arquivo gravado é o PSBT assinado do Cofre"
+            .expect("base64 do vetor"),
+        "o arquivo gravado é o PSBT assinado do vetor"
     );
 
     let (terminal, mapa) = desenhar(&app);

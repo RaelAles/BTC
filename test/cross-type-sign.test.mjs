@@ -3,9 +3,9 @@
    O monitor deriva da conta importada e grava a origem no PSBT. Para
    zpub/ypub o caminho da conta é conhecido pela versão; para xpub simples
    (BIP44 e BIP86 usam a mesma versão) o prefixo pode vir do tipo da linha e
-   o Cofre resolve a conta pela impressão digital. Em todos os casos a chave
+   o núcleo resolve a conta pela impressão digital. Em todos os casos a chave
    e o script continuam sendo conferidos. O teste fecha o ciclo
-   monitor → Cofre → monitor, sem rede.
+   monitor → núcleo → monitor, sem rede.
 
    node test/cross-type-sign.test.mjs */
 import assert from 'node:assert/strict';
@@ -16,16 +16,11 @@ import { broadcastSignedPsbt } from '../src/broadcast.js';
 import BTC from '../src/btc-core.js';
 import { startFakeElectrum, nodeConnect } from './fake-electrum.mjs';
 import { makeTx } from './tx-fixture.mjs';
-import { loadCofreCore } from './cofre-core-fixture.mjs';
 
 setConnectOverride(nodeConnect);
 
-/* Núcleo do Cofre, extraído do HTML como nos testes do cofre. */
-const C = loadCofreCore();
-
 const bits = '1' + '0'.repeat(255);
 const hd = await BTC.deriveHD(bits);
-const ehd = await C.deriveHD(bits);
 const zeros = new Uint8Array(32);
 const destination = BTC.derive('10' + '0'.repeat(254)).addresses.p2wpkh;
 const externalScript = BTC.scriptFromAddress(destination);
@@ -54,16 +49,14 @@ async function spendFrom(xpub, type, truePath) {
   });
   const psbt = BTC.psbtParseInput(prepared.psbt);
 
-  /* O Cofre analisa com o caminho resolvido (o real), não com o rótulo. */
-  const review = await C.analyzePsbt(psbt, ehd);
+  /* O núcleo analisa com o caminho resolvido (o real), não com o rótulo. */
+  const review = await BTC.analyzePsbt(psbt, hd);
   assert.equal(review.inputs[0].path, truePath + '/0/0',
     type + ': caminho real da chave no PSBT');
   assert.ok(review.outputs.some(o => o.own === 'troco'),
     type + ': o troco é reconhecido');
 
-  const signed = await C.signPsbt(psbt, ehd, zeros);
-  const byCore = await BTC.signPsbt(psbt, hd, zeros);
-  assert.equal(signed.txHex, byCore.txHex, type + ': Cofre e núcleo assinam igual');
+  const signed = await BTC.signPsbt(psbt, hd, zeros);
 
   const broadcast = await broadcastSignedPsbt({
     client, scanner, psbtText: signed.psbtBase64
@@ -85,7 +78,7 @@ for (const type of ['bip84', 'bip86', 'bip49', 'bip44']) {
 }
 
 /* xpub simples: BIP44 e BIP86 usam a mesma versão. O prefixo do monitor pode
-   vir do tipo da linha; o Cofre resolve a conta pela impressão digital. */
+   vir do tipo da linha; o núcleo resolve a conta pela impressão digital. */
 {
   const payload = await spendFrom(hd.accounts.bip86.xpub, 'bip44', "m/86'/0'/0'");
   assert.equal(payload.types.find(t => t.type === 'bip44').path, "m/44'/0'/0'/0/1",
@@ -123,16 +116,15 @@ await spendFrom(hd.accounts.bip44.xpub, 'bip86', "m/44'/0'/0'");
     inputs: [{
       txid: BTC.txidOf(prev), vout: 0, value: 100000n, script: leaf.script,
       kind: 'p2tr', pub: leaf.pub, path: "m/44'/0'/0'/0/0",
-      fingerprint: ehd.fingerprint, rawTx
+      fingerprint: hd.fingerprint, rawTx
     }],
     outputs: [{ value: 99000n, script: externalScript }]
   });
-  const review = await C.analyzePsbt(built.bytes, ehd);
+  const review = await BTC.analyzePsbt(built.bytes, hd);
   assert.equal(review.inputs[0].path, "m/86'/0'/0'/0/0",
     'impressão digital da raiz resolve a conta pelo par cadeia/índice');
-  const signed = await C.signPsbt(built.bytes, ehd, zeros);
-  const byCore = await BTC.signPsbt(built.bytes, hd, zeros);
-  assert.equal(signed.txHex, byCore.txHex, 'raiz: Cofre e núcleo assinam igual');
+  const signed = await BTC.signPsbt(built.bytes, hd, zeros);
+  assert.match(signed.txid, /^[0-9a-f]{64}$/, 'raiz: assinatura válida');
 }
 
 /* Monta um PSBT de uma entrada com a origem BIP32 declarada à mão. */
@@ -162,7 +154,7 @@ function psbtWithOrigin({ kind, script, pub, path, fingerprint }) {
     kind: 'p2wpkh', script, pub: BTC.pubCompressed(Q),
     path: "m/44'/0'/0'/0/0", fingerprint: fp
   });
-  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
+  await assert.rejects(BTC.signPsbt(built, hd, zeros), /origem|pertence/,
     'impressão digital não assina chave estranha');
 }
 
@@ -176,7 +168,7 @@ function psbtWithOrigin({ kind, script, pub, path, fingerprint }) {
     kind: 'p2wpkh', script, pub: BTC.pubCompressed(Q),
     path: "m/84'/0'/0'/0/0", fingerprint: fp
   });
-  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
+  await assert.rejects(BTC.signPsbt(built, hd, zeros), /origem|pertence/,
     'prefixo da conta com chave estranha não assina');
 }
 
@@ -189,8 +181,8 @@ function psbtWithOrigin({ kind, script, pub, path, fingerprint }) {
     kind: 'p2wpkh', script: leaf.script, pub: leaf.pub,
     path: "m/84'/0'/0'/0/0", fingerprint: 'deadbeef'
   });
-  await assert.rejects(C.signPsbt(built, ehd, zeros), /origem|pertence/,
+  await assert.rejects(BTC.signPsbt(built, hd, zeros), /origem|pertence/,
     'impressão digital alheia não assina script da carteira');
 }
 
-console.log('ok   UTXO de formato diferente do BIP da xpub: monitor monta, Cofre assina e monitor transmite');
+console.log('ok   UTXO de formato diferente do BIP da xpub: monitor monta, núcleo assina e monitor transmite');

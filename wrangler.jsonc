@@ -26,8 +26,7 @@
     // caminho de env.ASSETS fica isolado do tratamento da API; uma falha nele
     // responde texto simples, não o 500 JSON das rotas.
     "run_worker_first": ["/*"],
-    // Explicito para /cofre-btc (declarado em public/_headers) não mudar
-    // de comportamento num bump do Wrangler.
+    // Mantém o comportamento explícito de rotas HTML num bump do Wrangler.
     "html_handling": "auto-trailing-slash",
     // Caminho desconhecido serve a página (que desenha a tela 404), em vez
     // do 404 cru do asset layer. O Worker troca o status para 404 antes de

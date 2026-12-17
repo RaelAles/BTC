@@ -1,7 +1,7 @@
 {
   "aviso": "Gerado por scripts/gen-oracle-vectors.mjs; não edite à mão. As libs de terceiro são oráculo e só rodam nesse script.",
   "geradoPor": {
-    "node": "v22.23.5",
+    "node": "v22.24.0",
     "@noble/curves": "1.9.7",
     "@scure/bip32": "1.7.0",
     "bitcoinjs-lib": "6.1.10"
@@ -219,14 +219,14 @@
     },
     {
       "d": "aa7644eb4c9b6173e04e2965ba7ffa711f2b34df14a625df34d6f7eaf5ca28d2",
-      "digest": "a7786bce364ef489563afab5b5d36378beb789a6b70f9fd966283ad2ddd9e3bf",
+      "digest": "57eb56d51b777f0a9adff0764930036b98d6a96ddee873753d7731fd66329e13",
       "pub": "02f61f6a04a5f0c3f21f5ee63e347d6f184d3f11a0b50ad0426dcd81db57566804",
       "pubUncompressed": "04f61f6a04a5f0c3f21f5ee63e347d6f184d3f11a0b50ad0426dcd81db57566804cf377cd710dc46fc4f48e3b651d2c0099e9fc3021b61f91089ef3d5a4d57b43c",
-      "r": "ba32b1fbdb69c0b8f656005f11586e08f2b4721971843f8d1dc3f03f72e1b4a2",
-      "s": "2e1c91af06a105b970ac36de0d49cd63a7126b37e81e77e3fe9abdd68c197d2a",
-      "der": "3045022100ba32b1fbdb69c0b8f656005f11586e08f2b4721971843f8d1dc3f03f72e1b4a202202e1c91af06a105b970ac36de0d49cd63a7126b37e81e77e3fe9abdd68c197d2a",
-      "compact": "ba32b1fbdb69c0b8f656005f11586e08f2b4721971843f8d1dc3f03f72e1b4a22e1c91af06a105b970ac36de0d49cd63a7126b37e81e77e3fe9abdd68c197d2a00",
-      "recid": 0
+      "r": "8d4be1c4a40854514a31adc580c4f863c63ebb924860ba7edca11c550f532bd0",
+      "s": "15c8ed0c772080a638d73a4483b2240a60965d49d469f9fd9f34975a7be92dd7",
+      "der": "30450221008d4be1c4a40854514a31adc580c4f863c63ebb924860ba7edca11c550f532bd0022015c8ed0c772080a638d73a4483b2240a60965d49d469f9fd9f34975a7be92dd7",
+      "compact": "8d4be1c4a40854514a31adc580c4f863c63ebb924860ba7edca11c550f532bd015c8ed0c772080a638d73a4483b2240a60965d49d469f9fd9f34975a7be92dd701",
+      "recid": 1
     }
   ],
   "schnorr": [

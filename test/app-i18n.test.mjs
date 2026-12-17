@@ -1,5 +1,5 @@
-/* A tabela I18N_ROWS do Monitor é mantida à mão; o Cofre já tinha esta
-   trava. Aqui cada linha precisa ter uma coluna por idioma e chave pt única,
+/* A tabela I18N_ROWS do Monitor é mantida à mão; cada linha precisa ter
+   uma coluna por idioma e chave pt única,
    e as chaves usadas pelos recados de CPFP/RBF precisam existir.
 
    node test/app-i18n.test.mjs */

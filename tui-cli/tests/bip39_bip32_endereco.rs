@@ -188,7 +188,7 @@ fn bip39_igual_ao_crate_de_referencia() {
                 .to_string();
             assert_eq!(nossa, deles, "frase em {}", idioma.nome());
 
-            let senha = "cofre teste";
+            let senha = "senha teste";
             let nosso_seed = bip39::frase_para_seed(&nossa, senha);
             let deles_seed = ::bip39::Mnemonic::parse_in(do_crate, &nossa)
                 .expect("mnemônico")

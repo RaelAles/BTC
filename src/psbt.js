@@ -2,7 +2,7 @@
 
    O lado watch-only só tem chaves públicas/scripts derivados: escolhe UTXOs, calcula a taxa pela vsize
    estimada, deriva o troco e escreve o PSBT com a origem BIP32 de cada
-   entrada. A chave privada nunca chega aqui; quem assina é o Cofre BTC,
+   entrada. A chave privada nunca chega aqui; quem assina é o TUI,
    offline.
 
    A origem leva a impressão digital da CONTA, e não a da raiz: é o máximo

@@ -5,8 +5,8 @@
    caminho de teste, e ele NÃO roda no `npm test`: roda à mão, offline, quando
    alguém quiser acrescentar casos. O teste que consome o JSON
    (test/core-oracle.test.mjs) importa só `node:` e o próprio projeto, então o
-   `npm test` continua sem node_modules — e o job de release, que publica o
-   Cofre, não executa código de terceiro.
+   `npm test` continua sem node_modules e o job de CI não executa código de
+   terceiro.
 
    As bibliotecas aqui são oráculo, não implementação: elas não entram em
    public/ nem em src/. Cada seção usa a linhagem mais adequada — noble/curves
@@ -168,7 +168,7 @@ const DIGESTS = [
   hex(new Uint8Array(32).fill(0xff)),
   hex(randBytes(0xd1, 32)),
   hex(randBytes(0xd2, 32)),
-  hex(sha256(Buffer.from('cofre-btc', 'utf8')))
+  hex(sha256(Buffer.from('monitor-btc', 'utf8')))
 ];
 const ecdsa = [];
 for (let i = 0; i < DIGESTS.length; i += 1) {

@@ -3,8 +3,8 @@
 //! O mapa de chaves/valores é guardado **na ordem em que veio**, com os campos
 //! desconhecidos preservados: um PSBT que passa por aqui e não é assinado sai
 //! idêntico, e um assinado leva os campos finais na mesma posição que um
-//! finalizador BIP174 produziria — é o que permite comparar byte a byte com o
-//! `cofre-btc.html`.
+//! finalizador BIP174 produziria — é o que permite comparar byte a byte com os
+//! vetores versionados em `tests/psbt-vectors.json`.
 //!
 //! A leitura é rígida de propósito: chave repetida, campo malformado, versão
 //! diferente de 0, transação não assinada em formato witness, `scriptSig`
@@ -394,7 +394,7 @@ pub fn ler(bytes: &[u8]) -> Result<Psbt, String> {
     };
     if versao != 0 {
         return Err(format!(
-            "este PSBT é v{versao}; o cofre só lê e assina PSBT v0"
+            "este PSBT é v{versao}; o assinador só lê e assina PSBT v0"
         ));
     }
     validar_mapa(&globais, "global")?;
@@ -584,16 +584,16 @@ fn entradas_ja_assinadas(psbt: &Psbt) -> bool {
 /// Assina as entradas indicadas e finaliza cada uma.
 ///
 /// `aux` fornece os 32 bytes de `aux_rand` do Schnorr por entrada; o chamador
-/// decide de onde vêm (CSPRNG do sistema, no app). Fora do Taproot o cofre só
-/// assina `SIGHASH_ALL`; no Taproot, só `SIGHASH_DEFAULT` — as mesmas recusas
-/// que o `cofre-btc.html` aplica.
+/// decide de onde vêm (CSPRNG do sistema, no app). Fora do Taproot o
+/// assinador só assina `SIGHASH_ALL`; no Taproot, só `SIGHASH_DEFAULT` — as
+/// mesmas recusas do Monitor BTC.
 pub fn assinar<F>(psbt: &mut Psbt, chaves: &[ChaveDeEntrada], mut aux: F) -> Result<(), String>
 where
     F: FnMut(usize) -> Result<[u8; 32], String>,
 {
     if entradas_ja_assinadas(psbt) {
         return Err(
-            "este PSBT já tem assinatura (parcial ou final); o cofre só assina PSBT sem assinatura"
+            "este PSBT já tem assinatura (parcial ou final); o assinador só assina PSBT sem assinatura"
                 .into(),
         );
     }
@@ -747,12 +747,12 @@ where
         } else {
             if tipo != sighash::ALL {
                 return Err(format!(
-                    "entrada {indice}: SIGHASH {tipo}; o cofre só assina SIGHASH_ALL (0x01) fora do Taproot"
+                    "entrada {indice}: SIGHASH {tipo}; o assinador só assina SIGHASH_ALL (0x01) fora do Taproot"
                 ));
             }
             // Todas as entradas exigem a transação anterior inteira: com só o
             // `witness_utxo`, o coordenador pode mentir sobre o valor e, com
-            // isso, sobre a taxa mostrada (mesma regra do Cofre).
+            // isso, sobre a taxa mostrada (mesma regra do assinador).
             if mapa.simples(0x00).is_none() {
                 return Err(format!(
                     "entrada {indice}: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido"

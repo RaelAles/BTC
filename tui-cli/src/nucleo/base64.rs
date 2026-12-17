@@ -46,7 +46,7 @@ pub fn decodificar_base64(texto: &str) -> Option<Vec<u8>> {
     if bytes.is_empty() {
         return Some(Vec::new());
     }
-    // O Cofre aceita base64 sem o `=` final: completamos o preenchimento em
+    // O Monitor aceita base64 sem o `=` final: completamos o preenchimento em
     // vez de recusar. Um resto de 1 caractere não é base64 válido.
     if bytes.len() % 4 == 1 {
         return None;
@@ -136,7 +136,7 @@ mod testes {
 
     #[test]
     fn base64_estrito_recusa_lixo() {
-        // O `=` final é opcional (paridade com o Cofre).
+        // O `=` final é opcional (paridade com o Monitor).
         assert_eq!(decodificar_base64("Zg=").as_deref(), Some(&b"f"[..]));
         assert_eq!(decodificar_base64("Zg").as_deref(), Some(&b"f"[..]));
         assert_eq!(decodificar_base64("Zm8").as_deref(), Some(&b"fo"[..]));

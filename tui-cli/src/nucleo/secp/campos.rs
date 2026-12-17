@@ -8,9 +8,9 @@
 //! expoente público fixo, então o padrão de bits do expoente não é segredo.
 //!
 //! O que o compilador faz com isso não está garantido: a mesma ressalva
-//! honesta que o `cofre-btc.html` já faz por escrito. A diferença de linguagem
-//! é que aqui não há coletor de lixo nem JIT reescrevendo o laço em tempo de
-//! execução, e os buffers de segredo podem ser zerados de verdade.
+//! honesta que o `SECURITY.md` registra para o signer web. A diferença de
+//! linguagem é que aqui não há coletor de lixo nem JIT reescrevendo o laço em
+//! tempo de execução, e os buffers de segredo podem ser zerados de verdade.
 
 /// Primo do corpo: 2^256 − 2^32 − 977.
 pub(crate) const P: [u64; 4] = [

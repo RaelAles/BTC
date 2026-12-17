@@ -828,7 +828,7 @@ export class WalletScanner {
      sinaliza BIP125 (sequence 0xfffffffd) e paga mais taxa absoluta e por
      vbyte que a original. A elegibilidade do payload é conservadora, mas as
      guardas se repetem aqui: chamada direta ou cache de UI velho não pode
-     montar um PSBT que o Cofre recusaria. */
+     montar um PSBT que o TUI recusaria. */
   async prepareRbf({ txid, feeRate, minIncrementKvb }) {
     const { entry, info } = this.requireOwnPending(txid, 'rbf');
     for (const input of entry.inputs) {
@@ -1185,7 +1185,7 @@ export class WalletScanner {
   }
 
   /* Monta o PSBT de envio com os UTXOs desta sessão. A transação não é
-     assinada nem enviada; o resultado é o arquivo para o Cofre BTC. */
+     assinada nem enviada; o resultado é o arquivo para o TUI. */
   prepareUtxos() {
     return this.utxos
       .map(u => ({ ...u, row: this.byScript.get(u.script) }))

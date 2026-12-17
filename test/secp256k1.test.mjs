@@ -1,4 +1,4 @@
-/* Aritmética da secp256k1 nas duas cópias do núcleo, com vetores fixos.
+/* Aritmética da secp256k1 no núcleo, com vetores fixos.
 
    Os valores abaixo foram gravados da implementação anterior (double-and-add
    com ramo por bit, inversão por Euclides estendido) e continuam valendo para
@@ -15,9 +15,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import BTC from '../src/btc-core.js';
-import { loadCofreCore } from './cofre-core-fixture.mjs';
-
-const C = loadCofreCore();
 const hex = (b) => Buffer.from(b).toString('hex');
 const bytes = (h) => new Uint8Array(Buffer.from(h, 'hex'));
 const N = BTC.N;
@@ -47,9 +44,9 @@ const PUBS = {
   'n-1': '0379be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
 };
 
-/* ---------------- escalares de borda: mesmo ponto, mesmas duas cópias ------- */
+/* ---------------- escalares de borda: mesmo ponto, mesmo resultado ------- */
 for (const [rotulo, k] of Object.entries(ESCALARES)) {
-  for (const [nome, core] of [['btc-core.js', BTC], ['cofre-btc.html', C]]) {
+  for (const [nome, core] of [['btc-core.js', BTC]]) {
     const pub = hex(core.pubCompressed(core.pointFromD(k)));
     assert.equal(pub, PUBS[rotulo], nome + ': k·G para k = ' + rotulo);
   }
@@ -62,7 +59,7 @@ for (const [rotulo, k] of Object.entries(ESCALARES)) {
     assert.notEqual(a.slice(0, 2), b.slice(0, 2));
   }
 }
-console.log('ok   ' + Object.keys(ESCALARES).length + ' escalares de borda conferem nas duas cópias');
+console.log('ok   ' + Object.keys(ESCALARES).length + ' escalares de borda conferem no núcleo');
 
 /* ---------------- ECDSA, Schnorr e o ajuste do Taproot -------------------- */
 /* Mesma chave e mesmo digest da gravação: cobre a inversão modular (duas vezes
@@ -79,7 +76,7 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
       + '02207b7c417b0be0f53b012acc01ceb6817069e6b444753a3674b1423bc66e528627',
     recid: 1
   };
-  for (const [nome, core] of [['btc-core.js', BTC], ['cofre-btc.html', C]]) {
+  for (const [nome, core] of [['btc-core.js', BTC]]) {
     const sig = core.signDigest(D, digest);
     assert.equal(sig.r.toString(16).padStart(64, '0'), esperado.r, nome + ': r do ECDSA');
     assert.equal(sig.s.toString(16).padStart(64, '0'), esperado.s, nome + ': s do ECDSA');
@@ -101,7 +98,7 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
       '481c6f1ee888f85adbb22fe5fc72ea0eb29a31f453ec979100211242143513eb',
       nome + ': chave de saída do Taproot');
   }
-  console.log('ok   ECDSA, Schnorr e Taproot batem com os vetores gravados nas duas cópias');
+  console.log('ok   ECDSA, Schnorr e Taproot batem com os vetores gravados no núcleo');
 }
 
 /* ---------------- análise watch-only: sem escalar privado ----------------- */
@@ -150,7 +147,7 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
     return publico;
   };
 
-  for (const [nome, core] of [['btc-core.js', BTC], ['cofre-btc.html', C]]) {
+  for (const [nome, core] of [['btc-core.js', BTC]]) {
     const a = await core.analyzePsbt(psbt, soPublico(0n));
     assert.equal(a.alreadySigned, false);
     assert.equal(a.inputs.length, 1);
@@ -172,9 +169,9 @@ const D = BigInt('0x' + sha('chave-privada').toString('hex')) % (N - 1n) + 1n;
       nome + ': chave derivada de outra origem não assina');
   }
   /* com a chave completa, a mesma análise e a assinatura funcionam */
-  const cheio = await C.analyzePsbt(psbt, hd);
+  const cheio = await BTC.analyzePsbt(psbt, hd);
   assert.equal(cheio.inputs[0].path, "m/84'/0'/0'/0/0");
-  const assinado = await C.signPsbt(psbt, hd, new Uint8Array(32));
+  const assinado = await BTC.signPsbt(psbt, hd, new Uint8Array(32));
   assert.match(assinado.txid, /^[0-9a-f]{64}$/);
   console.log('ok   análise é watch-only (sem chave mestre e sem escalar) e a assinatura exige a privada');
 }

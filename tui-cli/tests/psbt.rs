@@ -1,10 +1,8 @@
-//! Paridade do PSBT com o Cofre.
+//! Paridade do PSBT com os vetores versionados do Monitor.
 //!
-//! `psbt-vectors.json` é gerado pelo próprio núcleo embutido em
-//! `public/cofre-btc.html` (as mesmas entradas de `test/cofre-core.test.mjs`).
-//! Cada caso traz a análise e o PSBT assinado com `aux` zerado; o TUI tem de
-//! chegar aos mesmos bytes e números. As recusas cobrem as validações que o
-//! Cofre aplica na importação.
+//! `psbt-vectors.json` traz casos fixos com a análise e o PSBT assinado com
+//! `aux` zerado; o TUI tem de chegar aos mesmos bytes e números. As recusas
+//! cobrem as validações que o assinador aplica na importação.
 
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
@@ -13,7 +11,7 @@ use cofre_tui::psbt::{self, Carteira, Destino, Tipo};
 use serde_json::Value;
 
 fn vetores() -> Value {
-    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do Cofre")
+    serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do PSBT")
 }
 
 fn carteira(v: &Value) -> Carteira {
@@ -40,7 +38,7 @@ fn tipo(nome: &str) -> Tipo {
 }
 
 #[test]
-fn analise_e_assinatura_batem_com_o_cofre() {
+fn analise_e_assinatura_batem_com_os_vetores() {
     let v = vetores();
     let c = carteira(&v);
     for (nome, caso) in v["casos"].as_object().expect("casos") {
@@ -199,7 +197,7 @@ fn aux_e_pedido_so_para_taproot_e_muda_a_assinatura() {
 }
 
 /// PSBT finalizado não tem estimativa: a revisão mostra o vsize real, o mesmo
-/// que a assinatura do Cofre devolveu, e a taxa por vB sai desse número. Com a
+/// que a assinatura de referência devolveu, e a taxa por vB sai desse número. Com a
 /// taxa calculada sobre a estimativa, o resumo misturava os dois.
 #[test]
 fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
@@ -261,7 +259,7 @@ fn base64_sem_padding_e_binario_psbt_sao_aceitos() {
 }
 
 #[test]
-fn as_recusas_do_cofre_valem_no_tui() {
+fn as_recusas_dos_vetores_valem_no_tui() {
     let v = vetores();
     let c = carteira(&v);
     let recusas = v["recusas"].as_object().expect("recusas");
@@ -272,12 +270,11 @@ fn as_recusas_do_cofre_valem_no_tui() {
         match esperado {
             Some(erro) => {
                 let obtido = psbt::analisar(&psbt, &c).err().unwrap_or_else(|| {
-                    panic!("{nome}: o TUI aceitou o que o Cofre recusa ({erro})")
+                    panic!("{nome}: o TUI aceitou o que o vetor recusa ({erro})")
                 });
-                /* A mensagem é a mesma nos dois lados (o Cofre escreve "cofre",
-                o TUI, "Cofre"): a comparação é de texto inteiro, sem
-                liberar por palavra-chave — uma recusa por outro motivo não
-                passa por engano. */
+                /* A mensagem é a mesma dos dois lados: a comparação é de texto
+                inteiro, sem liberar por palavra-chave — uma recusa por outro
+                motivo não passa por engano. */
                 assert_eq!(
                     obtido.to_lowercase(),
                     erro.to_lowercase(),
@@ -291,7 +288,7 @@ fn as_recusas_do_cofre_valem_no_tui() {
             }
             None => {
                 let a = psbt::analisar(&psbt, &c)
-                    .unwrap_or_else(|e| panic!("{nome}: o TUI recusou o que o Cofre exibe: {e}"));
+                    .unwrap_or_else(|e| panic!("{nome}: o TUI recusou o que o vetor exibe: {e}"));
                 assert!(a.ja_assinado, "{nome}: deveria estar marcado como assinado");
                 let erro = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
                     .err()

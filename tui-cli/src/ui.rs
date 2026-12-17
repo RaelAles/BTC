@@ -14,8 +14,8 @@
 //!
 //! Os respiros são a tradução de uma linha de texto para o `--content-pad`,
 //! para o padding das barras `.menu`/`.status` e para o vão do título, como no
-//! `cofre-btc.html` e no Portfolio: o menu ganha uma linha em branco acima do
-//! primeiro item, e o `.content` não encosta na moldura nem na régua vertical.
+//! Monitor BTC: o menu ganha uma linha em branco acima do primeiro item, e o
+//! `.content` não encosta na moldura nem na régua vertical.
 //!
 //! O desenho devolve um `Mapa` com os retângulos clicáveis: o que aparece na
 //! tela é o que o clique acerta.
@@ -1374,7 +1374,7 @@ fn desenhar_setas(f: &mut Frame, area: Rect, t: &Tema, app: &App) -> Vec<AlvoAca
 /// da entropia e da coleta, então o menu não pula de uma tela para outra. Nada
 /// é lido nem gravado: o estado nasce vazio a cada execução.
 fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Cofre BTC", t);
+    titulo(f, area, "TUI", t);
     let itens = [
         ("gerar", Acao::IniciarGerar),
         ("restaurar", Acao::IniciarRestaurar),
@@ -1384,7 +1384,7 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     let mut acoes = Vec::new();
     /* Título e régua ocupam as duas primeiras linhas; o bloco é centralizado
     no que sobra, como no da tela de idiomas. A linha em branco antes do
-    `sair` separa a saída das duas ações do cofre. */
+    `sair` separa a saída das duas ações do assinador. */
     let inicio = area.y + 2;
     let disponivel = area.height.saturating_sub(2);
     let linhas = itens.len() as u16 + 1;
@@ -1453,7 +1453,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 
     /* Três parágrafos separados por uma linha em branco. */
     const TEXTO: [&str; 3] = [
-        "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Cofre, com os mesmos caminhos e os mesmos endereços.",
+        "Assinador offline de Bitcoin em terminal. Gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Monitor, com os mesmos caminhos e os mesmos endereços.",
         "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco e a taxa antes de assinar, e grava o assinado ao lado do original.",
         "A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
     ];
@@ -1623,7 +1623,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     Vec::new()
 }
 
-/// Cabeçalho de seção da tela Chave, no desenho da tela “chave” do Cofre:
+/// Cabeçalho de seção da tela Chave, no desenho da tela “chave” do Monitor:
 /// `##` em `--dim` e o título em `--fg-weak`.
 fn secao(linhas: &mut Vec<Line>, titulo: &str, t: &Tema) {
     linhas.push(Line::from(vec![
@@ -1723,7 +1723,7 @@ fn linha_rotulo(rotulo: &str, valor: String, t: &Tema) -> Line {
     ])
 }
 
-/// Valor com o sinal do resumo do Cofre (`.value-in`/`.value-out`): `+` no
+/// Valor com o sinal do resumo do Monitor (`.value-in`/`.value-out`): `+` no
 /// que entra (entrada e troco), `-` no que sai (pagamento e taxa), com o
 /// `--success` e o `--error` do sistema no valor em BTC.
 fn valor_com_sinal(sats: u64, entra: bool, t: &Tema) -> Vec<Span> {
@@ -2303,7 +2303,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             linhas.push(Line::from(valor));
         }
         for s in &a.saidas {
-            /* Troco volta para a carteira: entra, como no resumo do Cofre. */
+            /* Troco volta para a carteira: entra, como no resumo do Monitor. */
             let entra = s.destino == crate::psbt::Destino::Troco;
             let (rotulo, cor) = match s.destino {
                 crate::psbt::Destino::Troco => ("troco", t.support),

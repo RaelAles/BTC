@@ -44,7 +44,7 @@ jobs:
 
       # Único passo que minifica, e o único que precisa de esbuild. Fica fora
       # do `npm test` de propósito (test/build/assets-build.test.mjs), para o
-      # job de release do Cofre não precisar instalar nada.
+      # job de build não precisar instalar nada.
       - name: Dist e SRI em dia com as fontes
         run: npm run test:build
 

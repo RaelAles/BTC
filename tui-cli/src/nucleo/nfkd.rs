@@ -3,7 +3,7 @@
 //! O BIP39 exige NFKD na passphrase e nas palavras do mnemônico: duas
 //! pessoas que digitam a mesma frase com acento precisam chegar à mesma seed,
 //! doa a decomposição que o teclado/editor entrega. O `str::normalize` do
-//! JavaScript do Cofre faz isso; aqui a conta é escrita à mão sobre a tabela
+//! JavaScript do Monitor faz isso; aqui a conta é escrita à mão sobre a tabela
 //! gerada do `UnicodeData.txt` oficial (`unicode_nfkd_tabela.rs`).
 //!
 //! Três passos, na ordem da especificação (UAX #15):
