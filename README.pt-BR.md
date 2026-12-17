@@ -10,7 +10,7 @@ Carteira Bitcoin **watch-only** em Cloudflare Workers. O navegador lê a
 **xpub** da conta (ou `zpub`/`ypub`), deriva os endereços e **scripthashes**
 localmente e consulta históricos/transações pelo Worker, que só faz proxy do
 **Electrum**. O navegador calcula saldo, histórico, UTXOs, PSBT, CPFP e RBF; o
-Worker só transmite a transação assinada que volta do **Cofre BTC (TUI)**
+Worker só transmite a transação assinada que volta do **Cofre BTC**
 (`cofre-btc/`), o assinador offline em terminal.
 
 Nada fica guardado: nem dados da carteira no navegador, nem banco de dados na
@@ -150,7 +150,7 @@ uma fonte de dados e pode mentir.
 - O navegador escolhe UTXOs confirmados e o próprio troco pendente, calcula a
   vsize, a taxa, o troco e o pó, e escreve o PSBT v0.
 - Toda entrada leva `witness_utxo`, origem BIP32 e a transação anterior inteira
-  (`non_witness_utxo`); o TUI exige a transação anterior, confere valor,
+  (`non_witness_utxo`); o Cofre BTC exige a transação anterior, confere valor,
   script, destino e taxa e recusa a entrada sem ela.
 - O envio sinaliza RBF (`sequence` 0xfffffffd). Para uma transação pendente
   com todas as entradas confirmadas e troco não gasto, o sistema pode escolher
@@ -200,7 +200,7 @@ uma fonte de dados e pode mentir.
   finalização e taxa é feita localmente. Só então o hex final é enviado ao
   proxy para `blockchain.transaction.broadcast`.
 - Uma xpub importada é uma conta, e cada tipo de linha deriva os próprios
-  endereços dessa mesma conta. O TUI assina a entrada cuja chave e script
+  endereços dessa mesma conta. O Cofre BTC assina a entrada cuja chave e script
   coincidem com a derivação mesmo quando o formato do endereço difere da
   versão da xpub: é um endereço da conta, não só do tipo nativo dela. Os
   tipos compartilham a chave de cada índice, então gastar uma saída
@@ -209,12 +209,12 @@ uma fonte de dados e pode mentir.
   roubo, só perda de privacidade; o BIP341 recomenda não reutilizar chaves
   em saídas Taproot.
 
-## Cofre BTC (TUI)
+## Cofre BTC
 
-O assinador offline é o Cofre BTC (TUI) em `cofre-btc/`: um programa de terminal em Rust, sem
+O assinador offline é o Cofre BTC, em `cofre-btc/`: um programa de terminal em Rust, sem
 dependência de terceiro em runtime, que gera ou importa a frase BIP39, deriva as
 quatro contas e lê e assina PSBT v0 montado pelo Monitor. Ele funciona offline,
-sem servidor e sem rede; o binário é exclusivamente TUI, sem subcomandos nem
+sem servidor e sem rede; o binário tem interface exclusivamente de terminal (TUI), sem subcomandos nem
 argumentos com segredo. As regras de análise, as recusas, o modelo de ameaça e o
 build reprodutível estão em [`cofre-btc/README.md`](cofre-btc/README.md). O
 release é publicado no GitHub a cada tag `vX.Y.Z`, com o executável
@@ -223,7 +223,7 @@ estático para Linux x86_64, o pacote de fontes e `SHA256SUMS`.
 A conferência no Bitcoin Core em regtest (`cargo test --locked --test
 psbt_core_regtest -- --ignored --nocapture`) fica marcada `#[ignore]` por
 padrão e foi executada contra o Core 32.1: o Core derivou os endereços das
-quatro contas e aceitou as transações assinadas pelo TUI com o mesmo txid.
+quatro contas e aceitou as transações assinadas pelo Cofre BTC com o mesmo txid.
 
 ## Requisitos
 
@@ -233,7 +233,7 @@ quatro contas e aceitou as transações assinadas pelo TUI com o mesmo txid.
   `electrum.jhoenicke.de:50002`, `e.keff.org:50002`, `fulcrum.grey.pw:51002`
   e `electrum.diynodes.com:50022`. A conexão é aberta em paralelo com todos e
   fica a que responder primeiro.
-- Um navegador moderno para a interface do Monitor. O TUI funciona offline no terminal.
+- Um navegador moderno para a interface do Monitor. O Cofre BTC funciona offline no terminal.
 
 ## Desenvolvimento
 
@@ -276,7 +276,7 @@ endereços por `deriveaddresses` e compara byte a byte. Ele não roda no
 O assinador em terminal (`cofre-btc/`) tem o mesmo tratamento: `cargo test
 --locked` roda os vetores oficiais e os diferenciais contra os crates de
 referência no núcleo em Rust; não entra no `npm test`. O binário é
-exclusivamente TUI (sem subcomandos nem argumentos de linha de comando), já lê
+exclusivamente de terminal (TUI, sem subcomandos nem argumentos de linha de comando), lê
 e assina PSBT v0 (revisão e assinatura com paridade byte a byte contra os
 vetores versionados em `tests/psbt.rs`), e tem um harness de assinatura cruzada
 no Bitcoin Core em regtest (`cofre-btc/tests/psbt_core_regtest.rs`), marcado
@@ -291,7 +291,7 @@ node test/dev-server.mjs
 ```
 
 O cenário usa uma carteira de teste bip44 e imprime no terminal a xpub e a
-frase de 24 palavras. A frase serve para assinar os PSBTs no TUI; é só
+frase de 24 palavras. A frase serve para assinar os PSBTs no Cofre BTC; é só
 teste, nunca use para fundos reais. O cenário cobre as ações do histórico:
 RBF, CPFP e nenhuma ação, além de uma filha com entrada ainda pendente e uma
 transação com troco já gasto. O Electrum falso aceita broadcast, remove a
@@ -449,15 +449,15 @@ Devolve `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   o id enquanto a tela estiver aberta consegue consultar scripthashes/txids e
   assinar/ver notificações, não ler saldo, endereços ou PSBT. Ele é aleatório e
   deixa de existir quando a última tela fecha.
-- O Monitor nunca vê chave privada. O PSBT sai sem assinatura e o TUI faz a
+- O Monitor nunca vê chave privada. O PSBT sai sem assinatura e o Cofre BTC faz a
   conferência que vale antes de assinar.
 - O PSBT de envio, o filho de CPFP e a substituição RBF são montados no navegador com as transações
   cruas; o Worker não escolhe moedas nem troco. O Worker ainda fornece as
   transações cruas e a estimativa, e pode omitir dados ou mentir; a soma local
-  é conferida contra o saldo e o TUI confere o PSBT antes de assinar.
+  é conferida contra o saldo e o Cofre BTC confere o PSBT antes de assinar.
 - O resumo da transmissão é calculado no navegador: confere entradas da
   carteira, valores, destinos e taxa, mas quem valida as assinaturas é a rede.
-  A conferência do TUI antes de assinar é a que importa.
+  A conferência do Cofre BTC antes de assinar é a que importa.
 - Toda resposta leva HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP e CORP. O
   `public/_headers` dos estáticos e o `SECURITY_HEADERS` de `src/config.js`
@@ -585,7 +585,7 @@ package.json
 - **Limite da margem.** Endereços depois de 50 vazios seguidos ficam
   invisíveis; uma varredura interrompida mostra “busca incompleta” em vez de
   apresentar o saldo como final.
-- **Mnemônica exibida em NFC.** O TUI e o leitor do Monitor trabalham com
+- **Mnemônica exibida em NFC.** O Cofre BTC e o leitor do Monitor trabalham com
   frases normalizadas; uma frase copiada para uma carteira que não normalize
   pode não gerar a mesma seed.
 - **As assinaturas cobrem os scripthashes usados e a cauda da margem**, não a
@@ -620,13 +620,13 @@ package.json
   tenta de novo depois do `Retry-After`.
 - **O Electrum vê os scripthashes consultados** (o TLS esconde do caminho da
   rede, não do servidor) — incluindo, num clique em **acelerar** de um
-  recebimento pendente, o endereço de origem do pagador. O TUI continua
+  recebimento pendente, o endereço de origem do pagador. O Cofre BTC continua
   sendo o assinador que vale.
 - **O Worker vê scripthashes, txids, transações cruas e a transação assinada
   no broadcast**; as transações cruas contêm scripts públicos. Não recebe xpub
   nem a lista derivada de endereços/pubkeys. Um Worker
   comprometido ainda pode mentir sobre dados, taxa ou censurar; a conferência
-  no TUI é a defesa final antes de assinar.
+  no Cofre BTC é a defesa final antes de assinar.
 - **Disponibilidade dos dados e confirmação.** O navegador confere os UTXOs a
   partir das transações cruas que o Worker devolve, mas não tem nó próprio. Se
   o servidor omitir uma transação que a tela já conhece, o saldo local não
@@ -650,7 +650,7 @@ package.json
   gasto; quando a original não sinaliza e o CPFP cabe, a tela prefere o CPFP. A
   substituição mantém as entradas e os destinos externos, tira a taxa extra do
   troco e paga mais taxa absoluta e por vbyte. Transações antigas sem sinal
-  dependem de full RBF. O TUI não guarda a transação original: ele confere e
+  dependem de full RBF. O Cofre BTC não guarda a transação original: ele confere e
   assina a substituição. Sinalizar não impede que terceiros substituam sob
   full RBF.
 

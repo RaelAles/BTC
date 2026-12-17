@@ -11,7 +11,7 @@ account **xpub** (or `zpub`/`ypub`), derives addresses and **scripthashes**
 locally and queries histories/transactions through the Worker, which only acts
 as an **Electrum** proxy. The browser computes balance, history, UTXOs, PSBT and
 CPFP and RBF; the Worker only broadcasts the signed transaction that comes back
-from the offline **Cofre BTC (TUI)** signer (`cofre-btc/`).
+from the offline **Cofre BTC** signer (`cofre-btc/`).
 
 Nothing is stored: no wallet data in the browser, no database in Cloudflare,
 and the xpub is not sent to the Worker.
@@ -152,7 +152,7 @@ computed in the browser. The Worker remains a data source and can lie.
 - The browser selects confirmed UTXOs and its own pending change, computes
   vsize, fee, change and dust, and writes the PSBT v0.
 - Every input carries `witness_utxo`, the BIP32 origin and the full previous
-  transaction (`non_witness_utxo`); the TUI requires the previous
+  transaction (`non_witness_utxo`); Cofre BTC requires the previous
   transaction, checks value, script, destination and fee, and refuses an
   input without it.
 - Sends signal RBF (`sequence` 0xfffffffd). For a pending transaction with
@@ -205,7 +205,7 @@ computed in the browser. The Worker remains a data source and can lie.
   checks are local. Only then is the final hex sent to the proxy for
   `blockchain.transaction.broadcast`.
 - An imported xpub is one account, and each row type derives its own
-  addresses from that same account. The TUI signs an input whose key and
+  addresses from that same account. Cofre BTC signs an input whose key and
   script match the derivation even when the address format differs from the
   xpub version: it signs an address of the account, not only of its native
   type. The types share the key of each index, so spending a p2pkh/p2wpkh
@@ -213,12 +213,12 @@ computed in the browser. The Worker remains a data source and can lie.
   key of that index, which links the addresses. There is no theft risk, only
   a privacy loss; BIP341 recommends never reusing Taproot output keys.
 
-## Cofre BTC (TUI)
+## Cofre BTC
 
-The offline signer is the Cofre BTC (TUI) in `cofre-btc/`: a Rust terminal program with no
+The offline signer is Cofre BTC, in `cofre-btc/`: a Rust terminal program with no
 runtime third-party dependencies that generates or imports the BIP39 phrase,
 derives the four accounts and reviews and signs PSBT v0 built by the Monitor.
-It runs offline, without a server or network; the binary is a TUI only, with no
+It runs offline, without a server or network; the binary has only a terminal interface (TUI), with no
 subcommands or secret arguments. The analysis rules, refusals, threat model and
 reproducible build are in [`cofre-btc/README.md`](cofre-btc/README.md). The
 release is published on GitHub for every `vX.Y.Z` tag, with the
@@ -227,7 +227,7 @@ static Linux x86_64 executable, the source package and `SHA256SUMS`.
 The Bitcoin Core regtest check (`cargo test --locked --test psbt_core_regtest
 -- --ignored --nocapture`) is `#[ignore]` by default and was run against Core
 32.1: Core derived the four accounts' addresses and accepted the transactions
-signed by the TUI with the same txid.
+signed by Cofre BTC with the same txid.
 
 ## Requirements
 
@@ -237,7 +237,7 @@ signed by the TUI with the same txid.
   `electrum.jhoenicke.de:50002`, `e.keff.org:50002`, `fulcrum.grey.pw:51002`
   and `electrum.diynodes.com:50022`. The connection is opened in parallel
   with all of them and the first to answer wins.
-- A modern browser for the Monitor interface. The TUI works offline in the terminal.
+- A modern browser for the Monitor interface. Cofre BTC works offline in the terminal.
 
 ## Development
 
@@ -280,7 +280,7 @@ not part of `npm test` because Core is an external binary.
 The terminal signer (`cofre-btc/`) gets the same treatment: `cargo test
 --locked` runs the official vectors and the reference-crate differentials
 against the Rust core; it is not part of `npm test`. The binary is exclusively
-a TUI (no CLI subcommands or arguments), now reviews and signs PSBT v0
+a terminal program (no CLI subcommands or arguments), reviews and signs PSBT v0
 (analysis and signing match the versioned vectors byte for byte in
 `tests/psbt.rs`), and has a Bitcoin Core regtest cross-sign harness in
 `cofre-btc/tests/psbt_core_regtest.rs` (marked `#[ignore]`; run it with
@@ -295,7 +295,7 @@ node test/dev-server.mjs
 ```
 
 The scenario uses a bip44 test wallet and prints the xpub and the 24-word
-phrase in the terminal. The phrase is for signing the PSBTs in the TUI; it
+phrase in the terminal. The phrase is for signing the PSBTs in Cofre BTC; it
 is test-only, never use it for real funds. The scenario covers the history
 actions: RBF, CPFP and no action, plus a child with an unconfirmed input and a
 transaction whose change was already spent. The fake Electrum accepts
@@ -451,16 +451,16 @@ Returns `{ "ok": true, "service": "monitor-btc-proxy", "source": "electrum",
   the screen is open can query scripthashes/txids and subscribe to changes,
   not read balance, addresses or PSBT. It is random and disappears when the
   last screen closes.
-- The Monitor never sees a private key. The PSBT leaves unsigned and the TUI
+- The Monitor never sees a private key. The PSBT leaves unsigned and Cofre BTC
   performs the authoritative check before signing.
 - The send PSBT, the CPFP child and the RBF replacement are built in the browser from the raw
   transactions; the Worker does not choose coins or change. The Worker
   still supplies the raw transactions and the estimate, and can omit data or
-  lie; the local sum is checked against the balance and the TUI checks the PSBT
+  lie; the local sum is checked against the balance and Cofre BTC checks the PSBT
   before signing.
 - The broadcast summary is computed in the browser: it checks wallet inputs,
   values, destinations and fee, but the network validates the signatures. The
-  TUI check before signing is the one that matters.
+  Cofre BTC check before signing is the one that matters.
 - All responses carry HSTS, CSP, `X-Frame-Options`, `X-Content-Type-Options`,
   `Referrer-Policy`, `Permissions-Policy`, COOP, COEP and CORP. The static
   `public/_headers` and `SECURITY_HEADERS` in `src/config.js` keep those nine
@@ -586,7 +586,7 @@ package.json
   scripthashes. The Durable Object only stays awake while a screen is open.
 - **Gap limit.** Addresses after 50 consecutive unused ones are invisible; an
   interrupted scan shows "incomplete search" instead of a final balance.
-- **Mnemonic shown in NFC.** The TUI and the Monitor reader work with
+- **Mnemonic shown in NFC.** Cofre BTC and the Monitor reader work with
   normalized phrases; a phrase copied into a wallet that does not normalize may
   not produce the same seed.
 - **Subscriptions cover used scripthashes and the gap tail**, not the whole
@@ -621,13 +621,13 @@ package.json
   retries after `Retry-After`.
 - **Electrum sees the queried scripthashes** (TLS hides them from the network
   path, not from the server) — including, on a **speed up** click for a pending
-  incoming payment, the payer's source address. The TUI remains the
+  incoming payment, the payer's source address. Cofre BTC remains the
   authoritative signer.
 - **The Worker sees scripthashes, txids, raw transactions and the signed
   transaction at broadcast**; raw transactions contain their public scripts.
   It does not receive the xpub or the derived address/pubkey list. A
   compromised Worker can still lie about data, fee or censor; the
-  TUI check is the final defense before signing.
+  Cofre BTC check is the final defense before signing.
 - **Data availability and confirmation.** The browser checks UTXOs from the
   raw transactions returned by the Worker, but has no node of its own. If the
   server omits a transaction the screen already knows, the local balance does
@@ -650,7 +650,7 @@ package.json
   when the original does not signal and CPFP fits, the screen prefers CPFP.
   The replacement keeps the inputs and external destinations, takes the extra
   fee from the change and pays a higher absolute fee and a higher fee per
-  vbyte. Older transactions without signaling depend on full RBF. The TUI
+  vbyte. Older transactions without signaling depend on full RBF. Cofre BTC
   does not keep the original transaction: it checks and signs the replacement.
   Signaling does not stop third parties from replacing under full RBF.
 

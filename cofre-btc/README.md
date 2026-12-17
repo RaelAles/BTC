@@ -1,6 +1,6 @@
-# Cofre BTC (TUI) — assinador offline em terminal
+# Cofre BTC — assinador offline em terminal
 
-Status: **assinador exclusivamente TUI, sem CLI e sem dependência externa.**
+Status: **assinador com interface exclusivamente de terminal (TUI), sem CLI e sem dependência externa.**
 Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
 deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA (RFC 6979)
 / Schnorr (BIP 340, com `aux` novo por entrada) estão no binário, sobre código
@@ -63,7 +63,7 @@ moeda, `cara` = 0 e `coroa` = 1 preenchem os
 256 bits. No dado, cada face `1`–`6` entra numa string ASCII contínua, sem
 separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
 256 bits para o BIP39 — é o método verificável do artigo, com a mesma contagem
-de 256 lançamentos do TUI. A moeda fica numa coluna (`cara`/`coroa`); o dado,
+de 256 lançamentos do Cofre BTC. A moeda fica numa coluna (`cara`/`coroa`); o dado,
 em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
 nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
 ordem da grade (1…6 e, depois, `DESFAZER` e `CANCELAR`) e `◄►` transitam
@@ -294,11 +294,11 @@ Antes de qualquer build de release:
 cd cofre-btc
 cargo test --locked          # vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
 cargo build --release --locked --offline
-cargo run --locked           # TUI: abre na tela gerar / restaurar / sobre / sair
+cargo run --locked           # Cofre BTC: abre na tela gerar / restaurar / sobre / sair
 ```
 
 Não existe mais subcomando de linha de comando: a derivação, a geração, a
-revisão e a assinatura só acontecem pela TUI. Para a assinatura cruzada no
+revisão e a assinatura só acontecem pelo Cofre BTC. Para a assinatura cruzada no
 Bitcoin Core (regtest, sem rede), se `bitcoind` e `bitcoin-cli` estiverem
 instalados:
 
@@ -307,7 +307,7 @@ cargo test --locked --test psbt_core_regtest -- --ignored --nocapture
 ```
 
 O teste sobe o Core, deriva os endereços das quatro contas por descritor,
-financia cada uma, assina um PSBT com o núcleo do TUI e exige que
+financia cada uma, assina um PSBT com o núcleo do Cofre BTC e exige que
 `sendrawtransaction` aceite a transação com o mesmo txid. Ele fica marcado
 `#[ignore]` no `cargo test` normal para o CI não sugerir uma cobertura que não
 houve; sem `bitcoind`/`bitcoin-cli` no PATH, a execução manual falha com a
@@ -371,9 +371,9 @@ O sha256 tem de bater com o do binário em `SHA256SUMS`. Sem `ALVO`, o
 `tools/build-repro.sh` compila para o host (glibc); o `ALVO` também é aceito
 pelo `tools/verificar-build-repro.sh`.
 
-## Por que um TUI
+## Por que um aplicativo de terminal
 
-O TUI existe para ter uma superfície menor que o navegador e para não carregar
+O Cofre BTC existe para ter uma superfície menor que o navegador e para não carregar
 código de terceiro: o binário só usa `std` e `extern "C"` do Linux (`termios`,
 `poll`, `getrandom`, `prctl`, `setrlimit`). A curva secp256k1 é escrita em
 Rust com seleção por máscara e conferida contra `libsecp256k1` nos testes; o
@@ -399,7 +399,7 @@ Entra:
 - importação das 24 palavras do BIP39, com a lista deduzida e a passphrase
   opcional, como na tela “chave” do Monitor;
 - revisão e assinatura de **PSBT v0** montado pelo Monitor (o Monitor continua
-  sendo quem monta e transmite), com o seletor de arquivo na TUI e o assinado
+  sendo quem monta e transmite), com o seletor de arquivo no Cofre BTC e o assinado
   gravado ao lado do original;
 - **somente rede principal (mainnet)**. PSBT de testnet/regtest não é
   suportado; os endereços mostrados na revisão são sempre mainnet.
@@ -410,7 +410,7 @@ Não entra (depende de decisão explícita e de harness novo):
 - PSBT v2, SIGHASH diferente de `SIGHASH_DEFAULT` no Taproot, script path;
 - montar transação, escolher moeda, estimar taxa, falar com Electrum — nada de
   rede no assinador, em nenhuma fase;
-- carteira de longa duração: o TUI é uma sessão.
+- carteira de longa duração: o Cofre BTC é uma sessão.
 
 ## Política de dependências
 
@@ -474,14 +474,14 @@ humana independente. Para uma auditoria de terceiro, o material verificável é
 o `Cargo.lock`, os vetores versionados, o oráculo externo e o hash do build
 reprodutível. O script `scripts/check-core-concordance.mjs` do repositório
 raiz pertence ao Monitor BTC (compara o núcleo JavaScript contra o Core) e não
-depende do TUI; o TUI tem o próprio harness em Rust.
+depende do Cofre BTC; o Cofre BTC tem o próprio harness em Rust.
 
 ### Confronto funcional com a `libsecp256k1`
 
 A referência dos testes é o C vendorizado em `secp256k1-sys 0.14.1`
 (`libsecp256k1 0.8.0`, via `secp256k1 0.33.1`); o `bitcoin` continua na série
 `0.32.103`, que traz a `secp256k1 0.29.100` apenas para os tipos de BIP32 e
-endereço do próprio crate. Para cada peça que o TUI usa e que a
+endereço do próprio crate. Para cada peça que o Cofre BTC usa e que a
 `libsecp256k1` também oferece, a decisão foi:
 
 | Nossa peça | Referência (`libsecp256k1`) | Decisão |
@@ -494,7 +494,7 @@ endereço do próprio crate. Para cada peça que o TUI usa e que a
 | Ajuste de chave x-only/BIP341 | `keypair_xonly_tweak_add`, `xonly_pubkey_tweak_add` | Paridade com a referência nos vetores e no teste diferencial; sem alteração de lógica. |
 | SHA-256/HMAC/RFC 6979 e BIP 340 tagged hash | `hash_impl.h` (`sha256`, `hmac_sha256`, `rfc6979_hmac_sha256`) | Mantidos os nossos (vetores/diferencial batem; já limpam buffers). *Midstates* pré-computados não portados (desempenho). |
 | Limpeza de segredo | `scalar_clear`, `fe_clear`, `gej_clear`, `memclear_explicit`, `sha256_clear` | Portado o padrão onde o segredo passa: escalares, pontos, `ChaveDeEntrada` (`Drop`), `aux` e temporários de BIP32; limpeza volátil. Continua melhor esforço, como na própria libsecp. |
-| Módulos não usados | `ecdh`, `musig`, `ellswift`, `recovery`, `silentpayments`, `scratch` | Fora do escopo do TUI; não portados. |
+| Módulos não usados | `ecdh`, `musig`, `ellswift`, `recovery`, `silentpayments`, `scratch` | Fora do escopo do Cofre BTC; não portados. |
 
 Evidência: `tests/secp_diferencial.rs` (somas, dobras, negação e
 multiplicação de pontos; bordas de `Fn`/`Fp`; e verificação BIP340 em bordas
@@ -503,7 +503,7 @@ de `r`/`s`), `tests/psbt_diferencial.rs`, `tests/oracle_externo.rs`,
 
 ## Contrato de verificação (critério de pronto, não sugestão)
 
-O TUI só é publicável quando passar, no mesmo commit:
+O Cofre BTC só é publicável quando passar, no mesmo commit:
 
 1. ✅ `cargo test --locked` — os mesmos vetores dos BIPs 39/49/84/86 contra o
    binário: conta, endereço de recebimento, troco, `internal_key`,
@@ -534,12 +534,12 @@ usado com fundos reais.
 
 Máquina isolada, terminal aberto só para a operação, sem rede:
 
-- o TUI roda como processo de usuário num SO de uso geral: keylogger, rootkit
+- o Cofre BTC roda como processo de usuário num SO de uso geral: keylogger, rootkit
   e swap veem o segredo; core dump e ptrace são desligados por
   `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). Cada
   `Segredo` mora num `Box` estável e tenta `mlock(2)` no seu buffer, com
   `RLIMIT_MEMLOCK` elevado até o teto permitido; `mlockall` não é usado de
-  propósito (travar toda a memória faria uma alocação grande do TUI falhar).
+  propósito (travar toda a memória faria uma alocação grande do Cofre BTC falhar).
   `mlock` é melhor esforço: `String`/`Vec` que crescem podem realocar e sair
   da página travada, e se o limite do sistema negar a trava o segredo
   continua existindo sem a garantia contra swap; a mitigação principal segue
@@ -550,10 +550,10 @@ Máquina isolada, terminal aberto só para a operação, sem rede:
 - binário compilado não é auditável no editor. Mitigação: build reprodutível e
   hash publicado; sem isso, o binário é uma caixa-preta;
 - terminal é superfície: sequência de escape, colagem, histórico de shell. O
-  PSBT entra pelo seletor de arquivo da TUI, nunca por argumento de linha de
+  PSBT entra pelo seletor de arquivo do Cofre BTC, nunca por argumento de linha de
   comando; a frase entra digitada ou colada no formulário, e não fica no
   histórico do shell;
-- o TUI lê o PSBT e grava o assinado (público) na pasta do original; a frase e
+- o Cofre BTC lê o PSBT e grava o assinado (público) na pasta do original; a frase e
   a passphrase nunca são gravadas. A frase importada aparece na tela enquanto é
   digitada.
 
@@ -576,7 +576,7 @@ Máquina isolada, terminal aberto só para a operação, sem rede:
    original; paridade byte a byte com os vetores versionados. O harness de
    assinatura cruzada no Core (`tests/psbt_core_regtest.rs`) foi executado e
    passou contra o Core 32.1, fechando o critério 4.
-5. 🔶 **TUI e release**: TUI exclusiva, sem CLI; build reprodutível em
+5. 🔶 **Cofre BTC e release**: interface exclusiva de terminal (TUI), sem CLI; build reprodutível em
    `tools/verificar-build-repro.sh`; release automatizado pelo workflow
    `.github/workflows/release-cofre-btc.yml`; falta a auditoria independente.
 
