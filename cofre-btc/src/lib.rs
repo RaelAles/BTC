@@ -5,6 +5,7 @@ pub mod app;
 pub mod entropia;
 pub mod nucleo;
 pub mod psbt;
+pub mod qr;
 pub mod tela;
 pub mod tema;
 pub mod term;

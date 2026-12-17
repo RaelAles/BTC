@@ -21,15 +21,17 @@ const AVISO_CONFIRMAR: &str = "pressione 1, Enter ou clique em confirmar; Esc ca
 pub enum Aba {
     Chave,
     Assinar,
+    Qrcode,
 }
 
 impl Aba {
-    pub const TODAS: [Aba; 2] = [Aba::Chave, Aba::Assinar];
+    pub const TODAS: [Aba; 3] = [Aba::Chave, Aba::Assinar, Aba::Qrcode];
 
     pub fn rotulo(self) -> &'static str {
         match self {
             Aba::Chave => "Chave",
             Aba::Assinar => "Assinar",
+            Aba::Qrcode => "QRCode",
         }
     }
 
@@ -55,6 +57,8 @@ pub enum Tela {
     Lista,
     /// Revisão do PSBT na aba Assinar: a rolagem conta linhas.
     Revisao,
+    /// Aba QRCode: um QR por chave pública estendida, sem rolagem.
+    Qrcode,
 }
 
 /// Contexto de interação da tela em vigor: quem responde ao teclado, à
@@ -84,6 +88,8 @@ pub enum Contexto {
     RevisaoSemAssinar,
     /// Aba Assinar sem lista e sem revisão (estado vazio).
     Assinar,
+    /// Aba QRCode: o QR da chave pública da conta escolhida.
+    Qrcode,
 }
 
 /// Ações do resumo do PSBT na ordem das setas e do Tab. O foco do teclado
@@ -1111,10 +1117,13 @@ pub struct App {
     /// PgUp/PgDn e a roda continuarem rolando livres. É escrita *durante* o
     /// desenho, por `rolar_ate_foco`.
     pub rolagem_foco: Cell<(Tela, usize, u16, u16)>,
-    /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar e, no fim da
-    /// lista, 2 = Sair. As setas percorrem os três; os dois primeiros abrem a
-    /// aba na hora, o `sair` só se aciona com Enter, `3` ou clique.
+    /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar, 2 = QRCode e,
+    /// no fim da lista, 3 = Sair. As setas percorrem os quatro; as três abas
+    /// abrem na hora, o `sair` só se aciona com Enter, `Esc` ou clique.
     pub foco_menu: usize,
+    /// Conta escolhida na aba QRCode (índice em `chave.contas`). As setas
+    /// ◄/► giram entre as quatro contas; cada uma mostra uma `xpub` por vez.
+    pub foco_qrcode: usize,
     pub aviso: Option<String>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
     pub idioma_pendente: bool,
@@ -1181,6 +1190,7 @@ impl App {
             rolagem_tela: Cell::new(Tela::Inicial),
             rolagem_foco: Cell::new((Tela::Inicial, usize::MAX, u16::MAX, 0)),
             foco_menu: 0,
+            foco_qrcode: 0,
             aviso: None,
             idioma_pendente: false,
             foco_idioma: 0,
@@ -1300,6 +1310,7 @@ impl App {
         } else {
             match self.aba {
                 Aba::Chave => Contexto::Chave,
+                Aba::Qrcode => Contexto::Qrcode,
                 Aba::Assinar => {
                     if self.foco_na_lista() {
                         Contexto::Lista
@@ -1506,14 +1517,31 @@ impl App {
         (inicio.min(max), disponivel)
     }
 
+    /// Conta escolhida na aba QRCode, quando há chave na sessão.
+    pub fn conta_qrcode(&self) -> Option<(usize, &Derivada)> {
+        let chave = self.chave.as_ref()?;
+        let indice = self.foco_qrcode.min(chave.contas.len().saturating_sub(1));
+        chave.contas.get(indice).map(|conta| (indice, conta))
+    }
+
+    /// Setas ◄/► na aba QRCode: giram entre as contas, circulando.
+    pub fn mover_conta_qrcode(&mut self, passo: i32) {
+        let total = self.chave.as_ref().map_or(0, |chave| chave.contas.len());
+        if total == 0 {
+            return;
+        }
+        self.foco_qrcode =
+            (self.foco_qrcode.min(total - 1) as i32 + passo).rem_euclid(total as i32) as usize;
+    }
+
     /// O item em foco na coluna do menu é o `sair`, o último da lista.
     pub fn sair_em_foco(&self) -> bool {
         self.foco_menu >= Aba::TODAS.len()
     }
 
-    /// Setas e Tab na coluna do menu: percorrem Chave, Assinar e o `sair` no
-    /// fim, circulando. Chegar numa aba já a abre; o `sair` só recebe o foco,
-    /// porque sair é ação, não aba.
+    /// Setas e Tab na coluna do menu: percorrem Chave, Assinar, QRCode e o
+    /// `sair` no fim, circulando. Chegar numa aba já a abre; o `sair` só
+    /// recebe o foco, porque sair é ação, não aba.
     pub fn mover_foco_menu(&mut self, passo: i32) {
         /* A revisão do PSBT é modal: enquanto ela ocupa a aba Assinar, as
         setas não levam o foco ao `sair` nem trocam de aba. */
@@ -2285,12 +2313,16 @@ mod testes {
         app.ir_para(Aba::Chave);
         assert!(!app.sair_em_foco(), "o foco nasce na aba em vigor");
 
-        /* Descer abre a próxima aba e depois entrega o foco ao `sair`. */
+        /* Descer abre a próxima aba, depois a QRCode, e enfim entrega o foco
+        ao `sair`. */
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Assinar);
         assert!(!app.sair_em_foco());
         app.mover_foco_menu(1);
-        assert_eq!(app.aba, Aba::Assinar, "o sair não troca a aba");
+        assert_eq!(app.aba, Aba::Qrcode);
+        assert!(!app.sair_em_foco());
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Qrcode, "o sair não troca a aba");
         assert!(app.sair_em_foco());
 
         /* A roda fecha: depois do sair vem a primeira aba. */

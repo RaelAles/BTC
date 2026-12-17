@@ -201,17 +201,18 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
     com_chave(&mut app);
     let (terminal, mapa) = desenhar(&app);
     let coluna = texto(&terminal, menu());
-    for rotulo in ["CHAVE", "ASSINAR", "SAIR"] {
+    for rotulo in ["CHAVE", "ASSINAR", "QRCODE", "SAIR"] {
         assert!(coluna.contains(rotulo), "menu sem {rotulo}:\n{coluna}");
     }
     assert!(
         !coluna.contains("GERAR"),
         "a opção gerar sai do menu depois da escolha"
     );
-    assert_eq!(mapa.abas.len(), 2);
+    assert_eq!(mapa.abas.len(), 3);
 
     let (_, area_chave) = mapa.abas[0];
     let (_, area_assinar) = mapa.abas[1];
+    let (_, area_qrcode) = mapa.abas[2];
     assert!(
         texto(&terminal, area_chave).contains('►'),
         "Chave é o item em vigor"
@@ -220,9 +221,14 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
         !texto(&terminal, area_assinar).contains('►'),
         "Assinar não é"
     );
+    assert!(!texto(&terminal, area_qrcode).contains('►'), "QRCode não é");
     assert_eq!(
         mapa.aba_em(Position::new(2, area_assinar.y)),
         Some(Aba::Assinar)
+    );
+    assert_eq!(
+        mapa.aba_em(Position::new(2, area_qrcode.y)),
+        Some(Aba::Qrcode)
     );
 
     let sair = mapa
@@ -238,6 +244,7 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
 
     /* As setas alcançam o sair: o ► desce até ele e a aba em vigor continua
     marcada pela cor, sem o marcador. */
+    app.mover_foco_menu(1);
     app.mover_foco_menu(1);
     app.mover_foco_menu(1);
     let (terminal, mapa) = desenhar(&app);
@@ -265,6 +272,7 @@ fn o_sair_em_foco_fica_verde_e_explica_o_apagamento_da_sessao() {
     com_chave(&mut app);
     app.mover_foco_menu(1);
     app.mover_foco_menu(1);
+    app.mover_foco_menu(1);
     assert!(app.sair_em_foco());
 
     let (terminal, mapa) = desenhar(&app);
@@ -285,7 +293,11 @@ fn o_sair_em_foco_fica_verde_e_explica_o_apagamento_da_sessao() {
 
     /* Um só item verde na coluna: as abas voltam a --accent quando o foco
     desce para o sair. */
-    for (rotulo, (_, area)) in [("CHAVE", mapa.abas[0]), ("ASSINAR", mapa.abas[1])] {
+    for (rotulo, (_, area)) in [
+        ("CHAVE", mapa.abas[0]),
+        ("ASSINAR", mapa.abas[1]),
+        ("QRCODE", mapa.abas[2]),
+    ] {
         let coluna = coluna_do_rotulo(&terminal, area, rotulo).expect("rótulo da aba");
         assert_eq!(
             cor_da_celula(&terminal, Position::new(coluna, area.y)),
@@ -1549,7 +1561,7 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
 
     let mut sair = App::novo();
     sair.inicial = false;
-    sair.foco_menu = 2;
+    sair.foco_menu = Aba::TODAS.len();
     casos.push(("sair", sair));
 
     let mut idioma = App::novo();
@@ -1934,6 +1946,8 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     let mut sair = App::novo();
     sair.ir_para(Aba::Assinar);
     sair.mover_foco_menu(1);
+    sair.mover_foco_menu(1);
+    assert!(sair.sair_em_foco());
     casos.push(("sair", sair, 12));
 
     let mut idioma = App::novo();
@@ -3552,4 +3566,101 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
     assert!(app.assinado.is_some(), "o segundo acionamento assina");
     assert!(app.assinado_em.is_some());
     fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+    app.ir_para(Aba::Qrcode);
+    let (terminal, mapa) = desenhar(&app);
+    assert_eq!(mapa.abas.len(), 3);
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(
+        rodape.contains("[ ◄ ► ] conta"),
+        "a legenda anuncia as setas de conta: {rodape}"
+    );
+
+    let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
+    assert_eq!(indice, 0, "a aba abre na primeira conta");
+    let corpo = texto(&terminal, conteudo());
+    assert!(corpo.contains(conta.id), "rótulo da conta:\n{corpo}");
+    assert!(corpo.contains(conta.path), "caminho da conta:\n{corpo}");
+    assert!(corpo.contains("1/4"), "contador de contas:\n{corpo}");
+
+    /* Reconstrói o QR a partir das células do buffer: cada par de módulos
+    vira o bloco certo (`█`, `▀`, `▄` ou espaço) sobre branco/preto. */
+    let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
+    let lado = qr.lado;
+    let (qh, qv) = (4usize, 4usize);
+    let largura = lado + 2 * qh;
+    let linhas = (lado + 2 * qv).div_ceil(2);
+    let painel = Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, ALTURA - 4);
+    let topo = painel.y + (painel.height - (1 + linhas as u16)) / 2;
+    let x0 = painel.x + (painel.width - largura as u16) / 2;
+    let buf = terminal.backend().buffer();
+    let escuro = |mx: isize, my: isize| -> bool {
+        mx >= 0
+            && my >= 0
+            && mx < lado as isize
+            && my < lado as isize
+            && qr.escuro(mx as usize, my as usize)
+    };
+    for cy in 0..linhas {
+        let cima = 2 * cy as isize - qv as isize;
+        let baixo = cima + 1;
+        for cx in 0..largura {
+            let mx = cx as isize - qh as isize;
+            let esperado = match (escuro(mx, cima), escuro(mx, baixo)) {
+                (true, true) => "█",
+                (true, false) => "▀",
+                (false, true) => "▄",
+                (false, false) => " ",
+            };
+            let pos = Position::new(x0 + cx as u16, topo + 1 + cy as u16);
+            let celula = buf.cell(pos).expect("célula do QR");
+            assert_eq!(celula.symbol(), esperado, "símbolo em ({cx}, {cy})");
+            assert_eq!(celula.fg, Color::Rgb(0, 0, 0), "módulo escuro do QR");
+            assert_eq!(celula.bg, Color::Rgb(255, 255, 255), "fundo claro do QR");
+        }
+    }
+
+    /* ◄/► giram entre as quatro contas, circulando. */
+    app.mover_conta_qrcode(1);
+    assert_eq!(app.conta_qrcode().expect("conta").0, 1);
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, conteudo()).contains("2/4"));
+    app.mover_conta_qrcode(-2);
+    assert_eq!(app.conta_qrcode().expect("conta").0, 3);
+    let (terminal, _) = desenhar(&app);
+    assert!(texto(&terminal, conteudo()).contains("4/4"));
+}
+
+#[test]
+fn a_aba_qrcode_avisa_quando_o_terminal_nao_cabe() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+    app.ir_para(Aba::Qrcode);
+    let (terminal, _) = desenhar_em(&app, 80, 24);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, 80 - ui::LARGURA_MENU, 24 - 4),
+    );
+    assert!(
+        corpo.contains("terminal pequeno para o QR"),
+        "80x24 não cabe um QR de 41 módulos com zona de silêncio:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains('█'),
+        "o aviso não deixa um QR cortado no meio:\n{corpo}"
+    );
+
+    /* Sem chave, a aba diz o que falta em vez de desenhar um QR vazio. */
+    let mut sem = App::novo();
+    sem.ir_para(Aba::Qrcode);
+    let (terminal, _) = desenhar(&sem);
+    assert!(
+        texto(&terminal, conteudo()).contains("nenhuma chave nesta sessão"),
+        "estado vazio da aba QRCode"
+    );
 }
