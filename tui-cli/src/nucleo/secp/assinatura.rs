@@ -90,8 +90,13 @@ impl Drop for Drbg {
 /// manda repetir e que não se repetem na prática.
 pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
     let e = Fn::de_bytes_reduzindo(msg);
+    /* RFC 6979 §3.2 usa bits2octets(h1) = int2octets(bits2int(h1) mod n) no
+    HMAC; o libsecp256k1 também reduz a mensagem antes do nonce. Sem isso, um
+    digest >= n (improvável num sighash real, mas possível) daria uma
+    assinatura diferente da referência. */
+    let msg_reduzida = e.bytes();
     let mut segredo_bytes = segredo.bytes();
-    let mut drbg = Drbg::novo(&segredo_bytes, msg);
+    let mut drbg = Drbg::novo(&segredo_bytes, &msg_reduzida);
     segredo_bytes.zerar();
 
     for _ in 0..100 {
