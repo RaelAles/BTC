@@ -305,7 +305,7 @@ diferentes, mesmo `Cargo.lock` e mesmo toolchain):
 
 ```bash
 tools/verificar-build-repro.sh
-tools/build-repro.sh build   # grava build/cofre-btc-tui e build/cofre-btc-tui.sha256
+tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 ```
 
 ## Por que um TUI
@@ -459,7 +459,7 @@ O TUI só é publicável quando passar, no mesmo commit:
    Core; executado contra o Core 32.1;
 5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
    commit em dois caminhos diferentes e compara o binário e o sha256;
-   `tools/build-repro.sh` gera `cofre-btc-tui.sha256`. A publicação do hash no
+   `tools/build-repro.sh` gera `cofre-btc.sha256`. A publicação do hash no
    release fica para depois da validação final; o CI só verifica a
    reprodutibilidade.
 

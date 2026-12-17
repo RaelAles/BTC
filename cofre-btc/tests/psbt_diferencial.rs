@@ -5,11 +5,11 @@
 //! núcleo tem de produzir exatamente os mesmos bytes — o que só acontece se os
 //! campos finais, a ordem deles e o que é apagado ao finalizar estiverem iguais.
 
-use cofre_btc_tui::nucleo::base64::{decodificar_base64, decodificar_hex};
-use cofre_btc_tui::nucleo::bip32::Xpriv;
-use cofre_btc_tui::nucleo::bip39;
-use cofre_btc_tui::nucleo::endereco::Tipo;
-use cofre_btc_tui::nucleo::psbt::{self, ChaveDeEntrada, Psbt};
+use cofre_btc::nucleo::base64::{decodificar_base64, decodificar_hex};
+use cofre_btc::nucleo::bip32::Xpriv;
+use cofre_btc::nucleo::bip39;
+use cofre_btc::nucleo::endereco::Tipo;
+use cofre_btc::nucleo::psbt::{self, ChaveDeEntrada, Psbt};
 use serde_json::Value;
 
 fn vetores() -> Value {
@@ -47,7 +47,7 @@ fn mestre(v: &Value) -> Xpriv {
     // O vetor usa inglês; a frase inteira tem de fechar o checksum.
     assert!(bip39::validar(frase, idioma), "frase do vetor inválida");
     let seed = bip39::frase_para_seed(frase, senha);
-    Xpriv::mestre(&seed[..], cofre_btc_tui::nucleo::bip32::XPRV).expect("chave mestra")
+    Xpriv::mestre(&seed[..], cofre_btc::nucleo::bip32::XPRV).expect("chave mestra")
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -72,7 +72,7 @@ fn chave_da_entrada(
         caminho: indices,
         impressao,
         publica: no
-            .publica(cofre_btc_tui::nucleo::bip32::XPUB)
+            .publica(cofre_btc::nucleo::bip32::XPUB)
             .ponto
             .comprimido()
             .expect("pública"),
