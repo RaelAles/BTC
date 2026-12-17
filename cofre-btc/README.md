@@ -176,9 +176,12 @@ lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
 da lista, `↑`/`↓` percorrem as entradas e o `VOLTAR` no fim (Enter nele devolve
 o foco ao menu). `Enter` na
 revisão assina e grava `assinado-<nome>`
-(base64) na **mesma pasta** do PSBT importado; as setas e `Tab` também percorrem
-os botões `ASSINAR` e `CANCELAR` da revisão (o `►` marca o foco e `Enter`
-aciona o botão em foco); num PSBT que já chegou assinado, `Enter` não descarta
+(base64) na **mesma pasta** do PSBT importado; `1` também aciona `ASSINAR`
+(legenda `[ 1 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
+`[ 1 ] confirmar`), sem tirar o `Enter` sobre o botão em foco; as setas e
+`Tab` também percorrem os botões `ASSINAR` e `CANCELAR` da revisão (o `►`
+marca o foco e `Enter` aciona o botão em foco); num PSBT que já chegou
+assinado, `Enter` não descarta
 a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Depois
 de assinar, a confirmação mostra o botão `VOLTAR` (e `Esc` ou `Enter` também
 voltam à lista). `Esc`
