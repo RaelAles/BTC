@@ -1090,8 +1090,12 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         let rotulo = "passphrase";
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
+        let cor_rotulo = if no_texto { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(Line::from(Span::styled(rotulo, Style::new().fg(t.accent)))),
+            Paragraph::new(Line::from(Span::styled(
+                rotulo,
+                Style::new().fg(cor_rotulo),
+            ))),
             Rect::new(x, y as u16, largura, 1),
         );
         if no_texto && x > area.x + 1 {

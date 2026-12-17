@@ -1167,6 +1167,25 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
         );
     }
 
+    /* O rótulo do campo, em foco, usa --support como os demais itens
+    selecionáveis; o valor digitado fica em --fg. */
+    app.claro = false;
+    let t = tema::escuro();
+    let (terminal, mapa) = desenhar(&app);
+    let campo = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::FocarPassfrase(CampoPassfrase::Texto)).then_some(*r))
+        .expect("campo clicável");
+    let linha = texto(&terminal, campo);
+    let byte = linha.find("passphrase").expect("rótulo do campo");
+    let desloc = linha[..byte].chars().count();
+    assert_eq!(
+        cor_da_celula(&terminal, Position::new(campo.x + desloc as u16, campo.y)),
+        t.support,
+        "rótulo da passphrase em foco"
+    );
+
     /* O texto digitado aparece no lugar do `[ vazia ]`, e o `criar` gera a
     chave com ele: a mesma frase com passphrase é outra carteira. */
     for c in "senha".chars() {
