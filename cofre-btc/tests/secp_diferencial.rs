@@ -8,9 +8,9 @@
 //! O ECDSA da RFC 6979 e o Schnorr com `aux` fixo são determinísticos, então a
 //! comparação é de igualdade de bytes, não de "verifica dos dois lados".
 
-use cofre_btc_tui::nucleo::secp::assinatura;
-use cofre_btc_tui::nucleo::secp::campos::{Fn, Fp};
-use cofre_btc_tui::nucleo::secp::curva::Ponto;
+use cofre_btc::nucleo::secp::assinatura;
+use cofre_btc::nucleo::secp::campos::{Fn, Fp};
+use cofre_btc::nucleo::secp::curva::Ponto;
 
 use secp256k1::{ecdsa, schnorr, Keypair, Message, PublicKey, Scalar, SecretKey};
 
@@ -228,7 +228,7 @@ fn ecdsa_recusa_assinatura_adulterada() {
 
     // O `s` alto é a mesma assinatura em forma "alternativa", mas quem assina
     // sempre entrega o baixo.
-    let alto = cofre_btc_tui::nucleo::secp::assinatura::Assinatura {
+    let alto = cofre_btc::nucleo::secp::assinatura::Assinatura {
         r: sig.r,
         s: sig.s.negar(),
     };

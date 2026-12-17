@@ -9,11 +9,11 @@
 //!
 //!   cargo test --locked --test psbt_core_regtest -- --nocapture
 
-use cofre_btc_tui::nucleo::base64::{codificar_hex, decodificar_hex};
-use cofre_btc_tui::nucleo::bip32::{self, ChaveEstendida, TPUB};
-use cofre_btc_tui::nucleo::psbt::{Mapa, Psbt};
-use cofre_btc_tui::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
-use cofre_btc_tui::psbt::{self, Carteira};
+use cofre_btc::nucleo::base64::{codificar_hex, decodificar_hex};
+use cofre_btc::nucleo::bip32::{self, ChaveEstendida, TPUB};
+use cofre_btc::nucleo::psbt::{Mapa, Psbt};
+use cofre_btc::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
+use cofre_btc::psbt::{self, Carteira};
 use serde_json::Value;
 use std::net::TcpListener;
 use std::path::PathBuf;
@@ -54,10 +54,8 @@ impl Core {
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let datadir = std::env::temp_dir().join(format!(
-            "cofre-btc-tui-core-{}-{carimbo}",
-            std::process::id()
-        ));
+        let datadir =
+            std::env::temp_dir().join(format!("cofre-btc-core-{}-{carimbo}", std::process::id()));
         std::fs::create_dir_all(&datadir).map_err(|e| e.to_string())?;
         let conn = vec![
             "-regtest".to_string(),
@@ -178,12 +176,12 @@ type DadosConta = (
     bip32::Xpub,
     [u8; 33],
     Option<[u8; 32]>,
-    cofre_btc_tui::nucleo::endereco::Endereco,
+    cofre_btc::nucleo::endereco::Endereco,
 );
 
 fn xpub_canonica(
     texto: &str,
-    tipo: cofre_btc_tui::nucleo::endereco::Tipo,
+    tipo: cofre_btc::nucleo::endereco::Tipo,
 ) -> Result<DadosConta, String> {
     let mut xpub = match bip32::decodificar(texto) {
         Some(ChaveEstendida::Publica(xpub)) => xpub,
@@ -202,10 +200,10 @@ fn xpub_canonica(
             .and_then(|p| p.x_apenas())
             .ok_or("x-only inválido")?,
     );
-    let endereco = cofre_btc_tui::nucleo::endereco::de_chave(
+    let endereco = cofre_btc::nucleo::endereco::de_chave(
         tipo,
         &ponto,
-        cofre_btc_tui::nucleo::endereco::Rede::Principal,
+        cofre_btc::nucleo::endereco::Rede::Principal,
     )
     .ok_or("endereço da chave")?;
     Ok((xpub, publica, xonly, endereco))
@@ -220,8 +218,7 @@ fn psbt_assinado_pelo_tui_e_aceito_pelo_core_em_regtest() {
     let vetores: Value =
         serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do PSBT");
     let frase = vetores["mnemonic"].as_str().expect("frase dos vetores");
-    let (fingerprint, derivadas) =
-        cofre_btc_tui::contas::derivar_frase(frase, "").expect("derivação");
+    let (fingerprint, derivadas) = cofre_btc::contas::derivar_frase(frase, "").expect("derivação");
     let fingerprint_bytes = decodificar_hex(&fingerprint).expect("fingerprint hex");
     let carteira = Carteira::nova(frase, "", &fingerprint, &derivadas).expect("carteira");
 
@@ -235,10 +232,10 @@ fn psbt_assinado_pelo_tui_e_aceito_pelo_core_em_regtest() {
     let mut entradas_para_enviar = Vec::new();
     for derivada in &derivadas {
         let tipo = match derivada.id {
-            "bip44" => cofre_btc_tui::nucleo::endereco::Tipo::P2pkh,
-            "bip49" => cofre_btc_tui::nucleo::endereco::Tipo::P2shP2wpkh,
-            "bip84" => cofre_btc_tui::nucleo::endereco::Tipo::P2wpkh,
-            "bip86" => cofre_btc_tui::nucleo::endereco::Tipo::P2tr,
+            "bip44" => cofre_btc::nucleo::endereco::Tipo::P2pkh,
+            "bip49" => cofre_btc::nucleo::endereco::Tipo::P2shP2wpkh,
+            "bip84" => cofre_btc::nucleo::endereco::Tipo::P2wpkh,
+            "bip86" => cofre_btc::nucleo::endereco::Tipo::P2tr,
             outro => panic!("conta inesperada: {outro}"),
         };
         let (xpub, publica, xonly, nosso_endereco) =

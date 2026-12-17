@@ -10,10 +10,10 @@
 //!
 //! Se as duas concordam com a nossa, o digest está preso nas duas pontas.
 
-use cofre_btc_tui::nucleo::hash::sha256;
-use cofre_btc_tui::nucleo::secp::assinatura;
-use cofre_btc_tui::nucleo::sighash::{self, ALL, ANYONECANPAY, NONE, SINGLE};
-use cofre_btc_tui::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
+use cofre_btc::nucleo::hash::sha256;
+use cofre_btc::nucleo::secp::assinatura;
+use cofre_btc::nucleo::sighash::{self, ALL, ANYONECANPAY, NONE, SINGLE};
+use cofre_btc::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
 
 use bitcoin::hashes::Hash as _;
 use bitcoin::sighash::{EcdsaSighashType, Prevouts, SighashCache, TapSighashType};

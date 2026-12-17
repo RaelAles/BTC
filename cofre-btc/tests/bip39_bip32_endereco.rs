@@ -6,12 +6,12 @@
 //! nosso núcleo, (3) o crate de referência em `[dev-dependencies]`, que nunca
 //! entra no binário.
 
-use cofre_btc_tui::nucleo::bip32::{self, ChaveEstendida, Xpriv, XPRV, XPUB};
-use cofre_btc_tui::nucleo::bip39::{self, Idioma, IDIOMAS};
-use cofre_btc_tui::nucleo::endereco::{self, Rede, Tipo};
-use cofre_btc_tui::nucleo::nfkd::nfkd;
-use cofre_btc_tui::nucleo::secp::campos::Fn;
-use cofre_btc_tui::nucleo::secp::curva::Ponto;
+use cofre_btc::nucleo::bip32::{self, ChaveEstendida, Xpriv, XPRV, XPUB};
+use cofre_btc::nucleo::bip39::{self, Idioma, IDIOMAS};
+use cofre_btc::nucleo::endereco::{self, Rede, Tipo};
+use cofre_btc::nucleo::nfkd::nfkd;
+use cofre_btc::nucleo::secp::campos::Fn;
+use cofre_btc::nucleo::secp::curva::Ponto;
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -379,7 +379,7 @@ fn enderecos_das_contas_do_projeto() {
         // O redeemScript e o hash do endereço também vêm no vetor.
         let completo = endereco::de_chave(Tipo::P2shP2wpkh, &ponto, Rede::Teste).unwrap();
         let mut redeem = vec![0x00, 0x14];
-        redeem.extend_from_slice(&cofre_btc_tui::nucleo::hash::hash160(
+        redeem.extend_from_slice(&cofre_btc::nucleo::hash::hash160(
             &ponto.comprimido().unwrap(),
         ));
         assert_eq!(

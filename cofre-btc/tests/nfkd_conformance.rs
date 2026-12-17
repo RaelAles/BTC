@@ -6,7 +6,7 @@
 //! c1..c5 seja igual a c5 — nos dois sentidos: o valor esperado vem da
 //! especificação e a implementação só pode concordar ou falhar.
 
-use cofre_btc_tui::nucleo::nfkd::nfkd;
+use cofre_btc::nucleo::nfkd::nfkd;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
