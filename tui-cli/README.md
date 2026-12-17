@@ -347,10 +347,13 @@ Entra:
   opcional, como a tela “chave” do Cofre;
 - revisão e assinatura de **PSBT v0** montado pelo Monitor (o Monitor continua
   sendo quem monta e transmite), com o seletor de arquivo na TUI e o assinado
-  gravado ao lado do original.
+  gravado ao lado do original;
+- **somente rede principal (mainnet)**. PSBT de testnet/regtest não é
+  suportado; os endereços mostrados na revisão são sempre mainnet.
 
 Não entra (depende de decisão explícita e de harness novo):
 
+- testnet/regtest;
 - PSBT v2, SIGHASH diferente de `SIGHASH_DEFAULT` no Taproot, script path;
 - montar transação, escolher moeda, estimar taxa, falar com Electrum — nada de
   rede no assinador, em nenhuma fase;
@@ -405,6 +408,7 @@ calculado pelo nosso código.
 | ECDSA/Schnorr/Taproot/BIP32/endereços/sighash/PSBT | `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib` no oráculo versionado `test/vectors/oracle-core.json` | `tests/oracle_externo.rs` |
 | Transação, sighash e PSBT | crate `bitcoin`/`bitcoin_hashes` e vetores oficiais BIP143/BIP341 | `tests/sighash_diferencial.rs`, `tests/psbt_diferencial.rs` |
 | PSBT assinado | vetores gerados pelo núcleo do Cofre e, quando o Core está instalado, `bitcoind` em regtest | `tests/psbt.rs`, `tests/psbt_core_regtest.rs` |
+| PSBT final | `verificar_final_ecdsa`/`verificar_final_schnorr` chamadas depois da finalização; txid final conferido quando o scriptSig não muda o txid | `src/nucleo/psbt.rs`, `src/psbt.rs` |
 
 O teste `tests/oracle_externo.rs` foi o que revelou um erro real de borda no
 RFC 6979: o nonce usava o digest cru em vez de `bits2octets(h1)` (reduzido
@@ -455,11 +459,17 @@ operação, sem rede. O que muda:
 
 - o TUI roda como processo de usuário num SO de uso geral: keylogger, rootkit
   e swap veem o segredo; core dump e ptrace são desligados por
-  `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). `mlock` não é
-  global de propósito (travar toda a memória faria uma alocação grande do TUI
-  falhar); a mitigação principal é Tails sem swap + máquina dedicada;
-  cópias temporárias menores ainda podem existir em buffers do alocador, e a
-  frase/chaves ficam visíveis na tela e no buffer do terminal;
+  `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). Cada
+  `Segredo` mora num `Box` estável e tenta `mlock(2)` no seu buffer, com
+  `RLIMIT_MEMLOCK` elevado até o teto permitido; `mlockall` não é usado de
+  propósito (travar toda a memória faria uma alocação grande do TUI falhar).
+  `mlock` é melhor esforço: `String`/`Vec` que crescem podem realocar e sair
+  da página travada, e se o limite do sistema negar a trava o segredo
+  continua existindo sem a garantia contra swap; a mitigação principal segue
+  sendo Tails sem swap + máquina dedicada;
+- as cópias de renderização da frase/passphrase/chaves (`Span`, `Cell`,
+  `Buffer` e a string de diff) são zeradas ao cair; a tela física e o
+  histórico do terminal, não;
 - binário compilado não é auditável no editor. Mitigação: build reprodutível e
   hash publicado — ou o TUI é pior que o Cofre, não melhor;
 - terminal é superfície: sequência de escape, colagem, histórico de shell. O
