@@ -1209,8 +1209,8 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema)
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
-/// foco de teclado, como nos demais itens selecionáveis; inativo fica em
-/// `--dim` e não recebe foco.
+/// foco de teclado, como nos demais itens selecionáveis, e o rótulo em foco
+/// vai para `--support`; inativo fica em `--dim` e não recebe foco.
 fn botao(
     f: &mut Frame,
     area: Rect,
@@ -1229,7 +1229,13 @@ fn botao(
             Rect::new(x - 2, y, 1, 1),
         );
     }
-    let cor = if ativo { t.accent } else { t.dim };
+    let cor = if !ativo {
+        t.dim
+    } else if focado {
+        t.support
+    } else {
+        t.accent
+    };
     f.render_widget(
         Paragraph::new(Line::from(Span::styled(texto, Style::new().fg(cor)))),
         Rect::new(x, y, largura, 1),
