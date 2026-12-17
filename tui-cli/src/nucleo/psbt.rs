@@ -788,7 +788,9 @@ where
         }
     }
 
-    // Segundo laço: tudo validado, agora escreve.
+    // Segundo laço: tudo validado, agora escreve numa cópia. Só depois de a
+    // PSBT final verificar é que o chamador recebe a alteração.
+    let mut final_psbt = psbt.clone();
     for finalizada in finalizadas {
         match finalizada {
             Finalizada::Taproot {
@@ -796,7 +798,7 @@ where
                 assinatura,
                 testemunha,
             } => {
-                let mapa = psbt
+                let mapa = final_psbt
                     .entradas
                     .get_mut(indice)
                     .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
@@ -817,7 +819,7 @@ where
                 script_final,
                 usa_testemunha,
             } => {
-                let mapa = psbt
+                let mapa = final_psbt
                     .entradas
                     .get_mut(indice)
                     .ok_or_else(|| format!("entrada {indice} fora da faixa"))?;
@@ -851,6 +853,24 @@ where
             }
         }
     }
+
+    // Terceiro laço: a PSBT final montada tem de verificar com as funções de
+    // verificação final, que também conferem o script/prevout. Sem isto, um
+    // erro de montagem de testemunha/scriptSig sairia gravado.
+    for chave in chaves {
+        let ok = if chave.tipo == Tipo::P2tr {
+            verificar_final_schnorr(&final_psbt, chave.indice)
+        } else {
+            verificar_final_ecdsa(&final_psbt, chave.indice, chave.tipo)
+        };
+        if !ok {
+            return Err(format!(
+                "entrada {}: a assinatura final não verifica; nenhum arquivo foi gerado",
+                chave.indice
+            ));
+        }
+    }
+    *psbt = final_psbt;
     Ok(())
 }
 
@@ -963,19 +983,26 @@ pub fn digest_da_entrada(psbt: &Psbt, indice: usize, tipo: Tipo) -> Option<[u8; 
     }
 }
 
-/// Confere se uma assinatura ECDSA final de uma entrada é válida.
+/// Confere se uma assinatura ECDSA final de uma entrada é válida, inclusive
+/// que o scriptSig/testemunha e a pubkey correspondem ao scriptPubKey do UTXO.
 pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
     let Ok(prevouts) = psbt.prevouts() else {
         return false;
     };
-    let mapa = match psbt.entradas.get(indice) {
-        Some(mapa) => mapa,
-        None => return false,
+    let Some(mapa) = psbt.entradas.get(indice) else {
+        return false;
     };
-    let fonte = if tipo == Tipo::P2pkh { 0x07 } else { 0x08 };
-    let (assinatura, pubkey) = match mapa.simples(fonte) {
-        Some(script) if fonte == 0x07 => {
-            // P2PKH: assinatura e chave no scriptSig.
+    let Some(prevout) = prevouts.get(indice) else {
+        return false;
+    };
+    if tipo == Tipo::P2tr {
+        return false;
+    }
+    let (assinatura, pubkey) = match tipo {
+        Tipo::P2pkh => {
+            let Some(script) = mapa.simples(0x07) else {
+                return false;
+            };
             let mut pos = 0usize;
             let Some(a) = super::tx::ler_push(script, &mut pos) else {
                 return false;
@@ -983,10 +1010,12 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
             let Some(p) = super::tx::ler_push(script, &mut pos) else {
                 return false;
             };
+            if pos != script.len() {
+                return false;
+            }
             (a, p)
         }
-        _ => {
-            // P2WPKH e P2SH-P2WPKH: os dois itens vão na testemunha.
+        Tipo::P2shP2wpkh | Tipo::P2wpkh => {
             let Some(testemunha) = mapa.simples(0x08) else {
                 return false;
             };
@@ -997,7 +1026,7 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
             if itens != 2 {
                 return false;
             }
-            let mut itens_lidos = Vec::new();
+            let mut itens_lidos = Vec::with_capacity(2);
             for _ in 0..2 {
                 let Some(n) = ler_varint(testemunha, &mut pos) else {
                     return false;
@@ -1011,25 +1040,51 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
                 itens_lidos.push(dado.to_vec());
                 pos += n;
             }
+            if pos != testemunha.len() {
+                return false;
+            }
             (itens_lidos[0].clone(), itens_lidos[1].clone())
         }
+        Tipo::P2tr => unreachable!(),
     };
-    if assinatura.is_empty() {
+    if assinatura.is_empty() || pubkey.len() != 33 {
         return false;
     }
+    let mut pubkey33 = [0u8; 33];
+    pubkey33.copy_from_slice(&pubkey);
+
+    let esperado = match tipo {
+        Tipo::P2pkh => script_p2pkh(&pubkey33),
+        Tipo::P2wpkh => {
+            if mapa.simples(0x07).is_some_and(|v| !v.is_empty()) {
+                return false;
+            }
+            script_p2wpkh(&pubkey33)
+        }
+        Tipo::P2shP2wpkh => {
+            let redeem = script_p2wpkh(&pubkey33);
+            let Some(script_sig) = mapa.simples(0x07) else {
+                return false;
+            };
+            if script_sig != push_dados(&redeem) {
+                return false;
+            }
+            let mut p2sh = vec![0xa9, 0x14];
+            p2sh.extend_from_slice(&super::hash::hash160(&redeem));
+            p2sh.push(0x87);
+            p2sh
+        }
+        Tipo::P2tr => unreachable!(),
+    };
+    if prevout.1 != esperado {
+        return false;
+    }
+
     let tipo_sighash = assinatura[assinatura.len() - 1] as u32;
     let Some(parsed) = assinatura::der_decodificar(&assinatura[..assinatura.len() - 1]) else {
         return false;
     };
-    let Some(ponto) = Ponto::de_sec1(&pubkey) else {
-        return false;
-    };
-    let mut pubkey33 = [0u8; 33];
-    if pubkey.len() != 33 {
-        return false;
-    }
-    pubkey33.copy_from_slice(&pubkey);
-    let Some(prevout) = prevouts.get(indice) else {
+    let Some(ponto) = Ponto::de_sec1(&pubkey33) else {
         return false;
     };
     let digest = match tipo {
@@ -1078,7 +1133,10 @@ pub fn verificar_final_schnorr(psbt: &Psbt, indice: usize) -> bool {
     let Some(sig) = ler_trecho(testemunha, pos, n) else {
         return false;
     };
-    if sig.len() != 64 {
+    if sig.len() != 64 || pos + n != testemunha.len() {
+        return false;
+    }
+    if mapa.simples(0x07).is_some_and(|v| !v.is_empty()) {
         return false;
     }
     let mut assinatura = [0u8; 64];

@@ -11,6 +11,7 @@
 //! `Widget` e um `Terminal` com `TestBackend` em memória. Nada além disso —
 //! bloco, lista, tabela e afins não são usados pelo assinador.
 
+use crate::nucleo::segredo::Zeravel;
 use std::collections::VecDeque;
 
 /* ------------------------------------------------------------------- cores */
@@ -331,17 +332,25 @@ impl Default for Cell {
     }
 }
 
+impl Drop for Cell {
+    fn drop(&mut self) {
+        self.simbolo.zerar();
+    }
+}
+
 impl Cell {
     pub fn symbol(&self) -> &str {
         &self.simbolo
     }
 
     pub fn set_symbol(&mut self, simbolo: &str) -> &mut Cell {
-        self.simbolo = if simbolo.is_empty() {
-            " ".into()
+        let mut novo = if simbolo.is_empty() {
+            " ".to_string()
         } else {
             simbolo.to_string()
         };
+        std::mem::swap(&mut self.simbolo, &mut novo);
+        novo.zerar();
         self
     }
 
@@ -349,7 +358,7 @@ impl Cell {
     /// a preencheu com o sinal da célula da esquerda, e escrever nela apagaria
     /// metade do glifo. `symbol()` devolve vazio.
     pub fn marcar_continuacao(&mut self) -> &mut Cell {
-        self.simbolo.clear();
+        self.simbolo.zerar();
         self
     }
 
@@ -563,6 +572,12 @@ pub fn largura_de(c: char) -> u16 {
 pub struct Span {
     pub content: String,
     pub style: Style,
+}
+
+impl Drop for Span {
+    fn drop(&mut self) {
+        self.content.zerar();
+    }
 }
 
 impl Span {

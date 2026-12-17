@@ -7,11 +7,14 @@
 //! escondida pelo sistema — mas qualquer cópia feita à mão sai daqui e é
 //! responsabilidade de quem copiou.
 
+use super::endurecimento;
 use std::ops::{Deref, DerefMut};
 
-/// O que sabe se apagar.
+/// O que sabe se apagar e, opcionalmente, travar as páginas em memória.
 pub trait Zeravel {
     fn zerar(&mut self);
+    fn travar(&self) {}
+    fn destravar(&self) {}
 }
 
 pub(crate) fn sobrescrever<T: Copy + Default>(itens: &mut [T]) {
@@ -27,11 +30,23 @@ impl Zeravel for [u8; 32] {
     fn zerar(&mut self) {
         sobrescrever(self);
     }
+    fn travar(&self) {
+        endurecimento::travar(self);
+    }
+    fn destravar(&self) {
+        endurecimento::destravar(self);
+    }
 }
 
 impl Zeravel for [u8; 64] {
     fn zerar(&mut self) {
         sobrescrever(self);
+    }
+    fn travar(&self) {
+        endurecimento::travar(self);
+    }
+    fn destravar(&self) {
+        endurecimento::destravar(self);
     }
 }
 
@@ -39,6 +54,12 @@ impl Zeravel for Vec<u8> {
     fn zerar(&mut self) {
         sobrescrever(self);
         self.clear();
+    }
+    fn travar(&self) {
+        endurecimento::travar(self.as_slice());
+    }
+    fn destravar(&self) {
+        endurecimento::destravar(self.as_slice());
     }
 }
 
@@ -50,24 +71,36 @@ impl Zeravel for String {
         sobrescrever(bytes);
         bytes.clear();
     }
+    fn travar(&self) {
+        endurecimento::travar(self.as_bytes());
+    }
+    fn destravar(&self) {
+        endurecimento::destravar(self.as_bytes());
+    }
 }
 
 pub struct Segredo<T: Zeravel + Vazio> {
-    valor: T,
+    /// `Box` deixa o endereço do segredo estável quando o `Segredo` é movido:
+    /// `mlock` trava a página desse endereço, e mover uma cópia na pilha não
+    /// tira a trava do buffer original. `String`/`Vec` que crescem podem
+    /// realocar (o buffer novo não é travado); arrays de tamanho fixo — seed,
+    /// entropia, escalares — ficam travados de verdade.
+    valor: Box<T>,
 }
 
 impl<T: Zeravel + Vazio> Segredo<T> {
     pub fn novo(valor: T) -> Segredo<T> {
+        let valor = Box::new(valor);
+        valor.travar();
         Segredo { valor }
     }
 
-    /// Devolve o valor sem zerar (quem recebe assume a responsabilidade).
+    /// Devolve o valor sem zerar e sem a trava (quem recebe assume a
+    /// responsabilidade). O `Drop` do `Segredo` zera o vazio que fica no Box.
     pub fn abrir(mut self) -> T {
-        // Move o valor para fora e deixa um vazio no lugar; o `Drop` zera o
-        // vazio e não o valor entregue.
-        let vazio = std::mem::replace(&mut self.valor, T::vazio());
-        std::mem::forget(self);
-        vazio
+        let valor = std::mem::replace(&mut *self.valor, T::vazio());
+        valor.destravar();
+        valor
     }
 }
 
@@ -121,6 +154,7 @@ impl<T: Zeravel + Vazio> std::fmt::Debug for Segredo<T> {
 impl<T: Zeravel + Vazio> Drop for Segredo<T> {
     fn drop(&mut self) {
         self.valor.zerar();
+        self.valor.destravar();
     }
 }
 
@@ -139,13 +173,13 @@ impl<T: Zeravel + Vazio> DerefMut for Segredo<T> {
 
 impl Clone for Segredo<[u8; 32]> {
     fn clone(&self) -> Self {
-        Segredo { valor: self.valor }
+        Segredo::novo(*self.valor)
     }
 }
 
 impl Clone for Segredo<[u8; 64]> {
     fn clone(&self) -> Self {
-        Segredo { valor: self.valor }
+        Segredo::novo(*self.valor)
     }
 }
 
