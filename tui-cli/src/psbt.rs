@@ -340,6 +340,8 @@ fn script_de_pub(chave: &Ponto, tipo: Tipo) -> Option<Vec<u8>> {
     Some(endereco::de_chave(tipo, chave, Rede::Principal)?.script)
 }
 
+/// O cofre só suporta mainnet: a revisão sempre formata o endereço com o
+/// prefixo/HRP principal. PSBT de testnet/regtest não é suportado.
 fn endereco_do_script(script: &[u8]) -> String {
     endereco::de_script(script, Rede::Principal)
         .unwrap_or_else(|| crate::nucleo::base64::codificar_hex(script))
@@ -1006,6 +1008,31 @@ pub fn assinar(
     nucleo_psbt::assinar(&mut psbt, &chaves, |_| Ok(sorteio()))?;
 
     let final_tx = nucleo_psbt::transacao_final(&psbt)?;
+    // Em PSBT só de segwit/Taproot o scriptSig é vazio, então o txid final é
+    // o mesmo que a revisão mostrou; em P2PKH/P2SH-P2WPKH o scriptSig entra
+    // no txid e a comparação não vale.
+    let script_sig_muda_txid = analise
+        .entradas
+        .iter()
+        .any(|e| matches!(e.tipo, Tipo::P2pkh | Tipo::P2shP2wpkh));
+    if !script_sig_muda_txid && final_tx.txid_hex() != analise.txid {
+        return Err("o txid final difere do não assinado; montagem inconsistente.".into());
+    }
+    // Confere a PSBT final montada (assinatura, scriptSig/testemunha e o
+    // vínculo com o prevout) antes de entregar o resultado a quem grava.
+    for entrada in &analise.entradas {
+        let ok = if entrada.tipo == Tipo::P2tr {
+            nucleo_psbt::verificar_final_schnorr(&psbt, entrada.index)
+        } else {
+            nucleo_psbt::verificar_final_ecdsa(&psbt, entrada.index, entrada.tipo)
+        };
+        if !ok {
+            return Err(format!(
+                "entrada {}: a assinatura final não verifica; nada foi gravado.",
+                entrada.index
+            ));
+        }
+    }
     let fee = nucleo_psbt::taxa(&psbt)?;
     Ok(Assinado {
         psbt: psbt.escrever(),

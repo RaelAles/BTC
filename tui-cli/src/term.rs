@@ -9,6 +9,7 @@
 //! descritor: o decodificador de bytes em eventos e o codificador de estilo em
 //! ANSI são funções puras, conferidas em `#[cfg(test)]`.
 
+use crate::nucleo::segredo::Zeravel;
 use crate::tela::Buffer;
 use std::io::{self, Write};
 
@@ -585,11 +586,12 @@ impl Sessao {
             let _ = self.saida.write_all(b"\x1b[0m\x1b[2J");
             self.anterior = None;
         }
-        let diferenca = quadro.diferenca(self.anterior.as_ref());
+        let mut diferenca = quadro.diferenca(self.anterior.as_ref());
         if !diferenca.is_empty() {
             let _ = self.saida.write_all(diferenca.as_bytes());
             let _ = self.saida.flush();
         }
+        diferenca.zerar();
         self.anterior = Some(quadro.clone());
     }
 
