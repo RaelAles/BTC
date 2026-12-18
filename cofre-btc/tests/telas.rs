@@ -211,17 +211,17 @@ fn o_menu_da_sessao_tem_chave_assinar_e_sair() {
     assert_eq!(mapa.abas.len(), 3);
 
     let (_, area_chave) = mapa.abas[0];
-    let (_, area_assinar) = mapa.abas[1];
-    let (_, area_qrcode) = mapa.abas[2];
+    let (_, area_qrcode) = mapa.abas[1];
+    let (_, area_assinar) = mapa.abas[2];
     assert!(
         texto(&terminal, area_chave).contains('►'),
         "Chave é o item em vigor"
     );
+    assert!(!texto(&terminal, area_qrcode).contains('►'), "QRCode não é");
     assert!(
         !texto(&terminal, area_assinar).contains('►'),
         "Assinar não é"
     );
-    assert!(!texto(&terminal, area_qrcode).contains('►'), "QRCode não é");
     assert_eq!(
         mapa.aba_em(Position::new(2, area_assinar.y)),
         Some(Aba::Assinar)
@@ -295,8 +295,8 @@ fn o_sair_em_foco_fica_verde_e_explica_o_apagamento_da_sessao() {
     desce para o sair. */
     for (rotulo, (_, area)) in [
         ("CHAVE", mapa.abas[0]),
-        ("ASSINAR", mapa.abas[1]),
-        ("QRCODE", mapa.abas[2]),
+        ("QRCODE", mapa.abas[1]),
+        ("ASSINAR", mapa.abas[2]),
     ] {
         let coluna = coluna_do_rotulo(&terminal, area, rotulo).expect("rótulo da aba");
         assert_eq!(
@@ -367,7 +367,7 @@ fn o_ponteiro_acende_o_rotulo_sob_o_mouse_e_so_ele() {
     let (terminal, mapa) = desenhar(&app);
 
     let (_, chave) = mapa.abas[0];
-    let (_, assinar) = mapa.abas[1];
+    let (_, assinar) = mapa.abas[2];
     let x_chave = coluna_do_rotulo(&terminal, chave, "CHAVE").expect("rótulo do chave");
     let x_assinar = coluna_do_rotulo(&terminal, assinar, "ASSINAR").expect("rótulo do assinar");
     let chave = Position::new(x_chave, chave.y);
@@ -1965,7 +1965,6 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     let mut sair = App::novo();
     sair.ir_para(Aba::Assinar);
     sair.mover_foco_menu(1);
-    sair.mover_foco_menu(1);
     assert!(sair.sair_em_foco());
     casos.push(("sair", sair, 12));
 
@@ -3199,7 +3198,7 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         tudo(&terminal).contains("[ esc ] cancelar"),
         "o Esc descarta o carregamento e devolve a lista"
     );
-    let (_, area_assinar) = mapa.abas[1];
+    let (_, area_assinar) = mapa.abas[2];
     assert!(
         !texto(&terminal, area_assinar).contains('►'),
         "o resumo do PSBT tira o ► da aba Assinar"
@@ -3277,7 +3276,7 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
         !tudo(&terminal).contains("[ esc ] cancelar"),
         "o assinado não fala mais em cancelar"
     );
-    let (_, area_assinar) = mapa.abas[1];
+    let (_, area_assinar) = mapa.abas[2];
     assert!(
         !texto(&terminal, area_assinar).contains('►'),
         "a confirmação do assinado tira o ► da aba Assinar"

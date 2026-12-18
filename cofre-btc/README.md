@@ -92,8 +92,8 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | Item | Mouse | Teclado |
 | --- | --- | --- |
 | Chave | clique | `1`, `↑↓`, `Tab` |
-| Assinar | clique | `2` |
-| QRCode | clique | `3`, `↑↓`, `Tab` |
+| QRCode | clique | `2`, `↑↓`, `Tab` |
+| Assinar | clique | `3` |
 | Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
@@ -190,9 +190,9 @@ avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
-já recebe o foco (`2` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
+já recebe o foco (`3` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
 menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela; com o
-foco no menu, `2`, `Enter` ou o clique numa entrada devolvem o foco à lista.
+foco no menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista.
 Com a
 lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
 (lista sem foco), `Esc` encerra a sessão como nas telas Chave e Sair. Dentro
@@ -205,8 +205,8 @@ revisão assina e grava `assinado-<nome>`
 `Tab` também percorrem os botões `ASSINAR` e `CANCELAR` da revisão (o `►`
 marca o foco e `Enter` aciona o botão em foco); num PSBT que já chegou
 assinado, `Enter` não descarta
-a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. O `3`
-não encerra a sessão dentro da revisão modal. Como o próprio `1` arma e
+a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Os
+atalhos `2` e `3` não saem da revisão modal. Como o próprio `1` arma e
 confirma, dois toques seguidos no `1` (repetição de tecla ou dedo duplo) já
 assinam e gravam o arquivo: é o risco conhecido do atalho, que o `Enter`/
 clique em dois passos não cobre. Depois
@@ -590,7 +590,7 @@ Máquina isolada, terminal aberto só para a operação, sem rede:
    contra `bitcoin`/`bip39`). Hoje o núcleo é escrito no crate; o
    `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
    ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
-   clicável com as telas Chave, Assinar e QRCode sobre o núcleo. O desenho é conferido
+   clicável com as telas Chave, QRCode e Assinar sobre o núcleo. O desenho é conferido
    no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
 3. ✅ **Leitura de PSBT v0 e revisão**: entradas com valor e endereço,
    saídas/destino, troco/endereço, taxa, locktime, sequência e as recusas do

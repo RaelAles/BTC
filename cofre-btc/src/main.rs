@@ -1,6 +1,6 @@
 //! Assinador offline — entropia, BIP39, BIP32 e as quatro contas, com um
 //! menu de terminal que abre em quatro opções (gerar / restaurar / sobre /
-//! sair) e, depois da escolha, navega entre Chave, Assinar e QRCode.
+//! sair) e, depois da escolha, navega entre Chave, QRCode e Assinar.
 //!
 //! `Assinar` lê e assina PSBT v0. O binário é exclusivamente TUI: não há
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
@@ -183,7 +183,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Lista de arquivos em foco (aba Assinar): ▲▼ movem e Enter escolhe;
     Esc e Tab devolvem o foco ao menu, sem fechar a lista. As setas ◄/► não
     agem aqui e os atalhos `1`, `2` e `3` ficam desativados: o foco entra na
-    lista pelo `2` fora dela, pelo clique ou pelo Enter; para sair, Esc duas
+    lista pelo `3` fora dela, pelo clique ou pelo Enter; para sair, Esc duas
     vezes ou o item `sair`. */
     if estado.foco_na_lista() {
         match codigo {
@@ -397,10 +397,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 estado.ir_para(Aba::Chave);
             }
         }
-        Tecla::Caractere('2') => estado.ir_para_assinar(),
-        /* O `3` abre a aba QRCode nos menus; a revisão do PSBT é modal e
+        /* O `2` abre a aba QRCode nos menus; a revisão do PSBT é modal e
         ignora o atalho, como já ignorava antes. */
-        Tecla::Caractere('3') if !estado.em_revisao() => estado.ir_para(Aba::Qrcode),
+        Tecla::Caractere('2') if !estado.em_revisao() => estado.ir_para(Aba::Qrcode),
+        Tecla::Caractere('3') => estado.ir_para_assinar(),
         /* Setas ◄/► na aba QRCode giram entre as quatro contas; nas demais
         telas continuam sem efeito. */
         Tecla::Esquerda if estado.contexto() == Contexto::Qrcode => {
@@ -621,13 +621,13 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_2_entra_direto_na_lista_de_arquivos() {
+    fn o_atalho_3_entra_direto_na_lista_de_arquivos() {
         let mut app = App::novo();
         app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista abre junto com a aba");
-        assert!(app.foco_na_lista(), "2 entra direto na lista");
+        assert!(app.foco_na_lista(), "3 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Esquerda));
         assert!(app.foco_na_lista(), "← não sai da lista");
@@ -638,20 +638,18 @@ mod testes {
         assert!(app.seletor.is_some(), "a lista fica à vista");
 
         assert!(!tecla(&mut app, Tecla::Baixo));
-        assert_eq!(
-            app.aba,
-            Aba::Qrcode,
-            "fora da lista, as setas andam no menu"
+        assert!(
+            app.sair_em_foco(),
+            "fora da lista, a descida depois de Assinar chega ao sair"
         );
-        assert!(!tecla(&mut app, Tecla::Baixo));
-        assert!(app.sair_em_foco(), "a segunda descida chega ao sair");
+        assert_eq!(app.aba, Aba::Assinar, "o sair não troca a aba");
     }
 
     #[test]
-    fn o_atalho_3_abre_o_qrcode_e_as_setas_trocam_a_conta() {
+    fn o_atalho_2_abre_o_qrcode_e_as_setas_trocam_a_conta() {
         let mut app = App::novo();
         app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
         assert_eq!(app.aba, Aba::Qrcode);
         assert_eq!(app.conta_qrcode().map(|(i, _)| i), Some(0));
 
@@ -694,8 +692,8 @@ mod testes {
     fn na_lista_os_atalhos_1_2_e_3_ficam_desativados() {
         let mut app = App::novo();
         app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('2')));
-        assert!(app.foco_na_lista(), "2 entra direto na lista");
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert!(app.foco_na_lista(), "3 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
         assert_eq!(app.aba, Aba::Assinar, "1 não troca para Chave");
@@ -714,9 +712,9 @@ mod testes {
     fn o_esc_no_menu_assinar_encerra_sem_fechar_a_lista() {
         let mut app = App::novo();
         app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
         assert!(app.seletor.is_some(), "a aba abre a lista");
-        assert!(app.foco_na_lista(), "2 entra direto na lista");
+        assert!(app.foco_na_lista(), "3 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
@@ -733,8 +731,8 @@ mod testes {
     fn o_tab_na_lista_devolve_o_foco_ao_menu() {
         let mut app = App::novo();
         app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('2')));
-        assert!(app.foco_na_lista(), "2 entra direto na lista");
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert!(app.foco_na_lista(), "3 entra direto na lista");
 
         assert!(!tecla(&mut app, Tecla::Tab));
         assert!(!app.foco_na_lista(), "Tab devolve o foco ao menu");
