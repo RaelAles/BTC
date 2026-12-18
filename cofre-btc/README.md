@@ -105,19 +105,22 @@ modo byte, 111 caracteres em base58), com o título da janela no topo e os
 botões dos quatro BIPs (`BIP86`, `BIP84`, `BIP49`, `BIP44`) na última linha
 do painel, abaixo do código; logo abaixo do QR, separada dele por uma única
 linha, fica a `xpub` da conta em foco, quebrada na largura do painel (duas
-linhas na tela de 100 colunas) e acima dos botões. As
+linhas a partir de 74 colunas e três linhas entre 67 e 73 colunas) e acima
+dos botões. As
 setas ◄/► giram entre as quatro contas (o botão da conta em vigor recebe o
 `►`, e o clique no botão também escolhe) e a legenda anuncia o atalho. O QR
-tem zona de silêncio de 4 módulos (2 módulos em cima/embaixo em janelas um
-pouco mais baixas e 1 módulo em cima/embaixo na tela 100×33). O QR é
-desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
+tem zona de silêncio de 4 módulos nos quatro lados (2 linhas em cima e
+embaixo), como exige a ISO 18004, e não reduz a margem em janela baixa. O QR
+é desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
 terminal, para os módulos ficarem quadrados) em preto e branco fixos,
 independentes do tema e de `NO_COLOR`, porque o leitor óptico precisa de
 contraste. São dados públicos: nada de frase, passphrase ou chave privada
-entra no QR. A aba precisa de pelo menos 67 colunas por 33 linhas de terminal;
-abaixo disso ela mostra `[ erro ] terminal pequeno para o QR` em vez de cortar
-o código, e sem chave na sessão mostra o estado vazio como a tela Chave. A
-marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio.
+entra no QR. A aba precisa de pelo menos 67 colunas por 37 linhas de terminal,
+ou 74 colunas por 36 linhas (a `xpub` passa de duas para três linhas abaixo
+de 74 colunas); abaixo disso ela mostra `[ erro ] terminal pequeno para o QR`
+com o que falta em colunas e linhas, em vez de cortar o código, e sem chave na
+sessão mostra o estado vazio como a tela Chave. A marca d'água ♠ fica de fora
+nessa aba para não invadir a zona de silêncio.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
 seções e na ordem da derivação (`## entropia`, `## mnemonic`,
@@ -197,7 +200,7 @@ menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela; com o
 foco no menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista.
 Com a
 lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
-(lista sem foco), `Esc` encerra a sessão como nas telas Chave e Sair. Dentro
+(lista sem foco), `Esc` encerra a sessão como nas telas Chave, QRCode e Sair. Dentro
 da lista, `↑`/`↓` percorrem as entradas e o `VOLTAR` no fim (Enter nele devolve
 o foco ao menu). `Enter` na
 revisão assina e grava `assinado-<nome>`
@@ -303,7 +306,8 @@ Sete adaptações, e o motivo:
 ## Como testar
 
 Os testes usam os mesmos vetores oficiais que o `npm test`
-(`test/vectors/official-bip.json`) e, para o PSBT, `tests/psbt-vectors.json`,
+(cópia versionada em `tests/data/official-bip.json`, a mesma de
+`test/vectors/official-bip.json`) e, para o PSBT, `tests/psbt-vectors.json`,
 um arquivo versionado com a análise e o PSBT assinado com `aux` zerado:
 `tests/psbt.rs` exige os mesmos bytes, o mesmo txid e o mesmo vsize. As recusas
 (taxa zero, dois destinos externos, P2WSH, script não padronizado, origem
@@ -484,7 +488,7 @@ calculado pelo nosso código.
 | NFKD | `NormalizationTest.txt` oficial do Unicode | `tests/nfkd_conformance.rs` |
 | BIP39/BIP32/endereços | crates `bip39` e `bitcoin` (rust-bitcoin/libsecp256k1) e vetores oficiais dos BIPs | `tests/bip39_bip32_endereco.rs`, `tests/vetores.rs` |
 | secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `libsecp256k1` (C do Bitcoin Core, via crate `secp256k1`) e vetores oficiais BIP340 | `tests/secp_diferencial.rs` |
-| ECDSA/Schnorr/Taproot/BIP32/endereços/sighash/PSBT | `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib` no oráculo versionado `test/vectors/oracle-core.json` | `tests/oracle_externo.rs` |
+| ECDSA/Schnorr/Taproot/BIP32/endereços/sighash/PSBT | `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib` no oráculo versionado `tests/data/oracle-core.json` | `tests/oracle_externo.rs` |
 | Transação, sighash e PSBT | crate `bitcoin`/`bitcoin_hashes` e vetores oficiais BIP143/BIP341 | `tests/sighash_diferencial.rs`, `tests/psbt_diferencial.rs` |
 | PSBT assinado | vetores versionados e, quando o Core está instalado, `bitcoind` em regtest | `tests/psbt.rs`, `tests/psbt_core_regtest.rs` |
 | PSBT final | `verificar_final_ecdsa`/`verificar_final_schnorr` chamadas depois da finalização; txid final conferido quando o scriptSig não muda o txid | `src/nucleo/psbt.rs`, `src/psbt.rs` |
@@ -542,7 +546,7 @@ O Cofre BTC só é publicável quando passar, no mesmo commit:
    assinatura byte a byte (com o `aux` do Schnorr fixo, zeros),
    `tests/vetores.rs` confere os vetores oficiais contra o crate de referência
    e `tests/oracle_externo.rs` confronta o núcleo com o oráculo de terceiro
-   `test/vectors/oracle-core.json` (noble/curves, scure/bip32, bitcoinjs-lib);
+   `tests/data/oracle-core.json` (noble/curves, scure/bip32, bitcoinjs-lib);
 4. ✅ assinatura cruzada em regtest: o harness `tests/psbt_core_regtest.rs`
    assina PSBTs das quatro contas e exige `sendrawtransaction` aceito pelo
    Core; executado contra o Core 32.1;

@@ -64,6 +64,10 @@ assert.deepEqual(V.contas.map((c) => c.id), ['bip86', 'bip84', 'bip49', 'bip44']
 assert.equal(V.bip39.length, 3, 'official-bip.json tem os três casos do BIP39');
 assert.ok(V.fonte.transcricao && V.fonte.bip84 && V.fonte.bip86 && V.fonte.bip49,
   'official-bip.json registra a fonte de cada seção');
+assert.deepEqual(
+  fs.readFileSync(path.join(root, 'cofre-btc/tests/data/official-bip.json')),
+  fs.readFileSync(path.join(root, 'test/vectors/official-bip.json')),
+  'a cópia dos vetores dentro do crate é a mesma de test/vectors/official-bip.json');
 
 /* ---------------------------------------- conjunto fixo de contas do projeto */
 /* O projeto não aceita caminho arbitrário: ele deriva exatamente estas quatro
