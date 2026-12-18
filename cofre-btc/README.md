@@ -103,17 +103,18 @@ A aba **QRCode** mostra as chaves públicas estendidas (`xpub`) das quatro
 contas, uma por vez, cada uma num QR de 41×41 módulos (versão 6, nível L,
 modo byte, 111 caracteres em base58), com o título da janela no topo e os
 botões dos quatro BIPs (`BIP86`, `BIP84`, `BIP49`, `BIP44`) na última linha
-do painel, abaixo do código; entre o QR e os botões fica a `xpub` da conta em
-foco, quebrada na largura do painel (duas linhas na tela de 100 colunas). As
+do painel, abaixo do código; logo abaixo do QR, separada dele por uma única
+linha, fica a `xpub` da conta em foco, quebrada na largura do painel (duas
+linhas na tela de 100 colunas) e acima dos botões. As
 setas ◄/► giram entre as quatro contas (o botão da conta em vigor recebe o
 `►`, e o clique no botão também escolhe) e a legenda anuncia o atalho. O QR
 tem zona de silêncio de 4 módulos (2 módulos em cima/embaixo quando a janela é
-mais baixa, caso da tela 100×32). O QR é
+mais baixa, caso da tela 100×33). O QR é
 desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
 terminal, para os módulos ficarem quadrados) em preto e branco fixos,
 independentes do tema e de `NO_COLOR`, porque o leitor óptico precisa de
 contraste. São dados públicos: nada de frase, passphrase ou chave privada
-entra no QR. A aba precisa de pelo menos 67 colunas por 32 linhas de terminal;
+entra no QR. A aba precisa de pelo menos 67 colunas por 33 linhas de terminal;
 abaixo disso ela mostra `[ erro ] terminal pequeno para o QR` em vez de cortar
 o código, e sem chave na sessão mostra o estado vazio como a tela Chave. A
 marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio, e

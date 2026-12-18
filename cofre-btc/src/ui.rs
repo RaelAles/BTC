@@ -308,9 +308,9 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
         Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
         /* O QR usa a altura inteira do painel de conteúdo (sem o respiro
-        vertical): o título, o QR com zona de silêncio de 2 módulos, a xpub
-        em duas linhas e os botões dos BIPs somam 28 linhas, e a tela em
-        100x32 tem exatamente 28 no painel. */
+        vertical): o título, o QR com zona de silêncio de 2 módulos, uma linha
+        de distância, a xpub em duas linhas e os botões dos BIPs somam 29
+        linhas, e a tela em 100x33 tem exatamente 29 no painel. */
         Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, borda, &t)),
         Contexto::Lista
         | Contexto::ListaSemFoco
@@ -1607,8 +1607,9 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 
 /// Aba QRCode: um QR por chave pública estendida (`xpub`), uma conta por vez,
 /// com as setas ◄/► girando entre as quatro e os botões dos BIPs (um por
-/// conta) na última linha do painel. Abaixo do QR fica a `xpub` da conta em
-/// foco, quebrada na largura do painel. O QR é desenhado com blocos (`█`,
+/// conta) na última linha do painel. Logo abaixo do QR, a uma linha de
+/// distância, fica a `xpub` da conta em foco, quebrada na largura do painel.
+/// O QR é desenhado com blocos (`█`,
 /// `▀`, `▄`) e duas linhas de módulo por linha de terminal, o que dá módulos
 /// quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas) em
 /// cima/embaixo quando há altura para isso; em terminal mais baixo cai para 2
@@ -1650,14 +1651,15 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     `►` à esquerda do que está em foco (o clique também escolhe a conta). */
     const VAO_BOTAO: u16 = 3;
     let y_botoes = area.y + area.height.saturating_sub(1);
-    let cabe_xpub = area.height >= 2 + altura_xpub + 1;
-    let y_xpub = y_botoes.saturating_sub(altura_xpub);
-    if cabe_xpub {
-        f.render_widget(
-            Paragraph::new(linhas_xpub).alignment(Alignment::Center),
-            Rect::new(area.x, y_xpub, area.width, altura_xpub),
-        );
-    }
+    let cabe_xpub = area.height >= 2 + 1 + altura_xpub + 1;
+    let xpub_em = |f: &mut Frame, y: u16| {
+        if cabe_xpub {
+            f.render_widget(
+                Paragraph::new(linhas_xpub.clone()).alignment(Alignment::Center),
+                Rect::new(area.x, y, area.width, altura_xpub),
+            );
+        }
+    };
     let largura_botao = |id: &str| 2 + Line::from(id.to_uppercase()).width() as u16;
     let largura_total: u16 = chave
         .contas
@@ -1687,6 +1689,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         x += largura + VAO_BOTAO;
     }
     let Some(qr) = qr::codificar(conta.xpub.as_bytes()) else {
+        xpub_em(f, y_botoes.saturating_sub(altura_xpub));
         f.render_widget(
             Paragraph::new(metadado(
                 "[ erro ] a chave pública não cabe no QR".to_string(),
@@ -1706,8 +1709,8 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let largura = lado + 2 * QUIET_H;
     let linhas = |quiet_v: usize| (lado + 2 * quiet_v).div_ceil(2);
     /* O QR fica entre o título (duas linhas, com a régua) e as linhas da
-    xpub e dos botões dos BIPs. */
-    let altura_qr = area.height.saturating_sub(2 + altura_xpub + 1) as usize;
+    xpub e dos botões dos BIPs, com uma linha de distância até a xpub. */
+    let altura_qr = area.height.saturating_sub(2 + altura_xpub + 2) as usize;
     let vertical = if largura <= area.width as usize && linhas(4) <= altura_qr {
         Some(4)
     } else if largura <= area.width as usize && linhas(2) <= altura_qr {
@@ -1716,6 +1719,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         None
     };
     let Some(quiet_v) = vertical else {
+        xpub_em(f, y_botoes.saturating_sub(altura_xpub));
         f.render_widget(
             Paragraph::new(metadado(
                 "[ erro ] terminal pequeno para o QR; aumente a janela".to_string(),
@@ -1732,6 +1736,9 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     };
     let inicio_qr = area.y + 2;
     let topo = inicio_qr + (altura_qr.saturating_sub(linhas(quiet_v)) / 2) as u16;
+    /* A xpub fica logo abaixo do QR, separada por exatamente uma linha. */
+    let y_xpub = topo + linhas(quiet_v) as u16 + 1;
+    xpub_em(f, y_xpub);
     let x0 = area.x + area.width.saturating_sub(largura as u16) / 2;
     let estilo = Style::new().fg(QR_ESCURO).bg(QR_CLARO);
     let escuro = |mx: isize, my: isize| -> bool {
