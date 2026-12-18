@@ -16,14 +16,8 @@ use cofre_btc::nucleo::secp::curva::Ponto;
 use serde_json::Value;
 use std::path::PathBuf;
 
-fn raiz() -> PathBuf {
-    let mut caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    caminho.pop();
-    caminho
-}
-
 fn json(relativo: &str) -> Value {
-    let caminho = raiz().join(relativo);
+    let caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(relativo);
     let texto = std::fs::read_to_string(&caminho)
         .unwrap_or_else(|e| panic!("não consegui ler {}: {e}", caminho.display()));
     serde_json::from_str(&texto).expect("JSON inválido")
@@ -105,7 +99,7 @@ fn as_dez_listas_sao_as_do_bips() {
 
 #[test]
 fn bip39_vetores_do_projeto() {
-    let vetores = json("test/vectors/official-bip.json");
+    let vetores = json("tests/data/official-bip.json");
     let casos = vetores["bip39"]
         .as_array()
         .expect("lista de vetores do BIP39");
@@ -213,7 +207,7 @@ fn bip39_igual_ao_crate_de_referencia() {
 
 #[test]
 fn bip32_vetores_oficiais() {
-    let vetores = json("cofre-btc/tests/data/bip32-vetores.json");
+    let vetores = json("tests/data/bip32-vetores.json");
     let validos = vetores["validos"].as_array().expect("vetores válidos");
     let mut cadeias = 0;
     for vetor in validos {
@@ -240,7 +234,7 @@ fn bip32_vetores_oficiais() {
 
 #[test]
 fn bip32_recusa_todas_as_chaves_invalidas_do_bip() {
-    let vetores = json("cofre-btc/tests/data/bip32-vetores.json");
+    let vetores = json("tests/data/bip32-vetores.json");
     let invalidos = vetores["invalidos"].as_array().expect("vetores inválidos");
     assert!(invalidos.len() >= 16);
     for caso in invalidos {
@@ -318,7 +312,7 @@ fn ponto_do_xpriv(no: &Xpriv) -> Ponto {
 
 #[test]
 fn enderecos_das_contas_do_projeto() {
-    let vetores = json("test/vectors/official-bip.json");
+    let vetores = json("tests/data/official-bip.json");
 
     // BIP84: caminho da conta + uma lista de filhos com pub/endereço.
     for (secao, tipo, rede) in [("bip84", Tipo::P2wpkh, Rede::Principal)] {
