@@ -3621,8 +3621,8 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         "a legenda anuncia as setas de conta: {rodape}"
     );
     assert!(
-        rodape.contains("********") && !rodape.contains("73c5da0a"),
-        "a aba QRCode oculta o fingerprint com a mesma quantidade de caracteres: {rodape}"
+        rodape.contains("73c5da0a") && !rodape.contains("********"),
+        "a aba QRCode exibe o fingerprint no rodapé: {rodape}"
     );
 
     let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
@@ -3639,6 +3639,19 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         Rect::new(painel.x, painel.y, painel.width, painel.height),
     );
     assert!(corpo.contains("QRCODE"), "título da janela:\n{corpo}");
+    let linha_acima_do_titulo = texto(&terminal, Rect::new(painel.x, painel.y, painel.width, 1));
+    assert!(
+        linha_acima_do_titulo.trim().is_empty(),
+        "o título respeita o respiro vertical como nas demais telas: {linha_acima_do_titulo:?}"
+    );
+    let linha_do_titulo = texto(
+        &terminal,
+        Rect::new(painel.x, painel.y + 1, painel.width, 1),
+    );
+    assert!(
+        linha_do_titulo.contains("QRCODE"),
+        "o título fica na mesma linha das demais telas: {linha_do_titulo:?}"
+    );
     assert!(
         !corpo.contains(conta.path),
         "sem legenda do caminho:\n{corpo}"
@@ -3652,12 +3665,12 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let linha_botoes = painel.y + painel.height - 1;
     let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
     let lado = qr.lado;
-    let (qh, qv) = (4usize, 2usize);
+    let (qh, qv) = (4usize, 1usize);
     let largura = lado + 2 * qh;
     let linhas = (lado + 2 * qv).div_ceil(2);
-    let altura_qr = painel.height - 2 - altura_xpub - 2;
+    let altura_qr = painel.height - 3 - altura_xpub - 2;
     assert!(linhas as u16 <= altura_qr);
-    let topo = painel.y + 2 + (altura_qr - linhas as u16) / 2;
+    let topo = painel.y + 3 + (altura_qr - linhas as u16) / 2;
     let y_xpub = topo + linhas as u16 + 1;
     assert_eq!(
         y_xpub,
@@ -3779,13 +3792,13 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     app.focar_conta_qrcode(2);
     assert_eq!(app.conta_qrcode().expect("conta").0, 2);
 
-    /* Fora do QRCode, o fingerprint volta ao rodapé. */
+    /* O fingerprint segue no rodapé também nas demais abas. */
     app.ir_para(Aba::Chave);
     let (terminal, _) = desenhar(&app);
     let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
     assert!(
         rodape.contains("73c5da0a"),
-        "o fingerprint volta no rodapé da aba Chave: {rodape}"
+        "o fingerprint segue no rodapé da aba Chave: {rodape}"
     );
 }
 
