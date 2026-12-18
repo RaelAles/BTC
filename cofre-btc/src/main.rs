@@ -479,6 +479,7 @@ fn executar(estado: &mut App, acao: Acao) {
         }
         Acao::Tema => estado.claro = !estado.claro,
         Acao::Rolar(direcao) => estado.rolar_pagina(direcao),
+        Acao::EscolherContaQrcode(indice) => estado.focar_conta_qrcode(indice),
     }
 }
 
