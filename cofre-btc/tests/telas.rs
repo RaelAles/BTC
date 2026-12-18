@@ -3610,9 +3610,11 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let mut app = App::novo();
     com_chave(&mut app);
     app.ir_para(Aba::Qrcode);
-    let (terminal, mapa) = desenhar(&app);
+    /* Título, QR, duas linhas de xpub e os botões: 32 linhas de terminal. */
+    const ALTURA_QR: u16 = 32;
+    let (terminal, mapa) = desenhar_em(&app, LARGURA, ALTURA_QR);
     assert_eq!(mapa.abas.len(), 3);
-    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    let rodape = texto(&terminal, Rect::new(0, ALTURA_QR - 2, LARGURA, 1));
     assert!(
         rodape.contains("[ ◄ ► ] conta"),
         "a legenda anuncia as setas de conta: {rodape}"
@@ -3623,18 +3625,51 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     );
 
     let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
+    let xpub_bip86 = conta.xpub.clone();
     assert_eq!(indice, 0, "a aba abre na primeira conta");
-    let painel = Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, ALTURA - 4);
-    let corpo = texto(&terminal, conteudo());
+    let painel = Rect::new(
+        ui::LARGURA_MENU,
+        1,
+        LARGURA - ui::LARGURA_MENU,
+        ALTURA_QR - 4,
+    );
+    let corpo = texto(
+        &terminal,
+        Rect::new(painel.x, painel.y, painel.width, painel.height),
+    );
     assert!(corpo.contains("QRCODE"), "título da janela:\n{corpo}");
-    assert!(!corpo.contains(conta.path), "sem legenda do caminho:\n{corpo}");
+    assert!(
+        !corpo.contains(conta.path),
+        "sem legenda do caminho:\n{corpo}"
+    );
     assert!(!corpo.contains("m/86"), "sem legenda do caminho:\n{corpo}");
     assert!(!corpo.contains("1/4"), "sem contador de contas:\n{corpo}");
 
+    /* A xpub da conta em foco fica abaixo do QR, quebrada em duas linhas na
+    largura do painel. */
+    let altura_xpub = 2u16;
+    let linha_botoes = painel.y + painel.height - 1;
+    let y_xpub = linha_botoes - altura_xpub;
+    let xpub_na_tela = |terminal: &Terminal<TestBackend>| -> String {
+        let mut texto_xpub = String::new();
+        for i in 0..altura_xpub {
+            let linha = texto(terminal, Rect::new(painel.x, y_xpub + i, painel.width, 1));
+            texto_xpub.push_str(linha.trim());
+        }
+        texto_xpub
+    };
+    assert_eq!(
+        xpub_na_tela(&terminal),
+        conta.xpub,
+        "a chave pública da conta aparece logo abaixo do QR:\n{corpo}"
+    );
+
     /* Os botões dos quatro BIPs ficam na última linha do painel, com o `►`
     no que está em foco. */
-    let linha_botoes = painel.y + painel.height - 1;
-    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    let botoes = texto(
+        &terminal,
+        Rect::new(painel.x, linha_botoes, painel.width, 1),
+    );
     for rotulo in ["BIP86", "BIP84", "BIP49", "BIP44"] {
         assert!(botoes.contains(rotulo), "botão {rotulo} ausente: {botoes}");
     }
@@ -3653,9 +3688,13 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let (qh, qv) = (4usize, 2usize);
     let largura = lado + 2 * qh;
     let linhas = (lado + 2 * qv).div_ceil(2);
-    let altura_qr = painel.height - 3;
+    let altura_qr = painel.height - 2 - altura_xpub - 1;
     assert!(linhas as u16 <= altura_qr);
     let topo = painel.y + 2 + (altura_qr - linhas as u16) / 2;
+    assert!(
+        topo + linhas as u16 - 1 < y_xpub,
+        "a xpub fica abaixo do QR"
+    );
     let x0 = painel.x + (painel.width - largura as u16) / 2;
     let buf = terminal.backend().buffer();
     let escuro = |mx: isize, my: isize| -> bool {
@@ -3684,16 +3723,37 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         }
     }
 
-    /* ◄/► giram entre as quatro contas, circulando; o `►` acompanha. */
+    /* ◄/► giram entre as quatro contas, circulando; o `►` acompanha e a
+    xpub embaixo troca com a conta (a fixture repete a mesma xpub nas quatro,
+    então o BIP84 recebe outra do mesmo tamanho). */
+    let mut xpub_bip84 = xpub_bip86.clone();
+    xpub_bip84.replace_range(0..1, "x");
+    app.chave.as_mut().expect("chave").contas[1].xpub = xpub_bip84.clone();
     app.mover_conta_qrcode(1);
     assert_eq!(app.conta_qrcode().expect("conta").0, 1);
-    let (terminal, _) = desenhar(&app);
-    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    let (terminal, _) = desenhar_em(&app, LARGURA, ALTURA_QR);
+    let botoes = texto(
+        &terminal,
+        Rect::new(painel.x, linha_botoes, painel.width, 1),
+    );
     assert!(botoes.contains("► BIP84"), "foco no segundo BIP: {botoes}");
+    let corpo = texto(
+        &terminal,
+        Rect::new(painel.x, painel.y, painel.width, painel.height),
+    );
+    assert_eq!(
+        xpub_na_tela(&terminal),
+        xpub_bip84,
+        "a xpub acompanha a conta escolhida:\n{corpo}"
+    );
+    assert_ne!(xpub_bip84, xpub_bip86);
     app.mover_conta_qrcode(-2);
     assert_eq!(app.conta_qrcode().expect("conta").0, 3);
-    let (terminal, _) = desenhar(&app);
-    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    let (terminal, _) = desenhar_em(&app, LARGURA, ALTURA_QR);
+    let botoes = texto(
+        &terminal,
+        Rect::new(painel.x, linha_botoes, painel.width, 1),
+    );
     assert!(botoes.contains("► BIP44"), "foco no quarto BIP: {botoes}");
 
     /* O clique no botão de um BIP também escolhe a conta. */
@@ -3736,5 +3796,16 @@ fn a_aba_qrcode_avisa_quando_o_terminal_nao_cabe() {
     assert!(
         texto(&terminal, conteudo()).contains("nenhuma chave nesta sessão"),
         "estado vazio da aba QRCode"
+    );
+
+    /* Em 100x30 o QR e a xpub não cabem juntos com a zona de silêncio: avisa
+    em vez de cortar. */
+    let mut app = App::novo();
+    com_chave(&mut app);
+    app.ir_para(Aba::Qrcode);
+    let (terminal, _) = desenhar(&app);
+    assert!(
+        texto(&terminal, conteudo()).contains("terminal pequeno para o QR"),
+        "100x30 não cabe o QR com a xpub embaixo"
     );
 }
