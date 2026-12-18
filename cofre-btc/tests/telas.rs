@@ -3610,8 +3610,9 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let mut app = App::novo();
     com_chave(&mut app);
     app.ir_para(Aba::Qrcode);
-    /* Título, QR, duas linhas de xpub e os botões: 32 linhas de terminal. */
-    const ALTURA_QR: u16 = 32;
+    /* Título, QR, uma linha de distância, duas linhas de xpub e os botões:
+    33 linhas de terminal. */
+    const ALTURA_QR: u16 = 33;
     let (terminal, mapa) = desenhar_em(&app, LARGURA, ALTURA_QR);
     assert_eq!(mapa.abas.len(), 3);
     let rodape = texto(&terminal, Rect::new(0, ALTURA_QR - 2, LARGURA, 1));
@@ -3646,10 +3647,28 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     assert!(!corpo.contains("1/4"), "sem contador de contas:\n{corpo}");
 
     /* A xpub da conta em foco fica abaixo do QR, quebrada em duas linhas na
-    largura do painel. */
+    largura do painel, separada do código por exatamente uma linha. */
     let altura_xpub = 2u16;
     let linha_botoes = painel.y + painel.height - 1;
-    let y_xpub = linha_botoes - altura_xpub;
+    let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
+    let lado = qr.lado;
+    let (qh, qv) = (4usize, 2usize);
+    let largura = lado + 2 * qh;
+    let linhas = (lado + 2 * qv).div_ceil(2);
+    let altura_qr = painel.height - 2 - altura_xpub - 2;
+    assert!(linhas as u16 <= altura_qr);
+    let topo = painel.y + 2 + (altura_qr - linhas as u16) / 2;
+    let y_xpub = topo + linhas as u16 + 1;
+    assert_eq!(
+        y_xpub,
+        topo + linhas as u16 + 1,
+        "a xpub fica uma linha abaixo do QR"
+    );
+    assert_eq!(
+        y_xpub + altura_xpub,
+        linha_botoes,
+        "a xpub termina logo acima dos botões"
+    );
     let xpub_na_tela = |terminal: &Terminal<TestBackend>| -> String {
         let mut texto_xpub = String::new();
         for i in 0..altura_xpub {
@@ -3658,6 +3677,14 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         }
         texto_xpub
     };
+    let linha_vao = texto(
+        &terminal,
+        Rect::new(painel.x, topo + linhas as u16, painel.width, 1),
+    );
+    assert!(
+        linha_vao.trim().is_empty(),
+        "nenhuma linha extra entre o QR e a xpub: {linha_vao:?}"
+    );
     assert_eq!(
         xpub_na_tela(&terminal),
         conta.xpub,
@@ -3683,14 +3710,6 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
 
     /* Reconstrói o QR a partir das células do buffer: cada par de módulos
     vira o bloco certo (`█`, `▀`, `▄` ou espaço) sobre branco/preto. */
-    let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
-    let lado = qr.lado;
-    let (qh, qv) = (4usize, 2usize);
-    let largura = lado + 2 * qh;
-    let linhas = (lado + 2 * qv).div_ceil(2);
-    let altura_qr = painel.height - 2 - altura_xpub - 1;
-    assert!(linhas as u16 <= altura_qr);
-    let topo = painel.y + 2 + (altura_qr - linhas as u16) / 2;
     assert!(
         topo + linhas as u16 - 1 < y_xpub,
         "a xpub fica abaixo do QR"
