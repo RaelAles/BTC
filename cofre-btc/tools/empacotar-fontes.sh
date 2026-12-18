@@ -3,8 +3,10 @@
 # Uso: tools/empacotar-fontes.sh [diretório-de-saída]
 # Gera cofre-btc-<versão>-src.tar.gz com prefixo cofre-btc-<versão>/,
 # incluindo Cargo.lock e LICENSE. O pacote é determinístico: ordem estável,
-# mtime fixo e gzip sem nome nem timestamp.
+# mtime fixo, umask fixo na extração e gzip sem nome nem timestamp. Requer GNU
+# tar (--sort=name e --mtime).
 set -eu
+umask 022
 RAIZ=$(CDPATH= cd -- "$(dirname "$0")/.." && pwd)
 REPO=$(CDPATH= cd -- "$RAIZ/.." && pwd)
 DESTINO=${1:-"$RAIZ/build"}
@@ -35,6 +37,6 @@ else
     exit 1
 fi
 tar -C "$TMP" --sort=name --mtime='UTC 1970-01-01' \
-    --owner=0 --group=0 --numeric-owner -cf - "$NOME" |
+    --mode='u+rwX,go+rX-w' --owner=0 --group=0 --numeric-owner -cf - "$NOME" |
     gzip -n > "$DESTINO/$NOME-src.tar.gz"
 ls -l "$DESTINO/$NOME-src.tar.gz"

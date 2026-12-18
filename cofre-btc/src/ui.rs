@@ -44,8 +44,9 @@ pub const RESPIRO_V: u16 = 1;
 /// Respiro lateral interno do conteúdo, em colunas (o `--content-pad` na
 /// horizontal e o padding lateral de `.menu`/`.status`).
 pub const RESPIRO_H: u16 = 2;
-/// Abaixo disto não há card: só o recado.
-pub const MINIMO: (u16, u16) = (40, 9);
+/// Abaixo disto não há card: só o recado. A altura comporta as três abas e o
+/// `sair` na coluna do menu.
+pub const MINIMO: (u16, u16) = (40, 12);
 /// Medida de leitura do texto corrido (`--measure: 72ch` no sistema): a
 /// coluna da prosa para aqui e se centraliza no card.
 pub const LARGURA_TEXTO: u16 = 72;
@@ -308,10 +309,9 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
         Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
         /* O QR usa a altura inteira do painel de conteúdo, mas o título
-        respeita o mesmo respiro das demais telas. Com a zona de silêncio
-        reduzida para 1 módulo vertical em janelas baixas, o QR, uma linha de
-        distância, a xpub em duas linhas e os botões dos BIPs ainda cabem nas
-        29 linhas do painel em 100x33. */
+        respeita o mesmo respiro das demais telas. A zona de silêncio de 4
+        módulos nos quatro lados é exigida também na vertical; em janela que
+        não comporta o código com ela a aba mostra o aviso, sem cortar o QR. */
         Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, tela, borda, &t)),
         Contexto::Lista
         | Contexto::ListaSemFoco
@@ -1608,12 +1608,15 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 /// distância, fica a `xpub` da conta em foco, quebrada na largura do painel.
 /// O QR é desenhado com blocos (`█`,
 /// `▀`, `▄`) e duas linhas de módulo por linha de terminal, o que dá módulos
-/// quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas) em
-/// cima/embaixo quando há altura para isso; em terminal mais baixo cai para 2
-/// módulos (1 linha) e depois para 1 módulo (meia linha) antes de explicar o
-/// que falta em vez de cortar o código.
+/// quadrados de verdade. A zona de silêncio é de 4 módulos nos quatro lados
+/// (2 linhas em cima e embaixo); em terminal que não comporta o código com
+/// ela a aba explica o que falta em vez de cortar o código ou encostar a
+/// margem no fundo escuro do painel.
 fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, tela, "QRCode", t);
+    let erro = |f: &mut Frame, msg: &str| {
+        recado(f, tela, tela.y + 3, "[ erro ]", msg, t.error, t);
+    };
     let Some(chave) = &app.chave else {
         f.render_widget(
             Paragraph::new(metadado(
@@ -1646,27 +1649,18 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
     `►` à esquerda do que está em foco (o clique também escolhe a conta). */
     const VAO_BOTAO: u16 = 3;
     let y_botoes = area.y + area.height.saturating_sub(1);
-    let cabe_xpub = area.height >= (inicio_qr - area.y) + 1 + altura_xpub + 1;
-    let xpub_em = |f: &mut Frame, y: u16| {
-        if cabe_xpub {
-            f.render_widget(
-                Paragraph::new(linhas_xpub.clone()).alignment(Alignment::Center),
-                Rect::new(area.x, y, area.width, altura_xpub),
-            );
-        }
-    };
     let largura_botao = |id: &str| 2 + Line::from(id.to_uppercase()).width() as u16;
     let largura_total: u16 = chave
         .contas
         .iter()
-        .map(|c| largura_botao(&c.id))
+        .map(|c| largura_botao(c.id))
         .sum::<u16>()
         + VAO_BOTAO * chave.contas.len().saturating_sub(1) as u16;
     let mut x = area.x + area.width.saturating_sub(largura_total) / 2;
     let mut acoes = Vec::new();
     for (i, c) in chave.contas.iter().enumerate() {
         let rotulo = c.id.to_uppercase();
-        let largura = largura_botao(&c.id);
+        let largura = largura_botao(c.id);
         let focado = i == indice;
         let cor = if focado { t.support } else { t.accent };
         let marcador = if focado { "► " } else { "  " };
@@ -1684,49 +1678,61 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
         x += largura + VAO_BOTAO;
     }
     let Some(qr) = qr::codificar(conta.xpub.as_bytes()) else {
-        xpub_em(f, y_botoes.saturating_sub(altura_xpub));
-        f.render_widget(
-            Paragraph::new(metadado(
-                "[ erro ] a chave pública não cabe no QR".to_string(),
-                t,
-            )),
-            Rect::new(tela.x, tela.y + 3, tela.width, 1),
-        );
+        erro(f, "a chave pública não cabe no QR");
         return acoes;
     };
     const QUIET_H: usize = 4;
+    const QUIET_V: usize = 4;
     let lado = qr.lado;
     let largura = lado + 2 * QUIET_H;
-    let linhas = |quiet_v: usize| (lado + 2 * quiet_v).div_ceil(2);
+    let linhas = (lado + 2 * QUIET_V).div_ceil(2);
     /* O QR fica entre o título (duas linhas, com a régua) e as linhas da
     xpub e dos botões dos BIPs, com uma linha de distância até a xpub. */
     let altura_qr = area
         .height
         .saturating_sub((inicio_qr - area.y) + altura_xpub + 2) as usize;
-    let vertical = if largura <= area.width as usize && linhas(4) <= altura_qr {
-        Some(4)
-    } else if largura <= area.width as usize && linhas(2) <= altura_qr {
-        Some(2)
-    } else if largura <= area.width as usize && linhas(1) <= altura_qr {
-        Some(1)
-    } else {
-        None
-    };
-    let Some(quiet_v) = vertical else {
-        xpub_em(f, y_botoes.saturating_sub(altura_xpub));
-        f.render_widget(
-            Paragraph::new(metadado(
-                "[ erro ] terminal pequeno para o QR; aumente a janela".to_string(),
-                t,
-            )),
-            Rect::new(tela.x, tela.y + 3, tela.width, 1),
-        );
+    if largura > area.width as usize || linhas > altura_qr {
+        let faltam_colunas = (largura as u16).saturating_sub(area.width);
+        let altura_necessaria = (inicio_qr - area.y)
+            .saturating_add(linhas as u16)
+            .saturating_add(altura_xpub)
+            .saturating_add(2);
+        let faltam_linhas = altura_necessaria.saturating_sub(area.height);
+        let mut falta = String::new();
+        if faltam_colunas > 0 {
+            falta.push_str(&format!(
+                "faltam {faltam_colunas} {}",
+                if faltam_colunas == 1 {
+                    "coluna"
+                } else {
+                    "colunas"
+                }
+            ));
+        }
+        if faltam_linhas > 0 {
+            if !falta.is_empty() {
+                falta.push_str(" e ");
+            }
+            falta.push_str(&format!(
+                "faltam {faltam_linhas} {}",
+                if faltam_linhas == 1 {
+                    "linha"
+                } else {
+                    "linhas"
+                }
+            ));
+        }
+        let aviso = format!("terminal pequeno para o QR; {falta}; aumente a janela");
+        erro(f, &aviso);
         return acoes;
-    };
-    let topo = inicio_qr + (altura_qr.saturating_sub(linhas(quiet_v)) / 2) as u16;
+    }
+    let topo = inicio_qr + (altura_qr.saturating_sub(linhas) / 2) as u16;
     /* A xpub fica logo abaixo do QR, separada por exatamente uma linha. */
-    let y_xpub = topo + linhas(quiet_v) as u16 + 1;
-    xpub_em(f, y_xpub);
+    let y_xpub = topo + linhas as u16 + 1;
+    f.render_widget(
+        Paragraph::new(linhas_xpub).alignment(Alignment::Center),
+        Rect::new(area.x, y_xpub, area.width, altura_xpub),
+    );
     let x0 = area.x + area.width.saturating_sub(largura as u16) / 2;
     let estilo = Style::new().fg(QR_ESCURO).bg(QR_CLARO);
     let escuro = |mx: isize, my: isize| -> bool {
@@ -1736,9 +1742,9 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
         qr.escuro(mx as usize, my as usize)
     };
     let buf = f.buffer_mut();
-    for cy in 0..linhas(quiet_v) {
+    for cy in 0..linhas {
         let y = topo + cy as u16;
-        let cima = 2 * cy as isize - quiet_v as isize;
+        let cima = 2 * cy as isize - QUIET_V as isize;
         let baixo = cima + 1;
         for cx in 0..largura {
             let mx = cx as isize - QUIET_H as isize;

@@ -1614,6 +1614,11 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     chave.ir_para(Aba::Chave);
     casos.push(("chave", chave));
 
+    let mut qrcode = App::novo();
+    com_chave(&mut qrcode);
+    qrcode.ir_para(Aba::Qrcode);
+    casos.push(("qrcode", qrcode));
+
     let mut assinar = App::novo();
     com_chave(&mut assinar);
     assinar.ir_para(Aba::Assinar);
@@ -1724,6 +1729,12 @@ fn a_marca_dagua_mantem_a_cor_em_todas_as_telas() {
                         );
                     }
                 }
+            }
+            if *nome == "qrcode" {
+                assert_eq!(
+                    achadas, 0,
+                    "{nome} em {largura}x{altura}: a aba QRCode não desenha a marca"
+                );
             }
             assert!(
                 achadas <= 1,
@@ -2215,9 +2226,10 @@ fn a_legenda_de_rolagem_so_aparece_quando_ha_conteudo_escondido() {
         "sem o que rolar, o atalho fica fora:\n{rodape}"
     );
 
-    /* A mesma tela baixa: o bloco passa da janela e o atalho aparece. */
-    let (terminal, _) = desenhar_em(&app, LARGURA, 10);
-    let rodape = texto(&terminal, Rect::new(0, 8, LARGURA, 1));
+    /* A mesma tela no mínimo aceito: o bloco passa da janela e o atalho
+    aparece. */
+    let (terminal, _) = desenhar_em(&app, LARGURA, ui::MINIMO.1);
+    let rodape = texto(&terminal, Rect::new(0, ui::MINIMO.1 - 2, LARGURA, 1));
     assert!(
         rodape.contains("[ pgup/pgdn ] rolar"),
         "com conteúdo escondido, o atalho entra:\n{rodape}"
@@ -3610,9 +3622,9 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let mut app = App::novo();
     com_chave(&mut app);
     app.ir_para(Aba::Qrcode);
-    /* Título, QR, uma linha de distância, duas linhas de xpub e os botões:
-    33 linhas de terminal. */
-    const ALTURA_QR: u16 = 33;
+    /* Título, QR com zona de silêncio de 4 módulos (25 linhas), uma linha de
+    distância, duas linhas de xpub e os botões: 36 linhas de terminal. */
+    const ALTURA_QR: u16 = 36;
     let (terminal, mapa) = desenhar_em(&app, LARGURA, ALTURA_QR);
     assert_eq!(mapa.abas.len(), 3);
     let rodape = texto(&terminal, Rect::new(0, ALTURA_QR - 2, LARGURA, 1));
@@ -3665,7 +3677,7 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
     let linha_botoes = painel.y + painel.height - 1;
     let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
     let lado = qr.lado;
-    let (qh, qv) = (4usize, 1usize);
+    let (qh, qv) = (4usize, 4usize);
     let largura = lado + 2 * qh;
     let linhas = (lado + 2 * qv).div_ceil(2);
     let altura_qr = painel.height - 3 - altura_xpub - 2;
@@ -3830,8 +3842,8 @@ fn a_aba_qrcode_avisa_quando_o_terminal_nao_cabe() {
         "estado vazio da aba QRCode"
     );
 
-    /* Em 100x30 o QR e a xpub não cabem juntos com a zona de silêncio: avisa
-    em vez de cortar. */
+    /* Em 100x30 e 100x33 o QR e a xpub não cabem juntos com a zona de
+    silêncio de 4 módulos: avisa em vez de encolher a margem. */
     let mut app = App::novo();
     com_chave(&mut app);
     app.ir_para(Aba::Qrcode);
@@ -3839,5 +3851,80 @@ fn a_aba_qrcode_avisa_quando_o_terminal_nao_cabe() {
     assert!(
         texto(&terminal, conteudo()).contains("terminal pequeno para o QR"),
         "100x30 não cabe o QR com a xpub embaixo"
+    );
+    let (terminal, _) = desenhar_em(&app, LARGURA, 33);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, 33 - 4),
+    );
+    assert!(
+        corpo.contains("terminal pequeno para o QR") && corpo.contains("linhas"),
+        "100x33 avisa quantas linhas faltam:\n{corpo}"
+    );
+    assert!(
+        !corpo.contains('█'),
+        "o aviso não deixa um QR cortado no meio:\n{corpo}"
+    );
+
+    /* O mínimo documentado (67x37 ou 74x36) desenha o QR com a margem
+    completa; uma linha abaixo já avisa e aponta o que falta. */
+    for (largura, altura) in [(67, 37), (74, 36)] {
+        let (terminal, _) = desenhar_em(&app, largura, altura);
+        let corpo = texto(
+            &terminal,
+            Rect::new(ui::LARGURA_MENU, 1, largura - ui::LARGURA_MENU, altura - 4),
+        );
+        assert!(
+            !corpo.contains("terminal pequeno para o QR") && corpo.contains('█'),
+            "{largura}x{altura} é o mínimo documentado e desenha o QR:\n{corpo}"
+        );
+    }
+    let (terminal, _) = desenhar_em(&app, 67, 36);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, 67 - ui::LARGURA_MENU, 36 - 4),
+    );
+    assert!(
+        corpo.contains("terminal pequeno para o QR") && corpo.contains("linha"),
+        "67x36 avisa a linha que falta:\n{corpo}"
+    );
+
+    /* Em janela baixa o aviso não se sobrepõe à xpub (que fica fora do
+    desenho no estado de erro) nem aos botões. */
+    let (terminal, _) = desenhar_em(&app, 67, 12);
+    let corpo = texto(
+        &terminal,
+        Rect::new(ui::LARGURA_MENU, 1, 67 - ui::LARGURA_MENU, 12 - 4),
+    );
+    assert!(
+        corpo.contains("terminal pequeno para o QR") && !corpo.contains("zpub"),
+        "o erro não desenha a xpub por baixo:\n{corpo}"
+    );
+}
+
+#[test]
+fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
+    let mut app = App::novo();
+    com_chave(&mut app);
+    let (terminal, mapa) = desenhar_em(&app, ui::MINIMO.0, ui::MINIMO.1);
+    let tela = texto(&terminal, Rect::new(0, 0, ui::MINIMO.0, ui::MINIMO.1));
+    assert!(
+        !tela.contains("terminal pequeno"),
+        "MINIMO desenha o card:\n{tela}"
+    );
+    let coluna = texto(
+        &terminal,
+        Rect::new(0, 1, ui::LARGURA_MENU, ui::MINIMO.1 - 4),
+    );
+    for rotulo in ["CHAVE", "QRCODE", "ASSINAR", "SAIR"] {
+        assert!(
+            coluna.contains(rotulo),
+            "menu mínimo sem {rotulo}:\n{coluna}"
+        );
+    }
+    assert_eq!(mapa.abas.len(), 3, "as três abas são clicáveis");
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::Sair),
+        "o sair é clicável no terminal mínimo"
     );
 }

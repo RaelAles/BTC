@@ -1,5 +1,5 @@
 //! Confronto do núcleo do TUI contra o oráculo externo já versionado em
-//! `test/vectors/oracle-core.json`.
+//! `tests/data/oracle-core.json` (a mesma cópia de `test/vectors/oracle-core.json`).
 //!
 //! Esse JSON é gerado por `scripts/gen-oracle-vectors.mjs` com bibliotecas de
 //! terceiro (`@noble/curves`, `@scure/bip32`, `bitcoinjs-lib`) e vetores
@@ -22,9 +22,7 @@ use serde_json::Value;
 use std::path::PathBuf;
 
 fn oracle() -> Option<Value> {
-    let mut caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    caminho.pop();
-    caminho.push("test/vectors/oracle-core.json");
+    let caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/oracle-core.json");
     let texto = match std::fs::read_to_string(&caminho) {
         Ok(texto) => texto,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

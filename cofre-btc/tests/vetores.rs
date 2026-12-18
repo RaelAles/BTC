@@ -1,7 +1,8 @@
 /* Vetores oficiais dos BIPs contra o núcleo do TUI.
 
-Lê o mesmo test/vectors/official-bip.json que o test/official-bip.test.mjs
-usa: uma fonte de verdade, dois códigos independentes conferidos contra ela.
+Lê a cópia versionada em `tests/data/official-bip.json` (a mesma de
+`test/vectors/official-bip.json`, usada pelo `test/official-bip.test.mjs`):
+uma fonte de verdade, dois códigos independentes conferidos contra ela.
 Nenhum valor aqui foi calculado por este projeto nem por biblioteca — são os
 números publicados nos BIPs 39, 49, 84 e 86. */
 
@@ -45,9 +46,7 @@ fn endereco(
 }
 
 fn vetores() -> Value {
-    let mut caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    caminho.pop();
-    caminho.push("test/vectors/official-bip.json");
+    let caminho = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/official-bip.json");
     let texto = std::fs::read_to_string(&caminho)
         .unwrap_or_else(|e| panic!("não consegui ler {}: {e}", caminho.display()));
     serde_json::from_str(&texto).expect("official-bip.json inválido")
