@@ -3624,20 +3624,38 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
 
     let (indice, conta) = app.conta_qrcode().expect("a chave está na sessão");
     assert_eq!(indice, 0, "a aba abre na primeira conta");
+    let painel = Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, ALTURA - 4);
     let corpo = texto(&terminal, conteudo());
-    assert!(corpo.contains(conta.id), "rótulo da conta:\n{corpo}");
-    assert!(corpo.contains(conta.path), "caminho da conta:\n{corpo}");
-    assert!(corpo.contains("1/4"), "contador de contas:\n{corpo}");
+    assert!(corpo.contains("QRCODE"), "título da janela:\n{corpo}");
+    assert!(!corpo.contains(conta.path), "sem legenda do caminho:\n{corpo}");
+    assert!(!corpo.contains("m/86"), "sem legenda do caminho:\n{corpo}");
+    assert!(!corpo.contains("1/4"), "sem contador de contas:\n{corpo}");
+
+    /* Os botões dos quatro BIPs ficam na última linha do painel, com o `►`
+    no que está em foco. */
+    let linha_botoes = painel.y + painel.height - 1;
+    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    for rotulo in ["BIP86", "BIP84", "BIP49", "BIP44"] {
+        assert!(botoes.contains(rotulo), "botão {rotulo} ausente: {botoes}");
+    }
+    assert!(botoes.contains("► BIP86"), "foco no primeiro BIP: {botoes}");
+    assert!(
+        mapa.acoes
+            .iter()
+            .any(|(a, _)| matches!(a, Acao::EscolherContaQrcode(0))),
+        "o botão do BIP86 é clicável"
+    );
 
     /* Reconstrói o QR a partir das células do buffer: cada par de módulos
     vira o bloco certo (`█`, `▀`, `▄` ou espaço) sobre branco/preto. */
     let qr = cofre_btc::qr::codificar(conta.xpub.as_bytes()).expect("111 bytes cabem");
     let lado = qr.lado;
-    let (qh, qv) = (4usize, 4usize);
+    let (qh, qv) = (4usize, 2usize);
     let largura = lado + 2 * qh;
     let linhas = (lado + 2 * qv).div_ceil(2);
-    let painel = Rect::new(ui::LARGURA_MENU, 1, LARGURA - ui::LARGURA_MENU, ALTURA - 4);
-    let topo = painel.y + (painel.height - (1 + linhas as u16)) / 2;
+    let altura_qr = painel.height - 3;
+    assert!(linhas as u16 <= altura_qr);
+    let topo = painel.y + 2 + (altura_qr - linhas as u16) / 2;
     let x0 = painel.x + (painel.width - largura as u16) / 2;
     let buf = terminal.backend().buffer();
     let escuro = |mx: isize, my: isize| -> bool {
@@ -3658,7 +3676,7 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
                 (false, true) => "▄",
                 (false, false) => " ",
             };
-            let pos = Position::new(x0 + cx as u16, topo + 1 + cy as u16);
+            let pos = Position::new(x0 + cx as u16, topo + cy as u16);
             let celula = buf.cell(pos).expect("célula do QR");
             assert_eq!(celula.symbol(), esperado, "símbolo em ({cx}, {cy})");
             assert_eq!(celula.fg, Color::Rgb(0, 0, 0), "módulo escuro do QR");
@@ -3666,15 +3684,21 @@ fn a_aba_qrcode_desenha_um_qr_por_chave_publica() {
         }
     }
 
-    /* ◄/► giram entre as quatro contas, circulando. */
+    /* ◄/► giram entre as quatro contas, circulando; o `►` acompanha. */
     app.mover_conta_qrcode(1);
     assert_eq!(app.conta_qrcode().expect("conta").0, 1);
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, conteudo()).contains("2/4"));
+    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    assert!(botoes.contains("► BIP84"), "foco no segundo BIP: {botoes}");
     app.mover_conta_qrcode(-2);
     assert_eq!(app.conta_qrcode().expect("conta").0, 3);
     let (terminal, _) = desenhar(&app);
-    assert!(texto(&terminal, conteudo()).contains("4/4"));
+    let botoes = texto(&terminal, Rect::new(painel.x, linha_botoes, painel.width, 1));
+    assert!(botoes.contains("► BIP44"), "foco no quarto BIP: {botoes}");
+
+    /* O clique no botão de um BIP também escolhe a conta. */
+    app.focar_conta_qrcode(2);
+    assert_eq!(app.conta_qrcode().expect("conta").0, 2);
 
     /* Fora do QRCode, o fingerprint volta ao rodapé. */
     app.ir_para(Aba::Chave);
