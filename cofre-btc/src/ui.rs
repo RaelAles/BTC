@@ -307,11 +307,12 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Inicial => acoes.extend(tela_inicial(f, app, tela, &t)),
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
         Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
-        /* O QR usa a altura inteira do painel de conteúdo (sem o respiro
-        vertical): o título, o QR com zona de silêncio de 2 módulos, uma linha
-        de distância, a xpub em duas linhas e os botões dos BIPs somam 29
-        linhas, e a tela em 100x33 tem exatamente 29 no painel. */
-        Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, borda, &t)),
+        /* O QR usa a altura inteira do painel de conteúdo, mas o título
+        respeita o mesmo respiro das demais telas. Com a zona de silêncio
+        reduzida para 1 módulo vertical em janelas baixas, o QR, uma linha de
+        distância, a xpub em duas linhas e os botões dos BIPs ainda cabem nas
+        29 linhas do painel em 100x33. */
+        Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, tela, borda, &t)),
         Contexto::Lista
         | Contexto::ListaSemFoco
         | Contexto::Revisao
@@ -650,16 +651,12 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
     let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
 
     /* A impressão digital da chave aberta, à esquerda do botão de tema, só
-    com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. Na aba
-    QRCode ela é ocultada por `*` na mesma quantidade de caracteres: ali a
-    tela é só das chaves públicas. */
+    com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. */
     let impressao = app.chave.as_ref().map(|chave| {
-        let texto = if app.contexto() == Contexto::Qrcode {
-            "*".repeat(chave.fingerprint.chars().count())
-        } else {
-            chave.fingerprint.clone()
-        };
-        Line::from(Span::styled(texto, Style::new().fg(t.fg_weak)))
+        Line::from(Span::styled(
+            chave.fingerprint.clone(),
+            Style::new().fg(t.fg_weak),
+        ))
     });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let reservado = if largura_impressao == 0 {
@@ -1613,28 +1610,26 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 /// `▀`, `▄`) e duas linhas de módulo por linha de terminal, o que dá módulos
 /// quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas) em
 /// cima/embaixo quando há altura para isso; em terminal mais baixo cai para 2
-/// módulos (1 linha) e, se nem assim couber, explica o que falta em vez de
-/// cortar o código.
-fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "QRCode", t);
+/// módulos (1 linha) e depois para 1 módulo (meia linha) antes de explicar o
+/// que falta em vez de cortar o código.
+fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    titulo(f, tela, "QRCode", t);
     let Some(chave) = &app.chave else {
         f.render_widget(
             Paragraph::new(metadado(
                 "[ vazio ] nenhuma chave nesta sessão".to_string(),
                 t,
             )),
-            Rect::new(
-                area.x + RESPIRO_H,
-                area.y + 3,
-                area.width.saturating_sub(RESPIRO_H * 2),
-                1,
-            ),
+            Rect::new(tela.x, tela.y + 3, tela.width, 1),
         );
         return Vec::new();
     };
     let Some((indice, conta)) = app.conta_qrcode() else {
         return Vec::new();
     };
+    /* O QR começa logo abaixo do título e da régua (o respiro vertical do
+    painel já fica acima do título). */
+    let inicio_qr = tela.y + 2;
     /* A chave pública da conta em foco fica abaixo do QR, quebrada na
     largura do painel (são 111 caracteres, mais do que uma linha em 100
     colunas), centralizada como o código. */
@@ -1651,7 +1646,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     `►` à esquerda do que está em foco (o clique também escolhe a conta). */
     const VAO_BOTAO: u16 = 3;
     let y_botoes = area.y + area.height.saturating_sub(1);
-    let cabe_xpub = area.height >= 2 + 1 + altura_xpub + 1;
+    let cabe_xpub = area.height >= (inicio_qr - area.y) + 1 + altura_xpub + 1;
     let xpub_em = |f: &mut Frame, y: u16| {
         if cabe_xpub {
             f.render_widget(
@@ -1695,12 +1690,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
                 "[ erro ] a chave pública não cabe no QR".to_string(),
                 t,
             )),
-            Rect::new(
-                area.x + RESPIRO_H,
-                area.y + 2,
-                area.width.saturating_sub(RESPIRO_H * 2),
-                1,
-            ),
+            Rect::new(tela.x, tela.y + 3, tela.width, 1),
         );
         return acoes;
     };
@@ -1710,11 +1700,15 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let linhas = |quiet_v: usize| (lado + 2 * quiet_v).div_ceil(2);
     /* O QR fica entre o título (duas linhas, com a régua) e as linhas da
     xpub e dos botões dos BIPs, com uma linha de distância até a xpub. */
-    let altura_qr = area.height.saturating_sub(2 + altura_xpub + 2) as usize;
+    let altura_qr = area
+        .height
+        .saturating_sub((inicio_qr - area.y) + altura_xpub + 2) as usize;
     let vertical = if largura <= area.width as usize && linhas(4) <= altura_qr {
         Some(4)
     } else if largura <= area.width as usize && linhas(2) <= altura_qr {
         Some(2)
+    } else if largura <= area.width as usize && linhas(1) <= altura_qr {
+        Some(1)
     } else {
         None
     };
@@ -1725,16 +1719,10 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
                 "[ erro ] terminal pequeno para o QR; aumente a janela".to_string(),
                 t,
             )),
-            Rect::new(
-                area.x + RESPIRO_H,
-                area.y + 2,
-                area.width.saturating_sub(RESPIRO_H * 2),
-                1,
-            ),
+            Rect::new(tela.x, tela.y + 3, tela.width, 1),
         );
         return acoes;
     };
-    let inicio_qr = area.y + 2;
     let topo = inicio_qr + (altura_qr.saturating_sub(linhas(quiet_v)) / 2) as u16;
     /* A xpub fica logo abaixo do QR, separada por exatamente uma linha. */
     let y_xpub = topo + linhas(quiet_v) as u16 + 1;
@@ -2130,11 +2118,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         let rotulo = "passphrase";
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
-        let cor_rotulo = if focado_senha {
-            t.support
-        } else {
-            t.accent
-        };
+        let cor_rotulo = if focado_senha { t.support } else { t.accent };
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
                 rotulo,
