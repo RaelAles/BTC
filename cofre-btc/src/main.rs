@@ -398,9 +398,14 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
         }
         /* O `2` abre a aba QRCode nos menus; a revisão do PSBT é modal e
-        ignora o atalho, como já ignorava antes. */
-        Tecla::Caractere('2') if !estado.em_revisao() => estado.ir_para(Aba::Qrcode),
-        Tecla::Caractere('3') => estado.ir_para_assinar(),
+        ignora o atalho, como já ignorava antes. Com Ctrl ou Alt o atalho não
+        dispara, como no `1`. */
+        Tecla::Caractere('2') if !mods.ctrl && !mods.alt && !estado.em_revisao() => {
+            estado.ir_para(Aba::Qrcode);
+        }
+        Tecla::Caractere('3') if !mods.ctrl && !mods.alt && !estado.em_revisao() => {
+            estado.ir_para_assinar();
+        }
         /* Setas ◄/► na aba QRCode giram entre as quatro contas; nas demais
         telas continuam sem efeito. */
         Tecla::Esquerda if estado.contexto() == Contexto::Qrcode => {
@@ -946,6 +951,33 @@ mod testes {
         assert!(!app.sair, "3 na revisão não encerra a sessão");
         assert!(app.analise.is_some(), "a revisão continua aberta");
         assert_eq!(app.aba, Aba::Assinar);
+    }
+
+    #[test]
+    fn os_atalhos_2_e_3_nao_disparam_com_ctrl_ou_alt() {
+        for (rotulo, mods) in [
+            (
+                "Alt",
+                Modificadores {
+                    alt: true,
+                    ctrl: false,
+                },
+            ),
+            (
+                "Ctrl",
+                Modificadores {
+                    alt: false,
+                    ctrl: true,
+                },
+            ),
+        ] {
+            let mut app = App::novo();
+            app.com_chave_de_teste();
+            assert!(!teclado(&mut app, Tecla::Caractere('2'), mods));
+            assert_eq!(app.aba, Aba::Chave, "{rotulo}+2 não troca de aba");
+            assert!(!teclado(&mut app, Tecla::Caractere('3'), mods));
+            assert_eq!(app.aba, Aba::Chave, "{rotulo}+3 não troca de aba");
+        }
     }
 
     #[test]

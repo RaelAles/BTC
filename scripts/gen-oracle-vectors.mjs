@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-/* Gera os vetores de referência de test/vectors/oracle-core.json.
+/* Gera os vetores de referência em test/vectors/oracle-core.json e na cópia
+   versionada dentro do crate (cofre-btc/tests/data/oracle-core.json).
 
    Este é o ÚNICO arquivo do repositório que importa biblioteca de terceiro no
    caminho de teste, e ele NÃO roda no `npm test`: roda à mão, offline, quando
@@ -27,7 +28,10 @@ import { HDKey } from '@scure/bip32';
 import * as bitcoin from 'bitcoinjs-lib';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const outFile = path.join(root, 'test/vectors/oracle-core.json');
+const outFiles = [
+  path.join(root, 'test/vectors/oracle-core.json'),
+  path.join(root, 'cofre-btc/tests/data/oracle-core.json')
+];
 const Point = secp256k1.Point;
 const N = Point.CURVE().n;
 
@@ -362,20 +366,26 @@ const semVersaoDoNode = (obj) => {
   return copia;
 };
 if (process.argv.includes('--check')) {
-  let atual = null;
-  try {
-    atual = JSON.parse(fs.readFileSync(outFile, 'utf8'));
-  } catch {
-    /* arquivo ausente ou inválido: o check abaixo acusa desatualizado */
-  }
-  if (!atual ||
-      JSON.stringify(semVersaoDoNode(atual)) !== JSON.stringify(semVersaoDoNode(saida))) {
-    console.error('test/vectors/oracle-core.json está desatualizado; rode npm run oracle:vetores');
-    process.exit(1);
+  for (const outFile of outFiles) {
+    let atual = null;
+    try {
+      atual = JSON.parse(fs.readFileSync(outFile, 'utf8'));
+    } catch {
+      /* arquivo ausente ou inválido: o check abaixo acusa desatualizado */
+    }
+    const rel = path.relative(root, outFile);
+    if (!atual ||
+        JSON.stringify(semVersaoDoNode(atual)) !== JSON.stringify(semVersaoDoNode(saida))) {
+      console.error(rel + ' está desatualizado; rode npm run oracle:vetores');
+      process.exit(1);
+    }
   }
   console.log('ok   vetores do oráculo em dia');
 } else {
-  fs.mkdirSync(path.dirname(outFile), { recursive: true });
-  fs.writeFileSync(outFile, texto);
-  console.log('ok   test/vectors/oracle-core.json gravado (' + (texto.length / 1024).toFixed(1) + ' KiB)');
+  for (const outFile of outFiles) {
+    fs.mkdirSync(path.dirname(outFile), { recursive: true });
+    fs.writeFileSync(outFile, texto);
+    const rel = path.relative(root, outFile);
+    console.log('ok   ' + rel + ' gravado (' + (texto.length / 1024).toFixed(1) + ' KiB)');
+  }
 }
