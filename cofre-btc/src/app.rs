@@ -25,7 +25,7 @@ pub enum Aba {
 }
 
 impl Aba {
-    pub const TODAS: [Aba; 3] = [Aba::Chave, Aba::Assinar, Aba::Qrcode];
+    pub const TODAS: [Aba; 3] = [Aba::Chave, Aba::Qrcode, Aba::Assinar];
 
     pub fn rotulo(self) -> &'static str {
         match self {
@@ -1117,7 +1117,7 @@ pub struct App {
     /// PgUp/PgDn e a roda continuarem rolando livres. É escrita *durante* o
     /// desenho, por `rolar_ate_foco`.
     pub rolagem_foco: Cell<(Tela, usize, u16, u16)>,
-    /// Item em foco na coluna do menu: 0 = Chave, 1 = Assinar, 2 = QRCode e,
+    /// Item em foco na coluna do menu: 0 = Chave, 1 = QRCode, 2 = Assinar e,
     /// no fim da lista, 3 = Sair. As setas percorrem os quatro; as três abas
     /// abrem na hora, o `sair` só se aciona com Enter, `Esc` ou clique.
     pub foco_menu: usize,
@@ -1240,7 +1240,7 @@ impl App {
         }
         self.inicial = false;
         if aba == Aba::Assinar {
-            /* Pressionar 2 na própria aba não recarrega a lista nem volta a
+            /* Pressionar 3 na própria aba não recarrega a lista nem volta a
             rolagem ao topo; a aba só prepara a lista quando troca de tela
             (ou quando ela ainda não existe no estado vazio). */
             if self.aba != Aba::Assinar {
@@ -1266,7 +1266,7 @@ impl App {
         }
     }
 
-    /// Atalho `2`: vai para a aba Assinar e entra direto na seleção de
+    /// Atalho `3`: vai para a aba Assinar e entra direto na seleção de
     /// arquivos, quando a lista está disponível.
     pub fn ir_para_assinar(&mut self) {
         self.ir_para(Aba::Assinar);
@@ -1336,7 +1336,7 @@ impl App {
     /// revisão nem assinado, a lista da pasta atual abre já na entrada da
     /// aba — com a listagem relida, para não mostrar a pasta anterior — e o
     /// foco continua na coluna do menu até o operador entrar nela com o
-    /// atalho `2`, com o clique na aba, com Enter ou com o clique numa
+    /// atalho `3`, com o clique na aba, com Enter ou com o clique numa
     /// entrada. Com revisão (ou
     /// assinado) por baixo, a lista fecha e a revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
@@ -1539,7 +1539,7 @@ impl App {
         self.foco_menu >= Aba::TODAS.len()
     }
 
-    /// Setas e Tab na coluna do menu: percorrem Chave, Assinar, QRCode e o
+    /// Setas e Tab na coluna do menu: percorrem Chave, QRCode, Assinar e o
     /// `sair` no fim, circulando. Chegar numa aba já a abre; o `sair` só
     /// recebe o foco, porque sair é ação, não aba.
     pub fn mover_foco_menu(&mut self, passo: i32) {
@@ -2313,16 +2313,16 @@ mod testes {
         app.ir_para(Aba::Chave);
         assert!(!app.sair_em_foco(), "o foco nasce na aba em vigor");
 
-        /* Descer abre a próxima aba, depois a QRCode, e enfim entrega o foco
+        /* Descer abre a próxima aba, depois a Assinar, e enfim entrega o foco
         ao `sair`. */
-        app.mover_foco_menu(1);
-        assert_eq!(app.aba, Aba::Assinar);
-        assert!(!app.sair_em_foco());
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Qrcode);
         assert!(!app.sair_em_foco());
         app.mover_foco_menu(1);
-        assert_eq!(app.aba, Aba::Qrcode, "o sair não troca a aba");
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(!app.sair_em_foco());
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Assinar, "o sair não troca a aba");
         assert!(app.sair_em_foco());
 
         /* A roda fecha: depois do sair vem a primeira aba. */
@@ -2334,7 +2334,7 @@ mod testes {
         app.mover_foco_menu(-1);
         assert!(app.sair_em_foco());
 
-        /* Um clique (ou `1`/`2`) devolve o foco para a aba. */
+        /* Um clique (ou um atalho de aba) devolve o foco para a aba. */
         app.ir_para(Aba::Assinar);
         assert!(!app.sair_em_foco());
     }
@@ -3533,7 +3533,7 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_2_abre_a_lista_ja_com_o_foco_nela() {
+    fn o_atalho_3_abre_a_lista_ja_com_o_foco_nela() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
@@ -3541,10 +3541,10 @@ mod testes {
         assert!(app.seletor.is_some(), "a lista aparece junto com a aba");
         assert!(!app.foco_na_lista(), "ir_para mantém o foco no menu");
 
-        /* O atalho 2 entra direto na lista; Esc devolve o foco ao menu sem
-        fechar a lista, e 2 refoca a lista. */
+        /* O atalho 3 entra direto na lista; Esc devolve o foco ao menu sem
+        fechar a lista, e 3 refoca a lista. */
         app.ir_para_assinar();
-        assert!(app.foco_na_lista(), "2 entra direto na lista");
+        assert!(app.foco_na_lista(), "3 entra direto na lista");
         app.sair_da_lista();
         assert!(!app.foco_na_lista());
         assert!(
@@ -3552,9 +3552,9 @@ mod testes {
             "sem revisão por baixo, a lista fica à vista"
         );
         app.ir_para_assinar();
-        assert!(app.foco_na_lista(), "2 volta a focar a lista");
+        assert!(app.foco_na_lista(), "3 volta a focar a lista");
 
-        /* Trocar de aba larga o foco da lista; 2 reabre já com foco. */
+        /* Trocar de aba larga o foco da lista; 3 reabre já com foco. */
         app.ir_para(Aba::Chave);
         assert!(!app.foco_na_lista());
         app.ir_para_assinar();
