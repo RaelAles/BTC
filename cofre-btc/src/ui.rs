@@ -455,8 +455,8 @@ fn desenhar_menu(
         );
     }
     /* `sair` fecha a lista, na mesma coluna e no mesmo passo dos itens. Não é
-    uma aba: o foco das setas chega nele e só o Enter, o `3`, o `Esc` ou o
-    clique o acionam. */
+    uma aba: o foco das setas chega nele e só o Enter, o `Esc` ou o clique o
+    acionam. */
     let y = interno.y + (abas.len() as u16) * ALTURA_ITEM;
     let sair = if !modal && y < interno.y + interno.height {
         /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
@@ -548,8 +548,8 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Sair => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
-            "[ 2 ] assinar",
-            "[ 3 ] qrcode",
+            "[ 2 ] qrcode",
+            "[ 3 ] assinar",
             "[ esc ] sair",
         ],
         Contexto::Inicial => vec![
@@ -564,15 +564,15 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Chave => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
-            "[ 2 ] assinar",
-            "[ 3 ] qrcode",
+            "[ 2 ] qrcode",
+            "[ 3 ] assinar",
             "[ esc ] sair",
         ],
         Contexto::Qrcode => vec![
             "[ ▲ ▼ ] mover",
             "[ ◄ ► ] conta",
             "[ 1 ] chave",
-            "[ 2 ] assinar",
+            "[ 3 ] assinar",
             "[ esc ] sair",
         ],
         Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
@@ -582,8 +582,8 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::ListaSemFoco => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
-            "[ 2 ] assinar",
-            "[ 3 ] qrcode",
+            "[ 2 ] qrcode",
+            "[ 3 ] assinar",
             "[ esc ] sair",
         ],
         Contexto::Revisao => {
@@ -606,8 +606,8 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Assinar => vec![
             "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
-            "[ 2 ] assinar",
-            "[ 3 ] qrcode",
+            "[ 2 ] qrcode",
+            "[ 3 ] assinar",
             "[ esc ] sair",
         ],
     }
@@ -1560,7 +1560,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 /// Janela com o foco no `sair`: diz o que a ferramenta faz com os dados da
 /// sessão — nada é gravado e tudo é apagado ao fechar. O texto começa no topo
 /// e na margem esquerda, como nas telas Chave e Assinar; nenhuma ação nova
-/// nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `3` e ao
+/// nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `Esc` e ao
 /// clique.
 fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     titulo(f, area, "Sair", t);
@@ -2267,7 +2267,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 /* ---------------------------------------------------------------- arquivo */
 
 /// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre e
-/// recebe o foco pelo `2`, pelo clique na aba/entrada ou pelo Enter no menu;
+/// recebe o foco pelo `3`, pelo clique na aba/entrada ou pelo Enter no menu;
 /// aí o `►` passa da coluna para o item em foco, e Esc/Tab devolvem o foco ao
 /// menu sem fechar a lista. Com o foco nela, os atalhos `1`, `2` e `3` ficam
 /// desativados; as setas ◄/► não entram nem saem dela.
@@ -2615,8 +2615,8 @@ mod testes {
         let abas = abas_de(area());
         assert_eq!(abas.len(), 3);
         assert_eq!(abas[0].0, Aba::Chave);
-        assert_eq!(abas[1].0, Aba::Assinar);
-        assert_eq!(abas[2].0, Aba::Qrcode);
+        assert_eq!(abas[1].0, Aba::Qrcode);
+        assert_eq!(abas[2].0, Aba::Assinar);
         for par in abas.windows(2) {
             let (_, a) = par[0];
             let (_, b) = par[1];
@@ -2631,14 +2631,14 @@ mod testes {
             acoes: Vec::new(),
         };
         let (_, chave) = mapa.abas[0];
-        let (_, assinar) = mapa.abas[1];
-        let (_, qrcode) = mapa.abas[2];
+        let (_, qrcode) = mapa.abas[1];
+        let (_, assinar) = mapa.abas[2];
         assert_eq!(mapa.aba_em(Position::new(1, chave.y)), Some(Aba::Chave));
+        assert_eq!(mapa.aba_em(Position::new(1, qrcode.y)), Some(Aba::Qrcode));
         assert_eq!(
             mapa.aba_em(Position::new(1, assinar.y + 1)),
             Some(Aba::Assinar)
         );
-        assert_eq!(mapa.aba_em(Position::new(1, qrcode.y)), Some(Aba::Qrcode));
         assert_eq!(mapa.aba_em(Position::new(40, chave.y)), None);
         assert_eq!(
             mapa.aba_em(Position::new(1, qrcode.y + 2 + 2)),
@@ -2663,14 +2663,14 @@ mod testes {
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
         assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
@@ -2679,19 +2679,21 @@ mod testes {
         app.aba = Aba::Assinar;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
         voltar e como fechar. */
-        app.ir_para(Aba::Assinar);
+        app.ir_para(Aba::Chave);
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Qrcode);
+        app.mover_foco_menu(1);
+        assert_eq!(app.aba, Aba::Assinar);
         app.mover_foco_menu(1);
         assert!(app.sair_em_foco());
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
     }
 
@@ -2705,7 +2707,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] assinar · [ 3 ] qrcode · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
     }
 
