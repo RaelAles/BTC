@@ -108,8 +108,8 @@ linha, fica a `xpub` da conta em foco, quebrada na largura do painel (duas
 linhas na tela de 100 colunas) e acima dos botões. As
 setas ◄/► giram entre as quatro contas (o botão da conta em vigor recebe o
 `►`, e o clique no botão também escolhe) e a legenda anuncia o atalho. O QR
-tem zona de silêncio de 4 módulos (2 módulos em cima/embaixo quando a janela é
-mais baixa, caso da tela 100×33). O QR é
+tem zona de silêncio de 4 módulos (2 módulos em cima/embaixo em janelas um
+pouco mais baixas e 1 módulo em cima/embaixo na tela 100×33). O QR é
 desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
 terminal, para os módulos ficarem quadrados) em preto e branco fixos,
 independentes do tema e de `NO_COLOR`, porque o leitor óptico precisa de
@@ -117,9 +117,7 @@ contraste. São dados públicos: nada de frase, passphrase ou chave privada
 entra no QR. A aba precisa de pelo menos 67 colunas por 33 linhas de terminal;
 abaixo disso ela mostra `[ erro ] terminal pequeno para o QR` em vez de cortar
 o código, e sem chave na sessão mostra o estado vazio como a tela Chave. A
-marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio, e
-o fingerprint do rodapé também fica oculto por `*` na mesma quantidade de
-caracteres (oito): ali a tela é só das chaves públicas.
+marca d'água ♠ fica de fora nessa aba para não invadir a zona de silêncio.
 
 A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
 seções e na ordem da derivação (`## entropia`, `## mnemonic`,
@@ -127,8 +125,7 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema, só com os 8 hex, e some quando não há chave na sessão (e na aba
-QRCode, que o oculta com `*` na mesma quantidade de caracteres).
+botão de tema, só com os 8 hex, e some quando não há chave na sessão.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
