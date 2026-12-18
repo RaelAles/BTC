@@ -125,6 +125,8 @@ pub enum Acao {
     /// Seta de rolagem: sobe (`-1`) ou desce (`1`) uma página, como as setas
     /// ▲/▼ do sistema (VG-BOT-03 e VG-EFE-04).
     Rolar(i32),
+    /// Botão de um BIP na aba QRCode: mostra o QR daquela conta.
+    EscolherContaQrcode(usize),
 }
 
 /// Retângulo clicável de um item do menu: a aba e a área que responde a ela.
@@ -306,8 +308,9 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
         Contexto::Chave => acoes.extend(tela_chave(f, app, tela, &t)),
         /* O QR usa a altura inteira do painel de conteúdo (sem o respiro
-        vertical): com a zona de silêncio de 4 módulos ele precisa de 26
-        linhas, e a tela em 100x30 tem exatamente 26 no painel. */
+        vertical): o título, o QR com zona de silêncio de 2 módulos e os
+        botões dos BIPs somam 26 linhas, e a tela em 100x30 tem exatamente 26
+        no painel. */
         Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, borda, &t)),
         Contexto::Lista
         | Contexto::ListaSemFoco
@@ -1603,13 +1606,15 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 /* ------------------------------------------------------------------- qrcode */
 
 /// Aba QRCode: um QR por chave pública estendida (`xpub`), uma conta por vez,
-/// com as setas ◄/► girando entre as quatro. O QR é desenhado com blocos
-/// (`█`, `▀`, `▄`) e duas linhas de módulo por linha de terminal, o que dá
-/// módulos quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas)
-/// em cima/embaixo quando há altura para isso; em terminal mais baixo cai para
-/// 2 módulos (1 linha) e, se nem assim couber, explica o que falta em vez de
+/// com as setas ◄/► girando entre as quatro e os botões dos BIPs (um por
+/// conta) na última linha do painel. O QR é desenhado com blocos (`█`, `▀`,
+/// `▄`) e duas linhas de módulo por linha de terminal, o que dá módulos
+/// quadrados de verdade. A zona de silêncio é de 4 módulos (2 linhas) em
+/// cima/embaixo quando há altura para isso; em terminal mais baixo cai para 2
+/// módulos (1 linha) e, se nem assim couber, explica o que falta em vez de
 /// cortar o código.
 fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    titulo(f, area, "QRCode", t);
     let Some(chave) = &app.chave else {
         f.render_widget(
             Paragraph::new(metadado(
@@ -1618,7 +1623,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             )),
             Rect::new(
                 area.x + RESPIRO_H,
-                area.y + RESPIRO_V,
+                area.y + 3,
                 area.width.saturating_sub(RESPIRO_H * 2),
                 1,
             ),
@@ -1628,6 +1633,39 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let Some((indice, conta)) = app.conta_qrcode() else {
         return Vec::new();
     };
+    /* Os botões dos BIPs ficam na última linha do painel, abaixo do QR, na
+    mesma coluna centralizada: um por conta, em caixa alta, com o `►` à
+    esquerda do que está em foco (o clique também escolhe a conta). */
+    const VAO_BOTAO: u16 = 3;
+    let y_botoes = area.y + area.height.saturating_sub(1);
+    let largura_botao = |id: &str| 2 + Line::from(id.to_uppercase()).width() as u16;
+    let largura_total: u16 = chave
+        .contas
+        .iter()
+        .map(|c| largura_botao(&c.id))
+        .sum::<u16>()
+        + VAO_BOTAO * chave.contas.len().saturating_sub(1) as u16;
+    let mut x = area.x + area.width.saturating_sub(largura_total) / 2;
+    let mut acoes = Vec::new();
+    for (i, c) in chave.contas.iter().enumerate() {
+        let rotulo = c.id.to_uppercase();
+        let largura = largura_botao(&c.id);
+        let focado = i == indice;
+        let cor = if focado { t.support } else { t.accent };
+        let marcador = if focado { "► " } else { "  " };
+        f.render_widget(
+            Paragraph::new(Line::from(vec![
+                Span::styled(marcador, Style::new().fg(t.support)),
+                Span::styled(rotulo, Style::new().fg(cor)),
+            ])),
+            Rect::new(x, y_botoes, largura, 1),
+        );
+        acoes.push((
+            Acao::EscolherContaQrcode(i),
+            Rect::new(x, y_botoes, largura, 1),
+        ));
+        x += largura + VAO_BOTAO;
+    }
     let Some(qr) = qr::codificar(conta.xpub.as_bytes()) else {
         f.render_widget(
             Paragraph::new(metadado(
@@ -1636,20 +1674,23 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             )),
             Rect::new(
                 area.x + RESPIRO_H,
-                area.y,
+                area.y + 2,
                 area.width.saturating_sub(RESPIRO_H * 2),
                 1,
             ),
         );
-        return Vec::new();
+        return acoes;
     };
     const QUIET_H: usize = 4;
     let lado = qr.lado;
     let largura = lado + 2 * QUIET_H;
     let linhas = |quiet_v: usize| (lado + 2 * quiet_v).div_ceil(2);
-    let vertical = if largura <= area.width as usize && area.height as usize > linhas(4) {
+    /* O QR fica entre o título (duas linhas, com a régua) e a linha dos
+    botões dos BIPs. */
+    let altura_qr = area.height.saturating_sub(3) as usize;
+    let vertical = if largura <= area.width as usize && linhas(4) <= altura_qr {
         Some(4)
-    } else if largura <= area.width as usize && area.height as usize > linhas(2) {
+    } else if largura <= area.width as usize && linhas(2) <= altura_qr {
         Some(2)
     } else {
         None
@@ -1662,27 +1703,15 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             )),
             Rect::new(
                 area.x + RESPIRO_H,
-                area.y,
+                area.y + 2,
                 area.width.saturating_sub(RESPIRO_H * 2),
                 1,
             ),
         );
-        return Vec::new();
+        return acoes;
     };
-    let total_linhas = 1 + linhas(quiet_v);
-    let topo = area.y + area.height.saturating_sub(total_linhas as u16) / 2;
-    let rotulo = Line::from(vec![
-        Span::styled(format!("{}  ", conta.id), Style::new().fg(t.support)),
-        Span::styled(format!("{}  ", conta.path), Style::new().fg(t.dim)),
-        Span::styled(
-            format!("{}/{}", indice + 1, chave.contas.len()),
-            Style::new().fg(t.dim),
-        ),
-    ]);
-    f.render_widget(
-        Paragraph::new(rotulo).alignment(Alignment::Center),
-        Rect::new(area.x, topo, area.width, 1),
-    );
+    let inicio_qr = area.y + 2;
+    let topo = inicio_qr + (altura_qr.saturating_sub(linhas(quiet_v)) / 2) as u16;
     let x0 = area.x + area.width.saturating_sub(largura as u16) / 2;
     let estilo = Style::new().fg(QR_ESCURO).bg(QR_CLARO);
     let escuro = |mx: isize, my: isize| -> bool {
@@ -1693,7 +1722,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     };
     let buf = f.buffer_mut();
     for cy in 0..linhas(quiet_v) {
-        let y = topo + 1 + cy as u16;
+        let y = topo + cy as u16;
         let cima = 2 * cy as isize - quiet_v as isize;
         let baixo = cima + 1;
         for cx in 0..largura {
@@ -1711,7 +1740,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             }
         }
     }
-    Vec::new()
+    acoes
 }
 
 /* ------------------------------------------------------------------- chave */

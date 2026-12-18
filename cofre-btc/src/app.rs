@@ -1534,6 +1534,14 @@ impl App {
             (self.foco_qrcode.min(total - 1) as i32 + passo).rem_euclid(total as i32) as usize;
     }
 
+    /// Clique no botão de um BIP na aba QRCode: mostra o QR daquela conta.
+    pub fn focar_conta_qrcode(&mut self, indice: usize) {
+        let total = self.chave.as_ref().map_or(0, |chave| chave.contas.len());
+        if indice < total {
+            self.foco_qrcode = indice;
+        }
+    }
+
     /// O item em foco na coluna do menu é o `sair`, o último da lista.
     pub fn sair_em_foco(&self) -> bool {
         self.foco_menu >= Aba::TODAS.len()
