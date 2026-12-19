@@ -1820,7 +1820,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção e na
     ordem da derivação: a entropia, a frase, as privadas e as públicas. Sem
     passphrase, a seção dela não aparece. O fingerprint não é seção: fica no
-    rodapé, ao lado do botão de tema. */
+    rodapé, à esquerda do botão de idioma. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -3944,21 +3944,29 @@ fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
 /* ------------------------------------------------------- idiomas da interface */
 
 #[test]
-fn o_rodape_tem_o_botao_de_idioma_no_canto_esquerdo_e_os_atalhos() {
+fn o_rodape_tem_o_botao_de_idioma_ao_lado_esquerdo_do_tema_e_os_atalhos() {
     let mut app = App::novo();
     app.idioma_ui = IdiomaUi::Pt;
     let (terminal, mapa) = desenhar(&app);
     let rodape = Rect::new(0, ALTURA - 2, LARGURA, 1);
     let linha = texto(&terminal, rodape);
 
-    let botao = mapa
-        .acoes
-        .iter()
-        .find_map(|(a, r)| (*a == Acao::AbrirIdiomaUi).then_some(*r))
-        .expect("botão de idioma no rodapé");
-    assert_eq!(botao.x, ui::RESPIRO_H, "o botão fica no canto esquerdo");
+    let retangulo = |alvo: Acao| {
+        mapa.acoes
+            .iter()
+            .find_map(|(a, r)| (*a == alvo).then_some(*r))
+            .expect("alvo no rodapé")
+    };
+    let botao = retangulo(Acao::AbrirIdiomaUi);
+    let tema = retangulo(Acao::Tema);
     assert_eq!(botao.y, ALTURA - 2);
+    assert_eq!(tema.y, ALTURA - 2);
     assert_eq!(texto(&terminal, botao), "PT", "o código do idioma em vigor");
+    assert_eq!(
+        botao.x + botao.width + 1,
+        tema.x,
+        "o botão de idioma fica ao lado esquerdo do botão de tema"
+    );
 
     assert!(
         linha.contains("[ + ] idioma"),
