@@ -1,9 +1,10 @@
 name: README automático
 
-# Mantém o README.md em inglês atualizado com um modelo aberto rodando local
-# no runner (Ollama), sem API externa de IA. O padrão de seções e o diagrama
-# Mermaid são validados antes do commit; se a validação falhar, nada é
-# publicado.
+# Mantém o README.md (exclusivamente em inglês) atualizado com um modelo
+# aberto rodando local no runner (Ollama), sem pi/claude e sem API externa de
+# IA. O script chama a API HTTP do Ollama diretamente. O padrão de seções e o
+# diagrama Mermaid são validados antes do commit; se a validação falhar, nada
+# é publicado.
 on:
   workflow_dispatch:
   schedule:
@@ -40,13 +41,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-
-      - name: Instala o pi
-        run: npm install --global @earendil-works/pi-coding-agent@1.10.0
-
       - name: Instala o Ollama e prepara o modelo
         run: |
           set -euo pipefail
@@ -69,43 +63,12 @@ jobs:
           EOF
           ollama create "$README_MODEL" -f "$RUNNER_TEMP/Modelfile"
 
-      - name: Configura o pi para usar o Ollama
-        run: |
-          set -euo pipefail
-          agent="$RUNNER_TEMP/pi-agent"
-          mkdir -p "$agent"
-          cat > "$agent/models.json" <<'JSON'
-          {
-            "$schema": "https://pi.dev/schemas/models.schema.json",
-            "providers": {
-              "ollama": {
-                "baseUrl": "http://127.0.0.1:11434/v1",
-                "api": "openai-completions",
-                "apiKey": "ollama",
-                "models": [
-                  {
-                    "id": "readme-writer",
-                    "reasoning": false,
-                    "input": ["text"],
-                    "contextWindow": 16384,
-                    "maxTokens": 4096,
-                    "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
-                  }
-                ]
-              }
-            }
-          }
-          JSON
-
       - name: Gera e valida o README
         env:
-          PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-agent
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 .github/scripts/readme-init.py \
-            --lang en \
-            --provider ollama \
             --model "$README_MODEL" \
             --require-ai
 
