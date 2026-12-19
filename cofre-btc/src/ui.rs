@@ -21,9 +21,10 @@
 //! tela é o que o clique acerta.
 
 use crate::app::{
-    Aba, AcaoRevisao, App, CampoImportacao, CampoPassfrase, Contexto, Fonte, Tela, LANCAMENTOS,
-    PALAVRAS,
+    Aba, AcaoRevisao, App, CampoImportacao, CampoPassfrase, Contexto, Fonte, Tela, ITENS_IDIOMA_UI,
+    LANCAMENTOS, PALAVRAS,
 };
+use crate::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use crate::nucleo::bip39::Idioma;
 use crate::nucleo::segredo::Zeravel;
 use crate::qr;
@@ -128,6 +129,14 @@ pub enum Acao {
     Rolar(i32),
     /// Botão de um BIP na aba QRCode: mostra o QR daquela conta.
     EscolherContaQrcode(usize),
+    /// Botão de idioma do rodapé: abre a tela de idiomas da interface.
+    AbrirIdiomaUi,
+    /// Tela de idiomas: escolhe o automático e fecha.
+    EscolherIdiomaUiAuto,
+    /// Tela de idiomas: escolhe um dos nove idiomas e fecha.
+    EscolherIdiomaUi(IdiomaUi),
+    /// Tela de idiomas: fecha sem trocar.
+    VoltarIdiomaUi,
 }
 
 /// Retângulo clicável de um item do menu: a aba e a área que responde a ela.
@@ -223,12 +232,19 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
     f.render_widget(Paragraph::new("").style(Style::new().bg(t.panel)), area);
 
     if area.width < MINIMO.0 || area.height < MINIMO.1 {
+        let lang = app.idioma_ui;
         let recado = Line::from(vec![
-            Span::styled("[ erro ]", Style::new().fg(t.error)),
+            Span::styled(
+                format!("[ {} ]", lang.t(Txt::Erro)),
+                Style::new().fg(t.error),
+            ),
             Span::styled(
                 format!(
-                    " terminal pequeno: mínimo {} de largura e {} de altura",
-                    MINIMO.0, MINIMO.1
+                    " {}",
+                    lang.fmt(
+                        Txt::TerminalPequeno,
+                        &[&MINIMO.0.to_string(), &MINIMO.1.to_string()]
+                    )
                 ),
                 Style::new().fg(t.dim),
             ),
@@ -304,6 +320,7 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         Contexto::Passfrase => acoes.extend(tela_passfrase(f, app, tela, &t)),
         Contexto::IdiomaEscolhido => acoes.extend(tela_fonte(f, app, tela, &t)),
         Contexto::IdiomaPendente => acoes.extend(tela_idioma(f, app, tela, &t)),
+        Contexto::IdiomaUi => acoes.extend(tela_idioma_ui(f, app, tela, &t)),
         Contexto::Sobre => acoes.extend(tela_sobre(f, app, tela, &t)),
         Contexto::Inicial => acoes.extend(tela_inicial(f, app, tela, &t)),
         Contexto::Sair => acoes.extend(tela_sair(f, app, tela, &t)),
@@ -350,6 +367,7 @@ fn tela_em_vigor(app: &App) -> Tela {
         Contexto::Passfrase => Tela::Passfrase,
         Contexto::IdiomaEscolhido => Tela::Fonte,
         Contexto::IdiomaPendente => Tela::Idioma,
+        Contexto::IdiomaUi => Tela::IdiomaUi,
         Contexto::Sobre => Tela::Sobre,
         Contexto::Inicial => Tela::Inicial,
         Contexto::Sair => Tela::Sair,
@@ -427,7 +445,8 @@ fn desenhar_menu(
     sobre), o menu fica sem marca e sem clique: a tela nova é quem responde.
     A lista de arquivos não é uma delas: ela mora dentro da aba Assinar, e o
     menu continua alcançável. */
-    let modal = app.idioma_pendente
+    let modal = app.idioma_ui_pendente
+        || app.idioma_pendente
         || app.idioma_escolhido.is_some()
         || app.coleta.is_some()
         || app.passfrase.is_some()
@@ -450,7 +469,7 @@ fn desenhar_menu(
             Paragraph::new(Line::from(format!(
                 "{} {}",
                 marcador,
-                aba.rotulo().to_uppercase()
+                rotulo_aba(*aba, app.idioma_ui).to_uppercase()
             )))
             .style(Style::new().fg(cor)),
             Rect::new(r.x, r.y, r.width, 1),
@@ -467,7 +486,11 @@ fn desenhar_menu(
         let marcador = if em_foco { "►" } else { " " };
         let cor = if em_foco { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(Line::from(format!("{marcador} SAIR"))).style(Style::new().fg(cor)),
+            Paragraph::new(Line::from(format!(
+                "{marcador} {}",
+                app.idioma_ui.t(Txt::Sair).to_uppercase()
+            )))
+            .style(Style::new().fg(cor)),
             Rect::new(interno.x, y, interno.width, 1),
         );
         Some((Acao::Sair, Rect::new(interno.x, y, interno.width, 1)))
@@ -481,37 +504,90 @@ fn desenhar_menu(
     }
 }
 
-/// Atalhos da tela em vigor, do mais próprio ao mais geral. A legenda é
-/// metadado: caixa normal, colchetes e `--dim`, como o resto do rodapé.
-fn atalhos(app: &App) -> Vec<&'static str> {
-    let mut lista = atalhos_da_tela(app);
-    /* O passo de página só entra na legenda quando o desenho da tela em vigor
-    mediu conteúdo além da janela (`rolagem_max`): sem o que rolar, o atalho
-    não aparece. Fica logo depois do primeiro item, que é o de navegação. */
+/// Rótulo da aba do menu no idioma em vigor.
+fn rotulo_aba(aba: Aba, lang: IdiomaUi) -> &'static str {
+    match aba {
+        Aba::Chave => lang.t(Txt::Chave),
+        Aba::Qrcode => lang.t(Txt::Qrcode),
+        Aba::Assinar => lang.t(Txt::Assinar),
+    }
+}
+
+/// Rótulo da fonte de entropia no idioma em vigor.
+fn rotulo_fonte(fonte: Fonte, lang: IdiomaUi) -> &'static str {
+    match fonte {
+        Fonte::Automatico => lang.t(Txt::Automatico),
+        Fonte::Moeda => lang.t(Txt::Moeda),
+        Fonte::Dado => lang.t(Txt::Dado),
+    }
+}
+
+/// Opções de lançamento da fonte no idioma em vigor (`cara`/`coroa` mudam;
+/// as faces do dado são dígitos).
+fn opcoes_fonte(fonte: Fonte, lang: IdiomaUi) -> Vec<&'static str> {
+    match fonte {
+        Fonte::Automatico => Vec::new(),
+        Fonte::Moeda => vec![lang.t(Txt::Cara), lang.t(Txt::Coroa)],
+        Fonte::Dado => fonte.opcoes().to_vec(),
+    }
+}
+
+/// Atalhos da tela em vigor, com os globais do rodapé primeiro (`+` abre os
+/// idiomas e `-` troca o tema). A legenda é metadado: caixa normal,
+/// colchetes e `--dim`, como o resto do rodapé.
+fn atalhos(app: &App) -> Vec<String> {
+    let lang = app.idioma_ui;
+    let ctx = app.contexto();
+    let mut lista = Vec::new();
+    /* Importação e passphrase recebem os sinais como texto do campo; os
+    atalhos globais não valem ali e a legenda não os anuncia. Na própria tela
+    de idiomas o `+` não age (o item em vigor não responde, como o botão de
+    idioma do sistema), mas o `-` continua trocando o tema. */
+    if !matches!(ctx, Contexto::Importacao | Contexto::Passfrase) {
+        if ctx != Contexto::IdiomaUi {
+            lista.push(format!("[ + ] {}", lang.t(Txt::Idioma)));
+        }
+        lista.push(format!("[ - ] {}", lang.t(Txt::Tema)));
+    }
+    let globais = lista.len();
+    lista.extend(atalhos_da_tela(app));
+    /* O passo de página só entra quando o desenho da tela em vigor mediu
+    conteúdo além da janela (`rolagem_max`); fica logo depois dos atalhos
+    globais. */
     if app.rolagem_max.get() > 0 {
-        let posicao = usize::from(!lista.is_empty());
-        lista.insert(posicao, "[ pgup/pgdn ] rolar");
+        let posicao = if globais == 0 {
+            usize::from(!lista.is_empty())
+        } else {
+            globais
+        };
+        lista.insert(posicao, format!("[ pgup/pgdn ] {}", lang.t(Txt::Rolar)));
     }
     lista
 }
 
-/// Atalhos próprios de cada tela, sem o de rolagem, que depende do desenho.
-fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
+/// Atalhos próprios de cada tela, sem os globais e sem o de rolagem, que
+/// depende do desenho.
+fn atalhos_da_tela(app: &App) -> Vec<String> {
+    let lang = app.idioma_ui;
+    let mover = || format!("[ ▲ ▼ ] {}", lang.t(Txt::Mover));
+    let voltar = || format!("[ esc ] {}", lang.t(Txt::Voltar));
+    let cancelar = || format!("[ esc ] {}", lang.t(Txt::Cancelar));
+    let sair = || format!("[ esc ] {}", lang.t(Txt::Sair));
     match app.contexto() {
         Contexto::Importacao => {
             let mut lista = Vec::new();
             match app.importacao.as_ref() {
                 /* Nas palavras, as setas percorrem as sugestões. */
                 Some(imp) if matches!(imp.campo, CampoImportacao::Palavra(_)) => {
-                    lista.push("[ ▲ ▼ ] sugestões");
+                    lista.push(format!("[ ▲ ▼ ] {}", lang.t(Txt::Sugestoes)));
                 }
                 /* Fora das palavras, as setas percorrem as opções do menu,
                 mesmo quando o `importar` está inativo (passphrase e cancelar
                 continuam alcançáveis). */
-                Some(_) => lista.push("[ ▲ ▼ ] mover"),
+                Some(_) => lista.push(mover()),
                 None => {}
             }
-            lista.push("[ ◄ ► ] palavras");
+            lista.push(format!("[ ◄ ► ] {}", lang.t(Txt::Palavras)));
             /* A legenda do Enter aparece só quando o Enter confirma de fato a
             importação: mnemônico válido, palavras confirmadas e foco na
             passphrase ou no botão `importar` (no `cancelar`, o Enter cancela;
@@ -521,109 +597,121 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
                 .as_ref()
                 .is_some_and(|i| i.enter_confirma_importacao())
             {
-                lista.push("[ enter ] importar");
+                lista.push(format!("[ enter ] {}", lang.t(Txt::Importar)));
             }
-            lista.push("[ esc ] cancelar");
+            lista.push(cancelar());
             lista
         }
         Contexto::Coleta => {
             let mut lista = if app.coleta.as_ref().is_some_and(|c| c.fonte == Fonte::Dado) {
-                vec!["[ ▲ ▼ ◄ ► ] mover", "[ 1-6 ] registrar"]
+                vec![
+                    format!("[ ▲ ▼ ◄ ► ] {}", lang.t(Txt::Mover)),
+                    format!("[ 1-6 ] {}", lang.t(Txt::Registrar)),
+                ]
             } else {
-                vec!["[ ▲ ▼ ] mover", "[ 1 ] cara", "[ 2 ] coroa"]
+                vec![
+                    mover(),
+                    format!("[ 1 ] {}", lang.t(Txt::Cara)),
+                    format!("[ 2 ] {}", lang.t(Txt::Coroa)),
+                ]
             };
             /* O atalho só aparece quando o botão `desfazer` está ativo. */
             if app.coleta.as_ref().is_some_and(|c| c.pode_desfazer()) {
-                lista.push("[ backspace ] desfazer");
+                lista.push(format!("[ backspace ] {}", lang.t(Txt::Desfazer)));
             }
-            lista.push("[ esc ] cancelar");
+            lista.push(cancelar());
             lista
         }
         Contexto::Passfrase => {
-            let mut lista = vec!["[ ▲ ▼ ] mover"];
+            let mut lista = vec![mover()];
             /* No `cancelar`, o Enter fecha a janela em vez de criar a chave. */
             if app.passfrase.as_ref().is_some_and(|p| {
                 matches!(p.campo, CampoPassfrase::Texto | CampoPassfrase::BotaoCriar)
             }) {
-                lista.push("[ enter ] criar");
+                lista.push(format!("[ enter ] {}", lang.t(Txt::Criar)));
             }
-            lista.push("[ esc ] cancelar");
+            lista.push(cancelar());
             lista
         }
         Contexto::IdiomaEscolhido => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] automático",
-            "[ 2 ] moeda",
-            "[ 3 ] dado",
-            "[ esc ] voltar",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Automatico)),
+            format!("[ 2 ] {}", lang.t(Txt::Moeda)),
+            format!("[ 3 ] {}", lang.t(Txt::Dado)),
+            voltar(),
         ],
-        Contexto::IdiomaPendente => vec!["[ ▲ ▼ ] mover", "[ 0-9 ] escolher", "[ esc ] voltar"],
-        Contexto::Sobre => vec!["[ esc ] voltar"],
+        Contexto::IdiomaPendente => vec![
+            mover(),
+            format!("[ 0-9 ] {}", lang.t(Txt::Escolher)),
+            voltar(),
+        ],
+        Contexto::IdiomaUi => vec![mover(), voltar()],
+        Contexto::Sobre => vec![voltar()],
         Contexto::Sair => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] chave",
-            "[ 2 ] qrcode",
-            "[ 3 ] assinar",
-            "[ esc ] sair",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Chave)),
+            format!("[ 2 ] {}", lang.t(Txt::Qrcode).to_lowercase()),
+            format!("[ 3 ] {}", lang.t(Txt::Assinar)),
+            sair(),
         ],
         Contexto::Inicial => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] gerar",
-            "[ 2 ] restaurar",
-            "[ 3 ] sobre",
-            "[ esc ] sair",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Gerar)),
+            format!("[ 2 ] {}", lang.t(Txt::Restaurar)),
+            format!("[ 3 ] {}", lang.t(Txt::Sobre)),
+            sair(),
         ],
         /* A janela Chave só aparece com uma chave na sessão: a lista de
         atalhos é uma só, sem a importação (que vive na tela inicial). */
         Contexto::Chave => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] chave",
-            "[ 2 ] qrcode",
-            "[ 3 ] assinar",
-            "[ esc ] sair",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Chave)),
+            format!("[ 2 ] {}", lang.t(Txt::Qrcode).to_lowercase()),
+            format!("[ 3 ] {}", lang.t(Txt::Assinar)),
+            sair(),
         ],
         Contexto::Qrcode => vec![
-            "[ ▲ ▼ ] mover",
-            "[ ◄ ► ] conta",
-            "[ 1 ] chave",
-            "[ 2 ] qrcode",
-            "[ 3 ] assinar",
-            "[ esc ] sair",
+            mover(),
+            format!("[ ◄ ► ] {}", lang.t(Txt::Conta)),
+            format!("[ 1 ] {}", lang.t(Txt::Chave)),
+            format!("[ 2 ] {}", lang.t(Txt::Qrcode).to_lowercase()),
+            format!("[ 3 ] {}", lang.t(Txt::Assinar)),
+            sair(),
         ],
-        Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ esc ] voltar"],
+        Contexto::Lista => vec![mover(), voltar()],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
         entrar nela (sem legenda antes de o operador entrar na lista), e o
         Esc encerra a sessão como nos menus Chave e Sair. */
         Contexto::ListaSemFoco => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] chave",
-            "[ 2 ] qrcode",
-            "[ 3 ] assinar",
-            "[ esc ] sair",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Chave)),
+            format!("[ 2 ] {}", lang.t(Txt::Qrcode).to_lowercase()),
+            format!("[ 3 ] {}", lang.t(Txt::Assinar)),
+            sair(),
         ],
         Contexto::Revisao => {
-            let mut lista = vec!["[ ▲ ▼ ] mover"];
+            let mut lista = vec![mover()];
             if app.confirmar_assinatura {
-                lista.push("[ 9 ] confirmar");
+                lista.push(format!("[ 9 ] {}", lang.t(Txt::Confirmar)));
             } else {
-                lista.push("[ 9 ] assinar");
+                lista.push(format!("[ 9 ] {}", lang.t(Txt::Assinar)));
             }
-            lista.push("[ esc ] cancelar");
+            lista.push(cancelar());
             lista
         }
         /* Revisão de confirmação, depois de assinar: o `voltar` é o único
         botão e fica fora de `acoes_revisao()`, sem navegação de ações; a
         legenda anuncia o Esc (o Enter também volta à lista de arquivos). */
-        Contexto::RevisaoAssinada => vec!["[ esc ] voltar"],
+        Contexto::RevisaoAssinada => vec![voltar()],
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
         Enter não descarta, e só o Esc (ou o clique em cancelar) volta à lista. */
-        Contexto::RevisaoSemAssinar => vec!["[ esc ] cancelar"],
+        Contexto::RevisaoSemAssinar => vec![cancelar()],
         Contexto::Assinar => vec![
-            "[ ▲ ▼ ] mover",
-            "[ 1 ] chave",
-            "[ 2 ] qrcode",
-            "[ 3 ] assinar",
-            "[ esc ] sair",
+            mover(),
+            format!("[ 1 ] {}", lang.t(Txt::Chave)),
+            format!("[ 2 ] {}", lang.t(Txt::Qrcode).to_lowercase()),
+            format!("[ 3 ] {}", lang.t(Txt::Assinar)),
+            sair(),
         ],
     }
 }
@@ -635,7 +723,7 @@ fn legenda(app: &App, largura: u16) -> String {
     let mut saida = String::new();
     let mut usado = 0usize;
     for item in atalhos(app) {
-        let largura_item = Line::from(item).width();
+        let largura_item = Line::from(item.as_str()).width();
         let extra = if saida.is_empty() {
             largura_item
         } else {
@@ -647,16 +735,37 @@ fn legenda(app: &App, largura: u16) -> String {
         if !saida.is_empty() {
             saida.push_str(" · ");
         }
-        saida.push_str(item);
+        saida.push_str(&item);
         usado += extra;
     }
     saida
 }
 
-/// Rodapé esquerdo: a legenda dos atalhos da tela, no lugar da contagem de
-/// contas. A coluna do tema fica livre à direita e, com uma chave na sessão, a
-/// impressão digital dela fica entre a legenda e o botão de tema.
+/// Rodapé esquerdo: o botão de idioma no canto, a legenda dos atalhos ao lado
+/// e, à direita, a impressão digital (quando há chave) e o botão de tema. O
+/// botão de idioma mostra o código do idioma em vigor; enquanto a tela de
+/// idiomas está aberta ele é o item em vigor (`--support`) e não age.
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    let lang = app.idioma_ui;
+    let mut acoes = Vec::new();
+    let x_idioma = status.x + RESPIRO_H;
+    let largura_idioma = 2u16;
+    let cor_idioma = if app.idioma_ui_pendente {
+        t.support
+    } else {
+        t.accent
+    };
+    f.render_widget(
+        Paragraph::new(Line::from(lang.codigo())).style(Style::new().fg(cor_idioma)),
+        Rect::new(x_idioma, status.y, largura_idioma, 1),
+    );
+    if !app.idioma_ui_pendente {
+        acoes.push((
+            Acao::AbrirIdiomaUi,
+            Rect::new(x_idioma, status.y, largura_idioma, 1),
+        ));
+    }
+
     /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
     let glifo = if app.claro { "●" } else { "○" };
     let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
@@ -683,37 +792,52 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         );
     }
 
-    /* A legenda usa o que sobra à esquerda da impressão digital e do botão de
-    tema, para nenhum atalho ficar sob eles. */
-    let largura = status.width.saturating_sub(RESPIRO_H * 2 + 2 + reservado);
+    /* A legenda começa depois do botão de idioma e termina antes da impressão
+    digital e do botão de tema, para nenhum atalho ficar sob eles. */
+    let x_legenda = x_idioma + largura_idioma + 1;
+    let x_fim = x_tema.saturating_sub(if reservado == 0 {
+        1
+    } else {
+        largura_impressao + 1
+    });
+    let largura = x_fim.saturating_sub(x_legenda);
     f.render_widget(
         Paragraph::new(Line::from(legenda(app, largura))).style(Style::new().fg(t.dim)),
-        Rect::new(status.x + RESPIRO_H, status.y, largura, 1),
+        Rect::new(x_legenda, status.y, largura, 1),
     );
 
     f.render_widget(
         Paragraph::new(Line::from(glifo)).style(Style::new().fg(t.accent)),
         Rect::new(x_tema, status.y, 1, 1),
     );
-    vec![(Acao::Tema, Rect::new(x_tema, status.y, 1, 1))]
+    acoes.push((Acao::Tema, Rect::new(x_tema, status.y, 1, 1)));
+    acoes
 }
 
 /* ------------------------------------------------- blocos do fluxo (menu) */
 
-/// Largura de referência dos blocos das telas do fluxo (idioma, entropia e
-/// coleta): o maior rótulo que qualquer uma delas mostra, as ações incluídas.
-/// O bloco é centralizado com essa largura em todas, então a coluna do menu
-/// não pula de uma tela para outra; os itens alinham à esquerda dentro dele.
-fn largura_bloco_fluxo() -> u16 {
+/// Largura de referência dos blocos das telas do fluxo (idioma, entropia,
+/// coleta e idiomas da interface): o maior rótulo que qualquer uma delas
+/// mostra, as ações incluídas. O bloco é centralizado com essa largura em
+/// todas, então a coluna do menu não pula de uma tela para outra; os itens
+/// alinham à esquerda dentro dele.
+fn largura_bloco_fluxo(lang: IdiomaUi) -> u16 {
     let idiomas = IDIOMAS.iter().map(|(_, nome)| *nome);
-    let fontes = Fonte::TODAS.iter().map(|fonte| fonte.rotulo());
-    let lancamentos = Fonte::TODAS
+    let idiomas_ui = IDIOMAS_UI.iter().map(|l| l.nome());
+    let fontes = Fonte::TODAS.iter().map(|fonte| rotulo_fonte(*fonte, lang));
+    let lancamentos: Vec<&'static str> = Fonte::TODAS
         .iter()
-        .flat_map(|fonte| fonte.opcoes().iter().copied());
+        .flat_map(|fonte| opcoes_fonte(*fonte, lang))
+        .collect();
     idiomas
+        .chain(idiomas_ui)
         .chain(fontes)
         .chain(lancamentos)
-        .chain(["CANCELAR", "VOLTAR"])
+        .chain([
+            lang.t(Txt::Automatico),
+            lang.t(Txt::Cancelar),
+            lang.t(Txt::Voltar),
+        ])
         .map(|rotulo| Line::from(rotulo.to_uppercase()).width() as u16)
         .max()
         .unwrap_or(0)
@@ -721,8 +845,12 @@ fn largura_bloco_fluxo() -> u16 {
 
 /// Coluna em que o bloco das telas do fluxo começa: a mesma em todas, porque a
 /// largura de referência também é.
-fn coluna_do_fluxo(area: Rect) -> u16 {
-    area.x + area.width.saturating_sub(largura_bloco_fluxo()).div_ceil(2)
+fn coluna_do_fluxo(area: Rect, lang: IdiomaUi) -> u16 {
+    area.x
+        + area
+            .width
+            .saturating_sub(largura_bloco_fluxo(lang))
+            .div_ceil(2)
 }
 
 /* ------------------------------------------------------------------ idioma */
@@ -738,7 +866,8 @@ fn coluna_do_fluxo(area: Rect) -> u16 {
 /// são o primeiro ao nono idioma e `0` é o décimo. O ► marca o foco de
 /// teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Idioma", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Idioma), t);
     let mut acoes = Vec::new();
 
     /* Título e régua ocupam as duas primeiras linhas; o bloco (a lista, a
@@ -760,10 +889,10 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     /* Largura do bloco: a de referência do fluxo, a mesma da entropia e da
     coleta (o voltar cabe nela). O bloco inteiro é centralizado e os itens
     começam todos na mesma coluna. */
-    let largura_bloco = largura_bloco_fluxo();
-    let x_bloco = coluna_do_fluxo(area);
+    let largura_bloco = largura_bloco_fluxo(lang);
+    let x_bloco = coluna_do_fluxo(area, lang);
 
-    for (i, (lang, nome)) in IDIOMAS.iter().enumerate() {
+    for (i, (lang_bip39, nome)) in IDIOMAS.iter().enumerate() {
         let y = bloco + i as i32;
         if !na_janela(y, inicio, disponivel) {
             continue;
@@ -782,7 +911,7 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
             );
         }
         acoes.push((
-            Acao::EscolherIdioma(*lang),
+            Acao::EscolherIdioma(*lang_bip39),
             Rect::new(area.x, y, area.width, 1),
         ));
     }
@@ -796,7 +925,7 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
         let focado = app.foco_idioma == IDIOMAS.len();
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Paragraph::new(lang.t(Txt::Voltar).to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_bloco, y, largura_bloco, 1),
         );
         if focado && x_bloco > area.x + 1 {
@@ -810,6 +939,91 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     acoes
 }
 
+/// Tela de idiomas da interface (`VG-IDI-01`): uma tela modal sobre a tela em
+/// vigor, não uma camada. `automático` primeiro, os nove idiomas em ordem
+/// alfabética pelo nome exibido e `voltar` por último, com a mesma largura de
+/// referência do fluxo. O item em vigor (o automático, quando em vigor, e o
+/// idioma efetivo) fica em `--support` e sai do foco e do clique, como no
+/// sistema; o `►` marca o foco do teclado entre os disponíveis.
+fn tela_idioma_ui(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Idiomas), t);
+    let mut acoes = Vec::new();
+
+    let inicio = area.y + 2;
+    let disponivel = area.height.saturating_sub(2);
+    let antes_do_voltar = 1 + IDIOMAS_UI.len();
+    let altura_bloco = ITENS_IDIOMA_UI as u16 + 1;
+    ajustar_rolagem(app, inicio, disponivel, altura_bloco);
+    let linha_foco = if app.foco_idioma_ui >= antes_do_voltar {
+        antes_do_voltar as u16 + 1
+    } else {
+        app.foco_idioma_ui as u16
+    };
+    let rolagem = rolar_ate_foco(app, disponivel, linha_foco, app.foco_idioma_ui);
+    let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
+
+    let largura_bloco = largura_bloco_fluxo(lang);
+    let x_bloco = coluna_do_fluxo(area, lang);
+
+    for i in 0..antes_do_voltar {
+        let y = bloco + i as i32;
+        if !na_janela(y, inicio, disponivel) {
+            continue;
+        }
+        let y = y as u16;
+        let texto = if i == 0 {
+            lang.t(Txt::Automatico).to_uppercase()
+        } else {
+            IDIOMAS_UI[i - 1].nome().to_uppercase()
+        };
+        let focado = app.foco_idioma_ui == i;
+        let marcado = app.item_idioma_ui_marcado(i);
+        let cor = if marcado || focado {
+            t.support
+        } else {
+            t.accent
+        };
+        f.render_widget(
+            Paragraph::new(texto).style(Style::new().fg(cor)),
+            Rect::new(x_bloco, y, largura_bloco, 1),
+        );
+        if focado && x_bloco > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_bloco - 2, y, 1, 1),
+            );
+        }
+        if !marcado {
+            let acao = if i == 0 {
+                Acao::EscolherIdiomaUiAuto
+            } else {
+                Acao::EscolherIdiomaUi(IDIOMAS_UI[i - 1])
+            };
+            acoes.push((acao, Rect::new(area.x, y, area.width, 1)));
+        }
+    }
+
+    let y = bloco + antes_do_voltar as i32 + 1;
+    if na_janela(y, inicio, disponivel) {
+        let y = y as u16;
+        let focado = app.foco_idioma_ui >= antes_do_voltar;
+        let cor = if focado { t.support } else { t.accent };
+        f.render_widget(
+            Paragraph::new(lang.t(Txt::Voltar).to_uppercase()).style(Style::new().fg(cor)),
+            Rect::new(x_bloco, y, largura_bloco, 1),
+        );
+        if focado && x_bloco > area.x + 1 {
+            f.render_widget(
+                Paragraph::new("►").style(Style::new().fg(t.support)),
+                Rect::new(x_bloco - 2, y, 1, 1),
+            );
+        }
+        acoes.push((Acao::VoltarIdiomaUi, Rect::new(area.x, y, area.width, 1)));
+    }
+    acoes
+}
+
 /* ------------------------------------------------------------------ fonte */
 
 /// A fonte de entropia, depois do idioma: `automático` usa o CSPRNG do
@@ -818,7 +1032,8 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// mesma coluna. O voltar fecha a tela e volta à lista de idiomas: uma linha
 /// em branco depois da última fonte, como nas demais telas.
 fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Entropia", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Entropia), t);
     let mut acoes = Vec::new();
 
     let inicio = area.y + 2;
@@ -836,8 +1051,8 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let rolagem = rolar_ate_foco(app, disponivel, linha_foco, app.foco_fonte);
     let bloco = (inicio + disponivel.saturating_sub(altura_bloco) / 2) as i32 - rolagem as i32;
 
-    let largura_bloco = largura_bloco_fluxo();
-    let x_bloco = coluna_do_fluxo(area);
+    let largura_bloco = largura_bloco_fluxo(lang);
+    let x_bloco = coluna_do_fluxo(area, lang);
 
     for (i, fonte) in Fonte::TODAS.iter().enumerate() {
         let y = bloco + i as i32;
@@ -848,7 +1063,7 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         let focado = i == app.foco_fonte;
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new(fonte.rotulo().to_uppercase()).style(Style::new().fg(cor)),
+            Paragraph::new(rotulo_fonte(*fonte, lang).to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_bloco, y, area.width.saturating_sub(x_bloco - area.x), 1),
         );
         if focado && x_bloco > area.x + 1 {
@@ -872,7 +1087,7 @@ fn tela_fonte(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
         let focado = app.fonte_no_voltar();
         let cor = if focado { t.support } else { t.accent };
         f.render_widget(
-            Paragraph::new("VOLTAR").style(Style::new().fg(cor)),
+            Paragraph::new(lang.t(Txt::Voltar).to_uppercase()).style(Style::new().fg(cor)),
             Rect::new(x_bloco, y, largura_bloco, 1),
         );
         if focado && x_bloco > area.x + 1 {
@@ -899,10 +1114,11 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let Some(coleta) = &app.coleta else {
         return Vec::new();
     };
-    titulo(f, area, coleta.fonte.rotulo(), t);
+    let lang = app.idioma_ui;
+    titulo(f, area, rotulo_fonte(coleta.fonte, lang), t);
     let mut acoes = Vec::new();
 
-    let opcoes = coleta.opcoes();
+    let opcoes = opcoes_fonte(coleta.fonte, lang);
     let colunas = coleta.colunas();
     let linhas = coleta.linhas();
     let inicio = area.y + 2;
@@ -925,7 +1141,10 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 
     /* Contador: "LANÇAMENTOS  n / 256", o número em destaque. */
     let contador = Line::from(vec![
-        Span::styled("LANÇAMENTOS  ", Style::new().fg(t.dim)),
+        Span::styled(
+            format!("{}  ", lang.t(Txt::Lancamentos).to_uppercase()),
+            Style::new().fg(t.dim),
+        ),
         Span::styled(
             format!("{:03} / {LANCAMENTOS}", coleta.n),
             Style::new().fg(t.fg).add_modifier(Modifier::BOLD),
@@ -981,7 +1200,7 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     const VAO_COLUNA: u16 = 4;
     /* A grade começa na coluna de referência do fluxo, a mesma do idioma e da
     entropia: a coluna do menu não pula de uma tela para outra. */
-    let x_inicio = coluna_do_fluxo(area);
+    let x_inicio = coluna_do_fluxo(area, lang);
     let topo = bloco + 3;
     for (i, rotulo) in opcoes.iter().enumerate() {
         let coluna = i / linhas;
@@ -1022,12 +1241,17 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
     let pode_desfazer = coleta.pode_desfazer();
     let acoes_coleta = [
         (
-            "desfazer",
+            lang.t(Txt::Desfazer),
             pode_desfazer,
             coleta.no_desfazer(),
             Acao::DesfazerColeta,
         ),
-        ("cancelar", true, coleta.no_cancelar(), Acao::CancelarColeta),
+        (
+            lang.t(Txt::Cancelar),
+            true,
+            coleta.no_cancelar(),
+            Acao::CancelarColeta,
+        ),
     ];
     for (i, (rotulo, ativo, focado, acao)) in acoes_coleta.iter().enumerate() {
         let y = topo + linhas as i32 + 1 + i as i32;
@@ -1069,7 +1293,8 @@ fn tela_coleta(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// `CANCELAR` da coleta, para a margem esquerda não pular de uma tela para a
 /// outra. `cancelar` fecha a janela e devolve à fonte de entropia.
 fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Passphrase", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Passphrase), t);
     let mut acoes = Vec::new();
     let Some(passfrase) = app.passfrase.as_ref() else {
         return acoes;
@@ -1098,7 +1323,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►` entra
     à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y) {
-        let rotulo = "passphrase";
+        let rotulo = lang.t(Txt::Passphrase);
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         let cor_rotulo = if no_texto { t.support } else { t.accent };
@@ -1123,7 +1348,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     if visivel(y + 1) {
         let placeholder = !no_texto && passfrase.texto.is_empty();
         let mut valor = if placeholder {
-            "[ vazia ]".to_string()
+            format!("[ {} ]", lang.t(Txt::Vazia))
         } else {
             passfrase.texto.as_str().to_string()
         };
@@ -1155,7 +1380,7 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     if visivel(y + 2) {
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                "[ vazio gera sem passphrase ]",
+                format!("[ {} ]", lang.t(Txt::VazioGeraSemPassphrase)),
                 Style::new().fg(t.dim),
             )))
             .alignment(Alignment::Center),
@@ -1168,15 +1393,15 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
     a mesma margem esquerda de uma tela para a outra. Uma linha em branco
     separa a legenda das ações. */
     let y_acoes = y + 4;
-    let x_acoes = coluna_do_fluxo(area);
+    let x_acoes = coluna_do_fluxo(area, lang);
     let itens = [
         (
-            "criar",
+            lang.t(Txt::Criar),
             CampoPassfrase::BotaoCriar,
             Acao::ConfirmarPassfrase,
         ),
         (
-            "cancelar",
+            lang.t(Txt::Cancelar),
             CampoPassfrase::BotaoVoltar,
             Acao::VoltarPassfrase,
         ),
@@ -1435,12 +1660,13 @@ fn desenhar_setas(f: &mut Frame, area: Rect, t: &Tema, app: &App) -> Vec<AlvoAca
 /// da entropia e da coleta, então o menu não pula de uma tela para outra. Nada
 /// é lido nem gravado: o estado nasce vazio a cada execução.
 fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Cofre BTC", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::CofreBtc), t);
     let itens = [
-        ("gerar", Acao::IniciarGerar),
-        ("restaurar", Acao::IniciarRestaurar),
-        ("sobre", Acao::Sobre),
-        ("sair", Acao::Sair),
+        (lang.t(Txt::Gerar), Acao::IniciarGerar),
+        (lang.t(Txt::Restaurar), Acao::IniciarRestaurar),
+        (lang.t(Txt::Sobre), Acao::Sobre),
+        (lang.t(Txt::Sair), Acao::Sair),
     ];
     let mut acoes = Vec::new();
     /* Título e régua ocupam as duas primeiras linhas; o bloco é centralizado
@@ -1462,7 +1688,7 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     /* Os itens alinham à esquerda na coluna de referência do fluxo, como os
     nomes do idioma e as fontes: rótulos de tamanhos diferentes não pulam de
     coluna. O `►` do foco fica na coluna à esquerda do rótulo. */
-    let x = coluna_do_fluxo(area);
+    let x = coluna_do_fluxo(area, lang);
     for (i, (rotulo, acao)) in itens.iter().enumerate() {
         let linha = if i + 1 == itens.len() {
             i as i32 + 1
@@ -1509,14 +1735,15 @@ fn tela_inicial(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 /// onde a frase vive: na memória da sessão e no scrollback do terminal,
 /// porque é o que o desenho deixa no terminal.
 fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Sobre", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Sobre), t);
     let mut acoes = Vec::new();
 
     /* Três parágrafos separados por uma linha em branco. */
-    const TEXTO: [&str; 3] = [
-        "Assinador offline de Bitcoin em terminal, o Cofre BTC gera uma frase BIP39 de 24 palavras a partir de 256 bits de entropia (do CSPRNG do sistema, de uma moeda ou de um dado) ou importa uma frase existente, e deriva dela as quatro contas do Monitor, com os mesmos caminhos e os mesmos endereços.",
-        "Lê um PSBT v0 montado pelo Monitor, mostra o destino, o troco e a taxa antes de assinar com ECDSA (RFC 6979) ou Schnorr (BIP 340), e grava o assinado ao lado do original.",
-        "Funciona offline, sem servidor, sem rede e sem dependências externas. A frase e a passphrase ficam só na memória desta sessão: nada é gravado em disco. O terminal, porém, guarda no scrollback tudo o que foi desenhado — inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
+    let texto = [
+        lang.t(Txt::SobreP1),
+        lang.t(Txt::SobreP2),
+        lang.t(Txt::SobreP3),
     ];
     let mut linhas: Vec<Line> = Vec::new();
     /* A coluna de leitura (`--measure: 72ch` no sistema) centralizada no
@@ -1524,7 +1751,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     esquerda dentro dela, como os itens do menu. */
     let largura = area.width.min(LARGURA_TEXTO);
     let x = area.x + area.width.saturating_sub(largura) / 2;
-    for (i, paragrafo) in TEXTO.iter().enumerate() {
+    for (i, paragrafo) in texto.iter().enumerate() {
         if i > 0 {
             linhas.push(Line::from(""));
         }
@@ -1562,7 +1789,7 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     if na_janela(y_voltar as i32, inicio, disponivel) {
         acoes.push((
             Acao::FecharSobre,
-            botao(f, area, y_voltar, "voltar", true, true, t),
+            botao(f, area, y_voltar, lang.t(Txt::Voltar), true, true, t),
         ));
     }
     acoes
@@ -1574,11 +1801,12 @@ fn tela_sobre(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
 /// nasce aqui, porque o próprio `sair` do menu responde ao Enter, ao `Esc` e ao
 /// clique.
 fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Sair", t);
-    const TEXTO: [&str; 3] = [
-        "Esta ferramenta não guarda nada: a frase de 24 palavras, a passphrase, a entropia e as chaves derivadas vivem só na memória desta sessão, e o mesmo vale para o PSBT em revisão.",
-        "Sair apaga tudo da memória. Ao fechar o programa, a frase, as chaves, os caminhos e o histórico da sessão deixam de existir: não há arquivo de carteira, banco de dados nem cache. O terminal, porém, guarda no scrollback o que foi desenhado, inclusive a frase, a passphrase e as chaves privadas; limpe a tela ao terminar.",
-        "O único arquivo que sai daqui é o PSBT assinado, gravado na pasta do original com o prefixo assinado- e só quando você pede.",
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Sair), t);
+    let texto = [
+        lang.t(Txt::SairP1),
+        lang.t(Txt::SairP2),
+        lang.t(Txt::SairP3),
     ];
     /* O texto começa na terceira linha, abaixo do título e da régua, e usa a
     largura toda da tela, à esquerda: o mesmo molde das telas Chave e Assinar.
@@ -1586,11 +1814,11 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     mesma altura que o `Paragraph` escreve. */
     let topo = area.y + 3;
     let mut linhas: Vec<Line> = Vec::new();
-    for (i, paragrafo) in TEXTO.iter().enumerate() {
+    for (i, paragrafo) in texto.iter().enumerate() {
         if i > 0 {
             linhas.push(Line::from(""));
         }
-        linhas.push(Line::from(paragrafo.to_string()));
+        linhas.push(Line::from((*paragrafo).to_string()));
     }
     let altura = (area.y + area.height).saturating_sub(topo);
     let linhas = quebrar_estilos(linhas, area.width);
@@ -1624,14 +1852,16 @@ fn quebrar(texto: &str, largura: u16) -> Vec<String> {
 /// ela a aba explica o que falta em vez de cortar o código ou encostar a
 /// margem no fundo escuro do painel.
 fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, tela, "QRCode", t);
+    let lang = app.idioma_ui;
+    titulo(f, tela, lang.t(Txt::Qrcode), t);
+    let prefixo_erro = format!("[ {} ]", lang.t(Txt::Erro));
     let erro = |f: &mut Frame, msg: &str| {
-        recado(f, tela, tela.y + 3, "[ erro ]", msg, t.error, t);
+        recado(f, tela, tela.y + 3, &prefixo_erro, msg, t.error, t);
     };
     let Some(chave) = &app.chave else {
         f.render_widget(
             Paragraph::new(metadado(
-                "[ vazio ] nenhuma chave nesta sessão".to_string(),
+                format!("[ {} ] {}", lang.t(Txt::Vazio), lang.t(Txt::NenhumaChave)),
                 t,
             )),
             Rect::new(tela.x, tela.y + 3, tela.width, 1),
@@ -1689,7 +1919,7 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
         x += largura + VAO_BOTAO;
     }
     let Some(qr) = qr::codificar(conta.xpub.as_bytes()) else {
-        erro(f, "a chave pública não cabe no QR");
+        erro(f, lang.t(Txt::ChavePublicaNaoCabe));
         return acoes;
     };
     const QUIET_H: usize = 4;
@@ -1711,29 +1941,25 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
         let faltam_linhas = altura_necessaria.saturating_sub(area.height);
         let mut falta = String::new();
         if faltam_colunas > 0 {
-            falta.push_str(&format!(
-                "faltam {faltam_colunas} {}",
-                if faltam_colunas == 1 {
-                    "coluna"
-                } else {
-                    "colunas"
-                }
-            ));
+            let unidade = if faltam_colunas == 1 {
+                lang.t(Txt::Coluna)
+            } else {
+                lang.t(Txt::Colunas)
+            };
+            falta.push_str(&lang.fmt(Txt::Faltam, &[&faltam_colunas.to_string(), unidade]));
         }
         if faltam_linhas > 0 {
             if !falta.is_empty() {
-                falta.push_str(" e ");
+                falta.push_str(lang.t(Txt::E));
             }
-            falta.push_str(&format!(
-                "faltam {faltam_linhas} {}",
-                if faltam_linhas == 1 {
-                    "linha"
-                } else {
-                    "linhas"
-                }
-            ));
+            let unidade = if faltam_linhas == 1 {
+                lang.t(Txt::Linha)
+            } else {
+                lang.t(Txt::Linhas)
+            };
+            falta.push_str(&lang.fmt(Txt::Faltam, &[&faltam_linhas.to_string(), unidade]));
         }
-        let aviso = format!("terminal pequeno para o QR; {falta}; aumente a janela");
+        let aviso = lang.fmt(Txt::TerminalPequenoQr, &[&falta]);
         erro(f, &aviso);
         return acoes;
     }
@@ -1778,7 +2004,8 @@ fn tela_qrcode(f: &mut Frame, app: &App, tela: Rect, area: Rect, t: &Tema) -> Ve
 /* ------------------------------------------------------------------- chave */
 
 fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Chave", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Chave), t);
     let topo = area.y + 3;
 
     /* A janela Chave só existe depois de uma chave entrar na sessão (é o que
@@ -1787,7 +2014,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let Some(chave) = &app.chave else {
         f.render_widget(
             Paragraph::new(metadado(
-                "[ vazio ] nenhuma chave nesta sessão".to_string(),
+                format!("[ {} ] {}", lang.t(Txt::Vazio), lang.t(Txt::NenhumaChave)),
                 t,
             )),
             Rect::new(area.x, topo, area.width, 1),
@@ -1801,13 +2028,13 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     rodapé, ao lado do botão de tema. Nada aqui depende de gesto; quando o
     conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
-    secao(&mut linhas, "entropia", t);
+    secao(&mut linhas, lang.t(Txt::Entropia), t);
     linhas.push(Line::from(Span::styled(
         bits_da_entropia(&chave.entropia),
         Style::new().fg(t.fg),
     )));
     linhas.push(Line::from(""));
-    secao(&mut linhas, "mnemonic", t);
+    secao(&mut linhas, lang.t(Txt::Mnemonic), t);
     linhas.push(Line::from(Span::styled(
         chave.frase.to_string(),
         Style::new().fg(t.warning),
@@ -1818,19 +2045,19 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     seção inteira sai da tela. */
     if !chave.passphrase.is_empty() {
         linhas.push(Line::from(""));
-        secao(&mut linhas, "passphrase", t);
+        secao(&mut linhas, lang.t(Txt::Passphrase), t);
         linhas.push(Line::from(Span::styled(
             chave.passphrase.to_string(),
             Style::new().fg(t.warning),
         )));
     }
     linhas.push(Line::from(""));
-    secao(&mut linhas, "privadas", t);
+    secao(&mut linhas, lang.t(Txt::Privadas), t);
     for c in &chave.contas {
         linhas.push(chave_da_conta(c.id, &c.xprv, t, t.warning));
     }
     linhas.push(Line::from(""));
-    secao(&mut linhas, "públicas", t);
+    secao(&mut linhas, lang.t(Txt::Publicas), t);
     for c in &chave.contas {
         linhas.push(chave_da_conta(c.id, &c.xpub, t, t.fg));
     }
@@ -2002,7 +2229,8 @@ fn encurtar_inicio(texto: &str, largura: usize) -> String {
 /// não preenchida. Com prefixo incompleto, ◄ não sai; na primeira palavra, ◄
 /// vai ao cancelar.
 fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Importar", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Importar), t);
     let mut acoes = Vec::new();
     let Some(imp) = app.importacao.as_ref() else {
         return acoes;
@@ -2132,7 +2360,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     /* O foco não desloca o texto: o rótulo é centralizado sozinho, o `►`
     entra à esquerda dele e o cursor é desenhado depois do valor. */
     if visivel(y_senha) {
-        let rotulo = "passphrase";
+        let rotulo = lang.t(Txt::Passphrase);
         let largura = Line::from(rotulo).width() as u16;
         let x = area.x + area.width.saturating_sub(largura) / 2;
         let cor_rotulo = if focado_senha { t.support } else { t.accent };
@@ -2157,7 +2385,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
     if visivel(y_valor) {
         let placeholder = !focado_senha && imp.passphrase.is_empty();
         let mut valor = if placeholder {
-            "[ vazia ]".to_string()
+            format!("[ {} ]", lang.t(Txt::Vazia))
         } else {
             imp.passphrase.clone()
         };
@@ -2195,7 +2423,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         };
         f.render_widget(
             Paragraph::new(Line::from(Span::styled(
-                format!("[ {preenchidas} de {PALAVRAS} palavras ]"),
+                lang.fmt(
+                    Txt::ContadorImportacao,
+                    &[&preenchidas.to_string(), &PALAVRAS.to_string()],
+                ),
                 Style::new().fg(cor),
             )))
             .alignment(Alignment::Center),
@@ -2213,14 +2444,14 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
         if altura_sug > 0 {
             if imp.sugestoes.is_empty() {
                 let aviso = if imp.fechamento_sem_lista_comum() {
-                    Some("[ as 23 não fecham numa lista ]")
+                    Some(lang.t(Txt::As23NaoFecham))
                 } else if imp.fechamento_pendente() {
-                    Some("[ complete as 23 primeiras palavras ]")
+                    Some(lang.t(Txt::CompleteAs23))
                 } else if !imp.palavras[indice].trim().is_empty() {
                     Some(if indice == PALAVRAS - 1 {
-                        "[ sem sugestões válidas ]"
+                        lang.t(Txt::SemSugestoesValidas)
                     } else {
-                        "[ sem sugestões ]"
+                        lang.t(Txt::SemSugestoes)
                     })
                 } else {
                     None
@@ -2279,7 +2510,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
                     if ly < y_acoes && visivel(ly) {
                         f.render_widget(
                             Paragraph::new(Line::from(Span::styled(
-                                format!("[ +{} sugestões ]", total - fim),
+                                lang.fmt(Txt::MaisSugestoes, &[&(total - fim).to_string()]),
                                 Style::new().fg(t.dim),
                             ))),
                             Rect::new(x0, ly as u16, largura_conteudo, 1),
@@ -2296,7 +2527,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
             f,
             area,
             y_acoes as u16,
-            "importar",
+            lang.t(Txt::Importar),
             importar_ativo,
             importar_ativo && imp.campo == CampoImportacao::BotaoImportar,
             t,
@@ -2311,7 +2542,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
             f,
             area,
             (y_acoes + 1) as u16,
-            "cancelar",
+            lang.t(Txt::Cancelar),
             true,
             imp.campo == CampoImportacao::BotaoCancelar,
             t,
@@ -2330,6 +2561,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 /// `1`, `2` e `3` ficam desativados; as setas ▲/▼ percorrem as entradas e o
 /// `voltar` no fim.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
+    let lang = app.idioma_ui;
     let mut acoes = Vec::new();
     let topo = area.y + 3;
     let Some(sel) = app.seletor.as_ref() else {
@@ -2398,7 +2630,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
             inicio_lista,
             1,
             vec![metadado(
-                "[ vazio ] nenhum arquivo nesta pasta".to_string(),
+                format!("[ {} ] {}", lang.t(Txt::Vazio), lang.t(Txt::NenhumArquivo)),
                 t,
             )],
             t,
@@ -2410,7 +2642,15 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
         linhas do fim, abaixo do `voltar` e acima do respiro da marca
         (VG-FRM-06). */
         if y_recado >= inicio_lista {
-            recado(f, area, y_recado, "[ erro ]", erro, t.error, t);
+            recado(
+                f,
+                area,
+                y_recado,
+                &format!("[ {} ]", lang.t(Txt::Erro)),
+                erro,
+                t.error,
+                t,
+            );
         }
     }
     /* O voltar só existe com o foco na lista: sem ele, quem responde ao Esc
@@ -2419,7 +2659,14 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     if em_foco && y_voltar > topo {
         acoes.push((
             Acao::SairDaLista,
-            acao(f, area, y_voltar, "voltar", app.lista_no_voltar(), t),
+            acao(
+                f,
+                area,
+                y_voltar,
+                lang.t(Txt::Voltar),
+                app.lista_no_voltar(),
+                t,
+            ),
         ));
     }
     acoes
@@ -2428,7 +2675,8 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
 /* ---------------------------------------------------------------- assinar */
 
 fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
-    titulo(f, area, "Assinar", t);
+    let lang = app.idioma_ui;
+    titulo(f, area, lang.t(Txt::Assinar), t);
     let mut acoes = Vec::new();
     let topo = area.y + 3;
     /* A última linha de ação e as duas linhas reservadas do recado, logo
@@ -2462,8 +2710,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 f,
                 area,
                 y_recado,
-                "[ erro ]",
-                "gere ou importe a chave antes de abrir um PSBT",
+                &format!("[ {} ]", lang.t(Txt::Erro)),
+                lang.t(Txt::GereImporteChave),
                 t.error,
                 t,
             );
@@ -2476,14 +2724,18 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     if let Some(a) = &app.assinado {
         let mut linhas = Vec::new();
         if let Some(p) = &app.assinado_em {
-            linhas.push(linha_rotulo("arquivo", p.display().to_string(), t));
+            linhas.push(linha_rotulo(
+                lang.t(Txt::Arquivo),
+                p.display().to_string(),
+                t,
+            ));
         }
-        linhas.push(linha_rotulo("txid", a.txid.to_string(), t));
+        linhas.push(linha_rotulo(lang.t(Txt::Txid), a.txid.to_string(), t));
         escrever_tela(f, linhas, y_acoes.saturating_sub(topo));
         if y_acoes >= topo {
             acoes.push((
                 Acao::CancelarAnalise,
-                acao(f, area, y_acoes, "voltar", true, t),
+                acao(f, area, y_acoes, lang.t(Txt::Voltar), true, t),
             ));
         }
         if y_recado >= topo {
@@ -2491,8 +2743,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 f,
                 area,
                 y_recado,
-                "[ ok ]",
-                "PSBT assinado; arquivo gravado.",
+                &format!("[ {} ]", lang.t(Txt::Ok)),
+                lang.t(Txt::PsbtAssinado),
                 t.success,
                 t,
             );
@@ -2507,7 +2759,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             .as_ref()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|| "—".to_string());
-        linhas.push(linha_rotulo("arquivo", caminho, t));
+        linhas.push(linha_rotulo(lang.t(Txt::Arquivo), caminho, t));
         linhas.push(Line::from(""));
         let seqs = a
             .sequencias
@@ -2516,20 +2768,30 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             .collect::<Vec<_>>()
             .join(" ");
         let mut seq = vec![
-            Span::styled(format!("{:<10}", "sequência"), Style::new().fg(t.dim)),
+            Span::styled(
+                format!("{:<10}", lang.t(Txt::Sequencia)),
+                Style::new().fg(t.dim),
+            ),
             Span::styled(seqs, Style::new().fg(t.fg)),
         ];
         if a.rbf {
-            seq.push(Span::styled("  [ rbf ]", Style::new().fg(t.warning)));
+            seq.push(Span::styled(
+                format!("  [ {} ]", lang.t(Txt::Rbf)),
+                Style::new().fg(t.warning),
+            ));
         }
         linhas.push(Line::from(seq));
-        linhas.push(linha_rotulo("locktime", a.locktime.to_string(), t));
+        linhas.push(linha_rotulo(
+            lang.t(Txt::Locktime),
+            a.locktime.to_string(),
+            t,
+        ));
         linhas.push(Line::from(""));
         /* Entradas: de onde vem o dinheiro. O valor leva o `+` do que entra
         e o endereço vem na mesma linha, depois do separador. */
         for e in &a.entradas {
             let mut valor = vec![Span::styled(
-                format!("{:<10}", "entrada"),
+                format!("{:<10}", lang.t(Txt::Entrada)),
                 Style::new().fg(t.dim),
             )];
             valor.extend(valor_com_sinal(e.valor, true, t));
@@ -2541,8 +2803,8 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             /* Troco volta para a carteira: entra, como no resumo do Monitor. */
             let entra = s.destino == crate::psbt::Destino::Troco;
             let (rotulo, cor) = match s.destino {
-                crate::psbt::Destino::Troco => ("troco", t.support),
-                _ => ("saída", t.error),
+                crate::psbt::Destino::Troco => (lang.t(Txt::Troco), t.support),
+                _ => (lang.t(Txt::Saida), t.error),
             };
             let externo = s.destino == crate::psbt::Destino::Externo;
             let mut valor = vec![Span::styled(format!("{rotulo:<10}"), Style::new().fg(cor))];
@@ -2553,7 +2815,10 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 Style::new().fg(if externo { t.warning } else { t.fg }),
             ));
             if externo {
-                valor.push(Span::styled(" [ externo ]", Style::new().fg(t.warning)));
+                valor.push(Span::styled(
+                    format!(" [ {} ]", lang.t(Txt::Externo)),
+                    Style::new().fg(t.warning),
+                ));
             }
             linhas.push(Line::from(valor));
         }
@@ -2563,14 +2828,14 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             0.0
         };
         let mut taxa = vec![Span::styled(
-            format!("{:<10}", "taxa"),
+            format!("{:<10}", lang.t(Txt::Taxa)),
             Style::new().fg(t.dim),
         )];
         taxa.extend(valor_com_sinal(a.fee, false, t));
         taxa.push(Span::styled(format!(" · {pct:.2}%"), Style::new().fg(t.fg)));
-        if let Some(nota) = a.fee_nota {
+        if a.fee_nota.is_some() {
             taxa.push(Span::styled(
-                format!("  [ {nota} ]"),
+                format!("  [ {} ]", lang.t(Txt::Acima500)),
                 Style::new().fg(t.warning),
             ));
         }
@@ -2595,9 +2860,9 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                         area,
                         y_assinar,
                         if app.confirmar_assinatura {
-                            "confirmar"
+                            lang.t(Txt::Confirmar)
                         } else {
-                            "assinar"
+                            lang.t(Txt::Assinar)
                         },
                         app.revisao_em_foco(AcaoRevisao::Assinar),
                         t,
@@ -2611,7 +2876,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                         f,
                         area,
                         y_acoes,
-                        "cancelar",
+                        lang.t(Txt::Cancelar),
                         app.revisao_em_foco(AcaoRevisao::Cancelar),
                         t,
                     ),
@@ -2624,7 +2889,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     f,
                     area,
                     y_acoes,
-                    "cancelar",
+                    lang.t(Txt::Cancelar),
                     app.revisao_em_foco(AcaoRevisao::Cancelar),
                     t,
                 ),
@@ -2635,17 +2900,33 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         if y_recado >= topo {
             if let Some(aviso) = &app.aviso {
                 if app.confirmar_assinatura {
-                    recado(f, area, y_recado, "[ atenção ]", aviso, t.warning, t);
+                    recado(
+                        f,
+                        area,
+                        y_recado,
+                        &format!("[ {} ]", lang.t(Txt::Atencao)),
+                        aviso,
+                        t.warning,
+                        t,
+                    );
                 } else {
-                    recado(f, area, y_recado, "[ erro ]", aviso, t.error, t);
+                    recado(
+                        f,
+                        area,
+                        y_recado,
+                        &format!("[ {} ]", lang.t(Txt::Erro)),
+                        aviso,
+                        t.error,
+                        t,
+                    );
                 }
             } else if a.ja_assinado {
                 recado(
                     f,
                     area,
                     y_recado,
-                    "[ atenção ]",
-                    "este PSBT já tem assinatura; ele só pode ser exibido.",
+                    &format!("[ {} ]", lang.t(Txt::Atencao)),
+                    lang.t(Txt::PsbtJaTemAssinatura),
                     t.warning,
                     t,
                 );
@@ -2710,34 +2991,37 @@ mod testes {
         let mut app = App::novo();
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] gerar · [ 2 ] restaurar · [ 3 ] sobre · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] gerar · [ 2 ] restaurar"
         );
 
         app.abrir_sobre();
-        assert_eq!(legenda(&app, 80), "[ esc ] voltar");
+        assert_eq!(
+            legenda(&app, 80),
+            "[ + ] idioma · [ - ] tema · [ esc ] voltar"
+        );
 
         app.fechar_sobre();
         app.inicial = false;
         /* Sem conteúdo além da janela, o atalho de rolagem não aparece. */
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode"
         );
         /* Com conteúdo medido pelo último desenho, ele entra depois do
         primeiro item. */
         app.rolagem_max.set(3);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ pgup/pgdn ] rolar · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ pgup/pgdn ] rolar · [ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode"
         );
         /* Largura curta: o item que não cabe fica de fora inteiro. */
-        assert_eq!(legenda(&app, 20), "[ ▲ ▼ ] mover");
+        assert_eq!(legenda(&app, 20), "[ + ] idioma");
         app.rolagem_max.set(0);
 
         app.aba = Aba::Assinar;
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode"
         );
 
         /* Foco no sair: a janela central é a do sair, e a legenda diz como
@@ -2747,7 +3031,7 @@ mod testes {
         assert_eq!(app.aba, Aba::Qrcode);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ ◄ ► ] conta · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ ◄ ► ] conta · [ 1 ] chave · [ 2 ] qrcode"
         );
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Assinar);
@@ -2755,7 +3039,7 @@ mod testes {
         assert!(app.sair_em_foco());
         assert_eq!(
             legenda(&app, 80),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode"
         );
     }
 
@@ -2768,7 +3052,10 @@ mod testes {
         app.seletor = Some(Seletor::novo(PathBuf::from(".")));
         app.entrar_na_lista();
         assert_eq!(app.contexto(), Contexto::Lista);
-        assert_eq!(legenda(&app, 100), "[ ▲ ▼ ] mover · [ esc ] voltar");
+        assert_eq!(
+            legenda(&app, 100),
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ esc ] voltar"
+        );
     }
 
     #[test]
@@ -2781,7 +3068,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar"
         );
     }
 
@@ -2791,7 +3078,7 @@ mod testes {
         app.abrir_idioma();
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 0-9 ] escolher · [ esc ] voltar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 0-9 ] escolher · [ esc ] voltar"
         );
     }
 
@@ -2875,24 +3162,24 @@ mod testes {
         app.iniciar_coleta(Fonte::Moeda);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ esc ] cancelar"
         );
         app.registrar_lancamento(0);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] desfazer · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ 1 ] cara · [ 2 ] coroa · [ backspace ] desfazer"
         );
 
         app.cancelar_coleta();
         app.iniciar_coleta(Fonte::Dado);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ esc ] cancelar"
         );
         app.registrar_lancamento(0);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] desfazer · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ◄ ► ] mover · [ 1-6 ] registrar · [ backspace ] desfazer"
         );
     }
 

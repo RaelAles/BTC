@@ -10,6 +10,7 @@ use super::bip39;
 use super::endereco::{self, Rede, Tipo};
 use super::secp::curva::Ponto;
 use super::segredo::Zeravel;
+use crate::i18n::{Chave as Txt, IdiomaUi};
 
 /// Uma conta: caminho, tipo de endereço e versões de exibição.
 pub struct Conta {
@@ -145,16 +146,22 @@ pub fn impressao_digital(mestre: &Xpriv) -> String {
 /// Frase + passphrase viram a chave mestra e as quatro contas. A lista é
 /// deduzida da própria frase.
 pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
-    let idioma =
-        bip39::idioma_da_frase(frase).ok_or("frase não reconhecida em nenhuma lista do BIP39")?;
+    derivar_frase_em(frase, passphrase, IdiomaUi::Pt)
+}
+
+pub fn derivar_frase_em(
+    frase: &str,
+    passphrase: &str,
+    lang: IdiomaUi,
+) -> Result<(String, Vec<Derivada>), String> {
+    let idioma = bip39::idioma_da_frase(frase)
+        .ok_or_else(|| lang.t(Txt::FraseNaoReconhecida).to_string())?;
     if !bip39::validar(frase, idioma) {
-        return Err(format!(
-            "frase inválida: palavra fora da lista de {} ou checksum errado",
-            idioma.nome()
-        ));
+        return Err(lang.fmt(Txt::FraseInvalida, &[idioma.nome()]));
     }
     let seed = bip39::frase_para_seed(frase, passphrase);
-    let mestre = Xpriv::mestre(&seed[..], bip32::XPRV).ok_or("BIP32 recusou a seed")?;
+    let mestre = Xpriv::mestre(&seed[..], bip32::XPRV)
+        .ok_or_else(|| lang.t(Txt::Bip32RecusouSeed).to_string())?;
     let impressao = impressao_digital(&mestre);
     Ok((impressao, derivar(&mestre)))
 }
