@@ -182,8 +182,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     /* Lista de arquivos em foco (aba Assinar): ◄/► percorrem as pastas e
     arquivos (como ◄/► no QRCode giram as contas) e Enter entra na pasta ou
-    abre o arquivo; ▲/▼ continuam navegando o menu, como no QRCode, mesmo com
-    o foco na lista. Esc e Tab devolvem o foco ao menu, sem fechar a lista. Os
+    abre o arquivo; Esc e Tab devolvem o foco ao menu, sem fechar a lista. Os
     atalhos `1`, `2` e `3` ficam desativados: o foco entra na lista pelo `3`
     fora dela, pelo clique ou pelo Enter; para sair, Esc duas vezes ou o item
     `sair`. */
@@ -193,8 +192,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Enter => estado.escolher_no_seletor(),
             Tecla::Esquerda => estado.mover_seletor(-1),
             Tecla::Direita => estado.mover_seletor(1),
-            Tecla::Cima => estado.mover_foco_menu(-1),
-            Tecla::Baixo => estado.mover_foco_menu(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('t') => estado.claro = !estado.claro,
@@ -696,15 +693,6 @@ mod testes {
             app.seletor.as_ref().expect("seletor").erro.is_some(),
             "Enter no arquivo tenta abrir o PSBT"
         );
-
-        /* ▲/▼ continuam no menu mesmo com a lista em foco, como no QRCode. */
-        assert!(!tecla(&mut app, Tecla::Baixo));
-        assert!(app.sair_em_foco(), "▼ desce do Assinar para o sair");
-        assert!(!tecla(&mut app, Tecla::Cima));
-        assert_eq!(app.aba, Aba::Assinar);
-        assert!(app.foco_na_lista(), "▲ volta ao Assinar com a lista ativa");
-        assert!(!tecla(&mut app, Tecla::Cima));
-        assert_eq!(app.aba, Aba::Qrcode, "▲ sobe do Assinar para o QRCode");
     }
 
     #[test]
