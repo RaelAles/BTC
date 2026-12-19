@@ -44,6 +44,20 @@ escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
+O **idioma da interface** é escolhido à parte, no botão do canto esquerdo do
+rodapé (o código em vigor, como `PT`/`EN`) ou pelo atalho `+`. A tela de
+idiomas segue a skill ASCII UI: `automático` primeiro, os nove idiomas de
+tradução completa (`català`, `deutsch`, `english`, `español`, `français`,
+`galego`, `italiano`, `nederlands`, `português`) em ordem alfabética pelo nome
+exibido e `voltar` por último. O automático resolve por `LC_ALL`,
+`LC_MESSAGES` ou `LANG`, com português de reserva; a escolha manual vale só
+para a sessão e nada é gravado. O item em vigor fica em `--support` e sai do
+foco e do clique; com o automático em vigor, o idioma efetivo também fica
+marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
+mesmo ponto de leitura. A tela de idioma da lista BIP39, no fluxo do `Gerar`,
+continua separada desta: aquela escolhe as dez listas oficiais de palavras e
+não é lembrada.
+
 Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
 `Enter` ou clique; abaixo das três vem `VOLTAR`, que fecha a tela e devolve à
 lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
@@ -100,8 +114,11 @@ Na lista de arquivos da aba Assinar, `↑`/`↓` percorrem as pastas e os arquiv
 `Enter` entra na pasta ou abre o arquivo; `←`/`→` não têm efeito ali (só giram
 as contas na aba QRCode), e o `►` continua na aba Assinar do menu.
 
-Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
-janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
+Dentro das telas: `-` troca o tema e `+` abre a tela de idiomas da interface
+(os dois não agem nas telas de importação e de passphrase, onde os sinais são
+texto do campo); quando o conteúdo passa da altura da janela,
+`PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo. A legenda do rodapé mostra
+`[ + ] idioma` e `[ - ] tema` nas telas em que valem.
 
 A aba **QRCode** mostra as chaves públicas estendidas (`xpub`) das quatro
 contas, uma por vez, cada uma num QR de 41×41 módulos (versão 6, nível L,
@@ -132,7 +149,8 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema, só com os 8 hex, e some quando não há chave na sessão.
+botão de tema e à direita da legenda, só com os 8 hex, e some quando não há
+chave na sessão; o botão de idioma fica no canto esquerdo, antes da legenda.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
@@ -265,13 +283,14 @@ Transportado do CSS para o terminal:
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
-| `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
+| `#screen-language` / `.lang-list` / `.lang-item` | duas telas em `src/ui.rs`: a da lista BIP39 (dez itens em `--accent`, foco em `--support`, menu sem marca) e a de idiomas da interface (`automático` + nove idiomas em ordem alfabética + `voltar`; escolha e resultado em `--support`, fora do foco e do clique, `►` no foco disponível, menu sem marca) |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
 | `.review-readout` / `.data-table` | revisão do PSBT: arquivo, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas (o txid só aparece depois de assinar) |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `t` ou clique; o fingerprint da chave fica à esquerda dele |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; o fingerprint da chave fica à esquerda dele |
+| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto esquerdo do rodapé, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
 a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
@@ -288,10 +307,13 @@ Sete adaptações, e o motivo:
 3. **escuro é o padrão** (VG-FND-04). O tema do sistema é lido de `COLORFGBG`
    quando existe; `NO_COLOR` desliga a cor e mantém a moldura. O claro só entra
    por escolha da sessão, como no sistema.
-4. **tela de idioma sem memória** — o sistema lembra o idioma só na sessão e
-   marca o item em vigor; aqui nada é lembrado, porque o idioma muda a frase de
-   24 palavras e a derivação. O `►` que no menu marca o item em vigor vira o
-   foco do teclado na lista, e a escolha termina quando a tela fecha.
+4. **duas telas de idioma sem memória** — a escolha da lista BIP39 continua
+   sem memória (muda a frase de 24 palavras e a derivação; o `►` do menu vira
+   foco do teclado e a escolha termina quando a tela fecha). A tela de idiomas
+   da interface segue a skill: `automático` primeiro (resolvido por
+   `LC_ALL`/`LC_MESSAGES`/`LANG`), os nove idiomas em ordem alfabética e
+   `voltar` no fim; a escolha e o resultado ficam em `--support` e fora do foco
+   e do clique, a escolha manual vale só para a sessão e nada é gravado.
 5. **seletor de arquivo em tela** — o Monitor usa o seletor do sistema; no
    terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
    `..`, pastas antes dos arquivos e o mesmo `►` de foco, mantendo o `►` na

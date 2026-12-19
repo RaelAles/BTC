@@ -8,6 +8,7 @@
 //! A chave privada só é aberta no momento de assinar; a análise usa as contas
 //! públicas (`crate::nucleo::contas`) para achar a origem de cada entrada.
 
+use crate::i18n::{Chave as Txt, IdiomaUi};
 use crate::nucleo::bip32::{self, Xpriv, Xpub};
 use crate::nucleo::bip39;
 use crate::nucleo::endereco::{self, Rede};
@@ -93,7 +94,7 @@ pub struct Analise {
     /// O vsize é estimado (PSBT sem finalização) ou o real da final.
     pub vsize_estimado: bool,
     pub feerate: f64,
-    pub fee_nota: Option<&'static str>,
+    pub fee_nota: Option<String>,
     pub txid: String,
     pub txid_estimado: bool,
     pub ja_assinado: bool,
@@ -112,14 +113,14 @@ pub struct Assinado {
 
 /* ------------------------------------------------------------- carteira */
 
-fn fp_de_hex(texto: &str) -> Result<[u8; 4], String> {
+fn fp_de_hex(texto: &str, lang: IdiomaUi) -> Result<[u8; 4], String> {
     if texto.len() != 8 {
-        return Err("impressão digital inválida".into());
+        return Err(lang.t(Txt::ImpressaoInvalida).into());
     }
     let mut saida = [0u8; 4];
     for i in 0..4 {
         saida[i] = u8::from_str_radix(&texto[i * 2..i * 2 + 2], 16)
-            .map_err(|_| "impressão digital inválida".to_string())?;
+            .map_err(|_| lang.t(Txt::ImpressaoInvalida).to_string())?;
     }
     Ok(saida)
 }
@@ -128,16 +129,16 @@ fn fp_da_xpub(xpub: &Xpub) -> [u8; 4] {
     xpub.impressao()
 }
 
-fn indices_do_texto(path: &str) -> Result<Vec<u32>, String> {
+fn indices_do_texto(path: &str, lang: IdiomaUi) -> Result<Vec<u32>, String> {
     let mut saida = Vec::new();
     let mut partes = path.trim().split('/');
     if partes.next().map(str::trim) != Some("m") {
-        return Err("caminho de conta malformado".into());
+        return Err(lang.t(Txt::CaminhoContaMalformado).into());
     }
     for parte in partes {
         let parte = parte.trim();
         if parte.is_empty() {
-            return Err("caminho de conta malformado".into());
+            return Err(lang.t(Txt::CaminhoContaMalformado).into());
         }
         let (numero, endurecido) = match parte.strip_suffix('\'') {
             Some(n) => (n, true),
@@ -145,9 +146,9 @@ fn indices_do_texto(path: &str) -> Result<Vec<u32>, String> {
         };
         let valor: u32 = numero
             .parse()
-            .map_err(|_| "caminho de conta malformado".to_string())?;
+            .map_err(|_| lang.t(Txt::CaminhoContaMalformado).to_string())?;
         if valor >= ENDURECIDO {
-            return Err("caminho de conta malformado".into());
+            return Err(lang.t(Txt::CaminhoContaMalformado).into());
         }
         saida.push(valor | if endurecido { ENDURECIDO } else { 0 });
     }
@@ -161,22 +162,34 @@ impl Carteira {
         fingerprint: &str,
         derivadas: &[crate::nucleo::contas::Derivada],
     ) -> Result<Carteira, String> {
-        let mestre = fp_de_hex(fingerprint)?;
+        Self::nova_em(frase, passphrase, fingerprint, derivadas, IdiomaUi::Pt)
+    }
+
+    pub fn nova_em(
+        frase: &str,
+        passphrase: &str,
+        fingerprint: &str,
+        derivadas: &[crate::nucleo::contas::Derivada],
+        lang: IdiomaUi,
+    ) -> Result<Carteira, String> {
+        let mestre = fp_de_hex(fingerprint, lang)?;
         let mut contas = Vec::with_capacity(derivadas.len());
         for derivada in derivadas {
             let xpub = match bip32::decodificar(&derivada.xpub) {
                 Some(bip32::ChaveEstendida::Publica(xpub)) => xpub,
-                _ => return Err(format!("xpub inválida na conta {}", derivada.id)),
+                _ => {
+                    return Err(lang.fmt(Txt::XpubInvalidaConta, &[derivada.id]));
+                }
             };
             let tabela = crate::nucleo::contas::CONTAS
                 .iter()
                 .find(|c| c.id == derivada.id);
             let Some(tabela) = tabela else {
-                return Err(format!("conta desconhecida: {}", derivada.id));
+                return Err(lang.fmt(Txt::ContaDesconhecida, &[derivada.id]));
             };
             contas.push(ContaPublica {
                 path: derivada.path.to_string(),
-                caminho: indices_do_texto(derivada.path)?,
+                caminho: indices_do_texto(derivada.path, lang)?,
                 tipo: tabela.tipo,
                 fingerprint: fp_da_xpub(&xpub),
                 xpub,
@@ -190,9 +203,10 @@ impl Carteira {
         })
     }
 
-    fn privada(&self) -> Result<Xpriv, String> {
+    fn privada(&self, lang: IdiomaUi) -> Result<Xpriv, String> {
         let seed = bip39::frase_para_seed(&self.frase, &self.passphrase);
-        Xpriv::mestre(&seed[..], bip32::XPRV).ok_or_else(|| "BIP32 recusou a seed".to_string())
+        Xpriv::mestre(&seed[..], bip32::XPRV)
+            .ok_or_else(|| lang.t(Txt::Bip32RecusouSeed).to_string())
     }
 }
 
@@ -308,20 +322,14 @@ fn classe_do_script(script: &[u8]) -> Classe {
     Classe::Outro
 }
 
-fn tipo_da_entrada(script: &[u8]) -> Result<Tipo, String> {
+fn tipo_da_entrada(script: &[u8], lang: IdiomaUi) -> Result<Tipo, String> {
     match classe_do_script(script) {
         Classe::P2pkh => Ok(Tipo::P2pkh),
         Classe::P2sh => Ok(Tipo::P2shP2wpkh),
         Classe::P2wpkh => Ok(Tipo::P2wpkh),
         Classe::P2tr => Ok(Tipo::P2tr),
-        Classe::P2wsh => Err(
-            "uma entrada: P2WSH não suportado; o assinador assina p2pkh, p2sh-p2wpkh, p2wpkh e p2tr key path."
-                .into(),
-        ),
-        Classe::Witness | Classe::Outro => Err(
-            "uma entrada: script não suportado; use p2pkh, p2sh-p2wpkh, p2wpkh ou p2tr key path."
-                .into(),
-        ),
+        Classe::P2wsh => Err(lang.t(Txt::EntradaP2wshNaoSuportada).into()),
+        Classe::Witness | Classe::Outro => Err(lang.t(Txt::EntradaScriptNaoSuportado).into()),
     }
 }
 
@@ -431,6 +439,7 @@ fn procura(
     origens: Vec<Origem>,
     tipo: Tipo,
     script: &[u8],
+    lang: IdiomaUi,
 ) -> Result<Option<ChaveDerivada>, String> {
     let alvo = Alvo { tipo, script };
     for origem in origens {
@@ -440,7 +449,7 @@ fn procura(
                 continue;
             }
         }
-        if let Some(k) = candidato(carteira, mestre, &origem, &alvo)? {
+        if let Some(k) = candidato(carteira, mestre, &origem, &alvo, lang)? {
             return Ok(Some(k));
         }
     }
@@ -452,6 +461,7 @@ fn candidato(
     mestre: &mut Option<Xpriv>,
     origem: &Origem,
     alvo: &Alvo<'_>,
+    lang: IdiomaUi,
 ) -> Result<Option<ChaveDerivada>, String> {
     let indices = &origem.caminho;
     let bem_formado = indices.len() >= 5
@@ -497,11 +507,11 @@ fn candidato(
                 }
             }
             if indices.len() != 5 {
-                if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo)? {
+                if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
                     return Ok(Some(k));
                 }
             }
-        } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo)? {
+        } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
             return Ok(Some(k));
         }
         return Ok(None);
@@ -513,7 +523,7 @@ fn candidato(
                 if let Some(k) = tentar_conta(conta, chain, index, origem, alvo) {
                     return Ok(Some(k));
                 }
-            } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo)? {
+            } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
                 return Ok(Some(k));
             }
         }
@@ -558,16 +568,17 @@ fn tentar_caminho(
     mestre: &mut Option<Xpriv>,
     origem: &Origem,
     alvo: &Alvo<'_>,
+    lang: IdiomaUi,
 ) -> Result<Option<ChaveDerivada>, String> {
     if mestre.is_none() {
-        *mestre = Some(carteira.privada()?);
+        *mestre = Some(carteira.privada(lang)?);
     }
     let raiz = mestre.as_ref().expect("mestre preenchido acima");
     let mut no = raiz.clone();
     for indice in &origem.caminho {
         no = no
             .derivar(*indice)
-            .ok_or_else(|| "caminho de derivação inválido".to_string())?;
+            .ok_or_else(|| lang.t(Txt::CaminhoDerivacaoInvalido).to_string())?;
     }
     let chave = Ponto::multiplicar_gerador(&no.chave);
     if !bate(&chave, origem, alvo.tipo) {
@@ -628,47 +639,49 @@ fn bate(chave: &Ponto, origem: &Origem, tipo: Tipo) -> bool {
 
 /* --------------------------------------------------------------- análise */
 
-fn prevout(psbt: &Psbt, i: usize) -> Result<(TxOut, bool), String> {
+fn prevout(psbt: &Psbt, i: usize, lang: IdiomaUi) -> Result<(TxOut, bool), String> {
     let mapa = &psbt.entradas[i];
     if let Some(valor) = mapa.simples(0x00) {
-        let (tx, fim) = Transacao::ler(valor).ok_or("non_witness_utxo inválido")?;
+        let (tx, fim) = Transacao::ler(valor).ok_or(lang.t(Txt::NonWitnessInvalido))?;
         if fim != valor.len() {
-            return Err("non_witness_utxo com bytes extras".into());
+            return Err(lang.t(Txt::NonWitnessBytesExtras).into());
         }
         let outpoint = &psbt.tx.entradas[i].anterior;
         if tx.txid() != outpoint.txid {
-            return Err(
-                "uma entrada: non_witness_utxo não corresponde ao txid; PSBT inconsistente.".into(),
-            );
+            return Err(lang.t(Txt::NonWitnessTxidInconsistente).into());
         }
         let saida = tx
             .saidas
             .get(outpoint.vout as usize)
-            .ok_or("uma entrada: o non_witness_utxo não tem a saída apontada pelo outpoint.")?;
+            .ok_or(lang.t(Txt::NonWitnessSemSaida))?;
         return Ok((saida.clone(), true));
     }
     if let Some(valor) = mapa.simples(0x01) {
         let mut pos = 0usize;
-        let saida = TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido")?;
+        let saida = TxOut::ler(valor, &mut pos).ok_or(lang.t(Txt::WitnessInvalido))?;
         if pos != valor.len() {
-            return Err("witness_utxo com bytes extras".into());
+            return Err(lang.t(Txt::WitnessBytesExtras).into());
         }
         return Ok((saida, false));
     }
-    Err("uma entrada: sem UTXO (non_witness_utxo ou witness_utxo).".into())
+    Err(lang.t(Txt::EntradaSemUtxo).into())
 }
 
 pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
+    analisar_em(bytes, carteira, IdiomaUi::Pt)
+}
+
+pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<Analise, String> {
     let psbt = nucleo_psbt::ler(bytes)?;
 
     if psbt.tx.entradas.is_empty() {
-        return Err("PSBT sem entradas; não há o que assinar.".into());
+        return Err(lang.t(Txt::PsbtSemEntradas).into());
     }
     if psbt.tx.saidas.is_empty() {
-        return Err("PSBT sem saídas; não há para onde enviar.".into());
+        return Err(lang.t(Txt::PsbtSemSaidas).into());
     }
     if !outpoints_unicos(&psbt.tx) {
-        return Err("uma entrada: outpoint repetido; PSBT inconsistente.".into());
+        return Err(lang.t(Txt::OutpointRepetido).into());
     }
 
     let mut mestre: Option<Xpriv> = None;
@@ -678,40 +691,31 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
     let mut total_in = 0u64;
     for i in 0..psbt.entradas.len() {
         let mapa = &psbt.entradas[i];
-        let (prev, tem_nwu) = prevout(&psbt, i)?;
-        let tipo = tipo_da_entrada(&prev.script)?;
+        let (prev, tem_nwu) = prevout(&psbt, i, lang)?;
+        let tipo = tipo_da_entrada(&prev.script, lang)?;
 
         // Com os dois UTXOs presentes, eles têm de descrever o mesmo gasto.
         if tem_nwu {
             if let Some(valor) = mapa.simples(0x01) {
                 let mut pos = 0usize;
-                let declarado = TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido")?;
+                let declarado = TxOut::ler(valor, &mut pos).ok_or(lang.t(Txt::WitnessInvalido))?;
                 if declarado != prev {
-                    return Err(
-                        "uma entrada: witness_utxo e non_witness_utxo descrevem utxos diferentes."
-                            .into(),
-                    );
+                    return Err(lang.t(Txt::UtxosDiferentes).into());
                 }
             }
         }
 
         if mapa.simples(0x05).is_some() {
-            return Err("uma entrada: witness_script (P2WSH/multisig) não suportado.".into());
+            return Err(lang.t(Txt::WitnessScriptNaoSuportado).into());
         }
         if mapa.do_tipo(0x14).iter().any(|c| c.chave.len() > 1)
             || mapa.do_tipo(0x15).iter().any(|c| c.chave.len() > 1)
             || mapa.simples(0x18).is_some()
         {
-            return Err(
-                "uma entrada: Taproot com script path não suportado; o assinador só assina key path."
-                    .into(),
-            );
+            return Err(lang.t(Txt::TaprootScriptPathNaoSuportado).into());
         }
         if mapa.simples(0x11).is_some() || mapa.simples(0x12).is_some() {
-            return Err(
-                "uma entrada: time lock exigido pelo PSBT não suportado; o assinador não confere travas de tempo."
-                    .into(),
-            );
+            return Err(lang.t(Txt::TimeLockNaoSuportado).into());
         }
 
         let origens = if tipo == Tipo::P2tr {
@@ -719,22 +723,16 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         } else {
             origens_bip32(mapa, 0x06)
         };
-        let chave = procura(carteira, &mut mestre, origens, tipo, &prev.script)?;
+        let chave = procura(carteira, &mut mestre, origens, tipo, &prev.script, lang)?;
 
         if chave.is_none() && !ja_assinado {
-            return Err(
-                "uma entrada: sem origem BIP32 de uma chave do assinador; inclua o caminho de derivação no PSBT."
-                    .into(),
-            );
+            return Err(lang.t(Txt::EntradaSemOrigemBip32).into());
         }
         if let Some(k) = &chave {
-            let ponto = Ponto::de_sec1(&k.pubkey).ok_or("chave pública inválida")?;
-            let esperado = script_de_pub(&ponto, tipo).ok_or("script da chave inválido")?;
+            let ponto = Ponto::de_sec1(&k.pubkey).ok_or(lang.t(Txt::ChavePublicaInvalida))?;
+            let esperado = script_de_pub(&ponto, tipo).ok_or(lang.t(Txt::ScriptDaChaveInvalido))?;
             if esperado != prev.script {
-                return Err(
-                    "uma entrada: a origem BIP32 deriva uma chave que não corresponde ao script; PSBT inconsistente."
-                        .into(),
-                );
+                return Err(lang.t(Txt::OrigemBip32Inconsistente).into());
             }
         }
 
@@ -742,7 +740,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
             let hash = match mapa.simples(0x03) {
                 Some(v) => u32::from_le_bytes(
                     v.try_into()
-                        .map_err(|_| "sighash_type com tamanho errado")?,
+                        .map_err(|_| lang.t(Txt::SighashTamanhoErrado).to_string())?,
                 ),
                 None => {
                     if tipo == Tipo::P2tr {
@@ -753,20 +751,16 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
                 }
             };
             if tipo == Tipo::P2tr && hash != 0x00 {
-                return Err(format!(
-                    "uma entrada: SIGHASH {hash} no Taproot; o assinador só assina SIGHASH_DEFAULT (0x00)."
-                ));
+                return Err(lang.fmt(Txt::SighashTaproot, &[&hash.to_string()]));
             }
             if tipo != Tipo::P2tr && hash != 0x01 {
-                return Err(format!(
-                    "uma entrada: SIGHASH {hash}; o assinador só assina SIGHASH_ALL (0x01) fora do Taproot."
-                ));
+                return Err(lang.fmt(Txt::SighashForaTaproot, &[&hash.to_string()]));
             }
         }
 
         total_in = total_in
             .checked_add(prev.valor)
-            .ok_or("entradas somam mais que o limite representável")?;
+            .ok_or(lang.t(Txt::EntradasSomaLimite))?;
         entradas.push(Entrada {
             index: i,
             valor: prev.valor,
@@ -780,10 +774,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         /* O assinador confere o non_witness_utxo depois das validações da entrada;
         a checagem fica aqui para manter a mesma ordem de recusa. */
         if !tem_nwu {
-            return Err(
-                "uma entrada: sem non_witness_utxo; sem a transação anterior o valor não pode ser conferido."
-                    .into(),
-            );
+            return Err(lang.t(Txt::EntradaSemNonWitness).into());
         }
     }
 
@@ -804,7 +795,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
                 } else {
                     origens_bip32(mapa, 0x02)
                 };
-                let chave = procura(carteira, &mut mestre, origens, tipo, &out.script)?;
+                let chave = procura(carteira, &mut mestre, origens, tipo, &out.script, lang)?;
                 match chave {
                     Some(k) => {
                         let d = if k.chain == 1 {
@@ -825,7 +816,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
 
         total_out = total_out
             .checked_add(out.valor)
-            .ok_or("saídas somam mais que o limite representável")?;
+            .ok_or(lang.t(Txt::SaidasSomaLimite))?;
         saidas.push(Saida {
             index: j,
             valor: out.valor,
@@ -839,10 +830,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
     }
 
     if saidas.iter().any(|s| s.destino == Destino::Outro) {
-        return Err(
-            "uma saída: script não padronizado; o assinador só assina PSBT com saídas padronizadas."
-                .into(),
-        );
+        return Err(lang.t(Txt::SaidaNaoPadronizada).into());
     }
     let externas: Vec<&Saida> = saidas
         .iter()
@@ -850,24 +838,16 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         .collect();
     if externas.len() > 1 {
         if externas.iter().any(|s| !s.origem_declarada) {
-            return Err(
-                "uma saída: há saída própria sem origem BIP32; o troco não pode ser identificado; confira no coordenador."
-                    .into(),
-            );
+            return Err(lang.t(Txt::SaidaSemOrigemBip32).into());
         }
-        return Err(
-            "uma saída: mais de um destino externo; o assinador só assina um pagamento externo por PSBT."
-                .into(),
-        );
+        return Err(lang.t(Txt::MaisDeUmDestinoExterno).into());
     }
     if total_in < total_out {
-        return Err(
-            "saídas somam mais que as entradas; a taxa seria negativa. PSBT inconsistente.".into(),
-        );
+        return Err(lang.t(Txt::SaidasMaioresEntradas).into());
     }
     let fee = total_in - total_out;
     if fee == 0 {
-        return Err("PSBT com taxa zero: a rede pode recusar a transação.".into());
+        return Err(lang.t(Txt::TaxaZero).into());
     }
     let vsize_estimado = estimar_vsize(&entradas, &saidas);
 
@@ -903,7 +883,7 @@ pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
         0.0
     };
     let fee_nota = if feerate > 500.0 {
-        Some("acima de 500 sat/vB")
+        Some(lang.t(Txt::Acima500).to_string())
     } else {
         None
     };
@@ -936,32 +916,38 @@ pub fn assinar(
     carteira: &Carteira,
     aux: &mut dyn FnMut() -> [u8; 32],
 ) -> Result<Assinado, String> {
-    let analise = analisar(bytes, carteira)?;
+    assinar_em(bytes, carteira, aux, IdiomaUi::Pt)
+}
+
+pub fn assinar_em(
+    bytes: &[u8],
+    carteira: &Carteira,
+    aux: &mut dyn FnMut() -> [u8; 32],
+    lang: IdiomaUi,
+) -> Result<Assinado, String> {
+    let analise = analisar_em(bytes, carteira, lang)?;
     if analise.ja_assinado {
-        return Err(
-            "este PSBT já tem assinatura (parcial ou final); o assinador só assina PSBT sem assinatura."
-                .into(),
-        );
+        return Err(lang.t(Txt::PsbtJaAssinado).into());
     }
     let mut psbt = analise.psbt.clone();
-    let mestre = carteira.privada()?;
+    let mestre = carteira.privada(lang)?;
 
     let mut chaves = Vec::with_capacity(analise.entradas.len());
     for entrada in &analise.entradas {
         let chave = entrada
             .chave
             .as_ref()
-            .ok_or("uma entrada: sem chave do assinador para assinar")?;
+            .ok_or(lang.t(Txt::EntradaSemChaveAssinador))?;
         let mut no = mestre.clone();
         for indice in &chave.caminho {
             no = no
                 .derivar(*indice)
-                .ok_or("caminho de derivação inválido ao assinar")?;
+                .ok_or(lang.t(Txt::CaminhoDerivacaoInvalidoAssinar))?;
         }
         let ponto = Ponto::multiplicar_gerador(&no.chave);
-        let esperado = script_de_pub(&ponto, chave.tipo).ok_or("chave inválida")?;
+        let esperado = script_de_pub(&ponto, chave.tipo).ok_or(lang.t(Txt::ChaveInvalida))?;
         if esperado != entrada.script {
-            return Err("uma entrada: a chave derivada não corresponde ao script.".into());
+            return Err(lang.t(Txt::ChaveDerivadaNaoCorresponde).into());
         }
         chaves.push(ChaveDeEntrada {
             indice: entrada.index,
@@ -969,7 +955,7 @@ pub fn assinar(
             segredo: no.chave,
             caminho: chave.caminho.clone(),
             impressao: carteira.mestre,
-            publica: ponto.comprimido().ok_or("chave inválida")?,
+            publica: ponto.comprimido().ok_or(lang.t(Txt::ChaveInvalida))?,
         });
     }
 
@@ -985,7 +971,7 @@ pub fn assinar(
         .iter()
         .any(|e| matches!(e.tipo, Tipo::P2pkh | Tipo::P2shP2wpkh));
     if !script_sig_muda_txid && final_tx.txid_hex() != analise.txid {
-        return Err("o txid final difere do não assinado; montagem inconsistente.".into());
+        return Err(lang.t(Txt::TxidFinalDiferente).into());
     }
     // Confere a PSBT final montada (assinatura, scriptSig/testemunha e o
     // vínculo com o prevout) antes de entregar o resultado a quem grava.
@@ -996,10 +982,7 @@ pub fn assinar(
             nucleo_psbt::verificar_final_ecdsa(&psbt, entrada.index, entrada.tipo)
         };
         if !ok {
-            return Err(format!(
-                "entrada {}: a assinatura final não verifica; nada foi gravado.",
-                entrada.index
-            ));
+            return Err(lang.fmt(Txt::AssinaturaNaoVerifica, &[&entrada.index.to_string()]));
         }
     }
     let fee = nucleo_psbt::taxa(&psbt)?;
@@ -1020,25 +1003,26 @@ pub fn aux_do_sistema() -> [u8; 32] {
 /// Aceita o arquivo PSBT em base64, hexadecimal ou no formato binário do
 /// BIP174 (`psbt\xff…`).
 pub fn decodificar_arquivo(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    decodificar_arquivo_em(bytes, IdiomaUi::Pt)
+}
+
+pub fn decodificar_arquivo_em(bytes: &[u8], lang: IdiomaUi) -> Result<Vec<u8>, String> {
     // O `.psbt` canônico do BIP174 é binário; o seletor de arquivo entrega os
     // bytes crus, então este atalho evita recusar o formato que a rede usa.
     if bytes.starts_with(b"psbt\xff") {
         return Ok(bytes.to_vec());
     }
-    let texto = std::str::from_utf8(bytes)
-        .map_err(|_| "o arquivo PSBT não é texto (base64 ou hex) nem binário psbt".to_string())?;
+    let texto = std::str::from_utf8(bytes).map_err(|_| lang.t(Txt::ArquivoNaoPsbt).to_string())?;
     let compacto: String = texto.chars().filter(|c| !c.is_whitespace()).collect();
     if compacto.is_empty() {
-        return Err("o arquivo PSBT está vazio.".into());
+        return Err(lang.t(Txt::ArquivoPsbtVazio).into());
     }
     if compacto.len().is_multiple_of(2) && compacto.bytes().all(|b| b.is_ascii_hexdigit()) {
-        crate::nucleo::base64::decodificar_hex(&compacto).ok_or_else(|| {
-            "não foi possível decodificar o arquivo como PSBT (hex inválido).".to_string()
-        })
+        crate::nucleo::base64::decodificar_hex(&compacto)
+            .ok_or_else(|| lang.t(Txt::PsbtHexInvalido).to_string())
     } else {
-        crate::nucleo::base64::decodificar_base64(&compacto).ok_or_else(|| {
-            "não foi possível decodificar o arquivo como PSBT (base64 inválido).".to_string()
-        })
+        crate::nucleo::base64::decodificar_base64(&compacto)
+            .ok_or_else(|| lang.t(Txt::PsbtBase64Invalido).to_string())
     }
 }
 
@@ -1107,9 +1091,12 @@ mod testes {
 
     #[test]
     fn fingerprint_de_hex() {
-        assert_eq!(fp_de_hex("73c5da0a").unwrap(), [0x73, 0xc5, 0xda, 0x0a]);
-        assert!(fp_de_hex("73c5").is_err());
-        assert!(fp_de_hex("zzzzzzzz").is_err());
+        assert_eq!(
+            fp_de_hex("73c5da0a", IdiomaUi::Pt).unwrap(),
+            [0x73, 0xc5, 0xda, 0x0a]
+        );
+        assert!(fp_de_hex("73c5", IdiomaUi::Pt).is_err());
+        assert!(fp_de_hex("zzzzzzzz", IdiomaUi::Pt).is_err());
     }
 
     #[test]

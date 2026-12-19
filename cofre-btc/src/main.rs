@@ -6,7 +6,8 @@
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
 //! chave e o PSBT são conferidos pelos testes em `cargo test --locked`.
 
-use cofre_btc::app::{Aba, App, Coleta, Contexto, Fonte};
+use cofre_btc::app::{Aba, App, Coleta, Contexto, Fonte, ITENS_IDIOMA_UI};
+use cofre_btc::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use cofre_btc::nucleo::bip39;
 use cofre_btc::nucleo::entropia;
 use cofre_btc::nucleo::segredo::Segredo;
@@ -19,10 +20,12 @@ fn main() {
     /* O binário é só TUI e não aceita subcomando nem argumento. Antes da
     remoção do CLI, um argumento desconhecido era erro; agora é recusado aqui,
     com código 2, em vez de abrir a TUI em silêncio. */
+    let idioma = IdiomaUi::do_ambiente();
     if let Some(arg) = std::env::args_os().nth(1) {
         eprintln!(
-            "erro: este assinador não aceita argumentos: {}",
-            arg.to_string_lossy()
+            "{}: {}",
+            idioma.t(Txt::Erro),
+            idioma.fmt(Txt::CliArgumento, &[&arg.to_string_lossy()])
         );
         std::process::exit(2);
     }
@@ -32,13 +35,14 @@ fn main() {
 /* ------------------------------------------------------------------- menu */
 
 fn menu() -> i32 {
+    let idioma = IdiomaUi::do_ambiente();
     /* Desliga core dump e ptrace antes de qualquer segredo existir. Em Tails
     o processo roda sem swap; o resto da memória é responsabilidade do SO. */
     cofre_btc::nucleo::endurecimento::endurecer_processo();
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
     recado e o código de erro. */
     let Some(mut sessao) = term::Sessao::entrar() else {
-        eprintln!("erro: este assinador precisa de um terminal interativo (TUI)");
+        eprintln!("{}: {}", idioma.t(Txt::Erro), idioma.t(Txt::CliTerminal));
         return 2;
     };
     let resultado = laco(&mut sessao);
@@ -46,7 +50,7 @@ fn menu() -> i32 {
     match resultado {
         Ok(()) => 0,
         Err(e) => {
-            eprintln!("erro: {e}");
+            eprintln!("{}: {e}", idioma.t(Txt::Erro));
             1
         }
     }
@@ -141,6 +145,33 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
+    /* Tela de idiomas da interface: é modal sobre qualquer tela, então vem
+    antes de tudo. Setas alternam só os disponíveis (os marcados saem do
+    foco), Enter escolhe, Esc/voltar fecham devolvendo a origem ao mesmo ponto
+    de leitura. O `-` continua trocando o tema. */
+    if estado.idioma_ui_pendente {
+        match codigo {
+            Tecla::Esc => estado.fechar_idioma_ui(),
+            Tecla::Caractere('c') if mods.ctrl => return true,
+            Tecla::Cima | Tecla::BackTab => estado.mover_foco_idioma_ui(-1),
+            Tecla::Baixo | Tecla::Tab => estado.mover_foco_idioma_ui(1),
+            Tecla::PageUp => estado.rolar_pagina(-1),
+            Tecla::PageDown => estado.rolar_pagina(1),
+            Tecla::Caractere('-') if !mods.ctrl && !mods.alt => estado.claro = !estado.claro,
+            Tecla::Enter => {
+                if estado.foco_idioma_ui + 1 == ITENS_IDIOMA_UI {
+                    estado.fechar_idioma_ui();
+                } else if estado.foco_idioma_ui == 0 {
+                    estado.escolher_idioma_ui_auto();
+                } else if let Some(idioma) = IDIOMAS_UI.get(estado.foco_idioma_ui - 1) {
+                    estado.escolher_idioma_ui(*idioma);
+                }
+            }
+            _ => {}
+        }
+        return false;
+    }
+
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
     avança (confirma na passphrase e no botão `importar`), Esc volta. Não há
     atalho de letra ou dígito para confirmar a importação. */
@@ -180,6 +211,23 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
+    /* Atalhos globais do rodapé: `+` abre a tela de idiomas da interface e
+    `-` troca o tema. Ficam fora da importação e da passphrase, onde os dois
+    sinais são texto do campo. */
+    if !mods.ctrl && !mods.alt {
+        match codigo {
+            Tecla::Caractere('+') => {
+                estado.abrir_idioma_ui();
+                return false;
+            }
+            Tecla::Caractere('-') => {
+                estado.claro = !estado.claro;
+                return false;
+            }
+            _ => {}
+        }
+    }
+
     /* Lista de arquivos em foco (aba Assinar): ▲/▼ percorrem as pastas e
     arquivos e Enter entra na pasta ou abre o arquivo; Esc e Tab devolvem o
     foco ao menu, sem fechar a lista. As setas ◄/► não agem aqui e os
@@ -194,7 +242,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Baixo => estado.mover_seletor(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('t') => estado.claro = !estado.claro,
             Tecla::Caractere('c') if mods.ctrl => return true,
             _ => {}
         }
@@ -313,7 +360,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
-            Tecla::Caractere('t') => estado.claro = !estado.claro,
             _ => {}
         }
         return false;
@@ -345,7 +391,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 estado.foco_inicial = 2;
                 executar(estado, Acao::Sobre);
             }
-            Tecla::Caractere('t') => estado.claro = !estado.claro,
             Tecla::Enter => {
                 let acao = match estado.foco_inicial {
                     0 => Acao::IniciarGerar,
@@ -435,7 +480,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         }
         Tecla::PageDown => estado.rolar_pagina(1),
         Tecla::PageUp => estado.rolar_pagina(-1),
-        Tecla::Caractere('t') => estado.claro = !estado.claro,
         _ => {}
     }
     false
@@ -487,6 +531,10 @@ fn executar(estado: &mut App, acao: Acao) {
             }
         }
         Acao::Tema => estado.claro = !estado.claro,
+        Acao::AbrirIdiomaUi => estado.abrir_idioma_ui(),
+        Acao::EscolherIdiomaUiAuto => estado.escolher_idioma_ui_auto(),
+        Acao::EscolherIdiomaUi(idioma) => estado.escolher_idioma_ui(idioma),
+        Acao::VoltarIdiomaUi => estado.fechar_idioma_ui(),
         Acao::Rolar(direcao) => estado.rolar_pagina(direcao),
         Acao::EscolherContaQrcode(indice) => estado.focar_conta_qrcode(indice),
     }
@@ -525,7 +573,7 @@ fn gerar_automatico(estado: &mut App) {
         Some(frase) => {
             estado.abrir_passfrase(Segredo::novo(frase), lang, Fonte::Automatico);
         }
-        None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
+        None => estado.aviso = Some(estado.texto(Txt::EntropiaRecusada).to_string()),
     }
 }
 
@@ -562,7 +610,7 @@ fn concluir_coleta(estado: &mut App) {
         Some(frase) => {
             estado.abrir_passfrase(Segredo::novo(frase), idioma, fonte);
         }
-        None => estado.aviso = Some("entropia recusada pelo BIP39".to_string()),
+        None => estado.aviso = Some(estado.texto(Txt::EntropiaRecusada).to_string()),
     }
 }
 
@@ -570,6 +618,7 @@ fn concluir_coleta(estado: &mut App) {
 mod testes {
     use super::*;
     use cofre_btc::app::CampoImportacao;
+    use cofre_btc::i18n::IdiomaUi;
     use cofre_btc::nucleo::bip39::Idioma;
     use cofre_btc::nucleo::contas;
 
@@ -1117,5 +1166,85 @@ mod testes {
             assert!(app.assinado.is_none(), "{rotulo} não assina");
             assert!(app.analise.is_some(), "{rotulo} não descarta a revisão");
         }
+    }
+    #[test]
+    fn os_atalhos_globais_trocam_tema_e_abrem_os_idiomas() {
+        let mut app = App::novo();
+        app.claro = false;
+
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(app.claro, "'-' troca o tema");
+        assert!(!tecla(&mut app, Tecla::Caractere('t')));
+        assert!(app.claro, "'t' não troca mais o tema");
+
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(app.idioma_ui_pendente, "'+' abre a tela de idiomas");
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(
+            !app.claro,
+            "'-' continua trocando o tema na tela de idiomas"
+        );
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(app.idioma_ui_pendente, "'+' não reabre a tela já aberta");
+
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.idioma_ui_pendente, "Esc fecha a tela de idiomas");
+    }
+
+    #[test]
+    fn a_tela_de_idiomas_marca_escolha_e_resultado_e_pula_os_marcados() {
+        let mut app = App::novo();
+        app.idioma_ui = IdiomaUi::Pt;
+        app.idioma_ui_auto = true;
+        app.abrir_idioma_ui();
+
+        assert!(app.item_idioma_ui_marcado(0), "automático em vigor");
+        let idx_pt = 1 + IDIOMAS_UI.iter().position(|l| *l == IdiomaUi::Pt).unwrap();
+        assert!(app.item_idioma_ui_marcado(idx_pt), "idioma efetivo marcado");
+        assert_ne!(app.foco_idioma_ui, 0, "o automático marcado sai do foco");
+        assert_ne!(app.foco_idioma_ui, idx_pt, "o efetivo marcado sai do foco");
+
+        for _ in 0..ITENS_IDIOMA_UI * 2 {
+            app.mover_foco_idioma_ui(1);
+            assert!(
+                !app.item_idioma_ui_marcado(app.foco_idioma_ui),
+                "o foco não para em item marcado"
+            );
+        }
+
+        app.escolher_idioma_ui(IdiomaUi::En);
+        assert_eq!(app.idioma_ui, IdiomaUi::En);
+        assert!(!app.idioma_ui_auto);
+        assert!(!app.idioma_ui_pendente, "a escolha fecha a tela");
+
+        app.abrir_idioma_ui();
+        assert!(
+            !app.item_idioma_ui_marcado(0),
+            "manual: automático disponível"
+        );
+        assert!(!app.item_idioma_ui_marcado(idx_pt));
+        let idx_en = 1 + IDIOMAS_UI.iter().position(|l| *l == IdiomaUi::En).unwrap();
+        assert!(app.item_idioma_ui_marcado(idx_en));
+        assert_eq!(app.foco_idioma_ui, 0, "manual: o foco começa no automático");
+
+        /* Enter no automático resolve pelo ambiente e fecha. */
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.idioma_ui_auto);
+        assert!(!app.idioma_ui_pendente);
+    }
+
+    #[test]
+    fn o_botao_de_idioma_abre_a_tela_e_nao_age_enquanto_ela_esta_aberta() {
+        let mut app = App::novo();
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(app.idioma_ui_pendente);
+        /* O botão do rodapé não age enquanto a tela está aberta: a ação de
+        abrir não existe no mapa, então reabrir não faz nada. */
+        app.abrir_idioma_ui();
+        assert!(app.idioma_ui_pendente);
+        assert!(!tecla(&mut app, Tecla::Esc));
+        assert!(!app.idioma_ui_pendente);
+        app.abrir_idioma_ui();
+        assert!(app.idioma_ui_pendente);
     }
 }

@@ -1,6 +1,7 @@
 //! Estado da interface. Nenhuma criptografia aqui: as transições só chamam o
 //! núcleo (`entropia` e `contas`) e guardam o resultado para a tela.
 
+use crate::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use crate::nucleo::bip39::{self, Idioma as Language};
 use crate::nucleo::contas::Derivada;
 use crate::nucleo::segredo::{Segredo as Zeroizing, Zeravel};
@@ -11,11 +12,6 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-
-/// Recado do primeiro acionamento do `assinar`; a mesma constante é usada
-/// para reconhecer (e limpar) o aviso quando o foco muda e a confirmação
-/// desarma, sem inspecionar texto solto.
-const AVISO_CONFIRMAR: &str = "pressione 9, Enter ou clique em confirmar; Esc cancela.";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
@@ -59,6 +55,8 @@ pub enum Tela {
     Revisao,
     /// Aba QRCode: um QR por chave pública estendida, sem rolagem.
     Qrcode,
+    /// Tela de idiomas da interface (modal sobre a tela em vigor).
+    IdiomaUi,
 }
 
 /// Contexto de interação da tela em vigor: quem responde ao teclado, à
@@ -90,6 +88,8 @@ pub enum Contexto {
     Assinar,
     /// Aba QRCode: o QR da chave pública da conta escolhida.
     Qrcode,
+    /// Tela de idiomas da interface aberta.
+    IdiomaUi,
 }
 
 /// Ações do resumo do PSBT na ordem das setas e do Tab. O foco do teclado
@@ -140,6 +140,10 @@ const TODAS: &[Language] = &bip39::IDIOMAS;
 
 /// Uma frase BIP39 de 256 bits tem 24 palavras.
 pub const PALAVRAS: usize = 24;
+
+/// Itens da tela de idiomas da interface: automático, os nove idiomas e o
+/// voltar.
+pub const ITENS_IDIOMA_UI: usize = IDIOMAS_UI.len() + 2;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CampoImportacao {
@@ -987,6 +991,10 @@ impl Seletor {
     }
 
     pub fn novo(dir: PathBuf) -> Self {
+        Self::novo_em(dir, IdiomaUi::Pt)
+    }
+
+    pub fn novo_em(dir: PathBuf, idioma: IdiomaUi) -> Self {
         let mut s = Seletor {
             dir,
             entradas: Vec::new(),
@@ -994,11 +1002,15 @@ impl Seletor {
             erro: None,
             em_foco: false,
         };
-        s.recarregar();
+        s.recarregar_em(idioma);
         s
     }
 
     pub fn recarregar(&mut self) {
+        self.recarregar_em(IdiomaUi::Pt);
+    }
+
+    pub fn recarregar_em(&mut self, idioma: IdiomaUi) {
         self.entradas.clear();
         self.cursor = 0;
         self.erro = None;
@@ -1028,7 +1040,7 @@ impl Seletor {
                 }
             }
             Err(e) => {
-                self.erro = Some(format!("não foi possível ler a pasta: {e}"));
+                self.erro = Some(idioma.fmt(Txt::NaoFoiPossivelLerPasta, &[&e.to_string()]));
             }
         }
         dirs.sort_by_key(|e| e.nome.to_lowercase());
@@ -1131,6 +1143,15 @@ pub struct App {
     pub foco_idioma: usize,
     /// Idioma já escolhido: a tela de fonte de entropia está aberta.
     pub idioma_escolhido: Option<Language>,
+    /// Idioma da interface em vigor (resolvido no arranque ou escolhido na
+    /// sessão) e se ele é o automático do ambiente.
+    pub idioma_ui: IdiomaUi,
+    pub idioma_ui_auto: bool,
+    /// Tela de idiomas da interface aberta. É modal sobre qualquer tela, como
+    /// a tela de idiomas do sistema web.
+    pub idioma_ui_pendente: bool,
+    /// Cursor da tela de idiomas: automático, os nove idiomas e o voltar.
+    pub foco_idioma_ui: usize,
     /// Item em foco na tela de fonte: 0 = automático, 1 = moeda, 2 = dado e,
     /// no fim da lista, o voltar.
     pub foco_fonte: usize,
@@ -1149,6 +1170,10 @@ pub struct App {
     pub analise: Option<Analise>,
     /// Resultado da assinatura, quando houver.
     pub assinado: Option<Assinado>,
+    /// Ponto de leitura da tela de origem, devolvido ao fechar a tela de
+    /// idiomas (VG-IDI-05).
+    rolagem_idioma_ui: u16,
+    tela_idioma_ui: Tela,
     /// Onde o PSBT assinado foi gravado (mesma pasta do original).
     pub assinado_em: Option<PathBuf>,
     /// Caminho do PSBT importado, para o nome do assinado e a pasta.
@@ -1174,6 +1199,7 @@ pub struct App {
 impl App {
     pub fn novo() -> Self {
         let ambiente = tema::do_ambiente();
+        let idioma_ui = IdiomaUi::do_ambiente();
         App {
             inicial: true,
             foco_inicial: 0,
@@ -1195,6 +1221,10 @@ impl App {
             idioma_pendente: false,
             foco_idioma: 0,
             idioma_escolhido: None,
+            idioma_ui,
+            idioma_ui_auto: true,
+            idioma_ui_pendente: false,
+            foco_idioma_ui: 0,
             foco_fonte: 0,
             coleta: None,
             passfrase: None,
@@ -1203,6 +1233,8 @@ impl App {
             seletor: None,
             analise: None,
             assinado: None,
+            rolagem_idioma_ui: 0,
+            tela_idioma_ui: Tela::Inicial,
             assinado_em: None,
             psbt_caminho: None,
             foco_revisao: AcaoRevisao::Assinar,
@@ -1224,11 +1256,22 @@ impl App {
         }
     }
 
+    /// Texto da interface no idioma em vigor.
+    pub fn texto(&self, chave: Txt) -> &'static str {
+        self.idioma_ui.t(chave)
+    }
+
+    /// Texto com `{}` trocados, no idioma em vigor.
+    pub fn fmt_texto(&self, chave: Txt, args: &[&str]) -> String {
+        self.idioma_ui.fmt(chave, args)
+    }
+
     /// Troca de aba; sair da tela inicial é o que entra no menu.
     pub fn ir_para(&mut self, aba: Aba) {
         /* A revisão do PSBT é modal: com ela na tela, as setas do menu não
         trocam de aba nem alcançam o `sair` — o Esc é o cancelar. */
         if self.em_revisao()
+            || self.idioma_ui_pendente
             || self.idioma_pendente
             || self.idioma_escolhido.is_some()
             || self.coleta.is_some()
@@ -1291,7 +1334,9 @@ impl App {
     /// Contexto de interação em vigor: a fonte única para teclado, legenda,
     /// rolagem e desenho do menu.
     pub fn contexto(&self) -> Contexto {
-        if self.importacao.is_some() {
+        if self.idioma_ui_pendente {
+            Contexto::IdiomaUi
+        } else if self.importacao.is_some() {
             Contexto::Importacao
         } else if self.coleta.is_some() {
             Contexto::Coleta
@@ -1349,10 +1394,10 @@ impl App {
             return;
         }
         if let Some(seletor) = self.seletor.as_mut() {
-            seletor.recarregar();
+            seletor.recarregar_em(self.idioma_ui);
             seletor.desfocar();
         } else {
-            self.seletor = Some(Seletor::novo(pasta_atual()));
+            self.seletor = Some(Seletor::novo_em(pasta_atual(), self.idioma_ui));
         }
         self.rolagem.set(0);
     }
@@ -1403,7 +1448,10 @@ impl App {
     /// avisos, como uma falha de assinatura).
     fn desarmar_confirmacao(&mut self) {
         self.confirmar_assinatura = false;
-        if self.aviso.as_deref() == Some(AVISO_CONFIRMAR) {
+        let confirmar = crate::i18n::TODOS
+            .iter()
+            .any(|l| Some(l.t(Txt::Pressione9Confirmar)) == self.aviso.as_deref());
+        if confirmar {
             self.aviso = None;
         }
     }
@@ -1447,7 +1495,7 @@ impl App {
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
         if !self.confirmar_assinatura {
             self.confirmar_assinatura = true;
-            self.aviso = Some(AVISO_CONFIRMAR.into());
+            self.aviso = Some(self.texto(Txt::Pressione9Confirmar).to_string());
             return Ok(());
         }
         self.assinar_psbt()
@@ -1458,8 +1506,7 @@ impl App {
     /// descarta a revisão: avisa e exige Esc ou o clique no `cancelar`.
     pub fn ativar_foco_revisao(&mut self) {
         if self.analise.as_ref().is_some_and(|a| a.ja_assinado) {
-            self.aviso =
-                Some("este PSBT já chegou assinado; use Esc para cancelar a revisão.".into());
+            self.aviso = Some(self.texto(Txt::PsbtJaChegouAssinado).to_string());
             return;
         }
         match self.foco_revisao_em_vigor() {
@@ -1612,6 +1659,104 @@ impl App {
     /// Fecha a explicação e devolve a tela inicial, com o foco onde estava.
     pub fn fechar_sobre(&mut self) {
         self.sobre = false;
+    }
+
+    /// O item da tela de idiomas da interface está marcado como escolha em
+    /// vigor: automático quando o automático está em vigor, e o idioma atual
+    /// (o escolhido ou o resolvido pelo automático). Os marcados saem do foco
+    /// e do clique, como no sistema.
+    pub fn item_idioma_ui_marcado(&self, indice: usize) -> bool {
+        if indice == 0 {
+            self.idioma_ui_auto
+        } else if indice <= IDIOMAS_UI.len() {
+            IDIOMAS_UI[indice - 1] == self.idioma_ui
+        } else {
+            false
+        }
+    }
+
+    fn item_idioma_ui_focavel(&self, indice: usize) -> bool {
+        indice < ITENS_IDIOMA_UI
+            && (indice == ITENS_IDIOMA_UI - 1 || !self.item_idioma_ui_marcado(indice))
+    }
+
+    fn primeiro_foco_idioma_ui(&self) -> usize {
+        (0..ITENS_IDIOMA_UI)
+            .find(|i| self.item_idioma_ui_focavel(*i))
+            .unwrap_or(ITENS_IDIOMA_UI - 1)
+    }
+
+    /// Abre a tela de idiomas da interface sobre a tela em vigor, guardando o
+    /// ponto de leitura. Enquanto está aberta, o botão do rodapé é o item em
+    /// vigor e não age.
+    pub fn abrir_idioma_ui(&mut self) {
+        if self.idioma_ui_pendente {
+            return;
+        }
+        self.rolagem_idioma_ui = self.rolagem.get();
+        self.tela_idioma_ui = self.rolagem_tela.get();
+        self.idioma_ui_pendente = true;
+        self.foco_idioma_ui = self.primeiro_foco_idioma_ui();
+    }
+
+    /// Fecha a tela de idiomas devolvendo a origem ao mesmo ponto de leitura.
+    pub fn fechar_idioma_ui(&mut self) {
+        if !self.idioma_ui_pendente {
+            return;
+        }
+        self.idioma_ui_pendente = false;
+        self.rolagem.set(self.rolagem_idioma_ui);
+        self.rolagem_tela.set(self.tela_idioma_ui);
+    }
+
+    /// Setas/Tab na tela de idiomas: circula só pelos itens focáveis (os
+    /// marcados e o automático quando em vigor ficam fora, como o Tab do
+    /// sistema); o voltar é sempre alcançável.
+    pub fn mover_foco_idioma_ui(&mut self, delta: isize) {
+        let total = ITENS_IDIOMA_UI as isize;
+        let mut i = self.foco_idioma_ui as isize;
+        for _ in 0..ITENS_IDIOMA_UI {
+            i = (i + delta).rem_euclid(total);
+            if self.item_idioma_ui_focavel(i as usize) {
+                self.foco_idioma_ui = i as usize;
+                return;
+            }
+        }
+    }
+
+    /// Escolha do automático: resolve de novo pelo locale do ambiente e fecha
+    /// a tela. Nada é gravado.
+    pub fn escolher_idioma_ui_auto(&mut self) {
+        self.idioma_ui_auto = true;
+        self.idioma_ui = IdiomaUi::do_ambiente();
+        self.retraduzir_avisos();
+        self.fechar_idioma_ui();
+    }
+
+    /// Escolha manual de um idioma: vale só para a sessão e fecha a tela.
+    pub fn escolher_idioma_ui(&mut self, idioma: IdiomaUi) {
+        self.idioma_ui_auto = false;
+        self.idioma_ui = idioma;
+        self.retraduzir_avisos();
+        self.fechar_idioma_ui();
+    }
+
+    /// Recados estáticos (confirmação armada e PSBT já assinado) acompanham
+    /// o idioma novo; os demais erros ficam como foram gerados.
+    fn retraduzir_avisos(&mut self) {
+        let Some(msg) = self.aviso.as_deref() else {
+            return;
+        };
+        for lang in crate::i18n::TODOS {
+            if msg == lang.t(Txt::Pressione9Confirmar) {
+                self.aviso = Some(self.texto(Txt::Pressione9Confirmar).to_string());
+                return;
+            }
+            if msg == lang.t(Txt::PsbtJaChegouAssinado) {
+                self.aviso = Some(self.texto(Txt::PsbtJaChegouAssinado).to_string());
+                return;
+            }
+        }
     }
 
     /// Abre a escolha de idioma. O cursor começa no primeiro item e a escolha
@@ -1813,7 +1958,11 @@ impl App {
             self.passfrase = Some(passfrase);
             return;
         };
-        match crate::contas::derivar_frase(frase.as_str(), passfrase.texto.as_str()) {
+        match crate::contas::derivar_frase_em(
+            frase.as_str(),
+            passfrase.texto.as_str(),
+            self.idioma_ui,
+        ) {
             Ok((fingerprint, derivadas)) => {
                 self.guardar(frase, passfrase.texto, fingerprint, derivadas)
             }
@@ -1880,12 +2029,13 @@ impl App {
         let chave = self
             .chave
             .as_ref()
-            .ok_or("gere ou importe a chave antes de abrir um PSBT.")?;
-        psbt::Carteira::nova(
+            .ok_or_else(|| self.texto(Txt::CarteiraErro).to_string())?;
+        psbt::Carteira::nova_em(
             chave.frase.as_str(),
             chave.passphrase.as_str(),
             &chave.fingerprint,
             &chave.contas,
+            self.idioma_ui,
         )
     }
 
@@ -2097,7 +2247,7 @@ impl App {
         for palavra in &mut palavras {
             palavra.zerar();
         }
-        match crate::contas::derivar_frase(&frase, &passphrase) {
+        match crate::contas::derivar_frase_em(&frase, &passphrase, self.idioma_ui) {
             Ok((fingerprint, derivadas)) => {
                 self.importacao = None;
                 self.guardar(
@@ -2169,16 +2319,16 @@ impl App {
     }
 
     pub fn abrir_psbt(&mut self, caminho: &Path) -> Result<(), String> {
-        let meta =
-            fs::metadata(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
+        let ler_erro =
+            |e: std::io::Error| self.fmt_texto(Txt::NaoFoiPossivelLerArquivo, &[&e.to_string()]);
+        let meta = fs::metadata(caminho).map_err(ler_erro)?;
         if meta.len() > 4 * 1024 * 1024 {
-            return Err("arquivo grande demais; escolha um PSBT de até 4 MiB.".into());
+            return Err(self.texto(Txt::ArquivoGrandeDemais).to_string());
         }
-        let dados =
-            fs::read(caminho).map_err(|e| format!("não foi possível ler o arquivo: {e}"))?;
-        let bytes = psbt::decodificar_arquivo(&dados)?;
+        let dados = fs::read(caminho).map_err(ler_erro)?;
+        let bytes = psbt::decodificar_arquivo_em(&dados, self.idioma_ui)?;
         let carteira = self.carteira()?;
-        let analise = psbt::analisar(&bytes, &carteira)?;
+        let analise = psbt::analisar_em(&bytes, &carteira, self.idioma_ui)?;
         /* A revisão e a lista não coexistem: ao abrir o PSBT, a lista sai da
         tela para o desenho não esconder a revisão. */
         self.seletor = None;
@@ -2213,7 +2363,7 @@ impl App {
         self.confirmar_assinatura = false;
         self.aviso = None;
         self.foco_revisao = AcaoRevisao::Assinar;
-        self.seletor = Some(Seletor::novo(dir));
+        self.seletor = Some(Seletor::novo_em(dir, self.idioma_ui));
         /* A lista volta no arquivo revisado, não no topo da pasta. */
         if let (Some(caminho), Some(seletor)) = (caminho.as_ref(), self.seletor.as_mut()) {
             if let Some(i) = seletor.entradas.iter().position(|e| &e.caminho == caminho) {
@@ -2230,15 +2380,15 @@ impl App {
     /// assinatura e pede outro nome, em vez de apagar a anterior em silêncio.
     pub fn assinar_psbt(&mut self) -> Result<(), String> {
         let Some(analise) = self.analise.as_ref() else {
-            return Err("nenhum PSBT em revisão.".into());
+            return Err(self.texto(Txt::NenhumPsbtRevisao).to_string());
         };
         if self.assinado.is_some() {
-            return Err("este PSBT já foi assinado nesta sessão.".into());
+            return Err(self.texto(Txt::PsbtJaAssinadoSessao).to_string());
         }
         let bytes = analise.psbt.escrever();
         let carteira = self.carteira()?;
         let mut aux = psbt::aux_do_sistema;
-        let assinado = psbt::assinar(&bytes, &carteira, &mut aux)?;
+        let assinado = psbt::assinar_em(&bytes, &carteira, &mut aux, self.idioma_ui)?;
         let nome = self
             .psbt_caminho
             .as_ref()
@@ -2256,11 +2406,13 @@ impl App {
             .create_new(true)
             .open(&destino)
             .map_err(|e| match e.kind() {
-                std::io::ErrorKind::AlreadyExists => format!(
-                    "{} já existe; mova o arquivo para não apagar a assinatura anterior.",
-                    destino.display()
+                std::io::ErrorKind::AlreadyExists => {
+                    self.fmt_texto(Txt::ArquivoJaExiste, &[&destino.display().to_string()])
+                }
+                _ => self.fmt_texto(
+                    Txt::NaoFoiPossivelGravar,
+                    &[&destino.display().to_string(), &e.to_string()],
                 ),
-                _ => format!("não foi possível gravar {}: {e}", destino.display()),
             })?;
         let gravacao = arquivo
             .write_all(assinado.psbt_base64.as_bytes())
@@ -2270,9 +2422,9 @@ impl App {
             /* Não deixa um `assinado-` pela metade no disco: o arquivo só
             existe para o usuário quando a gravação inteira terminou. */
             let _ = fs::remove_file(&destino);
-            return Err(format!(
-                "não foi possível gravar {}: {e}",
-                destino.display()
+            return Err(self.fmt_texto(
+                Txt::NaoFoiPossivelGravar,
+                &[&destino.display().to_string(), &e.to_string()],
             ));
         }
         self.assinado = Some(assinado);
