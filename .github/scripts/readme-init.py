@@ -209,6 +209,9 @@ def load_gitdiagram(owner, repo):
     body = re.sub(r"^## Diagram \(Mermaid\)[ \t]*$", "## Diagram", body, flags=re.M)
     m = re.search(r"```mermaid\s*\n(.*?)\n```", body, re.S)
     mermaid = m.group(1).strip() if m else ""
+    # Para o modelo em CPU, o contexto fica enxuto: overview + diagrama.
+    if m:
+        body = body[:m.end()].strip()
     return body, mermaid
 
 
@@ -411,6 +414,7 @@ OUTPUT RULES
 - Start with an H1 title.
 - Use GitHub-flavored Markdown.
 - Only state facts supported by the context below. If something is unknown, omit that section instead of guessing. Be concise, accurate and practical for someone seeing the project for the first time.
+- Keep the README concise (target about 700-1000 words). Do not repeat long lists from the context.
 
 REQUIRED SECTIONS (include those that apply; omit those without evidence)
 1. Title and a one-paragraph description.
@@ -509,13 +513,12 @@ def correction_prompt(prompt, errors):
 
 
 def call_ollama(prompt, opts):
-    url = opts["ollama_url"].rstrip("/") + "/v1/chat/completions"
+    url = opts["ollama_url"].rstrip("/") + "/api/chat"
     payload = {
         "model": opts["model"],
         "messages": [{"role": "user", "content": prompt}],
-        "stream": False,
-        "temperature": 0.2,
-        "max_tokens": 4096,
+        "stream": True,
+        "options": {"temperature": 0.2, "num_predict": 2048},
     }
     req = urllib.request.Request(
         url,
@@ -523,11 +526,35 @@ def call_ollama(prompt, opts):
         headers={"Content-Type": "application/json"},
         method="POST",
     )
+    chunks, printed, final = [], False, {}
     try:
-        with urllib.request.urlopen(req, timeout=1800) as resp:
-            data = json.loads(resp.read().decode("utf-8", "ignore"))
-        msg = (data.get("choices") or [{}])[0].get("message") or {}
-        out = (msg.get("content") or "").strip()
+        with urllib.request.urlopen(req, timeout=900) as resp:
+            for raw in resp:
+                line = raw.decode("utf-8", "ignore").strip()
+                if not line:
+                    continue
+                data = json.loads(line)
+                if data.get("error"):
+                    if printed:
+                        print(file=sys.stderr)
+                    print(f"init: ollama: {data['error']}", file=sys.stderr)
+                    return None, None
+                piece = (data.get("message") or {}).get("content") or ""
+                if piece:
+                    chunks.append(piece)
+                    if len(chunks) % 25 == 0:
+                        print(".", end="", file=sys.stderr, flush=True)
+                        printed = True
+                if data.get("done"):
+                    final = data
+                    break
+        if printed:
+            print(file=sys.stderr)
+        if final:
+            print(f"init: ollama: {final.get('eval_count', '?')} tokens gerados "
+                  f"(prompt {final.get('prompt_eval_count', '?')} tokens)",
+                  file=sys.stderr)
+        out = "".join(chunks).strip()
         if not out:
             print("init: ollama respondeu sem conteúdo", file=sys.stderr)
             return None, None
@@ -536,6 +563,8 @@ def call_ollama(prompt, opts):
         body = exc.read().decode("utf-8", "ignore").strip()[:500]
         print(f"init: ollama HTTP {exc.code}: {body}", file=sys.stderr)
     except Exception as exc:
+        if printed:
+            print(file=sys.stderr)
         print(f"init: ollama falhou: {exc}", file=sys.stderr)
     return None, None
 
@@ -580,28 +609,26 @@ def main():
     meta = github_meta(owner, repo)
     gitgraph_body, mermaid = load_gitdiagram(owner, repo)
 
-    manifests_txt, budget = [], 18000
+    manifests_txt, budget = [], 6000
     for rel in MANIFESTS:
         p = root / rel
         if p.exists():
-            chunk = read_text(p, 2500)
+            chunk = read_text(p, 2000)
             if chunk and budget > 0:
                 chunk = chunk[:budget]
                 budget -= len(chunk)
                 manifests_txt.append(f"### {rel}\n{chunk}")
     existing_readme = ""
     rd = root / "README.md"
-    if rd.exists() and opts["output"] != str(rd):
-        existing_readme = read_text(rd, 4000)
-    elif rd.exists():
-        existing_readme = read_text(rd, 4000)
+    if rd.exists():
+        existing_readme = read_text(rd, 3000)
 
     meta_json = json.dumps({k: v for k, v in meta.items() if v}, ensure_ascii=False, indent=2)
     ctx = {
         "root": root, "name": name, "owner": owner, "repo": repo, "files": files,
         "meta": meta, "meta_json": meta_json or "{}", "gitgraph_body": gitgraph_body,
         "mermaid": mermaid,
-        "file_list": "\n".join(files[:400]) + ("\n…" if len(files) > 400 else ""),
+        "file_list": "\n".join(files[:120]) + ("\n…" if len(files) > 120 else ""),
         "manifests": "\n\n".join(manifests_txt) or "(none)",
         "existing_readme": existing_readme,
     }
