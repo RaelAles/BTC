@@ -1266,8 +1266,8 @@ impl App {
         }
     }
 
-    /// Atalho `3`: vai para a aba Assinar e entra direto na seleção de
-    /// arquivos, quando a lista está disponível.
+    /// Atalho `3`: vai para a aba Assinar com a seleção de arquivos já
+    /// ativa, quando a lista está disponível.
     pub fn ir_para_assinar(&mut self) {
         self.ir_para(Aba::Assinar);
         if self.aba == Aba::Assinar && self.seletor.is_some() {
@@ -1332,13 +1332,12 @@ impl App {
         }
     }
 
-    /// Deixa a aba Assinar com a lista de arquivos à vista. Sem PSBT em
-    /// revisão nem assinado, a lista da pasta atual abre já na entrada da
-    /// aba — com a listagem relida, para não mostrar a pasta anterior — e o
-    /// foco continua na coluna do menu até o operador entrar nela com o
-    /// atalho `3`, com o clique na aba, com Enter ou com o clique numa
-    /// entrada. Com revisão (ou
-    /// assinado) por baixo, a lista fecha e a revisão volta a ser a tela.
+    /// Deixa a aba Assinar com a lista de arquivos à vista e já ativa para
+    /// navegação. Sem PSBT em revisão nem assinado, a lista da pasta atual
+    /// abre já na entrada da aba — com a listagem relida, para não mostrar a
+    /// pasta anterior — e com o foco nela, sem precisar de um primeiro Enter
+    /// para entrar. Com revisão (ou assinado) por baixo, a lista fecha e a
+    /// revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
         self.foco_lista_voltar = false;
         if self.analise.is_some() || self.assinado.is_some() {
@@ -1350,9 +1349,11 @@ impl App {
         }
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.recarregar();
-            seletor.desfocar();
+            seletor.focar();
         } else {
-            self.seletor = Some(Seletor::novo(pasta_atual()));
+            let mut seletor = Seletor::novo(pasta_atual());
+            seletor.focar();
+            self.seletor = Some(seletor);
         }
         self.rolagem.set(0);
     }
@@ -1560,7 +1561,14 @@ impl App {
         let novo = (self.foco_menu.min(itens - 1) as i32 + passo).rem_euclid(itens as i32);
         match Aba::TODAS.get(novo as usize) {
             Some(aba) => self.ir_para(*aba),
-            None => self.foco_menu = novo as usize,
+            None => {
+                /* O foco saiu da coluna para o `sair`: a lista de arquivos
+                deixa de responder enquanto o item não estiver em foco. */
+                if let Some(seletor) = self.seletor.as_mut() {
+                    seletor.desfocar();
+                }
+                self.foco_menu = novo as usize;
+            }
         }
     }
 
@@ -3547,10 +3555,12 @@ mod testes {
         app.ir_para(Aba::Assinar);
         assert_eq!(app.aba, Aba::Assinar);
         assert!(app.seletor.is_some(), "a lista aparece junto com a aba");
-        assert!(!app.foco_na_lista(), "ir_para mantém o foco no menu");
+        assert!(
+            app.foco_na_lista(),
+            "a lista já abre ativa, sem primeiro Enter"
+        );
 
-        /* O atalho 3 entra direto na lista; Esc devolve o foco ao menu sem
-        fechar a lista, e 3 refoca a lista. */
+        /* Esc devolve o foco ao menu sem fechar a lista, e 3 refoca a lista. */
         app.ir_para_assinar();
         assert!(app.foco_na_lista(), "3 entra direto na lista");
         app.sair_da_lista();
@@ -3562,10 +3572,11 @@ mod testes {
         app.ir_para_assinar();
         assert!(app.foco_na_lista(), "3 volta a focar a lista");
 
-        /* Trocar de aba larga o foco da lista; 3 reabre já com foco. */
+        /* Trocar de aba larga o foco da lista; voltar para Assinar reabre
+        já com foco. */
         app.ir_para(Aba::Chave);
         assert!(!app.foco_na_lista());
-        app.ir_para_assinar();
+        app.ir_para(Aba::Assinar);
         assert!(app.seletor.is_some());
         assert!(app.foco_na_lista());
     }
