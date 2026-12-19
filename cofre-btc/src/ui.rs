@@ -583,7 +583,6 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Lista => vec![
             "[ ▲ ▼ ] mover",
             "[ ◄ ► ] entrada",
-            "[ enter ] escolher",
             "[ 1 ] chave",
             "[ 2 ] qrcode",
             "[ 3 ] assinar",
@@ -2739,7 +2738,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::Lista);
         assert_eq!(
             legenda(&app, 200),
-            "[ ▲ ▼ ] mover · [ ◄ ► ] entrada · [ enter ] escolher · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            "[ ▲ ▼ ] mover · [ ◄ ► ] entrada · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
     }
 
