@@ -178,5 +178,11 @@ export function importsDe(texto) {
   }
   assert.ok(vetores.geradoPor['@noble/curves'] && vetores.geradoPor['bitcoinjs-lib'],
     'os vetores registram a versão do oráculo que os gerou');
-  console.log('ok   vetores do oráculo presentes e com as dez seções');
+  /* O crate tem a própria cópia do JSON; sem esta igualdade, um merge ou
+     edição manual deixaria JS e Rust validando contra vetores diferentes. */
+  assert.deepEqual(
+    fs.readFileSync(path.join(root, 'cofre-btc/tests/data/oracle-core.json')),
+    fs.readFileSync(path.join(root, 'test/vectors/oracle-core.json')),
+    'a cópia dos vetores dentro do crate é a mesma de test/vectors/oracle-core.json');
+  console.log('ok   vetores do oráculo presentes, com as dez seções e cópia do crate idêntica');
 }
