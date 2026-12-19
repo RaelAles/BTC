@@ -94,6 +94,9 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | Chave | clique | `1`, `↑↓`, `Tab` |
 | QRCode | clique | `2`, `↑↓`, `Tab` |
 | Assinar | clique | `3` |
+
+Na lista de arquivos da aba Assinar, `←`/`→` percorrem as entradas e `Enter`
+entra na pasta ou abre o arquivo; o `►` continua na aba Assinar do menu.
 | Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
@@ -195,14 +198,14 @@ avança. Na passphrase, `Enter` confirma. A passphrase só é
 acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
-já recebe o foco (`3` ou o clique na aba); `Esc` e `Tab` devolvem o foco ao
-menu sem fechar a lista, e as setas `←`/`→` não entram nem saem dela; com o
-foco no menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista.
-Com a
+já recebe o foco (`3` ou o clique na aba), mantendo o `►` no item Assinar do
+menu; `Esc` e `Tab` devolvem o foco ao menu sem fechar a lista; com o foco no
+menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista. Com a
 lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
-(lista sem foco), `Esc` encerra a sessão como nas telas Chave, QRCode e Sair. Dentro
-da lista, `↑`/`↓` percorrem as entradas e o `VOLTAR` no fim (Enter nele devolve
-o foco ao menu). `Enter` na
+(lista sem foco), `Esc` encerra a sessão como nas telas Chave, QRCode e Sair.
+Dentro da lista, as setas `←`/`→` percorrem as pastas e os arquivos, como no
+QRCode, e o `VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
+na pasta selecionada ou abre o arquivo. `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; `1` também marca e aciona `ASSINAR`
 (legenda `[ 1 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
@@ -290,9 +293,10 @@ Sete adaptações, e o motivo:
    foco do teclado na lista, e a escolha termina quando a tela fecha.
 5. **seletor de arquivo em tela** — o Monitor usa o seletor do sistema; no
    terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
-   `..`, pastas antes dos arquivos e o mesmo `►` de foco. A lista já aparece
-   quando a aba abre; o `►` só passa do menu para ela com `Enter`, e `Esc` o
-   devolve ao menu.
+   `..`, pastas antes dos arquivos e o mesmo `►` de foco, mantendo o `►` na
+   aba Assinar; `←`/`→` percorrem as entradas e `Enter` entra na pasta ou abre
+   o arquivo. A lista já aparece quando a aba abre; `Esc` devolve o foco ao
+   menu.
 6. **QR em blocos** — a aba QRCode usa `█`, `▀` e `▄` (blocos Unicode) em
    preto e branco fixos, fora do repertório ASCII do resto da tela: é a
    exceção necessária para o código ser lido por câmera com módulos quadrados.

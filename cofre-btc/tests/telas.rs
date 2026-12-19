@@ -3120,6 +3120,11 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     app.entrar_na_lista();
     app.mover_seletor(1);
     let (terminal, mapa) = desenhar(&app);
+    let (_, area_assinar) = mapa.abas[2];
+    assert!(
+        texto(&terminal, area_assinar).contains('►'),
+        "a lista em foco mantém o ► na aba Assinar"
+    );
     let foco = mapa
         .acoes
         .iter()
@@ -3212,8 +3217,8 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     );
     let (_, area_assinar) = mapa.abas[2];
     assert!(
-        !texto(&terminal, area_assinar).contains('►'),
-        "o resumo do PSBT tira o ► da aba Assinar"
+        texto(&terminal, area_assinar).contains('►'),
+        "o resumo do PSBT mantém o ► na aba Assinar"
     );
     assert!(
         !corpo.contains("txid"),
@@ -3290,8 +3295,8 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     );
     let (_, area_assinar) = mapa.abas[2];
     assert!(
-        !texto(&terminal, area_assinar).contains('►'),
-        "a confirmação do assinado tira o ► da aba Assinar"
+        texto(&terminal, area_assinar).contains('►'),
+        "a confirmação do assinado mantém o ► na aba Assinar"
     );
     fs::remove_dir_all(dir).expect("limpeza");
 }
