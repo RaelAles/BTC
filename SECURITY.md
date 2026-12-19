@@ -25,9 +25,10 @@ Please do not disclose the issue publicly before a fix is available.
 The project has two parts:
 
 - **Monitor BTC** is a watch-only web wallet: it never receives a private key,
-  and the xpub lives only in the tab's memory. Its limits are described in
-  `README.md` and `README.pt-BR.md`, including the fact that a compromised
-  Worker can serve altered page code.
+  and the xpub lives only in the tab's memory. Its threat model and known
+  limitations are described in `README.md` (`## Security` and
+  `## Known limitations`), including the fact that a compromised Worker can
+  serve altered page code and capture the xpub before any local derivation.
 - **Cofre BTC (`cofre-btc/`)** is the offline PSBT signer. Its threat model, memory
   handling, reproducible build and residual risks are documented in
   `cofre-btc/README.md`. The crypto, PSBT rules and UI are written in the project

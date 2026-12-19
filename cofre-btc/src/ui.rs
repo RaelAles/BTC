@@ -499,14 +499,17 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
         Contexto::Importacao => {
-            let importacao = app.importacao.as_ref();
             let mut lista = Vec::new();
-            if importacao.is_some_and(|i| matches!(i.campo, CampoImportacao::Palavra(_))) {
-                lista.push("[ ▲ ▼ ] sugestões");
-            } else if importacao.is_some_and(|i| i.importar_ativo()) {
-                /* Fora das palavras, só há o que mover nas opções quando o
-                `importar` está ativo; desativado, ↑/↓ não navegam. */
-                lista.push("[ ▲ ▼ ] mover");
+            match app.importacao.as_ref() {
+                /* Nas palavras, as setas percorrem as sugestões. */
+                Some(imp) if matches!(imp.campo, CampoImportacao::Palavra(_)) => {
+                    lista.push("[ ▲ ▼ ] sugestões");
+                }
+                /* Fora das palavras, as setas percorrem as opções do menu,
+                mesmo quando o `importar` está inativo (passphrase e cancelar
+                continuam alcançáveis). */
+                Some(_) => lista.push("[ ▲ ▼ ] mover"),
+                None => {}
             }
             lista.push("[ ◄ ► ] palavras");
             /* A legenda do Enter aparece só quando o Enter confirma de fato a
@@ -2742,6 +2745,10 @@ mod testes {
         app.ir_para(Aba::Chave);
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Qrcode);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ▲ ▼ ] mover · [ ◄ ► ] conta · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+        );
         app.mover_foco_menu(1);
         assert_eq!(app.aba, Aba::Assinar);
         app.mover_foco_menu(1);
@@ -2761,10 +2768,7 @@ mod testes {
         app.seletor = Some(Seletor::novo(PathBuf::from(".")));
         app.entrar_na_lista();
         assert_eq!(app.contexto(), Contexto::Lista);
-        assert_eq!(
-            legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ esc ] voltar"
-        );
+        assert_eq!(legenda(&app, 100), "[ ▲ ▼ ] mover · [ esc ] voltar");
     }
 
     #[test]
@@ -2810,11 +2814,10 @@ mod testes {
             app.importacao.as_ref().expect("aberta").campo,
             CampoImportacao::Passphrase
         );
-        let com_enter =
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
+        let com_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
         assert_eq!(legenda(&app, 100), com_enter);
 
-        let sem_enter = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
+        let sem_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ esc ] cancelar";
 
         for campo in [CampoImportacao::BotaoImportar, CampoImportacao::Passphrase] {
             app.focar_importacao(campo);
@@ -2825,13 +2828,26 @@ mod testes {
         app.focar_importacao(CampoImportacao::BotaoCancelar);
         assert_eq!(legenda(&app, 100), sem_enter, "foco no cancelar");
 
+        let sem_enter_sugestoes = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
         for campo in [
             CampoImportacao::Palavra(0),
             CampoImportacao::Palavra(PALAVRAS - 1),
         ] {
             app.focar_importacao(campo);
-            assert_eq!(legenda(&app, 100), sem_enter, "foco na lista em {campo:?}");
+            assert_eq!(
+                legenda(&app, 100),
+                sem_enter_sugestoes,
+                "foco na lista em {campo:?}"
+            );
         }
+
+        /* Mesmo com `importar` inativo, fora das palavras as setas são o
+        movimento das opções do menu e a legenda anuncia `mover`. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        assert!(!app.importacao.as_ref().expect("aberta").pode_importar());
+        assert_eq!(legenda(&app, 100), sem_enter, "opções sem importar ativo");
     }
 
     #[test]
