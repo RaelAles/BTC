@@ -116,9 +116,6 @@ pub enum Acao {
     CancelarImportacao,
     /// Entrada do navegador; o índice é o da lista em vigor.
     EntradaArquivo(usize),
-    /// Sai do foco da lista: volta ao menu. A revisão não fica por baixo
-    /// dela — quando há PSBT carregado, a lista fecha.
-    SairDaLista,
     /// Assina o PSBT em revisão e grava na pasta do original.
     AssinarPsbt,
     /// Descarta o PSBT em revisão e devolve a lista da pasta dele.
@@ -314,7 +311,6 @@ pub fn desenhar(f: &mut Frame, app: &App) -> Mapa {
         não comporta o código com ela a aba mostra o aviso, sem cortar o QR. */
         Contexto::Qrcode => acoes.extend(tela_qrcode(f, app, tela, borda, &t)),
         Contexto::Lista
-        | Contexto::ListaSemFoco
         | Contexto::Revisao
         | Contexto::RevisaoAssinada
         | Contexto::RevisaoSemAssinar
@@ -358,7 +354,7 @@ fn tela_em_vigor(app: &App) -> Tela {
         /* Lista e revisão têm rolagens de unidades diferentes (itens e
         linhas): cada uma tem a sua `Tela`, e a troca entre elas zera a
         rolagem sem depender de reset manual. */
-        Contexto::Lista | Contexto::ListaSemFoco => Tela::Lista,
+        Contexto::Lista => Tela::Lista,
         Contexto::Revisao
         | Contexto::RevisaoAssinada
         | Contexto::RevisaoSemAssinar
@@ -434,10 +430,8 @@ fn desenhar_menu(
         || app.importacao.is_some()
         || app.sobre;
     /* A revisão do PSBT e a lista de arquivos moram dentro da aba Assinar:
-    o ► da coluna continua marcando a aba em vigor enquanto o foco está na
-    janela, como no QRCode. Só o `sair` deixa de receber o ► quando o foco
-    está fora da coluna. */
-    let foco_fora_do_menu = app.foco_na_lista() || app.em_revisao();
+    o ► da coluna continua marcando a aba em vigor enquanto a janela tem
+    conteúdo, como no QRCode, e o menu segue sempre ativo. */
     for (aba, r) in &abas {
         /* Um só item da coluna fica verde: o que está em foco. A aba em vigor
         continua em --support com o ►, mesmo quando a lista ou a revisão está
@@ -463,7 +457,7 @@ fn desenhar_menu(
     let sair = if !modal && y < interno.y + interno.height {
         /* Em foco, o `sair` recebe o mesmo tratamento dos demais botões:
         rótulo em --support, como o item selecionado de qualquer tela. */
-        let em_foco = !foco_fora_do_menu && app.sair_em_foco();
+        let em_foco = app.sair_em_foco();
         let marcador = if em_foco { "►" } else { " " };
         let cor = if em_foco { t.support } else { t.accent };
         f.render_widget(
@@ -581,13 +575,6 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ ◄ ► ] entrada",
             "[ enter ] escolher",
-            "[ esc ] voltar",
-        ],
-        /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
-        entrar nela (sem legenda antes de o operador entrar na lista), e o
-        Esc encerra a sessão como nos menus Chave e Sair. */
-        Contexto::ListaSemFoco => vec![
-            "[ ▲ ▼ ] mover",
             "[ 1 ] chave",
             "[ 2 ] qrcode",
             "[ 3 ] assinar",
@@ -2315,19 +2302,16 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 
 /* ---------------------------------------------------------------- arquivo */
 
-/// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre e
-/// recebe o foco pelo `3`, pelo clique na aba/entrada ou pelo Enter no menu;
-/// aí o item em foco também recebe o `►`, sem tirar o da coluna, e Esc/Tab
-/// devolvem o foco ao menu sem fechar a lista. Com o foco nela, os atalhos
-/// `1`, `2` e `3` ficam desativados; as setas ◄/► percorrem as entradas e o
-/// `voltar` no fim, enquanto ▲/▼ seguem navegando o menu, como no QRCode.
+/// A lista de arquivos da aba Assinar. Fica à vista e sempre ativa assim que
+/// a aba abre; o item selecionado recebe o `►`, sem tirar o da coluna. As
+/// setas ◄/► percorrem as entradas e `Enter` entra na pasta ou abre o
+/// arquivo, enquanto ▲/▼, `1`/`2`/`3` e `Esc` seguem no menu, como no QRCode.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
     let Some(sel) = app.seletor.as_ref() else {
         return acoes;
     };
-    let em_foco = sel.em_foco();
 
     escrever(
         f,
@@ -2342,11 +2326,10 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
     );
 
     /* O recado ocupa as duas linhas do fim (acima do respiro da marca); a
-    última ação e o fim da lista ficam logo acima dela. */
+    lista termina logo acima dela. */
     let y_recado = area.y + area.height.saturating_sub(3);
-    let y_voltar = y_recado.saturating_sub(1);
     let inicio_lista = topo + 2;
-    let altura = y_voltar.saturating_sub(inicio_lista);
+    let altura = y_recado.saturating_sub(inicio_lista);
     /* Na lista a rolagem conta itens, não linhas: a janela anda e o cursor
     acompanha, como nas setas ▲/▼ do sistema. O cálculo é puro em
     `App::janela_da_lista`; o desenho só grava o início em `rolagem`. */
@@ -2367,7 +2350,7 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
         .take(disponivel)
     {
         let y = inicio_lista + (i - inicio) as u16;
-        let (cor, marcador) = if em_foco && !app.lista_no_voltar() && i == sel.cursor {
+        let (cor, marcador) = if i == sel.cursor {
             (t.support, "►")
         } else {
             (t.accent, " ")
@@ -2399,20 +2382,10 @@ fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<Alvo
 
     if let Some(erro) = &sel.erro {
         /* A falha ao abrir o arquivo escolhido é o recado da tela, nas duas
-        linhas do fim, abaixo do `voltar` e acima do respiro da marca
-        (VG-FRM-06). */
+        linhas do fim, acima do respiro da marca (VG-FRM-06). */
         if y_recado >= inicio_lista {
             recado(f, area, y_recado, "[ erro ]", erro, t.error, t);
         }
-    }
-    /* O voltar só existe com o foco na lista: sem ele, quem responde ao Esc
-    e às setas é a coluna do menu. Em janela baixa fica de fora em vez de
-    sobrescrever o título. */
-    if em_foco && y_voltar > topo {
-        acoes.push((
-            Acao::SairDaLista,
-            acao(f, area, y_voltar, "voltar", app.lista_no_voltar(), t),
-        ));
     }
     acoes
 }
@@ -2748,31 +2721,16 @@ mod testes {
     }
 
     #[test]
-    fn a_legenda_da_lista_com_foco_anuncia_as_setas_de_navegacao() {
+    fn a_legenda_da_lista_anuncia_navegacao_e_atalhos_do_menu() {
         let mut app = App::novo();
         app.inicial = false;
         app.aba = Aba::Assinar;
         app.foco_menu = Aba::Assinar.indice();
         app.seletor = Some(Seletor::novo(PathBuf::from(".")));
-        app.entrar_na_lista();
         assert_eq!(app.contexto(), Contexto::Lista);
         assert_eq!(
-            legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ ◄ ► ] entrada · [ enter ] escolher · [ esc ] voltar"
-        );
-    }
-
-    #[test]
-    fn a_legenda_da_lista_sem_foco_nao_anuncia_enter() {
-        let mut app = App::novo();
-        app.inicial = false;
-        app.aba = Aba::Assinar;
-        app.foco_menu = Aba::Assinar.indice();
-        app.seletor = Some(Seletor::novo(PathBuf::from(".")));
-        assert_eq!(app.contexto(), Contexto::ListaSemFoco);
-        assert_eq!(
-            legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+            legenda(&app, 200),
+            "[ ▲ ▼ ] mover · [ ◄ ► ] entrada · [ enter ] escolher · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
         );
     }
 

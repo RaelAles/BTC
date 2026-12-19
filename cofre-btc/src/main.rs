@@ -180,30 +180,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
-    /* Lista de arquivos em foco (aba Assinar): ◄/► percorrem as pastas e
-    arquivos (como ◄/► no QRCode giram as contas) e Enter entra na pasta ou
-    abre o arquivo; ▲/▼ continuam navegando o menu, como no QRCode, mesmo com
-    o foco na lista. Esc e Tab devolvem o foco ao menu, sem fechar a lista. Os
-    atalhos `1`, `2` e `3` ficam desativados: o foco entra na lista pelo `3`
-    fora dela, pelo clique ou pelo Enter; para sair, Esc duas vezes ou o item
-    `sair`. */
-    if estado.foco_na_lista() {
-        match codigo {
-            Tecla::Esc | Tecla::Tab | Tecla::BackTab => estado.sair_da_lista(),
-            Tecla::Enter => estado.escolher_no_seletor(),
-            Tecla::Esquerda => estado.mover_seletor(-1),
-            Tecla::Direita => estado.mover_seletor(1),
-            Tecla::Cima => estado.mover_foco_menu(-1),
-            Tecla::Baixo => estado.mover_foco_menu(1),
-            Tecla::PageUp => estado.rolar_pagina(-1),
-            Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('t') => estado.claro = !estado.claro,
-            Tecla::Caractere('c') if mods.ctrl => return true,
-            _ => {}
-        }
-        return false;
-    }
-
     /* Coleta manual: as setas movem o foco, Enter ou o dígito registram um
     lançamento (o dígito também deixa a seta na face apertada), backspace
     desfaz o último lançamento (`desfazer`) e Esc cancela a coleta, voltando à
@@ -365,9 +341,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     match codigo {
         /* Revisão do PSBT na aba Assinar: Esc descarta o carregamento e
-        devolve a lista de arquivos, em vez de encerrar a sessão. No menu
-        Assinar com a lista sem foco, o Esc encerra a sessão como nos menus
-        Chave, QRCode e Sair. */
+        devolve a lista de arquivos, em vez de encerrar a sessão. Fora dela,
+        o Esc encerra a sessão como nos menus Chave, QRCode e Sair, inclusive
+        com a lista de arquivos ativa. */
         Tecla::Esc => {
             if estado.em_revisao() {
                 estado.cancelar_analise();
@@ -410,13 +386,20 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         Tecla::Caractere('3') if !mods.ctrl && !mods.alt && !estado.em_revisao() => {
             estado.ir_para_assinar();
         }
-        /* Setas ◄/► na aba QRCode giram entre as quatro contas; nas demais
-        telas continuam sem efeito. */
+        /* Setas ◄/► na aba QRCode giram entre as quatro contas; na lista de
+        arquivos da aba Assinar percorrem as entradas; nas demais telas
+        continuam sem efeito. */
         Tecla::Esquerda if estado.contexto() == Contexto::Qrcode => {
             estado.mover_conta_qrcode(-1);
         }
         Tecla::Direita if estado.contexto() == Contexto::Qrcode => {
             estado.mover_conta_qrcode(1);
+        }
+        Tecla::Esquerda if estado.contexto() == Contexto::Lista => {
+            estado.mover_seletor(-1);
+        }
+        Tecla::Direita if estado.contexto() == Contexto::Lista => {
+            estado.mover_seletor(1);
         }
         Tecla::Enter => {
             /* Enter aciona o item em foco na coluna: a lista de arquivos, a
@@ -424,7 +407,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             da aba Assinar, reabre a lista. Na aba Chave, nada. */
             match estado.contexto() {
                 Contexto::Sair => executar(estado, Acao::Sair),
-                Contexto::ListaSemFoco => estado.entrar_na_lista(),
+                Contexto::Lista => estado.escolher_no_seletor(),
                 Contexto::Revisao | Contexto::RevisaoSemAssinar => {
                     estado.ativar_foco_revisao();
                 }
@@ -468,15 +451,12 @@ fn executar(estado: &mut App, acao: Acao) {
         Acao::ConfirmarImportacao => estado.confirmar_importacao(),
         Acao::CancelarImportacao => estado.cancelar_importacao(),
         Acao::EntradaArquivo(i) => {
-            /* O clique também entra na lista: a seleção começou pelo mouse,
-            então o `►` e o `VOLTAR` aparecem como se fosse o Enter. */
-            estado.entrar_na_lista();
+            /* O clique também escolhe a entrada, como o Enter. */
             if let Some(s) = estado.seletor.as_mut() {
                 s.cursor = i;
             }
             estado.escolher_no_seletor();
         }
-        Acao::SairDaLista => estado.sair_da_lista(),
         Acao::CancelarAnalise => estado.cancelar_analise(),
         Acao::AssinarPsbt => {
             /* O atalho `1` e o clique marcam o botão antes de acioná-lo, para
@@ -642,15 +622,10 @@ mod testes {
         assert!(!tecla(&mut app, Tecla::Esquerda));
         assert!(app.foco_na_lista(), "← percorre a lista sem sair dela");
 
-        assert!(!tecla(&mut app, Tecla::Esc));
-        assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
-        assert!(!app.sair, "Esc na lista não encerra a sessão");
-        assert!(app.seletor.is_some(), "a lista fica à vista");
-
         assert!(!tecla(&mut app, Tecla::Baixo));
         assert!(
             app.sair_em_foco(),
-            "fora da lista, a descida depois de Assinar chega ao sair"
+            "a descida depois de Assinar chega ao sair, mesmo com a lista ativa"
         );
         assert_eq!(app.aba, Aba::Assinar, "o sair não troca a aba");
     }
@@ -665,7 +640,6 @@ mod testes {
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
         app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
-        app.entrar_na_lista();
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
 
         /* ← no início fica onde está; → anda até a pasta; Enter entra. */
@@ -724,15 +698,15 @@ mod testes {
     }
 
     #[test]
-    fn o_clique_em_pasta_entra_na_lista_e_mostra_o_voltar() {
-        let dir = PastaTemporaria::nova("clique-foco");
+    fn o_clique_em_pasta_entra_na_pasta_com_a_lista_ativa() {
+        let dir = PastaTemporaria::nova("clique-pasta");
         let sub = dir.path().join("sub");
         std::fs::create_dir_all(&sub).expect("subpasta");
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
         app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
-        assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
+        assert!(app.foco_na_lista(), "a lista já está ativa");
         let indice = app
             .seletor
             .as_ref()
@@ -746,58 +720,48 @@ mod testes {
 
         let sel = app.seletor.as_ref().expect("a lista fica");
         assert_eq!(sel.dir, sub, "o clique entra na pasta");
-        assert!(app.foco_na_lista(), "o clique entra na lista");
+        assert!(app.foco_na_lista(), "a lista segue ativa");
     }
 
     #[test]
-    fn na_lista_os_atalhos_1_2_e_3_ficam_desativados() {
+    fn na_lista_os_atalhos_1_2_e_3_e_o_esc_ficam_ativos() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('3')));
-        assert!(app.foco_na_lista(), "3 entra direto na lista");
+        assert!(app.foco_na_lista(), "3 abre a lista");
 
         assert!(!tecla(&mut app, Tecla::Caractere('1')));
-        assert_eq!(app.aba, Aba::Assinar, "1 não troca para Chave");
-        assert!(app.foco_na_lista(), "1 não tira o foco da lista");
+        assert_eq!(app.aba, Aba::Chave, "1 troca para Chave");
+
+        assert!(!tecla(&mut app, Tecla::Caractere('3')));
+        assert_eq!(app.aba, Aba::Assinar);
+        assert!(app.foco_na_lista());
 
         assert!(!tecla(&mut app, Tecla::Caractere('2')));
-        assert_eq!(app.aba, Aba::Assinar, "2 não troca de aba");
-        assert!(app.foco_na_lista(), "2 não tira o foco da lista");
+        assert_eq!(app.aba, Aba::Qrcode, "2 troca para QRCode");
 
         assert!(!tecla(&mut app, Tecla::Caractere('3')));
-        assert!(!app.sair, "3 não encerra a sessão com a lista em foco");
-        assert!(app.foco_na_lista(), "3 não tira o foco da lista");
-    }
-
-    #[test]
-    fn o_esc_no_menu_assinar_encerra_sem_fechar_a_lista() {
-        let mut app = App::novo();
-        app.com_chave_de_teste();
-        assert!(!tecla(&mut app, Tecla::Caractere('3')));
-        assert!(app.seletor.is_some(), "a aba abre a lista");
-        assert!(app.foco_na_lista(), "3 entra direto na lista");
-
-        assert!(!tecla(&mut app, Tecla::Esc));
-        assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
-        assert!(app.seletor.is_some(), "a lista continua à vista");
+        assert_eq!(app.aba, Aba::Assinar, "3 volta para Assinar");
 
         assert!(
             tecla(&mut app, Tecla::Esc),
-            "Esc no menu Assinar encerra a sessão como em Chave e Sair"
+            "Esc encerra a sessão mesmo com a lista ativa"
         );
         assert!(app.seletor.is_some(), "o Esc não fecha a lista");
     }
 
     #[test]
-    fn o_tab_na_lista_devolve_o_foco_ao_menu() {
+    fn o_tab_na_lista_navega_o_menu() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         assert!(!tecla(&mut app, Tecla::Caractere('3')));
-        assert!(app.foco_na_lista(), "3 entra direto na lista");
+        assert!(app.foco_na_lista(), "3 abre a lista");
 
         assert!(!tecla(&mut app, Tecla::Tab));
-        assert!(!app.foco_na_lista(), "Tab devolve o foco ao menu");
-        assert!(app.seletor.is_some(), "a lista fica à vista");
+        assert!(app.sair_em_foco(), "Tab desce do Assinar para o sair");
+        assert!(!tecla(&mut app, Tecla::BackTab));
+        assert_eq!(app.aba, Aba::Assinar, "BackTab volta ao Assinar");
+        assert!(app.foco_na_lista(), "a lista segue ativa");
     }
 
     #[test]

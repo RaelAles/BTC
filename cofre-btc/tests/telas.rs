@@ -1634,7 +1634,6 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     let mut lista_foco = App::novo();
     com_chave(&mut lista_foco);
     lista_foco.ir_para(Aba::Assinar);
-    lista_foco.entrar_na_lista();
     casos.push(("lista-foco", lista_foco));
 
     /* Lista e revisão dividem a aba, mas cada uma tem a sua `Tela`: as duas
@@ -2281,7 +2280,6 @@ fn a_seta_do_seletor_rola_a_lista_e_leva_o_cursor() {
     app.aba = Aba::Assinar;
     app.foco_menu = Aba::Assinar.indice();
     app.seletor = Some(Seletor::novo(dir));
-    app.entrar_na_lista();
 
     let (_, mapa) = desenhar_em(&app, LARGURA, 18);
     assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::Rolar(1)));
@@ -3090,7 +3088,7 @@ fn numeros_e_passphrase_usam_a_cor_das_acoes() {
 }
 
 #[test]
-fn o_seletor_lista_pastas_e_arquivos_e_volta() {
+fn o_seletor_lista_pastas_e_arquivos_sempre_ativo() {
     let dir = pasta_temporaria("seletor");
     fs::create_dir_all(dir.join("sub")).expect("subpasta");
     fs::write(dir.join("a.psbt"), "x").expect("arquivo");
@@ -3106,28 +3104,32 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     assert!(corpo.contains(".."), "voltar para a pasta de cima");
     assert!(corpo.contains("sub/"), "pasta marcada com barra");
     assert!(corpo.contains("a.psbt"), "arquivo listado");
-    assert!(
-        !corpo.contains("VOLTAR"),
-        "sem o foco na lista, não há o que voltar"
-    );
+    assert!(!corpo.contains("VOLTAR"), "a lista não tem botão voltar");
     assert!(!mapa.abas.is_empty(), "o menu continua respondendo");
     assert!(mapa
         .acoes
         .iter()
         .any(|(a, _)| matches!(a, Acao::EntradaArquivo(_))));
-    assert!(
-        !mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
-        "o voltar só entra com o foco na lista"
-    );
-
-    app.entrar_na_lista();
-    app.mover_seletor(1);
-    let (terminal, mapa) = desenhar(&app);
     let (_, area_assinar) = mapa.abas[2];
     assert!(
         texto(&terminal, area_assinar).contains('►'),
-        "a lista em foco mantém o ► na aba Assinar"
+        "a aba Assinar mantém o ►"
     );
+    let primeiro = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| match a {
+            Acao::EntradaArquivo(0) => Some(*r),
+            _ => None,
+        })
+        .expect("primeira entrada");
+    assert!(
+        texto(&terminal, primeiro).contains('►'),
+        "a lista já abre com a seleção visível"
+    );
+
+    app.mover_seletor(1);
+    let (terminal, mapa) = desenhar(&app);
     let foco = mapa
         .acoes
         .iter()
@@ -3152,23 +3154,11 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
         !texto(&terminal, sem_foco).contains('►'),
         "só uma linha tem o marcador"
     );
-    assert!(
-        mapa.acoes.iter().any(|(a, _)| *a == Acao::SairDaLista),
-        "o voltar entra com o foco na lista"
-    );
-    let voltar = mapa
-        .acoes
-        .iter()
-        .find_map(|(a, r)| (*a == Acao::SairDaLista).then_some(*r))
-        .expect("alvo do voltar");
-    assert!(
-        texto(&terminal, voltar).contains("VOLTAR"),
-        "o alvo do voltar cobre o próprio rótulo"
-    );
 
-    app.sair_da_lista();
-    assert!(!app.foco_na_lista(), "← ou Esc devolvem o foco ao menu");
-    assert!(app.seletor.is_some(), "sem revisão por baixo, a lista fica");
+    assert!(
+        app.foco_na_lista(),
+        "sem revisão por baixo, a lista fica ativa"
+    );
     fs::remove_dir_all(dir).expect("limpeza");
 }
 

@@ -76,10 +76,8 @@ pub enum Contexto {
     Inicial,
     Sair,
     Chave,
-    /// Lista de arquivos com o foco do teclado nela.
+    /// Lista de arquivos da aba Assinar, sempre ativa para navegação.
     Lista,
-    /// Lista de arquivos à vista, mas o foco ainda é do menu.
-    ListaSemFoco,
     /// Revisão do PSBT que ainda pode ser assinada.
     Revisao,
     /// Revisão depois de assinar: só o `voltar` (Esc).
@@ -965,34 +963,15 @@ pub struct Seletor {
     pub entradas: Vec<EntradaArquivo>,
     pub cursor: usize,
     pub erro: Option<String>,
-    /// O foco do teclado está na lista. Falso enquanto quem responde às
-    /// setas é a coluna do menu: a lista já aparece, sem o cursor em foco.
-    em_foco: bool,
 }
 
 impl Seletor {
-    /// O foco do teclado está na lista.
-    pub fn em_foco(&self) -> bool {
-        self.em_foco
-    }
-
-    /// O foco do teclado entra na lista.
-    pub fn focar(&mut self) {
-        self.em_foco = true;
-    }
-
-    /// O foco do teclado devolve-se à coluna do menu.
-    pub fn desfocar(&mut self) {
-        self.em_foco = false;
-    }
-
     pub fn novo(dir: PathBuf) -> Self {
         let mut s = Seletor {
             dir,
             entradas: Vec::new(),
             cursor: 0,
             erro: None,
-            em_foco: false,
         };
         s.recarregar();
         s
@@ -1162,9 +1141,6 @@ pub struct App {
     /// explícito (Enter/clique) antes de abrir a chave e gravar o arquivo.
     /// Qualquer mudança de foco ou cancelamento desarma.
     pub confirmar_assinatura: bool,
-    /// O `voltar` da lista está em foco, depois da última entrada. Use
-    /// `lista_no_voltar`; só vale com o foco na lista.
-    foco_lista_voltar: bool,
     /// Última posição do ponteiro (coluna, linha), quando o terminal informa
     /// o movimento do mouse. O desenho acende o alvo que o clique acertaria
     /// (VG-EFE-08); sai do mesmo `Mapa`, para hover e clique coincidirem.
@@ -1207,7 +1183,6 @@ impl App {
             psbt_caminho: None,
             foco_revisao: AcaoRevisao::Assinar,
             confirmar_assinatura: false,
-            foco_lista_voltar: false,
             ponteiro: None,
         }
     }
@@ -1250,10 +1225,6 @@ impl App {
                 self.foco_menu = Aba::Assinar.indice();
                 if self.seletor.is_none() {
                     self.preparar_lista();
-                } else {
-                    /* Voltar ao Assinar (por exemplo, de cima do `sair`) deixa
-                    a lista ativa de novo, sem primeiro Enter. */
-                    self.entrar_na_lista();
                 }
             }
         } else {
@@ -1262,21 +1233,13 @@ impl App {
             }
             self.aba = aba;
             self.foco_menu = aba.indice();
-            if let Some(seletor) = self.seletor.as_mut() {
-                /* A lista só responde na aba Assinar; nas outras o menu volta a
-                ser o dono das setas. */
-                seletor.desfocar();
-            }
         }
     }
 
-    /// Atalho `3`: vai para a aba Assinar com a seleção de arquivos já
-    /// ativa, quando a lista está disponível.
+    /// Atalho `3`: vai para a aba Assinar com a lista já ativa, quando ela
+    /// está disponível.
     pub fn ir_para_assinar(&mut self) {
         self.ir_para(Aba::Assinar);
-        if self.aba == Aba::Assinar && self.seletor.is_some() {
-            self.entrar_na_lista();
-        }
     }
 
     /// Coloca a sessão na aba Assinar, com o foco da coluna nela e a rolagem
@@ -1316,10 +1279,8 @@ impl App {
                 Aba::Chave => Contexto::Chave,
                 Aba::Qrcode => Contexto::Qrcode,
                 Aba::Assinar => {
-                    if self.foco_na_lista() {
+                    if self.seletor.is_some() {
                         Contexto::Lista
-                    } else if self.seletor.is_some() {
-                        Contexto::ListaSemFoco
                     } else if self.assinado.is_none()
                         && self.analise.as_ref().is_some_and(|a| !a.ja_assinado)
                     {
@@ -1336,14 +1297,12 @@ impl App {
         }
     }
 
-    /// Deixa a aba Assinar com a lista de arquivos à vista e já ativa para
-    /// navegação. Sem PSBT em revisão nem assinado, a lista da pasta atual
-    /// abre já na entrada da aba — com a listagem relida, para não mostrar a
-    /// pasta anterior — e com o foco nela, sem precisar de um primeiro Enter
-    /// para entrar. Com revisão (ou assinado) por baixo, a lista fecha e a
-    /// revisão volta a ser a tela.
+    /// Deixa a aba Assinar com a lista de arquivos à vista e sempre ativa
+    /// para navegação. Sem PSBT em revisão nem assinado, a lista da pasta
+    /// atual abre já na entrada da aba — com a listagem relida, para não
+    /// mostrar a pasta anterior. Com revisão (ou assinado) por baixo, a lista
+    /// fecha e a revisão volta a ser a tela.
     fn preparar_lista(&mut self) {
-        self.foco_lista_voltar = false;
         if self.analise.is_some() || self.assinado.is_some() {
             self.seletor = None;
             return;
@@ -1353,11 +1312,8 @@ impl App {
         }
         if let Some(seletor) = self.seletor.as_mut() {
             seletor.recarregar();
-            seletor.focar();
         } else {
-            let mut seletor = Seletor::novo(pasta_atual());
-            seletor.focar();
-            self.seletor = Some(seletor);
+            self.seletor = Some(Seletor::novo(pasta_atual()));
         }
         self.rolagem.set(0);
     }
@@ -1367,9 +1323,9 @@ impl App {
         self.preparar_lista();
     }
 
-    /// O foco do teclado está na lista de arquivos da aba Assinar.
+    /// A lista de arquivos está à vista e ativa na aba Assinar.
     pub fn foco_na_lista(&self) -> bool {
-        self.aba == Aba::Assinar && self.seletor.as_ref().is_some_and(|s| s.em_foco())
+        self.aba == Aba::Assinar && self.seletor.is_some()
     }
 
     /// Ações do resumo do PSBT que respondem ao teclado nesta revisão. O
@@ -1478,29 +1434,6 @@ impl App {
         }
     }
 
-    /// O `voltar` da lista está em foco? Ele vem depois da última entrada.
-    pub fn lista_no_voltar(&self) -> bool {
-        self.foco_lista_voltar
-    }
-
-    /// Dá o foco à lista de arquivos: o `►` do item e o `VOLTAR` aparecem.
-    pub fn entrar_na_lista(&mut self) {
-        self.foco_lista_voltar = false;
-        if let Some(seletor) = self.seletor.as_mut() {
-            seletor.focar();
-        }
-    }
-
-    /// Esc na lista: devolve o foco ao menu. A lista continua à vista; a
-    /// revisão (ou o assinado) nunca coexiste com ela — `preparar_lista`
-    /// fecha o seletor nesse caso, então quem responde ali é a revisão.
-    pub fn sair_da_lista(&mut self) {
-        self.foco_lista_voltar = false;
-        if let Some(seletor) = self.seletor.as_mut() {
-            seletor.desfocar();
-        }
-    }
-
     /// Janela visível da lista de arquivos para uma altura em itens: devolve
     /// `(início, quantidade)` sem escrever no `App`. Quem desenha grava o
     /// início em `rolagem` depois, e o cursor manda quando sai da janela.
@@ -1512,12 +1445,10 @@ impl App {
         let total = u16::try_from(sel.entradas.len()).unwrap_or(u16::MAX);
         let max = total.saturating_sub(altura) as usize;
         let mut inicio = self.rolagem.get().min(max as u16) as usize;
-        if sel.em_foco() && !self.foco_lista_voltar {
-            if sel.cursor < inicio {
-                inicio = sel.cursor;
-            } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
-                inicio = sel.cursor + 1 - disponivel;
-            }
+        if sel.cursor < inicio {
+            inicio = sel.cursor;
+        } else if disponivel > 0 && sel.cursor >= inicio + disponivel {
+            inicio = sel.cursor + 1 - disponivel;
         }
         (inicio.min(max), disponivel)
     }
@@ -1565,14 +1496,7 @@ impl App {
         let novo = (self.foco_menu.min(itens - 1) as i32 + passo).rem_euclid(itens as i32);
         match Aba::TODAS.get(novo as usize) {
             Some(aba) => self.ir_para(*aba),
-            None => {
-                /* O foco saiu da coluna para o `sair`: a lista de arquivos
-                deixa de responder enquanto o item não estiver em foco. */
-                if let Some(seletor) = self.seletor.as_mut() {
-                    seletor.desfocar();
-                }
-                self.foco_menu = novo as usize;
-            }
+            None => self.foco_menu = novo as usize,
         }
     }
 
@@ -1604,7 +1528,7 @@ impl App {
         self.rolar(direcao * passo);
         let visivel = self.rolagem_altura.get() as usize;
         let inicio = self.rolagem.get() as usize;
-        if visivel > 0 && !self.foco_lista_voltar {
+        if visivel > 0 {
             if let Some(sel) = self.seletor.as_mut() {
                 if sel.cursor < inicio {
                     sel.cursor = inicio;
@@ -2130,37 +2054,14 @@ impl App {
     /* ------------------------------------------------------------ arquivo */
 
     pub fn mover_seletor(&mut self, delta: isize) {
-        let Some(s) = self.seletor.as_mut() else {
-            return;
-        };
-        let total = s.entradas.len();
-        if self.foco_lista_voltar {
-            if delta < 0 && total > 0 {
-                self.foco_lista_voltar = false;
-                s.cursor = total - 1;
-            }
-            return;
+        if let Some(s) = self.seletor.as_mut() {
+            s.mover(delta);
         }
-        if total == 0 {
-            if delta > 0 {
-                self.foco_lista_voltar = true;
-            }
-            return;
-        }
-        if delta > 0 && s.cursor + 1 >= total {
-            self.foco_lista_voltar = true;
-            return;
-        }
-        s.mover(delta);
     }
 
     /// Abre a pasta ou lê o arquivo selecionado. Devolve o erro para a própria
     /// tela do seletor, para o operador escolher outro arquivo.
     pub fn escolher_no_seletor(&mut self) {
-        if self.foco_lista_voltar {
-            self.sair_da_lista();
-            return;
-        }
         let Some(s) = self.seletor.as_mut() else {
             return;
         };
@@ -2194,7 +2095,6 @@ impl App {
         /* A revisão e a lista não coexistem: ao abrir o PSBT, a lista sai da
         tela para o desenho não esconder a revisão. */
         self.seletor = None;
-        self.foco_lista_voltar = false;
         self.foco_revisao = if analise.ja_assinado {
             AcaoRevisao::Cancelar
         } else {
@@ -2233,7 +2133,6 @@ impl App {
             }
         }
         self.rolagem.set(0);
-        self.entrar_na_lista();
     }
 
     /// Assina o PSBT em revisão e grava `assinado-<nome>` na mesma pasta do
@@ -3553,7 +3452,7 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_3_abre_a_lista_ja_com_o_foco_nela() {
+    fn o_atalho_3_abre_a_lista_ja_ativa() {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
@@ -3564,20 +3463,11 @@ mod testes {
             "a lista já abre ativa, sem primeiro Enter"
         );
 
-        /* Esc devolve o foco ao menu sem fechar a lista, e 3 refoca a lista. */
         app.ir_para_assinar();
-        assert!(app.foco_na_lista(), "3 entra direto na lista");
-        app.sair_da_lista();
-        assert!(!app.foco_na_lista());
-        assert!(
-            app.seletor.is_some(),
-            "sem revisão por baixo, a lista fica à vista"
-        );
-        app.ir_para_assinar();
-        assert!(app.foco_na_lista(), "3 volta a focar a lista");
+        assert!(app.foco_na_lista(), "3 mantém a lista ativa");
 
-        /* Trocar de aba larga o foco da lista; voltar para Assinar reabre
-        já com foco. */
+        /* Trocar de aba tira a lista de cena; voltar para Assinar reabre
+        já ativa. */
         app.ir_para(Aba::Chave);
         assert!(!app.foco_na_lista());
         app.ir_para(Aba::Assinar);
@@ -3608,39 +3498,27 @@ mod testes {
                 .collect(),
             cursor: 7,
             erro: None,
-            em_foco: false,
         });
 
-        /* Sem foco, o cursor não mexe na janela. */
+        /* O cursor fora da janela puxa o início, sem escrever no App. */
         app.rolagem.set(0);
-        assert_eq!(app.janela_da_lista(3), (0, 3));
-        assert_eq!(app.rolagem.get(), 0, "a janela não escreve no App");
-
-        /* Com foco, o cursor fora da janela puxa o início. */
-        app.entrar_na_lista();
         assert_eq!(app.janela_da_lista(3), (5, 3));
         assert_eq!(app.rolagem.get(), 0, "a janela não escreve no App");
     }
 
     #[test]
-    fn a_lista_vazia_nao_foca_o_voltar_com_seta_para_cima() {
+    fn mover_seletor_clampa_nos_limites_e_nao_sai_da_lista() {
         let mut app = App::novo();
         app.seletor = Some(Seletor {
             dir: PathBuf::from("."),
             entradas: Vec::new(),
             cursor: 0,
             erro: None,
-            em_foco: false,
         });
-        app.entrar_na_lista();
-
-        app.mover_seletor(-1);
-        assert!(
-            !app.lista_no_voltar(),
-            "▲ na lista vazia não pula ao voltar"
-        );
         app.mover_seletor(1);
-        assert!(app.lista_no_voltar(), "▼ na lista vazia alcança o voltar");
+        assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
+        app.mover_seletor(-1);
+        assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
     }
 
     #[test]
@@ -3659,13 +3537,11 @@ mod testes {
                 .collect(),
             cursor: 4,
             erro: None,
-            em_foco: false,
         });
-        app.entrar_na_lista();
         app.rolagem.set(3);
 
         app.ir_para(Aba::Assinar);
-        assert!(app.foco_na_lista(), "o foco permanece na lista");
+        assert!(app.foco_na_lista(), "a lista permanece ativa");
         assert_eq!(app.rolagem.get(), 3, "a rolagem não volta ao topo");
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 4);
     }
