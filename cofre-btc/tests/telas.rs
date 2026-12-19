@@ -10,6 +10,7 @@ use cofre_btc::app::{
     Fonte, Seletor, LANCAMENTOS,
 };
 use cofre_btc::contas::Derivada;
+use cofre_btc::i18n::{self, Chave as Txt, IdiomaUi};
 use cofre_btc::nucleo::bip39::Idioma;
 use cofre_btc::nucleo::segredo::Segredo as Zeroizing;
 use cofre_btc::tela::{largura_de, Color, Line, Position, Rect, Terminal, TestBackend};
@@ -635,6 +636,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
                 .expect("idioma da lista"),
             Acao::VoltarIdioma => "VOLTAR".to_string(),
             Acao::Tema => "○".to_string(),
+            Acao::AbrirIdiomaUi => app.idioma_ui.codigo().to_string(),
             outra => panic!("ação inesperada na tela de idioma: {outra:?}"),
         };
         assert!(
@@ -759,6 +761,7 @@ fn depois_do_idioma_a_tela_mostra_as_tres_fontes() {
             Acao::EscolherFonte(fonte) => fonte.rotulo().to_uppercase(),
             Acao::VoltarFonte => "VOLTAR".to_string(),
             Acao::Tema => "○".to_string(),
+            Acao::AbrirIdiomaUi => app.idioma_ui.codigo().to_string(),
             outra => panic!("ação inesperada na tela de fonte: {outra:?}"),
         };
         assert!(
@@ -1159,6 +1162,7 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
                 ("passphrase".to_string(), Some("_".to_string()))
             }
             Acao::Tema => ("○".to_string(), None),
+            Acao::AbrirIdiomaUi => (app.idioma_ui.codigo().to_string(), None),
             outra => panic!("ação inesperada na janela da passphrase: {outra:?}"),
         };
         assert!(
@@ -2350,6 +2354,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
             Acao::Sobre => "SOBRE",
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
+            Acao::AbrirIdiomaUi => app.idioma_ui.codigo(),
             outra => panic!("ação inesperada na tela inicial: {outra:?}"),
         };
         assert!(
@@ -2365,6 +2370,7 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         let esperado = match acao {
             Acao::Sair => "SAIR",
             Acao::Tema => "○",
+            Acao::AbrirIdiomaUi => app.idioma_ui.codigo(),
             Acao::Rolar(-1) => "▲",
             Acao::Rolar(1) => "▼",
             outra => panic!("ação inesperada na tela Chave: {outra:?}"),
@@ -2375,8 +2381,9 @@ fn cada_botao_clicavel_esta_sobre_o_proprio_rotulo() {
         );
         vistos += 1;
     }
-    /* Com a chave, o sair, o tema e o ▼ da rolagem (o conteúdo não cabe). */
-    assert_eq!(vistos, 3, "o sair, o tema e a seta de baixo");
+    /* Com a chave, o sair, o idioma, o tema e o ▼ da rolagem (o conteúdo não
+    cabe). */
+    assert_eq!(vistos, 4, "o sair, o idioma, o tema e a seta de baixo");
 }
 
 /* --------------------------------------------------- importação e PSBT */
@@ -3276,7 +3283,7 @@ fn revisar_e_assinar_grava_assinado_na_pasta_do_original() {
     assert!(
         !mapa.acoes.iter().any(|(a, _)| !matches!(
             a,
-            Acao::Tema | Acao::Sair | Acao::Rolar(_) | Acao::CancelarAnalise
+            Acao::Tema | Acao::AbrirIdiomaUi | Acao::Sair | Acao::Rolar(_) | Acao::CancelarAnalise
         )),
         "a tela do assinado só tem o botão voltar"
     );
@@ -3932,4 +3939,179 @@ fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
         mapa.acoes.iter().any(|(a, _)| *a == Acao::Sair),
         "o sair é clicável no terminal mínimo"
     );
+}
+
+/* ------------------------------------------------------- idiomas da interface */
+
+#[test]
+fn o_rodape_tem_o_botao_de_idioma_no_canto_esquerdo_e_os_atalhos() {
+    let mut app = App::novo();
+    app.idioma_ui = IdiomaUi::Pt;
+    let (terminal, mapa) = desenhar(&app);
+    let rodape = Rect::new(0, ALTURA - 2, LARGURA, 1);
+    let linha = texto(&terminal, rodape);
+
+    let botao = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::AbrirIdiomaUi).then_some(*r))
+        .expect("botão de idioma no rodapé");
+    assert_eq!(botao.x, ui::RESPIRO_H, "o botão fica no canto esquerdo");
+    assert_eq!(botao.y, ALTURA - 2);
+    assert_eq!(texto(&terminal, botao), "PT", "o código do idioma em vigor");
+
+    assert!(
+        linha.contains("[ + ] idioma"),
+        "atalho de idioma: {linha:?}"
+    );
+    assert!(linha.contains("[ - ] tema"), "atalho de tema: {linha:?}");
+    assert!(!linha.contains("[ t ]"), "o t saiu da legenda: {linha:?}");
+}
+
+#[test]
+fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
+    let mut app = App::novo();
+    app.idioma_ui = IdiomaUi::Pt;
+    app.idioma_ui_auto = true;
+    app.abrir_idioma_ui();
+
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("IDIOMAS"), "título da tela:\n{corpo}");
+    assert!(corpo.contains("AUTOMÁTICO"));
+    assert!(corpo.contains("VOLTAR"));
+
+    let mut ultima_linha = None;
+    for lang in i18n::TODOS {
+        let pos = posicao_de(&terminal, corpo_do_card(), &lang.nome().to_uppercase())
+            .unwrap_or_else(|| panic!("a tela perdeu {}:\n{corpo}", lang.nome()));
+        if let Some(y) = ultima_linha {
+            assert!(pos.y > y, "os idiomas não estão em ordem alfabética");
+        }
+        ultima_linha = Some(pos.y);
+    }
+
+    /* Com o automático em vigor, o automático e o idioma efetivo ficam
+    marcados, fora do clique e do foco. */
+    assert!(!mapa
+        .acoes
+        .iter()
+        .any(|(a, _)| *a == Acao::EscolherIdiomaUiAuto));
+    assert!(!mapa
+        .acoes
+        .iter()
+        .any(|(a, _)| *a == Acao::EscolherIdiomaUi(IdiomaUi::Pt)));
+    assert_eq!(
+        mapa.acoes
+            .iter()
+            .filter(|(a, _)| matches!(a, Acao::EscolherIdiomaUi(_)))
+            .count(),
+        8,
+        "os outros oito idiomas continuam disponíveis"
+    );
+    assert!(mapa.acoes.iter().any(|(a, _)| *a == Acao::VoltarIdiomaUi));
+    assert!(
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirIdiomaUi),
+        "o botão de idioma é o item em vigor e não age com a tela aberta"
+    );
+
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(rodape.contains("PT"), "o código continua no rodapé");
+    assert!(
+        rodape.contains("[ - ] tema"),
+        "o tema ainda troca: {rodape:?}"
+    );
+    assert!(
+        !rodape.contains("[ + ] idioma"),
+        "o + não age com a tela aberta: {rodape:?}"
+    );
+
+    /* Escolher english aplica a tradução na hora e fecha a tela. */
+    app.escolher_idioma_ui(IdiomaUi::En);
+    assert!(!app.idioma_ui_pendente);
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    for palavra in ["GENERATE", "RESTORE", "ABOUT", "EXIT"] {
+        assert!(
+            corpo.contains(palavra),
+            "tela inicial sem {palavra}:\n{corpo}"
+        );
+    }
+    let rodape = texto(&terminal, Rect::new(0, ALTURA - 2, LARGURA, 1));
+    assert!(rodape.contains("EN"), "o código acompanha o idioma");
+    assert!(rodape.contains("[ + ] language"));
+    assert!(rodape.contains("[ - ] theme"));
+    assert!(!rodape.contains("[ + ] idioma"));
+
+    /* A tela de idiomas reabre no idioma novo. */
+    app.abrir_idioma_ui();
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains("LANGUAGES"));
+    assert!(corpo.contains("AUTOMATIC"));
+    assert!(corpo.contains("BACK"));
+}
+
+#[test]
+fn os_nove_idiomas_desenham_as_telas_principais() {
+    for lang in i18n::TODOS {
+        let mut app = App::novo();
+        app.idioma_ui = lang;
+        let (terminal, _) = desenhar(&app);
+        let tela = tudo(&terminal);
+        assert!(
+            tela.contains(lang.codigo()),
+            "o rodapé não mostra o código {lang:?}"
+        );
+        assert!(tela.contains(&lang.t(Txt::CofreBtc).to_uppercase()));
+
+        app.abrir_sobre();
+        let (terminal, _) = desenhar(&app);
+        let tela = tudo(&terminal);
+        assert!(
+            tela.contains(&lang.t(Txt::Sobre).to_uppercase()),
+            "a tela Sobre não traduziu {lang:?}"
+        );
+        assert!(tela.contains(&lang.t(Txt::Voltar).to_uppercase()));
+
+        app.fechar_sobre();
+        app.abrir_idioma_ui();
+        let (terminal, _) = desenhar(&app);
+        let corpo = texto(&terminal, corpo_do_card());
+        assert!(corpo.contains(&lang.t(Txt::Idiomas).to_uppercase()));
+        assert!(corpo.contains(&lang.t(Txt::Automatico).to_uppercase()));
+        assert!(corpo.contains(&lang.t(Txt::Voltar).to_uppercase()));
+        for nome in i18n::TODOS {
+            assert!(corpo.contains(&nome.nome().to_uppercase()));
+        }
+    }
+}
+
+#[test]
+fn a_escolha_de_idioma_vale_so_na_sessao_e_devolve_a_origem() {
+    let mut app = App::novo();
+    app.idioma_ui = IdiomaUi::Pt;
+    app.idioma_ui_auto = true;
+    com_chave(&mut app);
+    /* A tela de origem (Chave) rola em janela baixa; abrir e fechar os
+    idiomas devolve o mesmo ponto, e a escolha manual não grava nada em
+    disco. */
+    let (_, _) = desenhar_em(&app, LARGURA, 18);
+    assert!(app.rolagem_max.get() >= 3, "a tela Chave precisa rolar");
+    app.rolagem.set(3);
+    app.abrir_idioma_ui();
+    let (_, _) = desenhar_em(&app, LARGURA, 18);
+    assert_eq!(app.rolagem.get(), 0, "a tela de idiomas abre no alto");
+    app.fechar_idioma_ui();
+    let (_, _) = desenhar_em(&app, LARGURA, 18);
+    assert_eq!(app.rolagem.get(), 3, "o voltar devolve o ponto de leitura");
+    assert_eq!(app.idioma_ui, IdiomaUi::Pt);
+    assert!(app.idioma_ui_auto);
+
+    app.abrir_idioma_ui();
+    app.escolher_idioma_ui(IdiomaUi::Fr);
+    assert_eq!(app.idioma_ui, IdiomaUi::Fr);
+    assert!(!app.idioma_ui_auto);
+    let (_, _) = desenhar_em(&app, LARGURA, 18);
+    assert_eq!(app.rolagem.get(), 3);
 }

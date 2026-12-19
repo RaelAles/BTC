@@ -3,6 +3,7 @@
 
 pub mod app;
 pub mod entropia;
+pub mod i18n;
 pub mod nucleo;
 pub mod psbt;
 pub mod qr;
