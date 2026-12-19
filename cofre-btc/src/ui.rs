@@ -592,9 +592,9 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
         Contexto::Revisao => {
             let mut lista = vec!["[ ▲ ▼ ] mover"];
             if app.confirmar_assinatura {
-                lista.push("[ 1 ] confirmar");
+                lista.push("[ 9 ] confirmar");
             } else {
-                lista.push("[ 1 ] assinar");
+                lista.push("[ 9 ] assinar");
             }
             lista.push("[ esc ] cancelar");
             lista
