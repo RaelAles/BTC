@@ -94,10 +94,11 @@ Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
 | Chave | clique | `1`, `↑↓`, `Tab` |
 | QRCode | clique | `2`, `↑↓`, `Tab` |
 | Assinar | clique | `3` |
-
-Na lista de arquivos da aba Assinar, `←`/`→` percorrem as entradas e `Enter`
-entra na pasta ou abre o arquivo; o `►` continua na aba Assinar do menu.
 | Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
+
+Na lista de arquivos da aba Assinar, `↑`/`↓` percorrem as pastas e os arquivos e
+`Enter` entra na pasta ou abre o arquivo; `←`/`→` não têm efeito ali (só giram
+as contas na aba QRCode), e o `►` continua na aba Assinar do menu.
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
 janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
