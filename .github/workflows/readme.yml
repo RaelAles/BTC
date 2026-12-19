@@ -1,0 +1,123 @@
+name: README automático
+
+# Mantém o README.md em inglês atualizado com um modelo aberto rodando local
+# no runner (Ollama), sem API externa de IA. O padrão de seções e o diagrama
+# Mermaid são validados antes do commit; se a validação falhar, nada é
+# publicado.
+on:
+  workflow_dispatch:
+  schedule:
+    # Toda segunda-feira às 06:00 UTC.
+    - cron: "0 6 * * 1"
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "public/**"
+      - "scripts/**"
+      - "cofre-btc/src/**"
+      - "cofre-btc/Cargo.toml"
+      - "package.json"
+      - "package-lock.json"
+      - "wrangler.jsonc"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: readme-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  OLLAMA_MODEL: qwen2.5-coder:7b
+  README_MODEL: readme-writer
+  README_NUM_CTX: "16384"
+
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Instala o pi
+        run: npm install --global @earendil-works/pi-coding-agent@1.10.0
+
+      - name: Instala o Ollama e prepara o modelo
+        run: |
+          set -euo pipefail
+          curl -fsSL https://ollama.com/install.sh | sh
+          if ! curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+            nohup ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          fi
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:11434/api/tags >/dev/null 2>&1; then
+              break
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:11434/api/tags >/dev/null
+          ollama pull "$OLLAMA_MODEL"
+          cat > "$RUNNER_TEMP/Modelfile" <<EOF
+          FROM $OLLAMA_MODEL
+          PARAMETER num_ctx $README_NUM_CTX
+          PARAMETER num_predict 4096
+          EOF
+          ollama create "$README_MODEL" -f "$RUNNER_TEMP/Modelfile"
+
+      - name: Configura o pi para usar o Ollama
+        run: |
+          set -euo pipefail
+          agent="$RUNNER_TEMP/pi-agent"
+          mkdir -p "$agent"
+          cat > "$agent/models.json" <<'JSON'
+          {
+            "$schema": "https://pi.dev/schemas/models.schema.json",
+            "providers": {
+              "ollama": {
+                "baseUrl": "http://127.0.0.1:11434/v1",
+                "api": "openai-completions",
+                "apiKey": "ollama",
+                "models": [
+                  {
+                    "id": "readme-writer",
+                    "reasoning": false,
+                    "input": ["text"],
+                    "contextWindow": 16384,
+                    "maxTokens": 4096,
+                    "cost": { "input": 0, "output": 0, "cacheRead": 0, "cacheWrite": 0 }
+                  }
+                ]
+              }
+            }
+          }
+          JSON
+
+      - name: Gera e valida o README
+        env:
+          PI_CODING_AGENT_DIR: ${{ runner.temp }}/pi-agent
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/readme-init.py \
+            --lang en \
+            --provider ollama \
+            --model "$README_MODEL" \
+            --require-ai
+
+      - name: Commit e push na main
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain -- README.md .github/assets/support-en.svg)" ]; then
+            echo "README.md já está atualizado."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md .github/assets/support-en.svg
+          git commit -m "docs(readme): atualiza README.md automaticamente"
+          git push origin "HEAD:main"
