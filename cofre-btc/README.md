@@ -203,8 +203,8 @@ menu; `Esc` e `Tab` devolvem o foco ao menu sem fechar a lista; com o foco no
 menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista. Com a
 lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
 (lista sem foco), `Esc` encerra a sessão como nas telas Chave, QRCode e Sair.
-Dentro da lista, as setas `←`/`→` percorrem as pastas e os arquivos, como no
-QRCode, e o `VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
+Dentro da lista, as setas `↑`/`↓` percorrem as pastas e os arquivos, e o
+`VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
 na pasta selecionada ou abre o arquivo. `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; `9` também marca e aciona `ASSINAR`

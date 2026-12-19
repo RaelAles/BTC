@@ -180,9 +180,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         return false;
     }
 
-    /* Lista de arquivos em foco (aba Assinar): ◄/► percorrem as pastas e
-    arquivos (como ◄/► no QRCode giram as contas) e Enter entra na pasta ou
-    abre o arquivo; Esc e Tab devolvem o foco ao menu, sem fechar a lista. Os
+    /* Lista de arquivos em foco (aba Assinar): ▲/▼ percorrem as pastas e
+    arquivos e Enter entra na pasta ou abre o arquivo; Esc e Tab devolvem o
+    foco ao menu, sem fechar a lista. As setas ◄/► não agem aqui e os
     atalhos `1`, `2` e `3` ficam desativados: o foco entra na lista pelo `3`
     fora dela, pelo clique ou pelo Enter; para sair, Esc duas vezes ou o item
     `sair`. */
@@ -190,8 +190,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         match codigo {
             Tecla::Esc | Tecla::Tab | Tecla::BackTab => estado.sair_da_lista(),
             Tecla::Enter => estado.escolher_no_seletor(),
-            Tecla::Esquerda => estado.mover_seletor(-1),
-            Tecla::Direita => estado.mover_seletor(1),
+            Tecla::Cima => estado.mover_seletor(-1),
+            Tecla::Baixo => estado.mover_seletor(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('t') => estado.claro = !estado.claro,
@@ -637,8 +637,8 @@ mod testes {
         assert!(app.seletor.is_some(), "a lista abre junto com a aba");
         assert!(app.foco_na_lista(), "3 entra direto na lista");
 
-        assert!(!tecla(&mut app, Tecla::Esquerda));
-        assert!(app.foco_na_lista(), "← percorre a lista sem sair dela");
+        assert!(!tecla(&mut app, Tecla::Cima));
+        assert!(app.foco_na_lista(), "↑ percorre a lista sem sair dela");
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.foco_na_lista(), "Esc devolve o foco ao menu");
@@ -654,7 +654,7 @@ mod testes {
     }
 
     #[test]
-    fn na_lista_as_setas_esquerda_direita_percorrem_e_enter_abre() {
+    fn na_lista_as_setas_cima_baixo_percorrem_e_enter_abre() {
         let dir = PastaTemporaria::nova("setas-pastas");
         let sub = dir.path().join("sub");
         std::fs::create_dir_all(&sub).expect("subpasta");
@@ -666,10 +666,10 @@ mod testes {
         app.entrar_na_lista();
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
 
-        /* ← no início fica onde está; → anda até a pasta; Enter entra. */
-        assert!(!tecla(&mut app, Tecla::Esquerda));
+        /* ↑ no início fica onde está; ↓ anda até a pasta; Enter entra. */
+        assert!(!tecla(&mut app, Tecla::Cima));
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
-        assert!(!tecla(&mut app, Tecla::Direita));
+        assert!(!tecla(&mut app, Tecla::Baixo));
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 1);
         assert!(!tecla(&mut app, Tecla::Enter));
         assert_eq!(
@@ -678,7 +678,7 @@ mod testes {
             "Enter entra na pasta selecionada"
         );
 
-        /* Na subpasta, Enter em .. volta à pasta original; depois → anda
+        /* Na subpasta, Enter em .. volta à pasta original; depois ↓ anda
         até o arquivo e Enter tenta abri-lo. */
         assert!(!tecla(&mut app, Tecla::Enter));
         assert_eq!(
@@ -686,8 +686,8 @@ mod testes {
             dir.path(),
             "Enter em .. volta à pasta de cima"
         );
-        assert!(!tecla(&mut app, Tecla::Direita));
-        assert!(!tecla(&mut app, Tecla::Direita));
+        assert!(!tecla(&mut app, Tecla::Baixo));
+        assert!(!tecla(&mut app, Tecla::Baixo));
         assert!(!tecla(&mut app, Tecla::Enter));
         assert!(
             app.seletor.as_ref().expect("seletor").erro.is_some(),
