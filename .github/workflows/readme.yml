@@ -30,14 +30,14 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  OLLAMA_MODEL: qwen2.5-coder:7b
+  OLLAMA_MODEL: qwen2.5-coder:3b
   README_MODEL: readme-writer
-  README_NUM_CTX: "16384"
+  README_NUM_CTX: "8192"
 
 jobs:
   readme:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -59,7 +59,7 @@ jobs:
           cat > "$RUNNER_TEMP/Modelfile" <<EOF
           FROM $OLLAMA_MODEL
           PARAMETER num_ctx $README_NUM_CTX
-          PARAMETER num_predict 4096
+          PARAMETER num_predict 2048
           EOF
           ollama create "$README_MODEL" -f "$RUNNER_TEMP/Modelfile"
 
