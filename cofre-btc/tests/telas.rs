@@ -2328,7 +2328,10 @@ fn assinar_sem_chave_avisa_e_com_chave_abre_a_lista() {
         app.seletor.is_some(),
         "a lista da pasta atual abre junto com a aba"
     );
-    assert!(!app.foco_na_lista(), "o foco nasce na coluna do menu");
+    assert!(
+        app.foco_na_lista(),
+        "a lista já abre ativa, sem primeiro Enter"
+    );
     assert!(mapa.abas.iter().any(|(aba, _)| *aba == Aba::Assinar));
     assert!(mapa
         .acoes
