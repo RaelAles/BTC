@@ -958,15 +958,15 @@ pub struct EntradaArquivo {
 }
 
 /// Navegador de arquivos do PSBT: a lista mora dentro da aba Assinar, e o menu
-/// continua ativo enquanto ela está aberta. O `►` marca onde está o teclado.
+/// continua ativo enquanto ela está aberta. O `►` marca o item selecionado,
+/// ao lado do `►` que continua na aba Assinar.
 pub struct Seletor {
     pub dir: PathBuf,
     pub entradas: Vec<EntradaArquivo>,
     pub cursor: usize,
     pub erro: Option<String>,
     /// O foco do teclado está na lista. Falso enquanto quem responde às
-    /// setas é a coluna do menu: a lista já aparece, mas só o `►` do menu
-    /// marca o foco.
+    /// setas é a coluna do menu: a lista já aparece, sem o cursor em foco.
     em_foco: bool,
 }
 
@@ -1478,7 +1478,7 @@ impl App {
         self.foco_lista_voltar
     }
 
-    /// Dá o foco à lista de arquivos: o `►` e o `VOLTAR` aparecem.
+    /// Dá o foco à lista de arquivos: o `►` do item e o `VOLTAR` aparecem.
     pub fn entrar_na_lista(&mut self) {
         self.foco_lista_voltar = false;
         if let Some(seletor) = self.seletor.as_mut() {

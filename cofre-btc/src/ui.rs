@@ -433,19 +433,17 @@ fn desenhar_menu(
         || app.passfrase.is_some()
         || app.importacao.is_some()
         || app.sobre;
-    let foco_na_lista = app.foco_na_lista();
-    /* A revisão do PSBT (resumo, confirmação do assinado e PSBT já assinado)
-    também tira o ► da coluna enquanto ocupa a aba Assinar, como a navegação
-    nas pastas: a aba em vigor continua verde, mas o foco está na janela. */
-    let foco_fora_do_menu = foco_na_lista || app.em_revisao();
+    /* A revisão do PSBT e a lista de arquivos moram dentro da aba Assinar:
+    o ► da coluna continua marcando a aba em vigor enquanto o foco está na
+    janela, como no QRCode. Só o `sair` deixa de receber o ► quando o foco
+    está fora da coluna. */
+    let foco_fora_do_menu = app.foco_na_lista() || app.em_revisao();
     for (aba, r) in &abas {
-        /* Um só item da coluna fica verde: o que está em foco. Com o foco na
-        lista de arquivos ou numa janela da revisão, a aba em vigor continua
-        em --support (como o item de página atual do sistema), mas sem o ►,
-        que marca onde o teclado está. Os demais são --accent. Nada de fundo
-        preenchido. */
+        /* Um só item da coluna fica verde: o que está em foco. A aba em vigor
+        continua em --support com o ►, mesmo quando a lista ou a revisão está
+        com o teclado; os demais são --accent. Nada de fundo preenchido. */
         let atual = Aba::TODAS.iter().position(|a| a == aba) == Some(app.foco_menu);
-        let em_foco = !modal && !foco_fora_do_menu && atual;
+        let em_foco = !modal && atual;
         let cor = if !modal && atual { t.support } else { t.accent };
         let marcador = if em_foco { "►" } else { " " };
         f.render_widget(
@@ -579,7 +577,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ 3 ] assinar",
             "[ esc ] sair",
         ],
-        Contexto::Lista => vec!["[ ▲ ▼ ] mover", "[ enter ] escolher", "[ esc ] voltar"],
+        Contexto::Lista => vec!["[ ◄ ► ] mover", "[ enter ] escolher", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
         entrar nela (sem legenda antes de o operador entrar na lista), e o
         Esc encerra a sessão como nos menus Chave e Sair. */
@@ -2314,9 +2312,10 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 
 /// A lista de arquivos da aba Assinar. Fica à vista assim que a aba abre e
 /// recebe o foco pelo `3`, pelo clique na aba/entrada ou pelo Enter no menu;
-/// aí o `►` passa da coluna para o item em foco, e Esc/Tab devolvem o foco ao
-/// menu sem fechar a lista. Com o foco nela, os atalhos `1`, `2` e `3` ficam
-/// desativados; as setas ◄/► não entram nem saem dela.
+/// aí o item em foco também recebe o `►`, sem tirar o da coluna, e Esc/Tab
+/// devolvem o foco ao menu sem fechar a lista. Com o foco nela, os atalhos
+/// `1`, `2` e `3` ficam desativados; as setas ◄/► percorrem as entradas e o
+/// `voltar` no fim.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
@@ -2740,6 +2739,21 @@ mod testes {
         assert_eq!(
             legenda(&app, 80),
             "[ ▲ ▼ ] mover · [ 1 ] chave · [ 2 ] qrcode · [ 3 ] assinar · [ esc ] sair"
+        );
+    }
+
+    #[test]
+    fn a_legenda_da_lista_com_foco_anuncia_as_setas_de_navegacao() {
+        let mut app = App::novo();
+        app.inicial = false;
+        app.aba = Aba::Assinar;
+        app.foco_menu = Aba::Assinar.indice();
+        app.seletor = Some(Seletor::novo(PathBuf::from(".")));
+        app.entrar_na_lista();
+        assert_eq!(app.contexto(), Contexto::Lista);
+        assert_eq!(
+            legenda(&app, 100),
+            "[ ◄ ► ] mover · [ enter ] escolher · [ esc ] voltar"
         );
     }
 
