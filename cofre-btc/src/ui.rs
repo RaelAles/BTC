@@ -493,7 +493,17 @@ fn atalhos(app: &App) -> Vec<&'static str> {
 fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
     match app.contexto() {
         Contexto::Importacao => {
-            let mut lista = vec!["[ ▲ ▼ ] sugestões", "[ ◄ ► ] palavras"];
+            /* Fora das palavras, as setas navegam pelos campos e botões. */
+            let seta_vertical = if app
+                .importacao
+                .as_ref()
+                .is_some_and(|i| !matches!(i.campo, CampoImportacao::Palavra(_)))
+            {
+                "[ ▲ ▼ ] mover"
+            } else {
+                "[ ▲ ▼ ] sugestões"
+            };
+            let mut lista = vec![seta_vertical, "[ ◄ ► ] palavras"];
             /* A legenda do Enter aparece só quando o Enter confirma de fato a
             importação: mnemônico válido, palavras confirmadas e foco na
             passphrase ou no botão `importar` (no `cancelar`, o Enter cancela;
