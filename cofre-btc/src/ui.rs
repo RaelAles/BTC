@@ -577,6 +577,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ ▲ ▼ ] mover",
             "[ ◄ ► ] conta",
             "[ 1 ] chave",
+            "[ 2 ] qrcode",
             "[ 3 ] assinar",
             "[ esc ] sair",
         ],
