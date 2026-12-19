@@ -44,8 +44,8 @@ escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
-O **idioma da interface** é escolhido à parte, no botão do canto esquerdo do
-rodapé (o código em vigor, como `PT`/`EN`) ou pelo atalho `+`. A tela de
+O **idioma da interface** é escolhido à parte, no botão ao lado esquerdo do
+botão de tema no rodapé (o código em vigor, como `PT`/`EN`) ou pelo atalho `+`. A tela de
 idiomas segue a skill ASCII UI: `automático` primeiro, os nove idiomas de
 tradução completa (`català`, `deutsch`, `english`, `español`, `français`,
 `galego`, `italiano`, `nederlands`, `português`) em ordem alfabética pelo nome
@@ -149,8 +149,8 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema e à direita da legenda, só com os 8 hex, e some quando não há
-chave na sessão; o botão de idioma fica no canto esquerdo, antes da legenda.
+botão de idioma e à direita da legenda, só com os 8 hex, e some quando não há
+chave na sessão; o botão de idioma fica ao lado esquerdo do botão de tema.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
@@ -289,8 +289,8 @@ Transportado do CSS para o terminal:
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; o fingerprint da chave fica à esquerda dele |
-| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto esquerdo do rodapé, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; o botão de idioma fica à esquerda dele e o fingerprint da chave à esquerda do idioma |
+| botão de idioma (`PT`, `EN`…) | código do idioma em vigor ao lado esquerdo do botão de tema, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
 a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),

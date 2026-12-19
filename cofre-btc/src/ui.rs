@@ -741,15 +741,23 @@ fn legenda(app: &App, largura: u16) -> String {
     saida
 }
 
-/// Rodapé esquerdo: o botão de idioma no canto, a legenda dos atalhos ao lado
-/// e, à direita, a impressão digital (quando há chave) e o botão de tema. O
-/// botão de idioma mostra o código do idioma em vigor; enquanto a tela de
-/// idiomas está aberta ele é o item em vigor (`--support`) e não age.
+/// Rodapé: a legenda dos atalhos à esquerda e, à direita, a impressão digital
+/// (quando há chave), o botão de idioma e o botão de tema — o idioma fica ao
+/// lado esquerdo do tema. O botão de idioma mostra o código do idioma em
+/// vigor; enquanto a tela de idiomas está aberta ele é o item em vigor
+/// (`--support`) e não age.
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let lang = app.idioma_ui;
     let mut acoes = Vec::new();
-    let x_idioma = status.x + RESPIRO_H;
     let largura_idioma = 2u16;
+
+    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
+    let glifo = if app.claro { "●" } else { "○" };
+    let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
+
+    /* Botão de idioma: colado à esquerda do botão de tema, com uma coluna de
+    respiro entre os dois. */
+    let x_idioma = x_tema.saturating_sub(largura_idioma + 1);
     let cor_idioma = if app.idioma_ui_pendente {
         t.support
     } else {
@@ -766,11 +774,7 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         ));
     }
 
-    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
-    let glifo = if app.claro { "●" } else { "○" };
-    let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
-
-    /* A impressão digital da chave aberta, à esquerda do botão de tema, só
+    /* A impressão digital da chave aberta, à esquerda do botão de idioma, só
     com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. */
     let impressao = app.chave.as_ref().map(|chave| {
         Line::from(Span::styled(
@@ -779,27 +783,21 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         ))
     });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
-    let reservado = if largura_impressao == 0 {
-        0
-    } else {
-        largura_impressao + 1
-    };
-    if let Some(linha) = impressao {
-        let x = x_tema.saturating_sub(largura_impressao + 1);
+    let x_antes_impressao = if let Some(linha) = impressao {
+        let x = x_idioma.saturating_sub(largura_impressao + 1);
         f.render_widget(
             Paragraph::new(linha),
             Rect::new(x, status.y, largura_impressao, 1),
         );
-    }
-
-    /* A legenda começa depois do botão de idioma e termina antes da impressão
-    digital e do botão de tema, para nenhum atalho ficar sob eles. */
-    let x_legenda = x_idioma + largura_idioma + 1;
-    let x_fim = x_tema.saturating_sub(if reservado == 0 {
-        1
+        x
     } else {
-        largura_impressao + 1
-    });
+        x_idioma
+    };
+
+    /* A legenda começa no canto esquerdo e termina antes do que vem à direita
+    (impressão digital, idioma e tema), para nenhum atalho ficar sob eles. */
+    let x_legenda = status.x + RESPIRO_H;
+    let x_fim = x_antes_impressao.saturating_sub(1);
     let largura = x_fim.saturating_sub(x_legenda);
     f.render_widget(
         Paragraph::new(Line::from(legenda(app, largura))).style(Style::new().fg(t.dim)),
@@ -2025,7 +2023,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     /* Tudo o que a chave tem fica à vista, no mesmo molde das seções e na
     ordem da derivação: a entropia, a frase, a passphrase e as chaves privadas
     e públicas das quatro contas. O fingerprint, derivado da raiz, fica no
-    rodapé, ao lado do botão de tema. Nada aqui depende de gesto; quando o
+    rodapé, à esquerda do botão de idioma. Nada aqui depende de gesto; quando o
     conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     secao(&mut linhas, lang.t(Txt::Entropia), t);
