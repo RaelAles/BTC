@@ -100,7 +100,8 @@ entra na pasta ou abre o arquivo; o `►` continua na aba Assinar do menu.
 | Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
 
 Dentro das telas: `t` troca o tema; quando o conteúdo passa da altura da
-janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo.
+janela, `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo (na lista de arquivos da
+aba Assinar, as setas ▲/▼ seguem no menu e `PgUp`/`PgDn` rolam a lista).
 
 A aba **QRCode** mostra as chaves públicas estendidas (`xpub`) das quatro
 contas, uma por vez, cada uma num QR de 41×41 módulos (versão 6, nível L,
@@ -199,15 +200,12 @@ acionada com as 24 palavras inteiras. A validação final é a mesma: a frase te
 de fechar em uma das dez listas.
 Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
 já fica ativa para navegação — sem precisar de um primeiro `Enter` para
-entrar —, mantendo o `►` no item Assinar do menu; `Esc` e `Tab` devolvem o
-foco ao menu sem fechar a lista; com o foco no menu, `3`, `Enter` ou o clique
-numa entrada devolvem o foco à lista. Com a lista em foco, os atalhos `1`, `2`
-e `3` ficam desativados; no menu Assinar (lista sem foco), `Esc` encerra a
-sessão como nas telas Chave, QRCode e Sair.
+entrar —, mantendo o `►` no item Assinar do menu. O menu continua sempre
+ativo, inclusive com a lista aberta: `↑`/`↓` e `Tab` percorrem os itens,
+`1`, `2` e `3` trocam de aba na hora, e `Esc` encerra a sessão como nas telas
+Chave, QRCode e Sair.
 Dentro da lista, as setas `←`/`→` percorrem as pastas e os arquivos, como no
-QRCode, e o `VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
-na pasta selecionada ou abre o arquivo, e as setas `↑`/`↓` continuam
-navegando o menu, como no QRCode, mesmo com o foco na lista. `Enter` na
+QRCode, e `Enter` entra na pasta selecionada ou abre o arquivo. `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; `1` também marca e aciona `ASSINAR`
 (legenda `[ 1 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
@@ -267,7 +265,7 @@ Transportado do CSS para o terminal:
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
 | `#screen-language` / `.lang-list` / `.lang-item` | tela de idioma em `src/ui.rs`: dez itens em `--accent`, foco em `--support`, menu sem marca |
-| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
+| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, item selecionado em `--support` |
 | `.review-readout` / `.data-table` | revisão do PSBT: arquivo, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas (o txid só aparece depois de assinar) |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
@@ -297,9 +295,9 @@ Sete adaptações, e o motivo:
    terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
    `..`, pastas antes dos arquivos e o mesmo `►` de foco, mantendo o `►` na
    aba Assinar; `←`/`→` percorrem as entradas e `Enter` entra na pasta ou abre
-   o arquivo, enquanto `↑`/`↓` seguem no menu, como no QRCode. A lista já
-   aparece ativa quando a aba abre, sem primeiro `Enter`; `Esc` devolve o foco
-   ao menu.
+   o arquivo, enquanto `↑`/`↓`, `1`/`2`/`3` e `Esc` seguem no menu, como no
+   QRCode. A lista já aparece ativa quando a aba abre, sem primeiro `Enter`,
+   e o menu nunca é desativado.
 6. **QR em blocos** — a aba QRCode usa `█`, `▀` e `▄` (blocos Unicode) em
    preto e branco fixos, fora do repertório ASCII do resto da tela: é a
    exceção necessária para o código ser lido por câmera com módulos quadrados.
