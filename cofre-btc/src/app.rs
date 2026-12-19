@@ -1250,10 +1250,6 @@ impl App {
                 self.foco_menu = Aba::Assinar.indice();
                 if self.seletor.is_none() {
                     self.preparar_lista();
-                } else {
-                    /* Voltar ao Assinar (por exemplo, de cima do `sair`) deixa
-                    a lista ativa de novo, sem primeiro Enter. */
-                    self.entrar_na_lista();
                 }
             }
         } else {

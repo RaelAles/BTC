@@ -587,11 +587,7 @@ fn atalhos_da_tela(app: &App) -> Vec<&'static str> {
             "[ 3 ] assinar",
             "[ esc ] sair",
         ],
-        Contexto::Lista => vec![
-            "[ ▲ ▼ ] mover",
-            "[ ◄ ► ] entrada",
-            "[ esc ] voltar",
-        ],
+        Contexto::Lista => vec!["[ ◄ ► ] mover", "[ esc ] voltar"],
         /* A lista está à vista, mas o foco ainda é do menu: o Enter volta a
         entrar nela (sem legenda antes de o operador entrar na lista), e o
         Esc encerra a sessão como nos menus Chave e Sair. */
@@ -2329,7 +2325,7 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
 /// aí o item em foco também recebe o `►`, sem tirar o da coluna, e Esc/Tab
 /// devolvem o foco ao menu sem fechar a lista. Com o foco nela, os atalhos
 /// `1`, `2` e `3` ficam desativados; as setas ◄/► percorrem as entradas e o
-/// `voltar` no fim, enquanto ▲/▼ seguem navegando o menu, como no QRCode.
+/// `voltar` no fim.
 fn lista_de_arquivos(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let mut acoes = Vec::new();
     let topo = area.y + 3;
@@ -2767,7 +2763,7 @@ mod testes {
         assert_eq!(app.contexto(), Contexto::Lista);
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] mover · [ ◄ ► ] entrada · [ esc ] voltar"
+            "[ ◄ ► ] mover · [ esc ] voltar"
         );
     }
 

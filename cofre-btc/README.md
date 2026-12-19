@@ -206,8 +206,7 @@ e `3` ficam desativados; no menu Assinar (lista sem foco), `Esc` encerra a
 sessão como nas telas Chave, QRCode e Sair.
 Dentro da lista, as setas `←`/`→` percorrem as pastas e os arquivos, como no
 QRCode, e o `VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
-na pasta selecionada ou abre o arquivo, e as setas `↑`/`↓` continuam
-navegando o menu, como no QRCode, mesmo com o foco na lista. `Enter` na
+na pasta selecionada ou abre o arquivo. `Enter` na
 revisão assina e grava `assinado-<nome>`
 (base64) na **mesma pasta** do PSBT importado; `9` também marca e aciona `ASSINAR`
 (legenda `[ 9 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
@@ -297,9 +296,8 @@ Sete adaptações, e o motivo:
    terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
    `..`, pastas antes dos arquivos e o mesmo `►` de foco, mantendo o `►` na
    aba Assinar; `←`/`→` percorrem as entradas e `Enter` entra na pasta ou abre
-   o arquivo, enquanto `↑`/`↓` seguem no menu, como no QRCode. A lista já
-   aparece ativa quando a aba abre, sem primeiro `Enter`; `Esc` devolve o foco
-   ao menu.
+   o arquivo. A lista já aparece ativa quando a aba abre, sem primeiro `Enter`;
+   `Esc` devolve o foco ao menu.
 6. **QR em blocos** — a aba QRCode usa `█`, `▀` e `▄` (blocos Unicode) em
    preto e branco fixos, fora do repertório ASCII do resto da tela: é a
    exceção necessária para o código ser lido por câmera com módulos quadrados.
