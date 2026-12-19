@@ -2,9 +2,37 @@
 
 # BTC
 
-Watch-only Bitcoin wallet on Cloudflare Workers: paste an xpub to see balance, receive addresses and history via Electrum, build PSBTs, accelerate transactions with CPFP, and broadcast only transactions signed offline in Cofre BTC. No database, no private keys.
+A Bitcoin wallet viewer you can use in your browser without handing over your private keys. It shows balances, addresses, and transaction history, helps prepare payments, and only sends transactions you signed yourself on an offline computer.
 
-Languages: Rust, JavaScript, Shell, CSS, Python. Tooling: Node.js, npm, Cargo, Wrangler. Dependencies: bitcoin, secp256k1, bip39, serde_json, @noble/curves, @scure/bip32, bitcoinjs-lib, esbuild, wrangler. Main directories: cofre-btc/, test/, public/, src/, scripts/. Entry points: `public/app.js`, `public/index.html`, `cofre-btc/src/lib.rs`, `cofre-btc/src/main.rs`. Tests: `npm test`.
+## Commands
+
+- `npm test` — full Node test suite; runs before any install because tests import no third-party packages (`test/no-third-party.test.mjs` guards that boundary).
+- `npm ci --ignore-scripts` — install build/validation deps (esbuild, wrangler); postinstall scripts are skipped on purpose.
+- `npm run test:build` — rebuilds `public/dist/*` and checks SRI integrity against the sources; the only step that minifies.
+- `npm audit --audit-level=high` — CI gate on the dev tree.
+- `npx wrangler deploy --dry-run --outdir /tmp/wrangler-dist` — validates `wrangler.jsonc` and the Worker bundle without publishing.
+- Single JS test: `node --test test/<name>.test.mjs`.
+- Rust signer: `cargo test --manifest-path cofre-btc/Cargo.toml` (BIP vectors, differential tests, TUI screen tests in `cofre-btc/tests/telas.rs`).
+- Regtest signing harness: `cargo test --manifest-path cofre-btc/Cargo.toml -- --ignored --nocapture` (needs `bitcoind`/`bitcoin-cli` in PATH).
+- Reproducible release build: `cofre-btc/tools/build-repro.sh` and `cofre-btc/tools/verificar-build-repro.sh`.
+- CI runs two jobs: Node/Worker (`npm test`, audit, `test:build`, wrangler dry-run) and Rust TUI. Releases publish Cofre BTC binaries from tags `vX.Y.Z` matching `cofre-btc/Cargo.toml`.
+
+## Architecture
+
+Two cooperating runtimes; no database and no private keys in the Worker or browser.
+
+**JavaScript wallet + Cloudflare Worker** (`public/`, `src/`, `wrangler.jsonc`):
+- Static frontend in `public/` (`index.html`, `app.js`, `wallet-local.js`) is a watch-only wallet driven by a pasted public key (xpub).
+- `src/` holds the shared/Worker logic: `btc-core.js` (Bitcoin primitives), `derivation.js` (BIP32/44/49/84/86 addresses), `address-totals.js`, `wallet-sync.js` (balance/history sync), `electrum.js` (Electrum protocol client), `psbt.js` (PSBT building), `broadcast.js` (broadcasts only already-signed transactions), and `worker-proxy.js` + `proxy-rpc.js` + `proxy-watcher.js` (Worker proxy that routes Electrum calls and watches server health/failover).
+- Build scripts in `scripts/` generate `public/dist` and keep the browser core in concordance with the Rust core; browser core parity is checked by fixtures (`test/core-oracle.test.mjs`, `test/official-bip.test.mjs`).
+
+**Rust offline signer** (`cofre-btc/`):
+- TUI-only binary (`src/main.rs`, `lib.rs`) that takes no CLI arguments and has an empty `[dependencies]`; the invariant is enforced by `tests/nucleo_sem_dependencias.rs`.
+- `src/app.rs` holds signer state; `ui.rs`, `tela.rs`, `tema.rs`, `term.rs`, `qr.rs` implement the terminal UI.
+- `src/nucleo/` is a self-contained Bitcoin implementation: hashes/HKDF, base58/bech32/base64, BIP39, BIP32, secp256k1, ECDSA/Schnorr, addresses, transactions, PSBT, sighash. `contas.rs` derives the four account types; `psbt.rs` (outer) and `nucleo/psbt.rs` review, sign, and finalize PSBTs.
+- `bitcoin`, `secp256k1`, `bip39`, `serde_json` are dev-dependencies only, used as reference oracles in differential tests against official BIP vectors.
+
+**Flow**: the browser derives watch-only addresses from the xpub, queries Electrum through the Worker proxy, and builds an unsigned PSBT (optionally boosting with CPFP/RBF). The user transfers that PSBT to `cofre-btc`, signs offline, and the browser/Worker broadcasts the signed transaction.
 
 ## Diagram
 
