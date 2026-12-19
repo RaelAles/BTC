@@ -3467,11 +3467,11 @@ fn a_legenda_da_revisao_nao_anuncia_enter() {
         "Esc segue na legenda: {rodape}"
     );
     assert!(
-        rodape.contains("[ 1 ] assinar"),
-        "o atalho 1 anuncia assinar: {rodape}"
+        rodape.contains("[ 9 ] assinar"),
+        "o atalho 9 anuncia assinar: {rodape}"
     );
     assert!(
-        !rodape.contains("[ 1 ] confirmar"),
+        !rodape.contains("[ 9 ] confirmar"),
         "confirmar só aparece armado: {rodape}"
     );
 
@@ -3479,8 +3479,8 @@ fn a_legenda_da_revisao_nao_anuncia_enter() {
     let (terminal, _) = desenhar(&app);
     let rodape = tudo(&terminal);
     assert!(
-        rodape.contains("[ 1 ] confirmar"),
-        "a confirmação anuncia o 1: {rodape}"
+        rodape.contains("[ 9 ] confirmar"),
+        "a confirmação anuncia o 9: {rodape}"
     );
     assert!(
         !rodape.contains("[ enter ] confirmar"),
@@ -3589,8 +3589,8 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
     assert!(
         app.aviso
             .as_deref()
-            .is_some_and(|m| m.contains("pressione 1") && m.contains("confirmar")),
-        "o recado aponta o atalho 1 e o botão confirmar: {:?}",
+            .is_some_and(|m| m.contains("pressione 9") && m.contains("confirmar")),
+        "o recado aponta o atalho 9 e o botão confirmar: {:?}",
         app.aviso
     );
     assert!(

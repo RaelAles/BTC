@@ -366,16 +366,17 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
                 estado.mover_foco_menu(-1);
             }
         }
-        /* Na revisão do PSBT o `1` aciona `assinar`/`confirmar`, como o
-        `Enter` sobre o botão em foco (`ASSINAR`/`CONFIRMAR`); fora dela,
-        segue trocando para a aba Chave. Com Ctrl ou Alt o atalho não dispara,
-        como no ramo de idioma: um `Alt+1` não arma a assinatura. */
-        Tecla::Caractere('1') if !mods.ctrl && !mods.alt => {
-            if estado.contexto() == Contexto::Revisao {
-                executar(estado, Acao::AssinarPsbt);
-            } else {
-                estado.ir_para(Aba::Chave);
-            }
+        /* O `1` troca para a aba Chave fora da revisão; na revisão modal é
+        ignorado, como o `2` e o `3`. Com Ctrl ou Alt o atalho não dispara,
+        como no ramo de idioma. */
+        Tecla::Caractere('1') if !mods.ctrl && !mods.alt && !estado.em_revisao() => {
+            estado.ir_para(Aba::Chave);
+        }
+        /* Na revisão do PSBT o `9` aciona `assinar`/`confirmar`, como o
+        `Enter` sobre o botão em foco (`ASSINAR`/`CONFIRMAR`). Com Ctrl ou
+        Alt o atalho não dispara: um `Alt+9` não arma a assinatura. */
+        Tecla::Caractere('9') if !mods.ctrl && !mods.alt && estado.contexto() == Contexto::Revisao => {
+            executar(estado, Acao::AssinarPsbt);
         }
         /* O `2` abre a aba QRCode nos menus; a revisão do PSBT é modal e
         ignora o atalho, como já ignorava antes. Com Ctrl ou Alt o atalho não
@@ -459,7 +460,7 @@ fn executar(estado: &mut App, acao: Acao) {
         }
         Acao::CancelarAnalise => estado.cancelar_analise(),
         Acao::AssinarPsbt => {
-            /* O atalho `1` e o clique marcam o botão antes de acioná-lo, para
+            /* O atalho `9` e o clique marcam o botão antes de acioná-lo, para
             o `Enter` seguinte confirmar em vez de cancelar. */
             estado.focar_revisao(cofre_btc::app::AcaoRevisao::Assinar);
             if let Err(e) = estado.acionar_assinatura() {
@@ -930,16 +931,24 @@ mod testes {
     }
 
     #[test]
-    fn o_atalho_1_assina_na_revisao() {
-        let (mut app, _dir) = app_em_revisao("revisao-1");
+    fn o_atalho_9_assina_na_revisao() {
+        let (mut app, _dir) = app_em_revisao("revisao-9");
+
+        /* O `1` não age na revisão modal: não troca de aba, não arma nem
+        assina. */
+        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert_eq!(app.aba, Aba::Assinar, "1 não troca de aba na revisão");
+        assert!(!app.confirmar_assinatura, "1 não arma a confirmação");
+        assert!(app.assinado.is_none(), "1 não assina");
+        assert!(app.analise.is_some(), "1 não descarta a revisão");
 
         /* Mesmo com o foco no cancelar, o atalho marca o botão assinar
         antes de acioná-lo: o Enter seguinte confirma, não cancela. */
         app.mover_foco_revisao(1);
         assert!(app.revisao_em_foco(cofre_btc::app::AcaoRevisao::Cancelar));
 
-        assert!(!tecla(&mut app, Tecla::Caractere('1')));
-        assert_eq!(app.aba, Aba::Assinar, "1 não troca de aba na revisão");
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
+        assert_eq!(app.aba, Aba::Assinar, "9 não troca de aba na revisão");
         assert!(app.assinado.is_none(), "o primeiro toque só arma");
         assert!(
             app.confirmar_assinatura,
@@ -947,7 +956,7 @@ mod testes {
         );
         assert!(
             app.revisao_em_foco(cofre_btc::app::AcaoRevisao::Assinar),
-            "1 marca o botão assinar/confirmar"
+            "9 marca o botão assinar/confirmar"
         );
         assert!(app.analise.is_some(), "a revisão segue aberta");
 
@@ -955,11 +964,11 @@ mod testes {
         assert!(app.assinado.is_some(), "o Enter confirma no botão marcado");
         assert_eq!(app.aba, Aba::Assinar);
 
-        /* O segundo toque do próprio `1` também confirma. */
-        let (mut app, _dir2) = app_em_revisao("revisao-1-dois");
-        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        /* O segundo toque do próprio `9` também confirma. */
+        let (mut app, _dir2) = app_em_revisao("revisao-9-dois");
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
         assert!(app.confirmar_assinatura);
-        assert!(!tecla(&mut app, Tecla::Caractere('1')));
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
         assert!(app.assinado.is_some(), "o segundo toque assina");
     }
 
@@ -1000,26 +1009,26 @@ mod testes {
     }
 
     #[test]
-    fn o_alt_1_na_revisao_nao_arma_nem_assina() {
+    fn o_alt_9_na_revisao_nao_arma_nem_assina() {
         for (rotulo, mods) in [
             (
-                "Alt+1",
+                "Alt+9",
                 Modificadores {
                     alt: true,
                     ctrl: false,
                 },
             ),
             (
-                "Ctrl+1",
+                "Ctrl+9",
                 Modificadores {
                     alt: false,
                     ctrl: true,
                 },
             ),
         ] {
-            let (mut app, _dir) = app_em_revisao("revisao-mod-1");
+            let (mut app, _dir) = app_em_revisao("revisao-mod-9");
             assert!(
-                !teclado(&mut app, Tecla::Caractere('1'), mods),
+                !teclado(&mut app, Tecla::Caractere('9'), mods),
                 "{rotulo} não encerra a sessão"
             );
             assert!(!app.confirmar_assinatura, "{rotulo} não arma a confirmação");

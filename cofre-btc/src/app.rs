@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 /// Recado do primeiro acionamento do `assinar`; a mesma constante é usada
 /// para reconhecer (e limpar) o aviso quando o foco muda e a confirmação
 /// desarma, sem inspecionar texto solto.
-const AVISO_CONFIRMAR: &str = "pressione 1, Enter ou clique em confirmar; Esc cancela.";
+const AVISO_CONFIRMAR: &str = "pressione 9, Enter ou clique em confirmar; Esc cancela.";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
@@ -1369,7 +1369,7 @@ impl App {
         }
     }
 
-    /// Marca o botão `acao` como foco da revisão. O atalho `1` e o clique no
+    /// Marca o botão `acao` como foco da revisão. O atalho `9` e o clique no
     /// `assinar`/`confirmar` marcam o botão antes de acioná-lo, como nos
     /// demais atalhos numéricos; por isso só `Assinar` preserva a confirmação
     /// armada. Trocar o foco para qualquer outro botão — em especial

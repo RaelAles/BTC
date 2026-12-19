@@ -207,15 +207,15 @@ Chave, QRCode e Sair.
 Dentro da lista, as setas `←`/`→` percorrem as pastas e os arquivos, como no
 QRCode, e `Enter` entra na pasta selecionada ou abre o arquivo. `Enter` na
 revisão assina e grava `assinado-<nome>`
-(base64) na **mesma pasta** do PSBT importado; `1` também marca e aciona `ASSINAR`
-(legenda `[ 1 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
-`[ 1 ] confirmar`), sem tirar o `Enter` sobre o botão em foco; as setas e
+(base64) na **mesma pasta** do PSBT importado; `9` também marca e aciona `ASSINAR`
+(legenda `[ 9 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
+`[ 9 ] confirmar`), sem tirar o `Enter` sobre o botão em foco; as setas e
 `Tab` também percorrem os botões `ASSINAR` e `CANCELAR` da revisão (o `►`
 marca o foco e `Enter` aciona o botão em foco); num PSBT que já chegou
 assinado, `Enter` não descarta
 a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Os
-atalhos `2` e `3` não saem da revisão modal. Como o próprio `1` arma e
-confirma, dois toques seguidos no `1` (repetição de tecla ou dedo duplo) já
+atalhos `1`, `2` e `3` não saem da revisão modal. Como o próprio `9` arma e
+confirma, dois toques seguidos no `9` (repetição de tecla ou dedo duplo) já
 assinam e gravam o arquivo: é o risco conhecido do atalho, que o `Enter`/
 clique em dois passos não cobre. Depois
 de assinar, a confirmação mostra o botão `VOLTAR` (e `Esc` ou `Enter` também
