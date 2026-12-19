@@ -742,22 +742,22 @@ fn legenda(app: &App, largura: u16) -> String {
 }
 
 /// Rodapé: a legenda dos atalhos à esquerda e, à direita, a impressão digital
-/// (quando há chave), o botão de idioma e o botão de tema — o idioma fica ao
-/// lado esquerdo do tema. O botão de idioma mostra o código do idioma em
-/// vigor; enquanto a tela de idiomas está aberta ele é o item em vigor
-/// (`--support`) e não age.
+/// (quando há chave), o botão de tema e o botão de idioma — o tema fica ao
+/// lado esquerdo do idioma, que ocupa o canto direito. O botão de idioma
+/// mostra o código do idioma em vigor; enquanto a tela de idiomas está aberta
+/// ele é o item em vigor (`--support`) e não age.
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let lang = app.idioma_ui;
     let mut acoes = Vec::new();
     let largura_idioma = 2u16;
 
-    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema. */
-    let glifo = if app.claro { "●" } else { "○" };
-    let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
+    /* Botão de idioma: ocupa o canto direito do rodapé. */
+    let x_idioma = status.x + status.width.saturating_sub(RESPIRO_H + largura_idioma);
 
-    /* Botão de idioma: colado à esquerda do botão de tema, com uma coluna de
-    respiro entre os dois. */
-    let x_idioma = x_tema.saturating_sub(largura_idioma + 1);
+    /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema,
+    colado à esquerda do botão de idioma, com uma coluna de respiro. */
+    let glifo = if app.claro { "●" } else { "○" };
+    let x_tema = x_idioma.saturating_sub(2);
     let cor_idioma = if app.idioma_ui_pendente {
         t.support
     } else {
@@ -774,7 +774,7 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         ));
     }
 
-    /* A impressão digital da chave aberta, à esquerda do botão de idioma, só
+    /* A impressão digital da chave aberta, à esquerda do botão de tema, só
     com os 8 hex em `--fg-weak`: sem chave não há o que mostrar. */
     let impressao = app.chave.as_ref().map(|chave| {
         Line::from(Span::styled(
@@ -784,18 +784,18 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
     });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let x_antes_impressao = if let Some(linha) = impressao {
-        let x = x_idioma.saturating_sub(largura_impressao + 1);
+        let x = x_tema.saturating_sub(largura_impressao + 1);
         f.render_widget(
             Paragraph::new(linha),
             Rect::new(x, status.y, largura_impressao, 1),
         );
         x
     } else {
-        x_idioma
+        x_tema
     };
 
     /* A legenda começa no canto esquerdo e termina antes do que vem à direita
-    (impressão digital, idioma e tema), para nenhum atalho ficar sob eles. */
+    (impressão digital, tema e idioma), para nenhum atalho ficar sob eles. */
     let x_legenda = status.x + RESPIRO_H;
     let x_fim = x_antes_impressao.saturating_sub(1);
     let largura = x_fim.saturating_sub(x_legenda);
@@ -941,8 +941,9 @@ fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> 
 /// vigor, não uma camada. `automático` primeiro, os nove idiomas em ordem
 /// alfabética pelo nome exibido e `voltar` por último, com a mesma largura de
 /// referência do fluxo. O item em vigor (o automático, quando em vigor, e o
-/// idioma efetivo) fica em `--support` e sai do foco e do clique, como no
-/// sistema; o `►` marca o foco do teclado entre os disponíveis.
+/// idioma efetivo) fica em `--support` e sai do clique, como no sistema; o
+/// `►` abre no item em vigor (o automático, quando em vigor) e acompanha o
+/// foco do teclado entre os disponíveis.
 fn tela_idioma_ui(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let lang = app.idioma_ui;
     titulo(f, area, lang.t(Txt::Idiomas), t);
@@ -2023,7 +2024,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     /* Tudo o que a chave tem fica à vista, no mesmo molde das seções e na
     ordem da derivação: a entropia, a frase, a passphrase e as chaves privadas
     e públicas das quatro contas. O fingerprint, derivado da raiz, fica no
-    rodapé, à esquerda do botão de idioma. Nada aqui depende de gesto; quando o
+    rodapé, à esquerda do botão de tema. Nada aqui depende de gesto; quando o
     conteúdo passa da altura, a tela rola com PgUp/PgDn em vez de cortar. */
     let mut linhas: Vec<Line> = Vec::new();
     secao(&mut linhas, lang.t(Txt::Entropia), t);

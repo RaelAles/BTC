@@ -44,16 +44,18 @@ escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
-O **idioma da interface** é escolhido à parte, no botão ao lado esquerdo do
-botão de tema no rodapé (o código em vigor, como `PT`/`EN`) ou pelo atalho `+`. A tela de
+O **idioma da interface** é escolhido à parte, no botão do canto direito do
+rodapé (o código em vigor, como `PT`/`EN`), com o botão de tema ao lado
+esquerdo dele, ou pelo atalho `+`. A tela de
 idiomas segue a skill ASCII UI: `automático` primeiro, os nove idiomas de
 tradução completa (`català`, `deutsch`, `english`, `español`, `français`,
 `galego`, `italiano`, `nederlands`, `português`) em ordem alfabética pelo nome
 exibido e `voltar` por último. O automático resolve por `LC_ALL`,
 `LC_MESSAGES` ou `LANG`, com português de reserva; a escolha manual vale só
 para a sessão e nada é gravado. O item em vigor fica em `--support` e sai do
-foco e do clique; com o automático em vigor, o idioma efetivo também fica
-marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
+clique; ao abrir, o `►` fica nesse item (o automático, quando em vigor) e as
+setas pulam os marcados; com o automático em vigor, o idioma efetivo também
+fica marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
 mesmo ponto de leitura. A tela de idioma da lista BIP39, no fluxo do `Gerar`,
 continua separada desta: aquela escolhe as dez listas oficiais de palavras e
 não é lembrada.
@@ -149,8 +151,9 @@ seções e na ordem da derivação (`## entropia`, `## mnemonic`,
 passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de idioma e à direita da legenda, só com os 8 hex, e some quando não há
-chave na sessão; o botão de idioma fica ao lado esquerdo do botão de tema.
+botão de tema e à direita da legenda, só com os 8 hex, e some quando não há
+chave na sessão; o botão de idioma fica no canto direito, com o botão de tema
+ao lado esquerdo dele.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
@@ -283,14 +286,14 @@ Transportado do CSS para o terminal:
 | `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
 | `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
 | `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
-| `#screen-language` / `.lang-list` / `.lang-item` | duas telas em `src/ui.rs`: a da lista BIP39 (dez itens em `--accent`, foco em `--support`, menu sem marca) e a de idiomas da interface (`automático` + nove idiomas em ordem alfabética + `voltar`; escolha e resultado em `--support`, fora do foco e do clique, `►` no foco disponível, menu sem marca) |
+| `#screen-language` / `.lang-list` / `.lang-item` | duas telas em `src/ui.rs`: a da lista BIP39 (dez itens em `--accent`, foco em `--support`, menu sem marca) e a de idiomas da interface (`automático` + nove idiomas em ordem alfabética + `voltar`; escolha e resultado em `--support`, fora do clique, `►` abre no item em vigor e acompanha o foco disponível, menu sem marca) |
 | `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
 | `.review-readout` / `.data-table` | revisão do PSBT: arquivo, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas (o txid só aparece depois de assinar) |
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; o botão de idioma fica à esquerda dele e o fingerprint da chave à esquerda do idioma |
-| botão de idioma (`PT`, `EN`…) | código do idioma em vigor ao lado esquerdo do botão de tema, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; fica ao lado esquerdo do botão de idioma e o fingerprint da chave à esquerda dele |
+| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto direito do rodapé, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
 a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),

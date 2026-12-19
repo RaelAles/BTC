@@ -1663,8 +1663,9 @@ impl App {
 
     /// O item da tela de idiomas da interface está marcado como escolha em
     /// vigor: automático quando o automático está em vigor, e o idioma atual
-    /// (o escolhido ou o resolvido pelo automático). Os marcados saem do foco
-    /// e do clique, como no sistema.
+    /// (o escolhido ou o resolvido pelo automático). Os marcados saem do
+    /// clique, como no sistema; o foco abre no item em vigor e as setas pulam
+    /// os marcados.
     pub fn item_idioma_ui_marcado(&self, indice: usize) -> bool {
         if indice == 0 {
             self.idioma_ui_auto
@@ -1680,15 +1681,22 @@ impl App {
             && (indice == ITENS_IDIOMA_UI - 1 || !self.item_idioma_ui_marcado(indice))
     }
 
-    fn primeiro_foco_idioma_ui(&self) -> usize {
-        (0..ITENS_IDIOMA_UI)
-            .find(|i| self.item_idioma_ui_focavel(*i))
-            .unwrap_or(ITENS_IDIOMA_UI - 1)
+    /// Foco ao abrir a tela de idiomas: o item em vigor, o automático quando
+    /// em vigor e o idioma escolhido quando manual.
+    fn foco_inicial_idioma_ui(&self) -> usize {
+        if self.idioma_ui_auto {
+            0
+        } else {
+            IDIOMAS_UI
+                .iter()
+                .position(|l| *l == self.idioma_ui)
+                .map_or(0, |i| i + 1)
+        }
     }
 
     /// Abre a tela de idiomas da interface sobre a tela em vigor, guardando o
-    /// ponto de leitura. Enquanto está aberta, o botão do rodapé é o item em
-    /// vigor e não age.
+    /// ponto de leitura e pondo o foco no item em vigor. Enquanto está aberta,
+    /// o botão do rodapé é o item em vigor e não age.
     pub fn abrir_idioma_ui(&mut self) {
         if self.idioma_ui_pendente {
             return;
@@ -1696,7 +1704,7 @@ impl App {
         self.rolagem_idioma_ui = self.rolagem.get();
         self.tela_idioma_ui = self.rolagem_tela.get();
         self.idioma_ui_pendente = true;
-        self.foco_idioma_ui = self.primeiro_foco_idioma_ui();
+        self.foco_idioma_ui = self.foco_inicial_idioma_ui();
     }
 
     /// Fecha a tela de idiomas devolvendo a origem ao mesmo ponto de leitura.
