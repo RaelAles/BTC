@@ -146,9 +146,10 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
 /// Devolve `true` quando o laço deve terminar.
 fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Tela de idiomas da interface: é modal sobre qualquer tela, então vem
-    antes de tudo. Setas alternam só os disponíveis (os marcados saem do
-    foco), Enter escolhe, Esc/voltar fecham devolvendo a origem ao mesmo ponto
-    de leitura. O `-` continua trocando o tema. */
+    antes de tudo. O foco abre no item em vigor (o automático, quando em
+    vigor); as setas alternam só os disponíveis (os marcados saem do foco),
+    Enter escolhe, Esc/voltar fecham devolvendo a origem ao mesmo ponto de
+    leitura. O `-` continua trocando o tema. */
     if estado.idioma_ui_pendente {
         match codigo {
             Tecla::Esc => estado.fechar_idioma_ui(),
@@ -1201,8 +1202,10 @@ mod testes {
         assert!(app.item_idioma_ui_marcado(0), "automático em vigor");
         let idx_pt = 1 + IDIOMAS_UI.iter().position(|l| *l == IdiomaUi::Pt).unwrap();
         assert!(app.item_idioma_ui_marcado(idx_pt), "idioma efetivo marcado");
-        assert_ne!(app.foco_idioma_ui, 0, "o automático marcado sai do foco");
-        assert_ne!(app.foco_idioma_ui, idx_pt, "o efetivo marcado sai do foco");
+        assert_eq!(
+            app.foco_idioma_ui, 0,
+            "o foco abre no automático em vigor"
+        );
 
         for _ in 0..ITENS_IDIOMA_UI * 2 {
             app.mover_foco_idioma_ui(1);
@@ -1225,9 +1228,20 @@ mod testes {
         assert!(!app.item_idioma_ui_marcado(idx_pt));
         let idx_en = 1 + IDIOMAS_UI.iter().position(|l| *l == IdiomaUi::En).unwrap();
         assert!(app.item_idioma_ui_marcado(idx_en));
-        assert_eq!(app.foco_idioma_ui, 0, "manual: o foco começa no automático");
+        assert_eq!(
+            app.foco_idioma_ui, idx_en,
+            "manual: o foco abre no idioma em vigor"
+        );
 
-        /* Enter no automático resolve pelo ambiente e fecha. */
+        /* As setas pulam o marcado e alcançam o automático; Enter nele
+        resolve pelo ambiente e fecha. */
+        for _ in 0..ITENS_IDIOMA_UI {
+            if app.foco_idioma_ui == 0 {
+                break;
+            }
+            app.mover_foco_idioma_ui(1);
+        }
+        assert_eq!(app.foco_idioma_ui, 0, "as setas alcançam o automático");
         assert!(!tecla(&mut app, Tecla::Enter));
         assert!(app.idioma_ui_auto);
         assert!(!app.idioma_ui_pendente);

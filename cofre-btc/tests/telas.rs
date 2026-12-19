@@ -1820,7 +1820,7 @@ fn a_tela_chave_mostra_tudo_sem_gesto() {
     /* Na janela alta, tudo cabe de uma vez, no mesmo molde de seção e na
     ordem da derivação: a entropia, a frase, as privadas e as públicas. Sem
     passphrase, a seção dela não aparece. O fingerprint não é seção: fica no
-    rodapé, à esquerda do botão de idioma. */
+    rodapé, à esquerda do botão de tema. */
     let (terminal, _) = desenhar_em(&app, LARGURA, 70);
     let corpo = texto(
         &terminal,
@@ -3944,7 +3944,7 @@ fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
 /* ------------------------------------------------------- idiomas da interface */
 
 #[test]
-fn o_rodape_tem_o_botao_de_idioma_ao_lado_esquerdo_do_tema_e_os_atalhos() {
+fn o_rodape_tem_o_botao_de_tema_ao_lado_esquerdo_do_idioma_e_os_atalhos() {
     let mut app = App::novo();
     app.idioma_ui = IdiomaUi::Pt;
     let (terminal, mapa) = desenhar(&app);
@@ -3963,9 +3963,14 @@ fn o_rodape_tem_o_botao_de_idioma_ao_lado_esquerdo_do_tema_e_os_atalhos() {
     assert_eq!(tema.y, ALTURA - 2);
     assert_eq!(texto(&terminal, botao), "PT", "o código do idioma em vigor");
     assert_eq!(
-        botao.x + botao.width + 1,
-        tema.x,
-        "o botão de idioma fica ao lado esquerdo do botão de tema"
+        tema.x + tema.width + 1,
+        botao.x,
+        "o botão de tema fica ao lado esquerdo do botão de idioma"
+    );
+    assert_eq!(
+        botao.x + botao.width,
+        LARGURA - ui::RESPIRO_H,
+        "o botão de idioma fica no canto direito do rodapé"
     );
 
     assert!(
@@ -4000,7 +4005,17 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
     }
 
     /* Com o automático em vigor, o automático e o idioma efetivo ficam
-    marcados, fora do clique e do foco. */
+    marcados, fora do clique; o ► abre no automático em vigor. */
+    let automatico = posicao_de(&terminal, corpo_do_card(), "AUTOMÁTICO")
+        .expect("automático na tela");
+    assert_eq!(
+        texto(
+            &terminal,
+            Rect::new(automatico.x - 2, automatico.y, 1, 1),
+        ),
+        "►",
+        "o ► marca o automático em vigor ao abrir"
+    );
     assert!(!mapa
         .acoes
         .iter()
@@ -4051,13 +4066,20 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
     assert!(rodape.contains("[ - ] theme"));
     assert!(!rodape.contains("[ + ] idioma"));
 
-    /* A tela de idiomas reabre no idioma novo. */
+    /* A tela de idiomas reabre no idioma novo, com o ► no idioma ativo. */
     app.abrir_idioma_ui();
     let (terminal, _) = desenhar(&app);
     let corpo = texto(&terminal, corpo_do_card());
     assert!(corpo.contains("LANGUAGES"));
     assert!(corpo.contains("AUTOMATIC"));
     assert!(corpo.contains("BACK"));
+    let english = posicao_de(&terminal, corpo_do_card(), "ENGLISH")
+        .expect("english na tela");
+    assert_eq!(
+        texto(&terminal, Rect::new(english.x - 2, english.y, 1, 1)),
+        "►",
+        "o ► marca o idioma ativo ao abrir"
+    );
 }
 
 #[test]
