@@ -1,24 +1,23 @@
 #!/usr/bin/env python3
-"""init — gera um README.md completo e estruturado para o projeto atual.
+"""init — gera um README.md completo e estruturado (exclusivamente em inglês).
 
-Cópia para CI do script ~/.local/bin/init, com suporte a --provider/--model,
-validação do padrão e timeout maior para modelos locais (Ollama).
+Cópia para CI do script ~/.local/bin/init, adaptada para chamar o Ollama
+diretamente pela API HTTP (sem pi/claude) e validar o padrão antes de gravar.
 
 Uso:
-  init                    # gera README.md na raiz (usa IA via pi ou claude)
+  init                    # gera README.md na raiz usando o Ollama
   init --no-ai            # sem IA: monta com dados detectados + GitDiagram
-  init --lang pt          # README em português (padrão: en)
   init --repo OWNER/REPO  # repositório GitHub (metadados + diagrama GitDiagram)
   init --output FILE      # arquivo de saída (padrão: README.md na raiz)
   init --no-badge         # não inclui o badge de apoio nem cria o SVG
-  init --provider NAME --model ID  # seleciona o modelo do pi (ex.: ollama)
+  init --model ID         # modelo do Ollama (padrão: readme-writer)
+  init --ollama-url URL   # URL do Ollama (padrão: http://127.0.0.1:11434)
   init --require-ai       # falha se a IA não responder (sem fallback)
   init --help
 """
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import urllib.error
@@ -56,8 +55,9 @@ TEXT_EXT = {".py", ".js", ".ts", ".tsx", ".jsx", ".rs", ".go", ".rb", ".java", "
 
 
 def parse_args(argv):
-    opts = {"lang": "en", "ai": True, "badge": True, "repo": None, "output": None,
-            "provider": None, "model": None, "require_ai": False}
+    opts = {"ai": True, "badge": True, "repo": None, "output": None,
+            "model": "readme-writer", "ollama_url": "http://127.0.0.1:11434",
+            "require_ai": False}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -70,18 +70,15 @@ def parse_args(argv):
             opts["badge"] = False
         elif a == "--require-ai":
             opts["require_ai"] = True
-        elif a in ("--lang", "--repo", "--output", "--provider", "--model"):
+        elif a in ("--repo", "--output", "--model", "--ollama-url"):
             if i + 1 >= len(argv):
                 sys.exit(f"init: {a} exige um valor.")
-            opts[a[2:]] = argv[i + 1]
+            key = "ollama_url" if a == "--ollama-url" else a[2:]
+            opts[key] = argv[i + 1]
             i += 1
         else:
             sys.exit(f"init: opção desconhecida: {a} (veja --help)")
         i += 1
-    if opts["lang"] not in ("en", "pt"):
-        sys.exit("init: --lang deve ser en ou pt.")
-    if bool(opts["provider"]) != bool(opts["model"]):
-        sys.exit("init: --provider e --model devem ser usados juntos.")
     return opts
 
 
@@ -255,26 +252,17 @@ def detect_description(root):
 
 
 LANG_TEXT = {
-    "en": {
-        "scripts_hdr": ("Script", "Command"), "env_tbl": ("Variable", "Description"),
-        "env_copy": "Copy `.env.example` to `.env` and fill in the values:",
-        "overview": "Overview", "diagram": "Diagram", "structure": "Project structure",
-        "requirements": "Requirements", "install": "Installation", "usage": "Usage",
-        "config": "Configuration", "license": "License",
-    },
-    "pt": {
-        "scripts_hdr": ("Script", "Comando"), "env_tbl": ("Variável", "Descrição"),
-        "env_copy": "Copie `.env.example` para `.env` e preencha os valores:",
-        "overview": "Visão geral", "diagram": "Diagrama", "structure": "Estrutura do projeto",
-        "requirements": "Requisitos", "install": "Instalação", "usage": "Uso",
-        "config": "Configuração", "license": "Licença",
-    },
+    "scripts_hdr": ("Script", "Command"), "env_tbl": ("Variable", "Description"),
+    "env_copy": "Copy `.env.example` to `.env` and fill in the values:",
+    "overview": "Overview", "diagram": "Diagram", "structure": "Project structure",
+    "requirements": "Requirements", "install": "Installation", "usage": "Usage",
+    "config": "Configuration", "license": "License",
 }
 
 
-def detect_sections(root, lang="en"):
+def detect_sections(root):
     """Seções determinísticas (instalação, uso, configuração, licença)."""
-    T = LANG_TEXT[lang]
+    T = LANG_TEXT
     files = set(list_files(root))
     out = {}
     pkg = None
@@ -403,8 +391,7 @@ def tree_diagram(files):
     return "\n".join(lines)
 
 
-def build_prompt(ctx, lang):
-    language = "English" if lang == "en" else "Portuguese (pt-BR)"
+def build_prompt(ctx):
     if ctx["mermaid"]:
         diagram_note = (
             "Use the Mermaid diagram from the GitDiagram analysis verbatim "
@@ -420,7 +407,7 @@ def build_prompt(ctx, lang):
 
 OUTPUT RULES
 - Output ONLY the README.md Markdown content. No commentary before or after. Do not wrap the whole answer in a code fence.
-- Write in {language}.
+- Write exclusively in English.
 - Start with an H1 title.
 - Use GitHub-flavored Markdown.
 - Only state facts supported by the context below. If something is unknown, omit that section instead of guessing. Be concise, accurate and practical for someone seeing the project for the first time.
@@ -471,22 +458,12 @@ def strip_wrapping(text):
 # Seções mínimas que o README gerado por IA precisa ter (o título H1 e o
 # diagrama Mermaid são verificados separadamente).
 REQUIRED_SECTIONS = {
-    "en": {
-        "Features": ("feature",),
-        "Architecture": ("architecture",),
-        "Project structure": ("structure",),
-        "Requirements": ("requirement",),
-        "Installation": ("install",),
-        "Usage": ("usage", "how to use"),
-    },
-    "pt": {
-        "Features": ("feature", "recurso", "funcionalidade"),
-        "Architecture": ("architecture", "arquitetura"),
-        "Project structure": ("structure", "estrutura"),
-        "Requirements": ("requirement", "requisito"),
-        "Installation": ("install", "instalacao"),
-        "Usage": ("usage", "uso"),
-    },
+    "Features": ("feature",),
+    "Architecture": ("architecture",),
+    "Project structure": ("structure",),
+    "Requirements": ("requirement",),
+    "Installation": ("install",),
+    "Usage": ("usage", "how to use"),
 }
 
 
@@ -496,23 +473,22 @@ def normalize_heading(text):
     return folded.encode("ascii", "ignore").decode("ascii").strip().lower()
 
 
-def validate_readme(text, lang):
+def validate_readme(text):
     """Retorna a lista de problemas em relação ao padrão exigido."""
     errors = []
     if not re.match(r"^#\s+\S", text.lstrip()):
         errors.append("título H1 ausente no início")
     headings = [(m.start(), m.group(1).strip())
                 for m in re.finditer(r"(?m)^##\s+(.+?)\s*$", text)]
-    for required, keywords in REQUIRED_SECTIONS[lang].items():
+    for required, keywords in REQUIRED_SECTIONS.items():
         if not any(any(k in normalize_heading(h) for k in keywords)
                    for _, h in headings):
             errors.append(f"seção obrigatória ausente: {required}")
     if not re.search(r"(?ms)^```mermaid\s*\n.*?\S.*?\n```\s*$", text):
         errors.append("bloco ```mermaid ausente ou vazio")
     else:
-        arch_kw = ("architecture",) if lang == "en" else ("architecture", "arquitetura")
         arch = [(pos, h) for pos, h in headings
-                if any(k in normalize_heading(h) for k in arch_kw)]
+                if "architecture" in normalize_heading(h)]
         if arch:
             start = arch[0][0]
             nxt = next((pos for pos, _ in headings if pos > start), len(text))
@@ -522,44 +498,50 @@ def validate_readme(text, lang):
     return errors
 
 
-def correction_prompt(prompt, errors, lang):
-    sections = ", ".join(f"## {name}" for name in REQUIRED_SECTIONS[lang])
+def correction_prompt(prompt, errors):
+    sections = ", ".join(f"## {name}" for name in REQUIRED_SECTIONS)
     bullets = "\n".join(f"- {e}" for e in errors)
     return (prompt + "\n\nCORRECTION\nYour previous answer was rejected because:\n"
-            f"{bullets}\n\nWrite the complete README.md again, fixing all issues. "
-            f"It MUST contain these H2 headings (in this language): {sections}, "
+            f"{bullets}\n\nWrite the complete README.md again, in English, fixing all issues. "
+            f"It MUST contain these H2 headings: {sections}, "
             "and a non-empty ```mermaid diagram inside the Architecture section. "
             "Output only the Markdown.")
 
 
-def call_llm(prompt, opts=None):
-    opts = opts or {}
-    candidates = []
-    if shutil.which("pi"):
-        cmd = ["pi", "-p", "--no-session", "--no-tools", "--no-extensions",
-               "--no-mcp", "--no-skills", "--no-context-files"]
-        if opts.get("provider"):
-            cmd += ["--provider", opts["provider"]]
-        if opts.get("model"):
-            cmd += ["--model", opts["model"]]
-        candidates.append(cmd + [prompt])
-    if shutil.which("claude"):
-        candidates.append(["claude", "-p", prompt])
-    for cmd in candidates:
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=1800)
-        except Exception as exc:
-            print(f"init: {cmd[0]} falhou: {exc}", file=sys.stderr)
-            continue
-        if r.returncode == 0 and r.stdout.strip():
-            return r.stdout.strip(), cmd[0]
-        err = (r.stderr or "").strip().splitlines()
-        print(f"init: {cmd[0]} falhou: {err[-1] if err else 'sem saída'}", file=sys.stderr)
+def call_ollama(prompt, opts):
+    url = opts["ollama_url"].rstrip("/") + "/v1/chat/completions"
+    payload = {
+        "model": opts["model"],
+        "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+        "temperature": 0.2,
+        "max_tokens": 4096,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=1800) as resp:
+            data = json.loads(resp.read().decode("utf-8", "ignore"))
+        msg = (data.get("choices") or [{}])[0].get("message") or {}
+        out = (msg.get("content") or "").strip()
+        if not out:
+            print("init: ollama respondeu sem conteúdo", file=sys.stderr)
+            return None, None
+        return out, "ollama"
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "ignore").strip()[:500]
+        print(f"init: ollama HTTP {exc.code}: {body}", file=sys.stderr)
+    except Exception as exc:
+        print(f"init: ollama falhou: {exc}", file=sys.stderr)
     return None, None
 
 
-def deterministic_readme(ctx, det, license_name, lang="en"):
-    T = LANG_TEXT[lang]
+def deterministic_readme(ctx, det, license_name):
+    T = LANG_TEXT
     lines = []
     desc = (ctx["meta"].get("description") or ctx.get("desc") or "").strip()
     if not desc and ctx["gitgraph_body"]:
@@ -624,7 +606,7 @@ def main():
         "existing_readme": existing_readme,
     }
     ctx["desc"] = detect_description(root)
-    det = detect_sections(root, opts["lang"])
+    det = detect_sections(root)
     license_name = (meta.get("license") if meta.get("license") not in (None, "NOASSERTION") else None) \
         or detect_license(root)
 
@@ -632,16 +614,16 @@ def main():
     used_ai = None
     ai_failed = False
     if opts["ai"]:
-        prompt = build_prompt(ctx, opts["lang"])
+        prompt = build_prompt(ctx)
         for attempt in (1, 2):
             attempt_prompt = prompt if attempt == 1 else correction_prompt(
-                prompt, validate_readme(content or "", opts["lang"]), opts["lang"])
-            out, tool = call_llm(attempt_prompt, opts)
+                prompt, validate_readme(content or ""))
+            out, tool = call_ollama(attempt_prompt, opts)
             if not out:
                 ai_failed = True
                 break
             candidate = strip_wrapping(out)
-            errors = validate_readme(candidate, opts["lang"])
+            errors = validate_readme(candidate)
             if not errors:
                 content = candidate
                 used_ai = tool
@@ -655,7 +637,7 @@ def main():
         if content is None and opts["require_ai"]:
             sys.exit("init: nenhuma IA respondeu (--require-ai).")
     if content is None or (used_ai is None and ai_failed and not opts["require_ai"]):
-        content = deterministic_readme(ctx, det, license_name, opts["lang"])
+        content = deterministic_readme(ctx, det, license_name)
         used_ai = None
 
     if opts["badge"]:
