@@ -396,7 +396,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
         /* Na revisão do PSBT o `9` aciona `assinar`/`confirmar`, como o
         `Enter` sobre o botão em foco (`ASSINAR`/`CONFIRMAR`). Com Ctrl ou
         Alt o atalho não dispara: um `Alt+9` não arma a assinatura. */
-        Tecla::Caractere('9') if !mods.ctrl && !mods.alt && estado.contexto() == Contexto::Revisao => {
+        Tecla::Caractere('9')
+            if !mods.ctrl && !mods.alt && estado.contexto() == Contexto::Revisao =>
+        {
             executar(estado, Acao::AssinarPsbt);
         }
         /* O `2` abre a aba QRCode nos menus; a revisão do PSBT é modal e
@@ -666,6 +668,14 @@ mod testes {
         app.entrar_na_lista();
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
 
+        /* ◄/► não agem na lista: o cursor e o foco continuam onde estão. */
+        assert!(!tecla(&mut app, Tecla::Esquerda));
+        assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
+        assert!(app.foco_na_lista(), "◄ não tira o foco da lista");
+        assert!(!tecla(&mut app, Tecla::Direita));
+        assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
+        assert!(app.foco_na_lista(), "► não tira o foco da lista");
+
         /* ↑ no início fica onde está; ↓ anda até a pasta; Enter entra. */
         assert!(!tecla(&mut app, Tecla::Cima));
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
@@ -693,6 +703,29 @@ mod testes {
             app.seletor.as_ref().expect("seletor").erro.is_some(),
             "Enter no arquivo tenta abrir o PSBT"
         );
+    }
+
+    #[test]
+    fn o_voltar_da_lista_recebe_o_foco_com_a_seta_baixo() {
+        let dir = PastaTemporaria::nova("voltar-lista");
+        std::fs::write(dir.path().join("a.psbt"), "x").expect("arquivo");
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        app.ir_para(Aba::Assinar);
+        app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
+        app.entrar_na_lista();
+
+        let total = app.seletor.as_ref().expect("seletor").entradas.len();
+        for _ in 0..=total {
+            assert!(!tecla(&mut app, Tecla::Baixo));
+        }
+        assert!(app.lista_no_voltar(), "↓ no fim chega ao VOLTAR");
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(
+            !app.foco_na_lista(),
+            "Enter no VOLTAR devolve o foco ao menu"
+        );
+        assert!(app.seletor.is_some(), "a lista continua à vista");
     }
 
     #[test]
@@ -997,6 +1030,27 @@ mod testes {
     }
 
     #[test]
+    fn o_atalho_9_fora_da_revisao_e_ignorado() {
+        let mut app = App::novo();
+        app.com_chave_de_teste();
+        app.ir_para(Aba::Qrcode);
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
+        assert_eq!(app.aba, Aba::Qrcode, "9 não troca de aba fora da revisão");
+        assert!(!app.sair, "9 não encerra a sessão");
+        assert!(app.assinado.is_none(), "9 não assina fora da revisão");
+        assert!(app.analise.is_none(), "9 não abre revisão");
+    }
+
+    #[test]
+    fn o_2_na_revisao_nao_troca_de_aba() {
+        let (mut app, _dir) = app_em_revisao("revisao-2");
+        assert!(!tecla(&mut app, Tecla::Caractere('2')));
+        assert_eq!(app.aba, Aba::Assinar, "2 não troca de aba na revisão");
+        assert!(app.analise.is_some(), "a revisão continua aberta");
+        assert!(app.assinado.is_none(), "2 não assina");
+    }
+
+    #[test]
     fn o_3_na_revisao_nao_encerra_a_sessao() {
         let (mut app, _dir) = app_em_revisao("revisao-3");
         assert!(!tecla(&mut app, Tecla::Caractere('3')));
@@ -1006,7 +1060,7 @@ mod testes {
     }
 
     #[test]
-    fn os_atalhos_2_e_3_nao_disparam_com_ctrl_ou_alt() {
+    fn os_atalhos_1_2_e_3_nao_disparam_com_ctrl_ou_alt() {
         for (rotulo, mods) in [
             (
                 "Alt",
@@ -1025,6 +1079,10 @@ mod testes {
         ] {
             let mut app = App::novo();
             app.com_chave_de_teste();
+            app.ir_para(Aba::Qrcode);
+            assert!(!teclado(&mut app, Tecla::Caractere('1'), mods));
+            assert_eq!(app.aba, Aba::Qrcode, "{rotulo}+1 não troca de aba");
+            app.ir_para(Aba::Chave);
             assert!(!teclado(&mut app, Tecla::Caractere('2'), mods));
             assert_eq!(app.aba, Aba::Chave, "{rotulo}+2 não troca de aba");
             assert!(!teclado(&mut app, Tecla::Caractere('3'), mods));
