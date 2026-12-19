@@ -2,44 +2,40 @@
 
 # BTC
 
-A watch-only Bitcoin wallet that never stores private keys. Paste a public wallet key to see balances, receive addresses and history, prepare transactions, and broadcast only transactions signed offline.
+A Bitcoin wallet that lets you watch balances, receive addresses, and transaction history from a public key, prepare transfers, and speed up pending ones. It never stores private keys: transactions are signed offline in a separate terminal tool before broadcast.
 
 ## Technical description
 
 ### Commands
 
-- Install build/validation dependencies without lifecycle scripts: `npm ci --ignore-scripts`.
-- Run the JavaScript test suite without installing dependencies: `npm test` (CI runs this before `npm ci`; `test/no-third-party.test.mjs` enforces the no-third-party boundary).
-- Run a single JavaScript test file: `node --test test/<name>.test.mjs`.
-- Rebuild and verify minified assets and SRI: `npm run test:build` (requires esbuild from `npm ci`).
-- Audit high-severity dependencies: `npm audit --audit-level=high`.
-- Validate the Worker bundle/config without publishing: `npx wrangler deploy --dry-run --outdir /tmp/wrangler-dist`.
-- Run the Rust signer tests: `cargo test --manifest-path cofre-btc/Cargo.toml`.
-- Run one Rust integration test: `cargo test --manifest-path cofre-btc/Cargo.toml --test psbt`.
-- Run the ignored Bitcoin Core regtest cross-signing test: `cargo test --manifest-path cofre-btc/Cargo.toml --test psbt_core_regtest -- --ignored --nocapture` (requires `bitcoind` and `bitcoin-cli` in `PATH`).
-- Reproducible release tooling: `cofre-btc/tools/build-repro.sh` and `cofre-btc/tools/verificar-build-repro.sh`.
+```bash
+npm test                                  # Node tests (node --test test/*.test.mjs), no install required
+node --test test/electrum.test.mjs        # single test file
+node --test --test-name-pattern=<name> test/file.test.mjs  # single case
+npm ci --ignore-scripts                   # only build/validation tooling (esbuild, wrangler)
+npm run test:build                        # minified dist + SRI in sync with sources
+npm run build                             # regenerate public/dist
+npm run check:assets                      # verify dist without writing
+npm run check:core                        # core concordance against vectors
+npm run dev / npm run deploy              # wrangler dev / deploy
+npm run sync:browser-core                 # sync browser core
+npm run oracle:vetores                    # regenerate oracle vectors
+
+cd cofre-btc
+cargo test                                # full Rust suite (includes telas.rs)
+cargo test --test psbt                    # one Rust test target
+cargo test --test psbt_core_regtest -- --ignored --nocapture  # requires bitcoind/bitcoin-cli
+tools/build-repro.sh                      # reproducible binary build
+```
+
+Node >= 22.19.0. CI runs `npm test` before any installation, so tests must not import third-party packages (`test/no-third-party.test.mjs` enforces this). `test/build/*.test.mjs` is excluded from `npm test` because it needs esbuild and runs in `npm run test:build`. CI then runs `npm ci --ignore-scripts`, `npm audit --audit-level=high`, and `wrangler deploy --dry-run`; a separate job runs the Rust signer suite.
 
 ### Architecture
 
-#### JavaScript watch-only wallet
+Two independent deliverables share the repository:
 
-The web wallet runs on Cloudflare Workers with a browser frontend and an Electrum proxy for chain access. The browser code lives in `public/` (`app.js`, `wallet-local.js`, local QR support), while shared runtime logic lives in `src/` for key derivation, Bitcoin primitives, address totals, PSBT handling, broadcasting, wallet synchronization, and Electrum communication. The Worker proxy layer (`src/worker-proxy.js`, `proxy-rpc.js`, `proxy-watcher.js`) handles Electrum access.
-
-The wallet is watch-only: it derives and monitors addresses from a pasted public wallet key, queries chain history through Electrum, builds PSBTs, and can accelerate transactions with CPFP. It has no database and no private keys; it only broadcasts transactions signed offline.
-
-Minified browser assets under `public/dist` and their SRI values are build outputs checked by `npm run test:build`; edit the source assets, not generated outputs.
-
-#### Rust offline signer (Cofre BTC)
-
-`cofre-btc/` is a separate terminal-only signer for offline PSBT v0 signing. It has no CLI subcommands or arguments: all input comes from the terminal UI. State lives in `src/app.rs`, with terminal rendering and interaction in `ui.rs`, `tela.rs`, `tema.rs`, and `term.rs`; PSBT review/signing is in `src/psbt.rs`.
-
-The signer implements its own Bitcoin primitives in `src/nucleo/`: hashing/KDF, base58/base64/bech32, BIP39/BIP32, account derivation, address encoding, secp256k1, sighash, transaction encoding, PSBT parsing/finalizing, and secret-memory handling. ECDSA (RFC 6979) and Schnorr (BIP 340) signing are done locally. The process is amnesic: it reads and writes no wallet files, and secrets are kept in memory and cleared when no longer needed.
-
-#### Dependency and compatibility invariants
-
-- `cofre-btc` intentionally has empty `[dependencies]`; `tests/nucleo_sem_dependencias.rs` and CI enforce that no runtime third-party code enters the signer. Crate dev-dependencies (`bitcoin`, `secp256k1`, `bip39`, `serde_json`) are only test oracles for differential and vector tests.
-- Rust release builds are reproducible with a pinned toolchain and locked dependencies; the release workflow uses Rust 1.100.1 and the `x86_64-unknown-linux-musl` target.
-- JavaScript tests must not import third-party packages; CI runs `npm test` before installing dependencies, and vector/oracle data lives under `test/vectors/` and `cofre-btc/tests/data/`.
+- **Watch-only SPA + Cloudflare Worker (JavaScript)** — the published side has no private keys and never signs. `src/wallet-sync.js` derives addresses from the pasted xpub, queries an Electrum server through the Worker proxy (`src/worker-proxy.js`, `src/proxy-rpc.js`, `src/proxy-watcher.js`), calculates address totals, and builds PSBTs. `src/broadcast.js` can only broadcast transactions already signed offline. `src/btc-core.js` holds the Bitcoin primitives; `public/wallet-local.js` is the browser wallet, and `npm run sync:browser-core` keeps it aligned with the shared core.
+- **Cofre BTC (Rust)** — a standalone offline PSBT v0 signer with a terminal-only UI and no CLI arguments. It has no runtime dependencies (`[dependencies]` is empty) and uses a self-contained `src/nucleo/` implementation of hashes/KDF, secp256k1, ECDSA/Schnorr, BIP39, BIP32, addresses, transactions, PSBT, and sighash. `src/app.rs`, `src/ui.rs`, and `src/tela.rs` drive the TUI; secrets are kept in `src/nucleo/segredo.rs`. The binary is not part of the web deployment; it signs the PSBTs produced by the watch-only side.
 
 ## Diagram
 
