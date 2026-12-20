@@ -520,7 +520,10 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
             "a lista perdeu {nome}:\n{corpo}"
         );
     }
-    assert!(corpo.contains("LISTA BIP39"), "título da tela em caixa alta");
+    assert!(
+        corpo.contains("LISTA BIP39"),
+        "título da tela em caixa alta"
+    );
 
     /* A tela de idioma é uma tela no fluxo: a abertura fica sem menu. */
     assert!(
@@ -1632,7 +1635,10 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     arquivo.inicial = false;
     arquivo.aba = Aba::Assinar;
     arquivo.foco_menu = Aba::Assinar.indice();
-    arquivo.seletor = Some(Seletor::novo_em(pasta_temporaria("reguas-todas-as-telas"), IdiomaUi::Pt));
+    arquivo.seletor = Some(Seletor::novo_em(
+        pasta_temporaria("reguas-todas-as-telas"),
+        IdiomaUi::Pt,
+    ));
     casos.push(("arquivo", arquivo));
 
     let mut lista_foco = App::novo();
@@ -2406,7 +2412,8 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
 fn app_com_frase(v: &Value) -> App {
     let mnemonic = v["mnemonic"].as_str().expect("frase").to_string();
     let passphrase = v["passphrase"].as_str().unwrap_or("");
-    let (fingerprint, derivadas) = contas::derivar_frase_em(&mnemonic, passphrase, IdiomaUi::Pt).expect("derivação");
+    let (fingerprint, derivadas) =
+        contas::derivar_frase_em(&mnemonic, passphrase, IdiomaUi::Pt).expect("derivação");
     let mut app = App::novo();
     app.guardar(
         Zeroizing::novo(mnemonic),
@@ -2481,7 +2488,8 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert_eq!(app.aba, Aba::Chave);
     let chave = app.chave.as_ref().expect("chave importada");
     assert_eq!(chave.passphrase.as_str(), "TREZOR");
-    let (esperado, _) = contas::derivar_frase_em(frase, "TREZOR", IdiomaUi::Pt).expect("derivação de conferência");
+    let (esperado, _) =
+        contas::derivar_frase_em(frase, "TREZOR", IdiomaUi::Pt).expect("derivação de conferência");
     assert_eq!(
         chave.fingerprint, esperado,
         "a passphrase entra na derivação"
@@ -4023,13 +4031,10 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
 
     /* Com o automático em vigor, o automático e o idioma efetivo ficam
     marcados, fora do clique; o ► abre no automático em vigor. */
-    let automatico = posicao_de(&terminal, corpo_do_card(), "AUTOMÁTICO")
-        .expect("automático na tela");
+    let automatico =
+        posicao_de(&terminal, corpo_do_card(), "AUTOMÁTICO").expect("automático na tela");
     assert_eq!(
-        texto(
-            &terminal,
-            Rect::new(automatico.x - 2, automatico.y, 1, 1),
-        ),
+        texto(&terminal, Rect::new(automatico.x - 2, automatico.y, 1, 1),),
         "►",
         "o ► marca o automático em vigor ao abrir"
     );
@@ -4090,8 +4095,7 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
     assert!(corpo.contains("LANGUAGES"));
     assert!(corpo.contains("AUTOMATIC"));
     assert!(corpo.contains("BACK"));
-    let english = posicao_de(&terminal, corpo_do_card(), "ENGLISH")
-        .expect("english na tela");
+    let english = posicao_de(&terminal, corpo_do_card(), "ENGLISH").expect("english na tela");
     assert_eq!(
         texto(&terminal, Rect::new(english.x - 2, english.y, 1, 1)),
         "►",
@@ -4174,10 +4178,7 @@ fn o_botao_de_idioma_nao_age_nos_campos_de_texto_da_passphrase() {
     app.focar_passfrase(CampoPassfrase::Texto);
     let (_, mapa) = desenhar(&app);
     assert!(
-        !mapa
-            .acoes
-            .iter()
-            .any(|(a, _)| *a == Acao::AbrirIdiomaUi),
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirIdiomaUi),
         "no campo de texto da passphrase o botão não registra ação"
     );
 
@@ -4191,10 +4192,7 @@ fn o_botao_de_idioma_nao_age_nos_campos_de_texto_da_passphrase() {
     app.focar_importacao(CampoImportacao::Passphrase);
     let (_, mapa) = desenhar(&app);
     assert!(
-        !mapa
-            .acoes
-            .iter()
-            .any(|(a, _)| *a == Acao::AbrirIdiomaUi),
+        !mapa.acoes.iter().any(|(a, _)| *a == Acao::AbrirIdiomaUi),
         "no campo de passphrase da importação o botão não registra ação"
     );
 }

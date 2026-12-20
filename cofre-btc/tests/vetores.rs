@@ -330,7 +330,8 @@ fn as_quatro_contas_batem_com_a_referencia() {
     let master = Xpriv::new_master(NetworkKind::Main, &seed).expect("mestra");
     let secp = secp();
 
-    let (fingerprint, nossas) = contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
+    let (fingerprint, nossas) =
+        contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
     assert_eq!(
         fingerprint,
         hex(&bitcoin::hashes::hash160::Hash::hash(&pk_do_no(&master).0.serialize())[..4])

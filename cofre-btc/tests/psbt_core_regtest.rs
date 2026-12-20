@@ -10,11 +10,11 @@
 //!
 //!   cargo test --locked --test psbt_core_regtest -- --ignored --nocapture
 
+use cofre_btc::i18n::IdiomaUi;
 use cofre_btc::nucleo::base64::{codificar_hex, decodificar_hex};
 use cofre_btc::nucleo::bip32::{self, ChaveEstendida, TPUB};
 use cofre_btc::nucleo::psbt::{Mapa, Psbt};
 use cofre_btc::nucleo::tx::{OutPoint, Transacao, TxIn, TxOut};
-use cofre_btc::i18n::IdiomaUi;
 use cofre_btc::psbt::{self, Carteira};
 use serde_json::Value;
 use std::net::TcpListener;
@@ -221,9 +221,11 @@ fn psbt_assinado_pelo_tui_e_aceito_pelo_core_em_regtest() {
     let vetores: Value =
         serde_json::from_str(include_str!("psbt-vectors.json")).expect("vetores do PSBT");
     let frase = vetores["mnemonic"].as_str().expect("frase dos vetores");
-    let (fingerprint, derivadas) = cofre_btc::contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
+    let (fingerprint, derivadas) =
+        cofre_btc::contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
     let fingerprint_bytes = decodificar_hex(&fingerprint).expect("fingerprint hex");
-    let carteira = Carteira::nova_em(frase, "", &fingerprint, &derivadas, IdiomaUi::Pt).expect("carteira");
+    let carteira =
+        Carteira::nova_em(frase, "", &fingerprint, &derivadas, IdiomaUi::Pt).expect("carteira");
 
     let core = Core::subir().expect("bitcoind de regtest");
     let endereco_mineracao = core
