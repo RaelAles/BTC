@@ -3946,6 +3946,7 @@ fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
 #[test]
 fn o_rodape_tem_o_botao_de_idioma_a_esquerda_e_o_tema_na_outra_ponta() {
     let mut app = App::novo();
+    com_chave(&mut app);
     app.idioma_ui = IdiomaUi::Pt;
     let (terminal, mapa) = desenhar(&app);
     let rodape = Rect::new(0, ALTURA - 2, LARGURA, 1);
@@ -3977,6 +3978,16 @@ fn o_rodape_tem_o_botao_de_idioma_a_esquerda_e_o_tema_na_outra_ponta() {
     assert!(
         pos_idioma.x + 2 < pos_atalho.x,
         "o botão de idioma fica antes das legendas dos atalhos"
+    );
+    assert_eq!(
+        texto(&terminal, Rect::new(pos_idioma.x + 3, rodape.y, 1, 1)),
+        "·",
+        "o separador fica entre o botão de idioma e as legendas"
+    );
+    assert_eq!(
+        texto(&terminal, Rect::new(tema.x - 2, rodape.y, 1, 1)),
+        "·",
+        "o separador entre fingerprint e tema é o mesmo"
     );
 
     assert!(
