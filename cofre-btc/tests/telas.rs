@@ -3944,7 +3944,7 @@ fn no_terminal_minimo_o_menu_mostra_as_tres_abas_e_sair() {
 /* ------------------------------------------------------- idiomas da interface */
 
 #[test]
-fn o_rodape_tem_o_botao_de_tema_ao_lado_esquerdo_do_idioma_e_os_atalhos() {
+fn o_rodape_tem_o_botao_de_idioma_a_esquerda_e_o_tema_na_outra_ponta() {
     let mut app = App::novo();
     app.idioma_ui = IdiomaUi::Pt;
     let (terminal, mapa) = desenhar(&app);
@@ -3963,14 +3963,20 @@ fn o_rodape_tem_o_botao_de_tema_ao_lado_esquerdo_do_idioma_e_os_atalhos() {
     assert_eq!(tema.y, ALTURA - 2);
     assert_eq!(texto(&terminal, botao), "PT", "o código do idioma em vigor");
     assert_eq!(
-        tema.x + tema.width + 1,
         botao.x,
-        "o botão de tema fica ao lado esquerdo do botão de idioma"
+        ui::RESPIRO_H,
+        "o botão de idioma fica no canto esquerdo do rodapé"
     );
     assert_eq!(
-        botao.x + botao.width,
+        tema.x + tema.width,
         LARGURA - ui::RESPIRO_H,
-        "o botão de idioma fica no canto direito do rodapé"
+        "o botão de tema fica no canto direito, na extremidade oposta"
+    );
+    let pos_idioma = posicao_de(&terminal, rodape, "PT").expect("código do idioma");
+    let pos_atalho = posicao_de(&terminal, rodape, "[ + ] idioma").expect("atalho de idioma");
+    assert!(
+        pos_idioma.x + 2 < pos_atalho.x,
+        "o botão de idioma fica antes das legendas dos atalhos"
     );
 
     assert!(
