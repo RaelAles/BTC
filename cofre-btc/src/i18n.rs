@@ -120,6 +120,7 @@ impl IdiomaUi {
         match chave {
             Chave::Idioma => ["idioma", "sprache", "language", "idioma", "langue", "idioma", "lingua", "taal", "idioma"][i],
             Chave::Idiomas => ["idiomes", "sprachen", "languages", "idiomas", "langues", "idiomas", "lingue", "talen", "idiomas"][i],
+            Chave::ListaBip39 => ["llista BIP39", "BIP39-liste", "BIP39 list", "lista BIP39", "liste BIP39", "lista BIP39", "lista BIP39", "BIP39-lijst", "lista BIP39"][i],
             Chave::Automatico => ["automàtic", "automatisch", "automatic", "automático", "automatique", "automático", "automatico", "automatisch", "automático"][i],
             Chave::Voltar => ["tornar", "zurück", "back", "volver", "retour", "volver", "indietro", "terug", "voltar"][i],
             Chave::Cancelar => ["cancel·lar", "abbrechen", "cancel", "cancelar", "annuler", "cancelar", "annulla", "annuleren", "cancelar"][i],
@@ -277,6 +278,7 @@ impl IdiomaUi {
 pub enum Chave {
     Idioma,
     Idiomas,
+    ListaBip39,
     Automatico,
     Voltar,
     Cancelar,
