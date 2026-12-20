@@ -2,14 +2,15 @@ name: Release do Cofre BTC
 
 # Publica o assinador quando uma tag `vX.Y.Z` é empurrada. A tag precisa
 # apontar para um commit cujo Cargo.toml tenha a mesma versão e que já
-# contenha esta automação. Tags `v*` de outros projetos do repositório (como
-# as do Monitor) também disparam o workflow e falham na checagem de versão.
+# contenha esta automação. O filtro `v*.*.*` evita que tags de revisão
+# `v<numero>` (sem pontos) disparem o workflow; a checagem de versão ainda
+# valida o formato e a igualdade com o Cargo.toml.
 # O workflow_dispatch serve para reexecutar a publicação de uma tag existente
 # sem criar outra tag.
 on:
   push:
     tags:
-      - "v*"
+      - "v*.*.*"
   workflow_dispatch:
     inputs:
       tag:
@@ -58,10 +59,11 @@ jobs:
         run: |
           set -euo pipefail
           tag=${TAG_ENTRADA:-$GITHUB_REF_NAME}
-          case "$tag" in
-            v*) version=${tag#v} ;;
-            *) echo "erro: tag fora do padrão vX.Y.Z: $tag" >&2; exit 1 ;;
-          esac
+          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "erro: tag fora do padrão vX.Y.Z: $tag" >&2
+            exit 1
+          fi
+          version=${BASH_REMATCH[1]}
           test -n "$version"
           cargo_version=$(awk -F'"' '
             /^\[package\]/ { p = 1; next }
