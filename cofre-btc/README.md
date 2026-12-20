@@ -56,9 +56,9 @@ para a sessão e nada é gravado. O item em vigor fica em `--support` e sai do
 clique; ao abrir, o `►` fica nesse item (o automático, quando em vigor) e as
 setas pulam os marcados; com o automático em vigor, o idioma efetivo também
 fica marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
-mesmo ponto de leitura. A tela de idioma da lista BIP39, no fluxo do `Gerar`,
-continua separada desta: aquela escolhe as dez listas oficiais de palavras e
-não é lembrada.
+mesmo ponto de leitura. A tela da lista BIP39 (`LISTA BIP39`), no fluxo do
+`Gerar`, continua separada desta: aquela escolhe as dez listas oficiais de
+palavras e não é lembrada.
 
 Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
 `Enter` ou clique; abaixo das três vem `VOLTAR`, que fecha a tela e devolve à
