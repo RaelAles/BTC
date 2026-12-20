@@ -73,7 +73,7 @@ pub const IDIOMAS: [(Idioma, &str); 10] = [
     (Idioma::Korean, "한국어"),
 ];
 
-/// Itens da tela de idioma: os dez nomes e o voltar, que fecha a lista.
+/// Itens da tela da lista BIP39: os dez nomes e o voltar, que fecha a lista.
 pub const ITENS_IDIOMA: usize = IDIOMAS.len() + 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -887,7 +887,7 @@ fn coluna_do_fluxo(area: Rect, lang: IdiomaUi) -> u16 {
 /// teclado, como no menu; a escolha anterior não é lembrada.
 fn tela_idioma(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let lang = app.idioma_ui;
-    titulo(f, area, lang.t(Txt::Idioma), t);
+    titulo(f, area, lang.t(Txt::ListaBip39), t);
     let mut acoes = Vec::new();
 
     /* Título e régua ocupam as duas primeiras linhas; o bloco (a lista, a

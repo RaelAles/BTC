@@ -520,7 +520,7 @@ fn gerar_abre_as_dez_listas_oficiais_do_bip39() {
             "a lista perdeu {nome}:\n{corpo}"
         );
     }
-    assert!(corpo.contains("IDIOMA"), "título da tela em caixa alta");
+    assert!(corpo.contains("LISTA BIP39"), "título da tela em caixa alta");
 
     /* A tela de idioma é uma tela no fluxo: a abertura fica sem menu. */
     assert!(
