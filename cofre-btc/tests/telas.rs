@@ -4062,8 +4062,8 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
         "o tema ainda troca: {rodape:?}"
     );
     assert!(
-        !rodape.contains("[ + ] idioma"),
-        "o + não age com a tela aberta: {rodape:?}"
+        rodape.contains("[ + ] idioma"),
+        "a legenda do idioma aparece em todas as telas: {rodape:?}"
     );
 
     /* Escolher english aplica a tradução na hora e fecha a tela. */
