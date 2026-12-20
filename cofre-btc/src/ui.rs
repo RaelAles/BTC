@@ -3138,7 +3138,6 @@ mod testes {
         let com_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
         assert_eq!(legenda(&app, 100), com_enter);
 
-        let sem_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ esc ] cancelar";
         app.focar_importacao(CampoImportacao::Passphrase);
         assert_eq!(legenda(&app, 100), com_enter, "foco na passphrase");
 
@@ -3194,7 +3193,6 @@ mod testes {
             Fonte::Automatico,
         );
         let com_criar = "[ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
-        let sem_criar = "[ ▲ ▼ ] mover · [ esc ] cancelar";
         let globais_com_criar =
             "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
         let globais_sem_criar = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ esc ] cancelar";
