@@ -7,6 +7,7 @@
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
 use cofre_btc::contas;
+use cofre_btc::i18n::IdiomaUi;
 use cofre_btc::psbt::{self, Carteira, Destino, Tipo};
 use serde_json::Value;
 
@@ -17,8 +18,8 @@ fn vetores() -> Value {
 fn carteira(v: &Value) -> Carteira {
     let frase = v["mnemonic"].as_str().expect("frase");
     let passphrase = v["passphrase"].as_str().unwrap_or("");
-    let (fingerprint, derivadas) = contas::derivar_frase(frase, passphrase).expect("derivação");
-    Carteira::nova(frase, passphrase, &fingerprint, &derivadas).expect("carteira")
+    let (fingerprint, derivadas) = contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
+    Carteira::nova_em(frase, passphrase, &fingerprint, &derivadas, IdiomaUi::Pt).expect("carteira")
 }
 
 fn bytes(v: &Value) -> Vec<u8> {
@@ -45,7 +46,7 @@ fn analise_e_assinatura_batem_com_os_vetores() {
         let psbt = bytes(&caso["psbt"]);
         let esperado = &caso["analise"];
         let a =
-            psbt::analisar(&psbt, &c).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
+            psbt::analisar_em(&psbt, &c, IdiomaUi::Pt).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
 
         assert_eq!(
             a.fee.to_string(),
@@ -131,7 +132,7 @@ fn analise_e_assinatura_batem_com_os_vetores() {
 
         /* Aux fixo de 32 bytes zerados, o mesmo do vetor: ECDSA já é
         determinístico e o Taproot fecha a paridade. */
-        let assinado = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
+        let assinado = psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt)
             .unwrap_or_else(|e| panic!("{nome}: assinatura recusada: {e}"));
         let esperado = &caso["assinado"];
         assert_eq!(
@@ -176,7 +177,7 @@ fn aux_e_pedido_so_para_taproot_e_muda_a_assinatura() {
             chamadas += 1;
             [0x5au8; 32]
         };
-        let _ = psbt::assinar(&psbt, &c, &mut aux)
+        let _ = psbt::assinar_em(&psbt, &c, &mut aux, IdiomaUi::Pt)
             .unwrap_or_else(|e| panic!("{nome}: assinatura com aux não-zero recusada: {e}"));
         assert_eq!(
             chamadas,
@@ -189,10 +190,10 @@ fn aux_e_pedido_so_para_taproot_e_muda_a_assinatura() {
     // (e ambos verificam, pois cada um foi conferido na assinatura).
     let caso = &v["casos"]["p2tr"];
     let psbt = bytes(&caso["psbt"]);
-    let com_zero = psbt::assinar(&psbt, &c, &mut || [0u8; 32]).expect("aux zero");
-    let com_sorteio = psbt::assinar(&psbt, &c, &mut || [0x5au8; 32]).expect("aux não-zero");
+    let com_zero = psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt).expect("aux zero");
+    let com_sorteio = psbt::assinar_em(&psbt, &c, &mut || [0x5au8; 32], IdiomaUi::Pt).expect("aux não-zero");
     assert_ne!(com_zero.psbt_base64, com_sorteio.psbt_base64);
-    let outro_sorteio = psbt::assinar(&psbt, &c, &mut || [0xa5u8; 32]).expect("outro aux");
+    let outro_sorteio = psbt::assinar_em(&psbt, &c, &mut || [0xa5u8; 32], IdiomaUi::Pt).expect("outro aux");
     assert_ne!(com_sorteio.psbt_base64, outro_sorteio.psbt_base64);
 }
 
@@ -208,7 +209,7 @@ fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
         let assinado = &caso["assinado"];
         let real = assinado["vsize"].as_u64().expect("vsize assinado");
         let psbt = bytes(&assinado["psbtBase64"]);
-        let a = psbt::analisar(&psbt, &c)
+        let a = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt)
             .unwrap_or_else(|e| panic!("{nome}: análise do assinado recusada: {e}"));
         assert!(a.ja_assinado, "{nome}: o assinado está marcado");
         assert!(!a.vsize_estimado, "{nome}: finalizado não é estimativa");
@@ -221,7 +222,7 @@ fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
         );
         /* A marca de taxa alta segue a mesma taxa. */
         assert_eq!(
-            a.fee_nota.is_some(),
+            a.fee_acima_500,
             feerate > 500.0,
             "{nome}: a marca de taxa alta sai da taxa em vigor"
         );
@@ -240,7 +241,7 @@ fn base64_sem_padding_e_binario_psbt_sao_aceitos() {
 
     let sem_padding = b64.trim_end_matches('=');
     assert_eq!(
-        psbt::decodificar_arquivo(sem_padding.as_bytes()).expect("base64 sem `=`"),
+        psbt::decodificar_arquivo_em(sem_padding.as_bytes(), IdiomaUi::Pt).expect("base64 sem `=`"),
         esperado,
         "decodificar_arquivo aceita base64 sem padding"
     );
@@ -252,7 +253,7 @@ fn base64_sem_padding_e_binario_psbt_sao_aceitos() {
         "Psbt::de_texto aceita base64 sem padding"
     );
     assert_eq!(
-        psbt::decodificar_arquivo(&esperado).expect("formato binário psbt"),
+        psbt::decodificar_arquivo_em(&esperado, IdiomaUi::Pt).expect("formato binário psbt"),
         esperado,
         "o `.psbt` binário do BIP174 é aceito"
     );
@@ -269,7 +270,7 @@ fn as_recusas_dos_vetores_valem_no_tui() {
         let esperado = caso["erro"].as_str();
         match esperado {
             Some(erro) => {
-                let obtido = psbt::analisar(&psbt, &c).err().unwrap_or_else(|| {
+                let obtido = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt).err().unwrap_or_else(|| {
                     panic!("{nome}: o TUI aceitou o que o vetor recusa ({erro})")
                 });
                 /* A mensagem é a mesma dos dois lados: a comparação é de texto
@@ -282,15 +283,15 @@ fn as_recusas_dos_vetores_valem_no_tui() {
                 );
                 /* O que não analisa também não assina. */
                 assert!(
-                    psbt::assinar(&psbt, &c, &mut || [0u8; 32]).is_err(),
+                    psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt).is_err(),
                     "{nome}: assinou o que recusou"
                 );
             }
             None => {
-                let a = psbt::analisar(&psbt, &c)
+                let a = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt)
                     .unwrap_or_else(|e| panic!("{nome}: o TUI recusou o que o vetor exibe: {e}"));
                 assert!(a.ja_assinado, "{nome}: deveria estar marcado como assinado");
-                let erro = psbt::assinar(&psbt, &c, &mut || [0u8; 32])
+                let erro = psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt)
                     .err()
                     .expect("PSBT já assinado não pode ser assinado de novo");
                 assert!(

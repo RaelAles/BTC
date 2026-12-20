@@ -145,10 +145,6 @@ pub fn impressao_digital(mestre: &Xpriv) -> String {
 
 /// Frase + passphrase viram a chave mestra e as quatro contas. A lista é
 /// deduzida da própria frase.
-pub fn derivar_frase(frase: &str, passphrase: &str) -> Result<(String, Vec<Derivada>), String> {
-    derivar_frase_em(frase, passphrase, IdiomaUi::Pt)
-}
-
 pub fn derivar_frase_em(
     frase: &str,
     passphrase: &str,
@@ -223,10 +219,10 @@ mod testes {
     #[test]
     fn frase_recusada_quando_invalida() {
         let boa = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about";
-        assert!(derivar_frase(boa, "").is_ok());
+        assert!(derivar_frase_em(boa, "", IdiomaUi::Pt).is_ok());
         let ruim = boa.replace("about", "abandon");
-        assert!(derivar_frase(&ruim, "").is_err());
-        assert!(derivar_frase("palavra que não é do bip39", "").is_err());
+        assert!(derivar_frase_em(&ruim, "", IdiomaUi::Pt).is_err());
+        assert!(derivar_frase_em("palavra que não é do bip39", "", IdiomaUi::Pt).is_err());
     }
 
     #[test]

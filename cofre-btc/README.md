@@ -44,9 +44,9 @@ escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
 o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
 cada geração pergunta de novo.
 
-O **idioma da interface** é escolhido à parte, no botão do canto direito do
-rodapé (o código em vigor, como `PT`/`EN`), com o botão de tema ao lado
-esquerdo dele, ou pelo atalho `+`. A tela de
+O **idioma da interface** é escolhido à parte, no botão do canto esquerdo do
+rodapé (o código em vigor, como `PT`/`EN`), com o botão de tema no canto
+direito, na outra ponta, ou pelo atalho `+`. A tela de
 idiomas segue a skill ASCII UI: `automático` primeiro, os nove idiomas de
 tradução completa (`català`, `deutsch`, `english`, `español`, `français`,
 `galego`, `italiano`, `nederlands`, `português`) em ordem alfabética pelo nome
@@ -56,7 +56,10 @@ para a sessão e nada é gravado. O item em vigor fica em `--support` e sai do
 clique; ao abrir, o `►` fica nesse item (o automático, quando em vigor) e as
 setas pulam os marcados; com o automático em vigor, o idioma efetivo também
 fica marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
-mesmo ponto de leitura. A tela da lista BIP39 (`LISTA BIP39`), no fluxo do
+mesmo ponto de leitura. A escolha de idioma retraduz os recados estáticos da
+confirmação de assinatura e do PSBT já assinado; erros já produzidos (leitura
+do arquivo, análise do PSBT, assinatura e derivação) permanecem no idioma em
+que foram gerados. A tela da lista BIP39 (`LISTA BIP39`), no fluxo do
 `Gerar`, continua separada desta: aquela escolhe as dez listas oficiais de
 palavras e não é lembrada.
 
@@ -117,8 +120,9 @@ Na lista de arquivos da aba Assinar, `↑`/`↓` percorrem as pastas e os arquiv
 as contas na aba QRCode), e o `►` continua na aba Assinar do menu.
 
 Dentro das telas: `-` troca o tema e `+` abre a tela de idiomas da interface
-(os dois não agem nas telas de importação e de passphrase, onde os sinais são
-texto do campo); quando o conteúdo passa da altura da janela,
+(os dois não agem nos campos de texto da passphrase — do keygen e da
+importação —, onde os sinais são texto do campo); quando o conteúdo passa da
+altura da janela,
 `PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo. A legenda do rodapé mostra
 `[ + ] idioma` e `[ - ] tema` nas telas em que valem.
 
@@ -152,8 +156,8 @@ passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
 após a mnemonic — e as chaves privadas e públicas das quatro contas.
 O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
 botão de tema e à direita da legenda, só com os 8 hex, e some quando não há
-chave na sessão; o botão de idioma fica no canto direito, com o botão de tema
-ao lado esquerdo dele.
+chave na sessão; o botão de idioma fica no canto esquerdo, antes da legenda, e
+o botão de tema no canto direito.
 Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
 rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
 atalhos.
@@ -292,8 +296,8 @@ Transportado do CSS para o terminal:
 | `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
 | `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
 | `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; fica ao lado esquerdo do botão de idioma e o fingerprint da chave à esquerda dele |
-| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto direito do rodapé, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
+| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; fica no canto direito e o fingerprint da chave à esquerda dele |
+| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto esquerdo do rodapé, antes da legenda, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
 
 Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
 a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),

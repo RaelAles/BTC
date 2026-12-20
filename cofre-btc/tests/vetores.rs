@@ -15,6 +15,7 @@ use bitcoin::key::{CompressedPublicKey, TapTweak};
 use bitcoin::secp256k1::Secp256k1;
 use bitcoin::NetworkKind;
 use cofre_btc::contas;
+use cofre_btc::i18n::IdiomaUi;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -329,7 +330,7 @@ fn as_quatro_contas_batem_com_a_referencia() {
     let master = Xpriv::new_master(NetworkKind::Main, &seed).expect("mestra");
     let secp = secp();
 
-    let (fingerprint, nossas) = contas::derivar_frase(frase, passphrase).expect("derivação");
+    let (fingerprint, nossas) = contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
     assert_eq!(
         fingerprint,
         hex(&bitcoin::hashes::hash160::Hash::hash(&pk_do_no(&master).0.serialize())[..4])

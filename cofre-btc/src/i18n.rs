@@ -134,7 +134,7 @@ impl IdiomaUi {
             Chave::Palavras => ["paraules", "wörter", "words", "palabras", "mots", "palabras", "parole", "woorden", "palavras"][i],
             Chave::Registrar => ["registrar", "erfassen", "record", "registrar", "enregistrer", "rexistrar", "registra", "vastleggen", "registrar"][i],
             Chave::Cara => ["cara", "kopf", "heads", "cara", "face", "cara", "testa", "kop", "cara"][i],
-            Chave::Coroa => ["creu", "zahl", "tails", "cruz", "pile", "coroa", "croce", "munt", "coroa"][i],
+            Chave::Coroa => ["creu", "zahl", "tails", "cruz", "pile", "cruz", "croce", "munt", "coroa"][i],
             Chave::Moeda => ["moneda", "münze", "coin", "moneda", "pièce", "moeda", "moneta", "munt", "moeda"][i],
             Chave::Dado => ["dau", "würfel", "die", "dado", "dé", "dado", "dado", "dobbelsteen", "dado"][i],
             Chave::Escolher => ["triar", "auswählen", "choose", "elegir", "choisir", "escoller", "scegli", "kiezen", "escolher"][i],
@@ -263,11 +263,21 @@ impl IdiomaUi {
         }
     }
 
-    /// Texto com `{}` trocados, em ordem, pelos argumentos.
+    /// Texto com `{}` trocados, em ordem, pelos argumentos, numa passada só:
+    /// um `{}` dentro de um argumento não é reinterpretado como marcador.
     pub fn fmt(self, chave: Chave, args: &[&str]) -> String {
-        let mut texto = self.t(chave).to_string();
-        for arg in args {
-            texto = texto.replacen("{}", arg, 1);
+        let mut partes = self.t(chave).split("{}");
+        let mut texto = String::new();
+        if let Some(primeira) = partes.next() {
+            texto.push_str(primeira);
+        }
+        for (indice, parte) in partes.enumerate() {
+            if let Some(arg) = args.get(indice) {
+                texto.push_str(arg);
+            } else {
+                texto.push_str("{}");
+            }
+            texto.push_str(parte);
         }
         texto
     }
@@ -420,6 +430,152 @@ pub enum Chave {
     CliTerminal,
 }
 
+/// Todas as chaves, para os testes percorrerem a tabela inteira.
+pub const TODAS_CHAVES: [Chave; 142] = [
+    Chave::Idioma,
+    Chave::Idiomas,
+    Chave::ListaBip39,
+    Chave::Automatico,
+    Chave::Voltar,
+    Chave::Cancelar,
+    Chave::Importar,
+    Chave::Criar,
+    Chave::Assinar,
+    Chave::Confirmar,
+    Chave::Desfazer,
+    Chave::Mover,
+    Chave::Sugestoes,
+    Chave::Palavras,
+    Chave::Registrar,
+    Chave::Cara,
+    Chave::Coroa,
+    Chave::Moeda,
+    Chave::Dado,
+    Chave::Escolher,
+    Chave::Chave,
+    Chave::Qrcode,
+    Chave::Sair,
+    Chave::Gerar,
+    Chave::Restaurar,
+    Chave::Sobre,
+    Chave::Conta,
+    Chave::Rolar,
+    Chave::Tema,
+    Chave::Entropia,
+    Chave::Passphrase,
+    Chave::CofreBtc,
+    Chave::Erro,
+    Chave::Vazio,
+    Chave::Ok,
+    Chave::Atencao,
+    Chave::Lancamentos,
+    Chave::Vazia,
+    Chave::VazioGeraSemPassphrase,
+    Chave::TerminalPequeno,
+    Chave::NenhumaChave,
+    Chave::NenhumArquivo,
+    Chave::GereImporteChave,
+    Chave::CarteiraErro,
+    Chave::ChavePublicaNaoCabe,
+    Chave::Faltam,
+    Chave::Coluna,
+    Chave::Colunas,
+    Chave::Linha,
+    Chave::Linhas,
+    Chave::E,
+    Chave::TerminalPequenoQr,
+    Chave::As23NaoFecham,
+    Chave::CompleteAs23,
+    Chave::SemSugestoesValidas,
+    Chave::SemSugestoes,
+    Chave::MaisSugestoes,
+    Chave::ContadorImportacao,
+    Chave::SobreP1,
+    Chave::SobreP2,
+    Chave::SobreP3,
+    Chave::SairP1,
+    Chave::SairP2,
+    Chave::SairP3,
+    Chave::Mnemonic,
+    Chave::Privadas,
+    Chave::Publicas,
+    Chave::Arquivo,
+    Chave::Txid,
+    Chave::Sequencia,
+    Chave::Locktime,
+    Chave::Entrada,
+    Chave::Troco,
+    Chave::Saida,
+    Chave::Taxa,
+    Chave::Externo,
+    Chave::Rbf,
+    Chave::PsbtAssinado,
+    Chave::PsbtJaTemAssinatura,
+    Chave::PsbtJaChegouAssinado,
+    Chave::Pressione9Confirmar,
+    Chave::Acima500,
+    Chave::NenhumPsbtRevisao,
+    Chave::PsbtJaAssinadoSessao,
+    Chave::ArquivoJaExiste,
+    Chave::NaoFoiPossivelGravar,
+    Chave::NaoFoiPossivelLerArquivo,
+    Chave::ArquivoGrandeDemais,
+    Chave::NaoFoiPossivelLerPasta,
+    Chave::EntropiaRecusada,
+    Chave::FraseNaoReconhecida,
+    Chave::FraseInvalida,
+    Chave::Bip32RecusouSeed,
+    Chave::ImpressaoInvalida,
+    Chave::CaminhoContaMalformado,
+    Chave::XpubInvalidaConta,
+    Chave::ContaDesconhecida,
+    Chave::CaminhoDerivacaoInvalido,
+    Chave::CaminhoDerivacaoInvalidoAssinar,
+    Chave::EntradaP2wshNaoSuportada,
+    Chave::EntradaScriptNaoSuportado,
+    Chave::NonWitnessInvalido,
+    Chave::NonWitnessBytesExtras,
+    Chave::NonWitnessTxidInconsistente,
+    Chave::NonWitnessSemSaida,
+    Chave::WitnessInvalido,
+    Chave::WitnessBytesExtras,
+    Chave::EntradaSemUtxo,
+    Chave::PsbtSemEntradas,
+    Chave::PsbtSemSaidas,
+    Chave::OutpointRepetido,
+    Chave::UtxosDiferentes,
+    Chave::WitnessScriptNaoSuportado,
+    Chave::TaprootScriptPathNaoSuportado,
+    Chave::TimeLockNaoSuportado,
+    Chave::EntradaSemOrigemBip32,
+    Chave::ChavePublicaInvalida,
+    Chave::ScriptDaChaveInvalido,
+    Chave::OrigemBip32Inconsistente,
+    Chave::SighashTamanhoErrado,
+    Chave::SighashTaproot,
+    Chave::SighashForaTaproot,
+    Chave::EntradasSomaLimite,
+    Chave::EntradaSemNonWitness,
+    Chave::SaidasSomaLimite,
+    Chave::SaidaNaoPadronizada,
+    Chave::SaidaSemOrigemBip32,
+    Chave::MaisDeUmDestinoExterno,
+    Chave::SaidasMaioresEntradas,
+    Chave::TaxaZero,
+    Chave::PsbtJaAssinado,
+    Chave::EntradaSemChaveAssinador,
+    Chave::ChaveInvalida,
+    Chave::ChaveDerivadaNaoCorresponde,
+    Chave::TxidFinalDiferente,
+    Chave::AssinaturaNaoVerifica,
+    Chave::ArquivoNaoPsbt,
+    Chave::ArquivoPsbtVazio,
+    Chave::PsbtHexInvalido,
+    Chave::PsbtBase64Invalido,
+    Chave::CliArgumento,
+    Chave::CliTerminal,
+];
+
 #[cfg(test)]
 mod testes {
     use super::*;
@@ -454,25 +610,10 @@ mod testes {
 
     #[test]
     fn todos_os_textos_tem_os_mesmos_marcadores() {
-        /* A contagem de `{}` é a mesma nas nove colunas de cada chave. */
-        let chaves = [
-            Chave::TerminalPequeno,
-            Chave::Faltam,
-            Chave::TerminalPequenoQr,
-            Chave::MaisSugestoes,
-            Chave::ContadorImportacao,
-            Chave::XpubInvalidaConta,
-            Chave::ContaDesconhecida,
-            Chave::FraseInvalida,
-            Chave::ArquivoJaExiste,
-            Chave::NaoFoiPossivelGravar,
-            Chave::NaoFoiPossivelLerArquivo,
-            Chave::NaoFoiPossivelLerPasta,
-            Chave::SighashTaproot,
-            Chave::SighashForaTaproot,
-            Chave::AssinaturaNaoVerifica,
-        ];
-        for chave in chaves {
+        /* A contagem de `{}` é a mesma nas nove colunas de cada chave e o
+        `fmt` consome todos os marcadores quando recebe os argumentos. */
+        assert_eq!(TODAS_CHAVES.len(), 142);
+        for chave in TODAS_CHAVES {
             let base = IdiomaUi::Pt.t(chave).matches("{}").count();
             for idioma in TODOS {
                 assert_eq!(
@@ -480,7 +621,25 @@ mod testes {
                     base,
                     "{idioma:?} {chave:?}"
                 );
+                let args = vec!["X"; base];
+                let texto = idioma.fmt(chave, &args);
+                assert_eq!(
+                    texto.matches("{}").count(),
+                    0,
+                    "{idioma:?} {chave:?}: sobra marcador em {texto:?}"
+                );
             }
         }
+    }
+
+    #[test]
+    fn fmt_nao_reinterpreta_marcador_dentro_do_argumento() {
+        let texto = IdiomaUi::Pt.fmt(
+            Chave::NaoFoiPossivelGravar,
+            &["/tmp/a{}b.psbt", "permissão negada"],
+        );
+        assert!(texto.contains("/tmp/a{}b.psbt"), "{texto}");
+        assert!(texto.contains("permissão negada"), "{texto}");
+        assert!(!texto.contains("axb"), "{texto}");
     }
 }

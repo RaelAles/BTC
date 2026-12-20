@@ -31,13 +31,12 @@ fn main() {
         );
         std::process::exit(2);
     }
-    std::process::exit(menu());
+    std::process::exit(menu(idioma));
 }
 
 /* ------------------------------------------------------------------- menu */
 
-fn menu() -> i32 {
-    let idioma = IdiomaUi::do_ambiente();
+fn menu(idioma: IdiomaUi) -> i32 {
     /* Desliga core dump e ptrace antes de qualquer segredo existir. Em Tails
     o processo roda sem swap; o resto da memória é responsabilidade do SO. */
     cofre_btc::nucleo::endurecimento::endurecer_processo();
@@ -47,7 +46,7 @@ fn menu() -> i32 {
         eprintln!("{}: {}", idioma.t(Txt::Erro), idioma.t(Txt::CliTerminal));
         return 2;
     };
-    let resultado = laco(&mut sessao);
+    let resultado = laco(&mut sessao, idioma);
     drop(sessao);
     match resultado {
         Ok(()) => 0,
@@ -58,8 +57,8 @@ fn menu() -> i32 {
     }
 }
 
-fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
-    let mut estado = App::novo();
+fn laco(sessao: &mut term::Sessao, idioma: IdiomaUi) -> io::Result<()> {
+    let mut estado = App::nova_em(idioma);
     let mut decodificador = Decodificador::novo();
     /* O tamanho do último quadro e o mapa de alvos que o clique usa. Guardar
     os dois fora do desenho deixa o quadro ser montado só quando precisa: o
@@ -135,13 +134,33 @@ fn laco(sessao: &mut term::Sessao) -> io::Result<()> {
                 },
                 /* Colar a frase inteira é o caminho natural para restaurar uma
                 carteira; as palavras entram a partir do campo em foco. */
-                Evento::Colar(texto) => {
+                Evento::Colar(texto) if !estado.idioma_ui_pendente => {
                     estado.colar_importacao(&texto);
                     estado.colar_passfrase(&texto);
                 }
                 _ => {}
             }
         }
+    }
+}
+
+/// Atalhos globais do rodapé: `+` abre a tela de idiomas da interface e `-`
+/// troca o tema. Com Ctrl ou Alt, não disparam. Devolve `Some(sair)` quando o
+/// atalho foi consumido (`sair` é o valor que o laço deve devolver).
+fn atalho_global(estado: &mut App, codigo: Tecla, mods: Modificadores) -> Option<bool> {
+    if mods.ctrl || mods.alt {
+        return None;
+    }
+    match codigo {
+        Tecla::Caractere('+') => {
+            estado.abrir_idioma_ui();
+            Some(false)
+        }
+        Tecla::Caractere('-') => {
+            estado.claro = !estado.claro;
+            Some(false)
+        }
+        _ => None,
     }
 }
 
@@ -153,6 +172,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     Enter escolhe, Esc/voltar fecham devolvendo a origem ao mesmo ponto de
     leitura. O `-` continua trocando o tema. */
     if estado.idioma_ui_pendente {
+        if let Some(sair) = atalho_global(estado, codigo, mods) {
+            return sair;
+        }
         match codigo {
             Tecla::Esc => estado.fechar_idioma_ui(),
             Tecla::Caractere('c') if mods.ctrl => return true,
@@ -160,7 +182,6 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Baixo | Tecla::Tab => estado.mover_foco_idioma_ui(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('-') if !mods.ctrl && !mods.alt => estado.claro = !estado.claro,
             Tecla::Enter => {
                 if estado.foco_idioma_ui + 1 == ITENS_IDIOMA_UI {
                     estado.fechar_idioma_ui();
@@ -184,17 +205,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             .importacao
             .as_ref()
             .is_some_and(|i| i.campo == CampoImportacao::Passphrase);
-        if !no_campo_passphrase && !mods.ctrl && !mods.alt {
-            match codigo {
-                Tecla::Caractere('+') => {
-                    estado.abrir_idioma_ui();
-                    return false;
-                }
-                Tecla::Caractere('-') => {
-                    estado.claro = !estado.claro;
-                    return false;
-                }
-                _ => {}
+        if !no_campo_passphrase {
+            if let Some(sair) = atalho_global(estado, codigo, mods) {
+                return sair;
             }
         }
         match codigo {
@@ -222,17 +235,9 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             .passfrase
             .as_ref()
             .is_some_and(|p| p.no_texto());
-        if !no_texto && !mods.ctrl && !mods.alt {
-            match codigo {
-                Tecla::Caractere('+') => {
-                    estado.abrir_idioma_ui();
-                    return false;
-                }
-                Tecla::Caractere('-') => {
-                    estado.claro = !estado.claro;
-                    return false;
-                }
-                _ => {}
+        if !no_texto {
+            if let Some(sair) = atalho_global(estado, codigo, mods) {
+                return sair;
             }
         }
         match codigo {
@@ -253,18 +258,8 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     /* Atalhos globais do rodapé: `+` abre a tela de idiomas da interface e
     `-` troca o tema. Ficam fora da importação e da passphrase, onde os dois
     sinais são texto do campo. */
-    if !mods.ctrl && !mods.alt {
-        match codigo {
-            Tecla::Caractere('+') => {
-                estado.abrir_idioma_ui();
-                return false;
-            }
-            Tecla::Caractere('-') => {
-                estado.claro = !estado.claro;
-                return false;
-            }
-            _ => {}
-        }
+    if let Some(sair) = atalho_global(estado, codigo, mods) {
+        return sair;
     }
 
     /* Lista de arquivos em foco (aba Assinar): ▲/▼ percorrem as pastas e
@@ -566,7 +561,7 @@ fn executar(estado: &mut App, acao: Acao) {
             o `Enter` seguinte confirmar em vez de cancelar. */
             estado.focar_revisao(cofre_btc::app::AcaoRevisao::Assinar);
             if let Err(e) = estado.acionar_assinatura() {
-                estado.aviso = Some(e);
+                estado.avisar(e);
             }
         }
         Acao::Tema => estado.claro = !estado.claro,
@@ -612,7 +607,10 @@ fn gerar_automatico(estado: &mut App) {
         Some(frase) => {
             estado.abrir_passfrase(Segredo::novo(frase), lang, Fonte::Automatico);
         }
-        None => estado.aviso = Some(estado.texto(Txt::EntropiaRecusada).to_string()),
+        None => {
+            let msg = estado.texto(Txt::EntropiaRecusada).to_string();
+            estado.avisar(msg);
+        }
     }
 }
 
@@ -638,7 +636,7 @@ fn concluir_coleta(estado: &mut App) {
         Fonte::Dado => match entropia::de_rolagens(&rolagens[..n]) {
             Ok(bits) => bits,
             Err(msg) => {
-                estado.aviso = Some(msg);
+                estado.avisar(msg);
                 return;
             }
         },
@@ -649,7 +647,10 @@ fn concluir_coleta(estado: &mut App) {
         Some(frase) => {
             estado.abrir_passfrase(Segredo::novo(frase), idioma, fonte);
         }
-        None => estado.aviso = Some(estado.texto(Txt::EntropiaRecusada).to_string()),
+        None => {
+            let msg = estado.texto(Txt::EntropiaRecusada).to_string();
+            estado.avisar(msg);
+        }
     }
 }
 
@@ -697,7 +698,7 @@ mod testes {
         let v: serde_json::Value =
             serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
         let frase = v["mnemonic"].as_str().expect("frase");
-        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        let (fingerprint, derivadas) = contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
         let mut app = App::novo();
         app.guardar(
             Segredo::novo(frase.to_string()),
@@ -752,7 +753,7 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
         app.entrar_na_lista();
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
 
@@ -800,7 +801,7 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
         app.entrar_na_lista();
 
         let total = app.seletor.as_ref().expect("seletor").entradas.len();
@@ -841,7 +842,7 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo(dir.path().to_path_buf()));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
         assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
         let indice = app
             .seletor
@@ -1030,7 +1031,7 @@ mod testes {
         let mut app = App::novo();
         /* A chave é a dos vetores: é ela que assina o PSBT do caso. */
         let frase = v["mnemonic"].as_str().expect("frase");
-        let (fingerprint, derivadas) = contas::derivar_frase(frase, "").expect("derivação");
+        let (fingerprint, derivadas) = contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
         app.guardar(
             Segredo::novo(frase.to_string()),
             Segredo::novo(String::new()),

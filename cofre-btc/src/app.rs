@@ -990,10 +990,6 @@ impl Seletor {
         self.em_foco = false;
     }
 
-    pub fn novo(dir: PathBuf) -> Self {
-        Self::novo_em(dir, IdiomaUi::Pt)
-    }
-
     pub fn novo_em(dir: PathBuf, idioma: IdiomaUi) -> Self {
         let mut s = Seletor {
             dir,
@@ -1004,10 +1000,6 @@ impl Seletor {
         };
         s.recarregar_em(idioma);
         s
-    }
-
-    pub fn recarregar(&mut self) {
-        self.recarregar_em(IdiomaUi::Pt);
     }
 
     pub fn recarregar_em(&mut self, idioma: IdiomaUi) {
@@ -1062,7 +1054,7 @@ impl Seletor {
     }
 
     /// Entra na pasta selecionada. Devolve `true` quando era pasta.
-    pub fn entrar(&mut self) -> bool {
+    pub fn entrar_em(&mut self, idioma: IdiomaUi) -> bool {
         let Some(e) = self.selecionada() else {
             return false;
         };
@@ -1071,7 +1063,7 @@ impl Seletor {
         }
         let dir = e.caminho.clone();
         self.dir = dir;
-        self.recarregar();
+        self.recarregar_em(idioma);
         true
     }
 }
@@ -1091,6 +1083,24 @@ pub fn frase_de_teste() -> String {
         .chain(["art"])
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Recados estáticos que acompanham o idioma em vigor: o texto é derivado da
+/// chave sempre que o aviso é definido ou retraduzido, em vez de reconstruído
+/// comparando strings traduzidas.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum AvisoId {
+    ConfirmarAssinatura,
+    PsbtJaChegouAssinado,
+}
+
+impl AvisoId {
+    fn chave(self) -> Txt {
+        match self {
+            AvisoId::ConfirmarAssinatura => Txt::Pressione9Confirmar,
+            AvisoId::PsbtJaChegouAssinado => Txt::PsbtJaChegouAssinado,
+        }
+    }
 }
 
 pub struct App {
@@ -1137,6 +1147,9 @@ pub struct App {
     /// ◄/► giram entre as quatro contas; cada uma mostra uma `xpub` por vez.
     pub foco_qrcode: usize,
     pub aviso: Option<String>,
+    /// Identificador do recado estático, quando o aviso atual veio de um dos
+    /// textos que acompanham a troca de idioma.
+    aviso_id: Option<AvisoId>,
     /// Escolha de idioma aberta. Enquanto existe, ela é a tela.
     pub idioma_pendente: bool,
     /// Cursor da tela de idioma: os dez nomes e, no fim, o voltar.
@@ -1198,8 +1211,13 @@ pub struct App {
 
 impl App {
     pub fn novo() -> Self {
+        Self::nova_em(IdiomaUi::Pt)
+    }
+
+    /// Estado inicial com o idioma de interface indicado. O binário resolve o
+    /// ambiente em `main::laco`; os testes e o estado padrão nascem em `Pt`.
+    pub fn nova_em(idioma_ui: IdiomaUi) -> Self {
         let ambiente = tema::do_ambiente();
-        let idioma_ui = IdiomaUi::do_ambiente();
         App {
             inicial: true,
             foco_inicial: 0,
@@ -1218,6 +1236,7 @@ impl App {
             foco_menu: 0,
             foco_qrcode: 0,
             aviso: None,
+            aviso_id: None,
             idioma_pendente: false,
             foco_idioma: 0,
             idioma_escolhido: None,
@@ -1264,6 +1283,24 @@ impl App {
     /// Texto com `{}` trocados, no idioma em vigor.
     pub fn fmt_texto(&self, chave: Txt, args: &[&str]) -> String {
         self.idioma_ui.fmt(chave, args)
+    }
+
+    /// Mostra um recado estático que acompanha a troca de idioma.
+    fn avisar_id(&mut self, id: AvisoId) {
+        self.aviso = Some(self.texto(id.chave()).to_string());
+        self.aviso_id = Some(id);
+    }
+
+    /// Mostra um recado já montado no idioma em vigor.
+    pub fn avisar(&mut self, mensagem: String) {
+        self.aviso = Some(mensagem);
+        self.aviso_id = None;
+    }
+
+    /// Apaga o recado em vigor, seja estático ou montado.
+    pub fn limpar_aviso(&mut self) {
+        self.aviso = None;
+        self.aviso_id = None;
     }
 
     /// Troca de aba; sair da tela inicial é o que entra no menu.
@@ -1448,11 +1485,8 @@ impl App {
     /// avisos, como uma falha de assinatura).
     fn desarmar_confirmacao(&mut self) {
         self.confirmar_assinatura = false;
-        let confirmar = crate::i18n::TODOS
-            .iter()
-            .any(|l| Some(l.t(Txt::Pressione9Confirmar)) == self.aviso.as_deref());
-        if confirmar {
-            self.aviso = None;
+        if self.aviso_id == Some(AvisoId::ConfirmarAssinatura) {
+            self.limpar_aviso();
         }
     }
 
@@ -1495,7 +1529,7 @@ impl App {
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
         if !self.confirmar_assinatura {
             self.confirmar_assinatura = true;
-            self.aviso = Some(self.texto(Txt::Pressione9Confirmar).to_string());
+            self.avisar_id(AvisoId::ConfirmarAssinatura);
             return Ok(());
         }
         self.assinar_psbt()
@@ -1506,13 +1540,13 @@ impl App {
     /// descarta a revisão: avisa e exige Esc ou o clique no `cancelar`.
     pub fn ativar_foco_revisao(&mut self) {
         if self.analise.as_ref().is_some_and(|a| a.ja_assinado) {
-            self.aviso = Some(self.texto(Txt::PsbtJaChegouAssinado).to_string());
+            self.avisar_id(AvisoId::PsbtJaChegouAssinado);
             return;
         }
         match self.foco_revisao_em_vigor() {
             Some(AcaoRevisao::Assinar) => {
                 if let Err(e) = self.acionar_assinatura() {
-                    self.aviso = Some(e);
+                    self.avisar(e);
                 }
             }
             Some(AcaoRevisao::Cancelar) => self.cancelar_analise(),
@@ -1653,7 +1687,7 @@ impl App {
     /// Abre a explicação do que é a ferramenta. Nada é lido nem gravado.
     pub fn abrir_sobre(&mut self) {
         self.sobre = true;
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     /// Fecha a explicação e devolve a tela inicial, com o foco onde estava.
@@ -1750,20 +1784,11 @@ impl App {
     }
 
     /// Recados estáticos (confirmação armada e PSBT já assinado) acompanham
-    /// o idioma novo; os demais erros ficam como foram gerados.
+    /// o idioma novo pelo identificador; os demais erros ficam como foram
+    /// gerados no idioma de origem.
     fn retraduzir_avisos(&mut self) {
-        let Some(msg) = self.aviso.as_deref() else {
-            return;
-        };
-        for lang in crate::i18n::TODOS {
-            if msg == lang.t(Txt::Pressione9Confirmar) {
-                self.aviso = Some(self.texto(Txt::Pressione9Confirmar).to_string());
-                return;
-            }
-            if msg == lang.t(Txt::PsbtJaChegouAssinado) {
-                self.aviso = Some(self.texto(Txt::PsbtJaChegouAssinado).to_string());
-                return;
-            }
+        if let Some(id) = self.aviso_id {
+            self.avisar_id(id);
         }
     }
 
@@ -1775,7 +1800,7 @@ impl App {
         self.idioma_escolhido = None;
         self.passfrase = None;
         self.frase_pendente = None;
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     /// Fecha a escolha sem gerar; nada fica para trás.
@@ -1788,7 +1813,7 @@ impl App {
         self.idioma_pendente = false;
         self.idioma_escolhido = Some(lang);
         self.foco_fonte = 0;
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     /// Volta da fonte de entropia para a lista de idiomas. Os bits pendentes
@@ -1821,7 +1846,7 @@ impl App {
         self.passfrase = None;
         self.frase_pendente = None;
         self.coleta = Some(Coleta::nova(idioma, fonte));
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     /// Volta da coleta para a fonte, descartando os bits já lançados.
@@ -1899,7 +1924,7 @@ impl App {
         self.idioma_escolhido = None;
         self.frase_pendente = Some(frase);
         self.passfrase = Some(Passfrase::nova(idioma, fonte));
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     /// Move o foco na janela da passphrase, circulando: texto → criar →
@@ -1980,7 +2005,7 @@ impl App {
                 digitado. */
                 self.frase_pendente = Some(frase);
                 self.passfrase = Some(passfrase);
-                self.aviso = Some(e);
+                self.avisar(e);
             }
         }
     }
@@ -1995,7 +2020,7 @@ impl App {
         self.frase_pendente = None;
         self.foco_fonte = passfrase.fonte.indice();
         self.idioma_escolhido = Some(passfrase.idioma);
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     pub fn guardar(
@@ -2027,7 +2052,7 @@ impl App {
             entropia,
         });
         self.rolagem.set(0);
-        self.aviso = None;
+        self.limpar_aviso();
         self.inicial = false;
         self.ir_para(Aba::Chave);
     }
@@ -2051,7 +2076,7 @@ impl App {
 
     pub fn abrir_importacao(&mut self) {
         self.importacao = Some(Importacao::nova());
-        self.aviso = None;
+        self.limpar_aviso();
     }
 
     pub fn cancelar_importacao(&mut self) {
@@ -2268,7 +2293,7 @@ impl App {
             Err(e) => {
                 frase.zerar();
                 passphrase.zerar();
-                self.aviso = Some(e);
+                self.avisar(e);
             }
         }
     }
@@ -2310,7 +2335,8 @@ impl App {
         let Some(s) = self.seletor.as_mut() else {
             return;
         };
-        if s.entrar() {
+        let idioma = self.idioma_ui;
+        if s.entrar_em(idioma) {
             self.rolagem.set(0);
             return;
         }
@@ -2351,7 +2377,7 @@ impl App {
         self.assinado_em = None;
         self.psbt_caminho = Some(caminho.to_path_buf());
         self.confirmar_assinatura = false;
-        self.aviso = None;
+        self.limpar_aviso();
         self.entrar_aba_assinar();
         Ok(())
     }
@@ -2369,7 +2395,7 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.confirmar_assinatura = false;
-        self.aviso = None;
+        self.limpar_aviso();
         self.foco_revisao = AcaoRevisao::Assinar;
         self.seletor = Some(Seletor::novo_em(dir, self.idioma_ui));
         /* A lista volta no arquivo revisado, não no topo da pasta. */
@@ -2438,7 +2464,7 @@ impl App {
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
         self.confirmar_assinatura = false;
-        self.aviso = None;
+        self.limpar_aviso();
         Ok(())
     }
 
@@ -2447,7 +2473,8 @@ impl App {
     pub fn com_chave_de_teste(&mut self) {
         let frase = frase_de_teste();
         let (fingerprint, derivadas) =
-            crate::nucleo::contas::derivar_frase(&frase, "").expect("derivação");
+            crate::nucleo::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt)
+                .expect("derivação");
         self.guardar(
             Zeroizing::novo(frase),
             Zeroizing::novo(String::new()),
@@ -2461,6 +2488,27 @@ impl App {
 mod testes {
     use super::frase_de_teste as frase_valida;
     use super::*;
+
+    #[test]
+    fn o_estado_padrao_nasce_em_portugues_sem_ler_o_ambiente() {
+        let app = App::novo();
+        assert_eq!(app.idioma_ui, IdiomaUi::Pt);
+        assert!(app.idioma_ui_auto);
+        assert_eq!(App::nova_em(IdiomaUi::En).idioma_ui, IdiomaUi::En);
+    }
+
+    #[test]
+    fn o_aviso_da_confirmacao_acompanha_o_idioma_pelo_identificador() {
+        let mut app = App::novo();
+        app.avisar_id(AvisoId::ConfirmarAssinatura);
+        app.escolher_idioma_ui(IdiomaUi::En);
+        assert_eq!(
+            app.aviso.as_deref(),
+            Some(IdiomaUi::En.t(Txt::Pressione9Confirmar))
+        );
+        app.desarmar_confirmacao();
+        assert!(app.aviso.is_none());
+    }
 
     #[test]
     fn a_entropia_da_frase_e_os_bits_que_ela_codifica() {
@@ -2599,8 +2647,10 @@ mod testes {
         assert!(!app.inicial, "a sessão entra no menu com a chave");
 
         /* A mesma frase com passphrase é outra carteira. */
-        let (com_senha, _) = crate::contas::derivar_frase(&frase, "senha").expect("deriva");
-        let (sem_senha, _) = crate::contas::derivar_frase(&frase, "").expect("deriva");
+        let (com_senha, _) = crate::contas::derivar_frase_em(&frase, "senha", IdiomaUi::Pt)
+            .expect("deriva");
+        let (sem_senha, _) = crate::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt)
+            .expect("deriva");
         assert_eq!(chave.fingerprint, com_senha);
         assert_ne!(chave.fingerprint, sem_senha);
     }
