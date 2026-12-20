@@ -753,6 +753,10 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
 
     /* Botão de idioma: ocupa o canto esquerdo do rodapé, antes dos atalhos. */
     let x_idioma = status.x + RESPIRO_H;
+    /* Separador entre o botão de idioma e a legenda dos atalhos, o mesmo
+    ponto decorativo (`·` em `--sep`) usado entre a impressão digital e o
+    botão de tema. */
+    let x_sep_idioma = x_idioma + largura_idioma + 1;
 
     /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema,
     no canto direito, na extremidade oposta ao botão de idioma. */
@@ -766,6 +770,10 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
     f.render_widget(
         Paragraph::new(Line::from(lang.codigo())).style(Style::new().fg(cor_idioma)),
         Rect::new(x_idioma, status.y, largura_idioma, 1),
+    );
+    f.render_widget(
+        Paragraph::new(Line::from("·")).style(Style::new().fg(t.sep)),
+        Rect::new(x_sep_idioma, status.y, 1, 1),
     );
     if !app.idioma_ui_pendente {
         acoes.push((
@@ -784,7 +792,14 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
     });
     let largura_impressao = impressao.as_ref().map_or(0, |linha| linha.width() as u16);
     let x_antes_impressao = if let Some(linha) = impressao {
-        let x = x_tema.saturating_sub(largura_impressao + 1);
+        /* Separador entre a impressão digital e o botão de tema, com uma
+        coluna de respiro de cada lado. */
+        let x_sep_fp = x_tema.saturating_sub(2);
+        f.render_widget(
+            Paragraph::new(Line::from("·")).style(Style::new().fg(t.sep)),
+            Rect::new(x_sep_fp, status.y, 1, 1),
+        );
+        let x = x_sep_fp.saturating_sub(largura_impressao + 2);
         f.render_widget(
             Paragraph::new(linha),
             Rect::new(x, status.y, largura_impressao, 1),
@@ -794,9 +809,10 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         x_tema
     };
 
-    /* A legenda começa depois do botão de idioma e termina antes do que vem à
-    direita (impressão digital e tema), para nenhum atalho ficar sob eles. */
-    let x_legenda = x_idioma + largura_idioma + 1;
+    /* A legenda começa depois do botão de idioma e do separador e termina
+    antes do que vem à direita (impressão digital e tema), para nenhum
+    atalho ficar sob eles. */
+    let x_legenda = x_sep_idioma + 2;
     let x_fim = x_antes_impressao.saturating_sub(1);
     let largura = x_fim.saturating_sub(x_legenda);
     f.render_widget(
