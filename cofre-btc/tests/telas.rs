@@ -1204,7 +1204,7 @@ fn a_passphrase_do_keygen_e_a_ultima_janela_do_gerar() {
     let chave = app.chave.as_ref().expect("a chave nasce no gerar");
     assert_eq!(chave.passphrase.as_str(), "senha");
     assert_eq!(chave.frase.as_str(), frase);
-    let (com_senha, _) = contas::derivar_frase(&frase, "senha").expect("deriva");
+    let (com_senha, _) = contas::derivar_frase_em(&frase, "senha", IdiomaUi::Pt).expect("deriva");
     assert_eq!(chave.fingerprint, com_senha);
 
     /* A janela sai de cena: a tela em vigor é a Chave, com o menu de volta. */
@@ -1231,7 +1231,7 @@ fn a_passphrase_vazia_gera_a_carteira_sem_passphrase() {
     app.confirmar_passfrase();
     let chave = app.chave.as_ref().expect("a chave nasce no gerar");
     assert_eq!(chave.passphrase.as_str(), "");
-    let (sem_senha, _) = contas::derivar_frase(&frase, "").expect("deriva");
+    let (sem_senha, _) = contas::derivar_frase_em(&frase, "", IdiomaUi::Pt).expect("deriva");
     assert_eq!(chave.fingerprint, sem_senha);
 }
 
@@ -1632,7 +1632,7 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     arquivo.inicial = false;
     arquivo.aba = Aba::Assinar;
     arquivo.foco_menu = Aba::Assinar.indice();
-    arquivo.seletor = Some(Seletor::novo(pasta_temporaria("reguas-todas-as-telas")));
+    arquivo.seletor = Some(Seletor::novo_em(pasta_temporaria("reguas-todas-as-telas"), IdiomaUi::Pt));
     casos.push(("arquivo", arquivo));
 
     let mut lista_foco = App::novo();
@@ -2022,14 +2022,14 @@ fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     for i in 0..24 {
         fs::write(dir.join(format!("{i}.psbt")), "x").expect("arquivo");
     }
-    assinar.seletor = Some(Seletor::novo(dir.clone()));
+    assinar.seletor = Some(Seletor::novo_em(dir.clone(), IdiomaUi::Pt));
     casos.push(("assinar", assinar, 16));
 
     let mut arquivo = App::novo();
     arquivo.inicial = false;
     arquivo.aba = Aba::Assinar;
     arquivo.foco_menu = Aba::Assinar.indice();
-    arquivo.seletor = Some(Seletor::novo(dir));
+    arquivo.seletor = Some(Seletor::novo_em(dir, IdiomaUi::Pt));
     casos.push(("arquivo", arquivo, 16));
 
     for (nome, app, altura) in casos {
@@ -2284,7 +2284,7 @@ fn a_seta_do_seletor_rola_a_lista_e_leva_o_cursor() {
     app.inicial = false;
     app.aba = Aba::Assinar;
     app.foco_menu = Aba::Assinar.indice();
-    app.seletor = Some(Seletor::novo(dir));
+    app.seletor = Some(Seletor::novo_em(dir, IdiomaUi::Pt));
     app.entrar_na_lista();
 
     let (_, mapa) = desenhar_em(&app, LARGURA, 18);
@@ -2406,7 +2406,7 @@ fn pasta_temporaria(nome: &str) -> PathBuf {
 fn app_com_frase(v: &Value) -> App {
     let mnemonic = v["mnemonic"].as_str().expect("frase").to_string();
     let passphrase = v["passphrase"].as_str().unwrap_or("");
-    let (fingerprint, derivadas) = contas::derivar_frase(&mnemonic, passphrase).expect("derivação");
+    let (fingerprint, derivadas) = contas::derivar_frase_em(&mnemonic, passphrase, IdiomaUi::Pt).expect("derivação");
     let mut app = App::novo();
     app.guardar(
         Zeroizing::novo(mnemonic),
@@ -2481,7 +2481,7 @@ fn importar_24_palavras_mostra_os_campos_e_deriva_a_chave() {
     assert_eq!(app.aba, Aba::Chave);
     let chave = app.chave.as_ref().expect("chave importada");
     assert_eq!(chave.passphrase.as_str(), "TREZOR");
-    let (esperado, _) = contas::derivar_frase(frase, "TREZOR").expect("derivação de conferência");
+    let (esperado, _) = contas::derivar_frase_em(frase, "TREZOR", IdiomaUi::Pt).expect("derivação de conferência");
     assert_eq!(
         chave.fingerprint, esperado,
         "a passphrase entra na derivação"
@@ -3103,7 +3103,7 @@ fn o_seletor_lista_pastas_e_arquivos_e_volta() {
     app.inicial = false;
     app.aba = Aba::Assinar;
     app.foco_menu = Aba::Assinar.indice();
-    app.seletor = Some(Seletor::novo(dir.clone()));
+    app.seletor = Some(Seletor::novo_em(dir.clone(), IdiomaUi::Pt));
     let (terminal, mapa) = desenhar(&app);
     let corpo = texto(&terminal, conteudo());
     assert!(corpo.contains("ASSINAR"), "a lista mora na aba Assinar");
@@ -4161,4 +4161,40 @@ fn a_escolha_de_idioma_vale_so_na_sessao_e_devolve_a_origem() {
     assert!(!app.idioma_ui_auto);
     let (_, _) = desenhar_em(&app, LARGURA, 18);
     assert_eq!(app.rolagem.get(), 3);
+}
+
+#[test]
+fn o_botao_de_idioma_nao_age_nos_campos_de_texto_da_passphrase() {
+    let mut app = App::novo();
+    app.abrir_passfrase(
+        Zeroizing::novo(frase_valida()),
+        Idioma::Portuguese,
+        Fonte::Automatico,
+    );
+    app.focar_passfrase(CampoPassfrase::Texto);
+    let (_, mapa) = desenhar(&app);
+    assert!(
+        !mapa
+            .acoes
+            .iter()
+            .any(|(a, _)| *a == Acao::AbrirIdiomaUi),
+        "no campo de texto da passphrase o botão não registra ação"
+    );
+
+    let mut app = App::novo();
+    app.abrir_importacao();
+    let frase = std::iter::repeat_n("abandon", 23)
+        .chain(std::iter::once("art"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    app.colar_importacao(&frase);
+    app.focar_importacao(CampoImportacao::Passphrase);
+    let (_, mapa) = desenhar(&app);
+    assert!(
+        !mapa
+            .acoes
+            .iter()
+            .any(|(a, _)| *a == Acao::AbrirIdiomaUi),
+        "no campo de passphrase da importação o botão não registra ação"
+    );
 }

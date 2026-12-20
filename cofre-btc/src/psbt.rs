@@ -94,7 +94,7 @@ pub struct Analise {
     /// O vsize é estimado (PSBT sem finalização) ou o real da final.
     pub vsize_estimado: bool,
     pub feerate: f64,
-    pub fee_nota: Option<String>,
+    pub fee_acima_500: bool,
     pub txid: String,
     pub txid_estimado: bool,
     pub ja_assinado: bool,
@@ -156,15 +156,6 @@ fn indices_do_texto(path: &str, lang: IdiomaUi) -> Result<Vec<u32>, String> {
 }
 
 impl Carteira {
-    pub fn nova(
-        frase: &str,
-        passphrase: &str,
-        fingerprint: &str,
-        derivadas: &[crate::nucleo::contas::Derivada],
-    ) -> Result<Carteira, String> {
-        Self::nova_em(frase, passphrase, fingerprint, derivadas, IdiomaUi::Pt)
-    }
-
     pub fn nova_em(
         frase: &str,
         passphrase: &str,
@@ -667,10 +658,6 @@ fn prevout(psbt: &Psbt, i: usize, lang: IdiomaUi) -> Result<(TxOut, bool), Strin
     Err(lang.t(Txt::EntradaSemUtxo).into())
 }
 
-pub fn analisar(bytes: &[u8], carteira: &Carteira) -> Result<Analise, String> {
-    analisar_em(bytes, carteira, IdiomaUi::Pt)
-}
-
 pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<Analise, String> {
     let psbt = nucleo_psbt::ler(bytes)?;
 
@@ -882,11 +869,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
     } else {
         0.0
     };
-    let fee_nota = if feerate > 500.0 {
-        Some(lang.t(Txt::Acima500).to_string())
-    } else {
-        None
-    };
+    let fee_acima_500 = feerate > 500.0;
     let vsize_ainda_estimado = !(ja_assinado && finalizado);
     let locktime = psbt.tx.locktime;
 
@@ -900,7 +883,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
         vsize,
         vsize_estimado: vsize_ainda_estimado,
         feerate,
-        fee_nota,
+        fee_acima_500,
         txid_estimado,
         ja_assinado,
         locktime,
@@ -910,14 +893,6 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
 }
 
 /* --------------------------------------------------------------- assinar */
-
-pub fn assinar(
-    bytes: &[u8],
-    carteira: &Carteira,
-    aux: &mut dyn FnMut() -> [u8; 32],
-) -> Result<Assinado, String> {
-    assinar_em(bytes, carteira, aux, IdiomaUi::Pt)
-}
 
 pub fn assinar_em(
     bytes: &[u8],
@@ -1002,10 +977,6 @@ pub fn aux_do_sistema() -> [u8; 32] {
 
 /// Aceita o arquivo PSBT em base64, hexadecimal ou no formato binário do
 /// BIP174 (`psbt\xff…`).
-pub fn decodificar_arquivo(bytes: &[u8]) -> Result<Vec<u8>, String> {
-    decodificar_arquivo_em(bytes, IdiomaUi::Pt)
-}
-
 pub fn decodificar_arquivo_em(bytes: &[u8], lang: IdiomaUi) -> Result<Vec<u8>, String> {
     // O `.psbt` canônico do BIP174 é binário; o seletor de arquivo entrega os
     // bytes crus, então este atalho evita recusar o formato que a rede usa.
