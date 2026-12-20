@@ -18,7 +18,8 @@ fn vetores() -> Value {
 fn carteira(v: &Value) -> Carteira {
     let frase = v["mnemonic"].as_str().expect("frase");
     let passphrase = v["passphrase"].as_str().unwrap_or("");
-    let (fingerprint, derivadas) = contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
+    let (fingerprint, derivadas) =
+        contas::derivar_frase_em(frase, passphrase, IdiomaUi::Pt).expect("derivação");
     Carteira::nova_em(frase, passphrase, &fingerprint, &derivadas, IdiomaUi::Pt).expect("carteira")
 }
 
@@ -45,8 +46,8 @@ fn analise_e_assinatura_batem_com_os_vetores() {
     for (nome, caso) in v["casos"].as_object().expect("casos") {
         let psbt = bytes(&caso["psbt"]);
         let esperado = &caso["analise"];
-        let a =
-            psbt::analisar_em(&psbt, &c, IdiomaUi::Pt).unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
+        let a = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt)
+            .unwrap_or_else(|e| panic!("{nome}: análise recusada: {e}"));
 
         assert_eq!(
             a.fee.to_string(),
@@ -191,9 +192,11 @@ fn aux_e_pedido_so_para_taproot_e_muda_a_assinatura() {
     let caso = &v["casos"]["p2tr"];
     let psbt = bytes(&caso["psbt"]);
     let com_zero = psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt).expect("aux zero");
-    let com_sorteio = psbt::assinar_em(&psbt, &c, &mut || [0x5au8; 32], IdiomaUi::Pt).expect("aux não-zero");
+    let com_sorteio =
+        psbt::assinar_em(&psbt, &c, &mut || [0x5au8; 32], IdiomaUi::Pt).expect("aux não-zero");
     assert_ne!(com_zero.psbt_base64, com_sorteio.psbt_base64);
-    let outro_sorteio = psbt::assinar_em(&psbt, &c, &mut || [0xa5u8; 32], IdiomaUi::Pt).expect("outro aux");
+    let outro_sorteio =
+        psbt::assinar_em(&psbt, &c, &mut || [0xa5u8; 32], IdiomaUi::Pt).expect("outro aux");
     assert_ne!(com_sorteio.psbt_base64, outro_sorteio.psbt_base64);
 }
 
@@ -270,9 +273,11 @@ fn as_recusas_dos_vetores_valem_no_tui() {
         let esperado = caso["erro"].as_str();
         match esperado {
             Some(erro) => {
-                let obtido = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt).err().unwrap_or_else(|| {
-                    panic!("{nome}: o TUI aceitou o que o vetor recusa ({erro})")
-                });
+                let obtido = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt)
+                    .err()
+                    .unwrap_or_else(|| {
+                        panic!("{nome}: o TUI aceitou o que o vetor recusa ({erro})")
+                    });
                 /* A mensagem é a mesma dos dois lados: a comparação é de texto
                 inteiro, sem liberar por palavra-chave — uma recusa por outro
                 motivo não passa por engano. */

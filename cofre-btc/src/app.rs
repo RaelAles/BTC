@@ -2473,8 +2473,7 @@ impl App {
     pub fn com_chave_de_teste(&mut self) {
         let frase = frase_de_teste();
         let (fingerprint, derivadas) =
-            crate::nucleo::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt)
-                .expect("derivação");
+            crate::nucleo::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt).expect("derivação");
         self.guardar(
             Zeroizing::novo(frase),
             Zeroizing::novo(String::new()),
@@ -2647,10 +2646,10 @@ mod testes {
         assert!(!app.inicial, "a sessão entra no menu com a chave");
 
         /* A mesma frase com passphrase é outra carteira. */
-        let (com_senha, _) = crate::contas::derivar_frase_em(&frase, "senha", IdiomaUi::Pt)
-            .expect("deriva");
-        let (sem_senha, _) = crate::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt)
-            .expect("deriva");
+        let (com_senha, _) =
+            crate::contas::derivar_frase_em(&frase, "senha", IdiomaUi::Pt).expect("deriva");
+        let (sem_senha, _) =
+            crate::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt).expect("deriva");
         assert_eq!(chave.fingerprint, com_senha);
         assert_ne!(chave.fingerprint, sem_senha);
     }

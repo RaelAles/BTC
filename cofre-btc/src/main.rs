@@ -6,9 +6,7 @@
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
 //! chave e o PSBT são conferidos pelos testes em `cargo test --locked`.
 
-use cofre_btc::app::{
-    Aba, App, CampoImportacao, Coleta, Contexto, Fonte, ITENS_IDIOMA_UI,
-};
+use cofre_btc::app::{Aba, App, CampoImportacao, Coleta, Contexto, Fonte, ITENS_IDIOMA_UI};
 use cofre_btc::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use cofre_btc::nucleo::bip39;
 use cofre_btc::nucleo::entropia;
@@ -231,10 +229,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     gera a chave; Esc volta à fonte de entropia e a frase pendente cai. Fora
     do campo de texto, `+` e `-` continuam sendo os atalhos globais. */
     if estado.passfrase.is_some() {
-        let no_texto = estado
-            .passfrase
-            .as_ref()
-            .is_some_and(|p| p.no_texto());
+        let no_texto = estado.passfrase.as_ref().is_some_and(|p| p.no_texto());
         if !no_texto {
             if let Some(sair) = atalho_global(estado, codigo, mods) {
                 return sair;
@@ -698,7 +693,8 @@ mod testes {
         let v: serde_json::Value =
             serde_json::from_str(include_str!("../tests/psbt-vectors.json")).expect("vetores");
         let frase = v["mnemonic"].as_str().expect("frase");
-        let (fingerprint, derivadas) = contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
+        let (fingerprint, derivadas) =
+            contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
         let mut app = App::novo();
         app.guardar(
             Segredo::novo(frase.to_string()),
@@ -753,7 +749,10 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(
+            dir.path().to_path_buf(),
+            IdiomaUi::Pt,
+        ));
         app.entrar_na_lista();
         assert_eq!(app.seletor.as_ref().expect("seletor").cursor, 0);
 
@@ -801,7 +800,10 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(
+            dir.path().to_path_buf(),
+            IdiomaUi::Pt,
+        ));
         app.entrar_na_lista();
 
         let total = app.seletor.as_ref().expect("seletor").entradas.len();
@@ -842,7 +844,10 @@ mod testes {
         let mut app = App::novo();
         app.com_chave_de_teste();
         app.ir_para(Aba::Assinar);
-        app.seletor = Some(cofre_btc::app::Seletor::novo_em(dir.path().to_path_buf(), IdiomaUi::Pt));
+        app.seletor = Some(cofre_btc::app::Seletor::novo_em(
+            dir.path().to_path_buf(),
+            IdiomaUi::Pt,
+        ));
         assert!(!app.foco_na_lista(), "antes do clique o foco é do menu");
         let indice = app
             .seletor
@@ -1031,7 +1036,8 @@ mod testes {
         let mut app = App::novo();
         /* A chave é a dos vetores: é ela que assina o PSBT do caso. */
         let frase = v["mnemonic"].as_str().expect("frase");
-        let (fingerprint, derivadas) = contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
+        let (fingerprint, derivadas) =
+            contas::derivar_frase_em(frase, "", IdiomaUi::Pt).expect("derivação");
         app.guardar(
             Segredo::novo(frase.to_string()),
             Segredo::novo(String::new()),
@@ -1244,10 +1250,7 @@ mod testes {
         app.claro = false;
         assert!(!tecla(&mut app, Tecla::Caractere('-')));
         assert!(!app.claro, "no campo de texto, '-' entra no texto");
-        assert_eq!(
-            app.passfrase.as_ref().expect("aberta").texto.as_str(),
-            "-"
-        );
+        assert_eq!(app.passfrase.as_ref().expect("aberta").texto.as_str(), "-");
         app.focar_passfrase(cofre_btc::app::CampoPassfrase::BotaoCriar);
         assert!(!tecla(&mut app, Tecla::Caractere('-')));
         assert!(app.claro, "no botão, '-' troca o tema");
@@ -1274,10 +1277,7 @@ mod testes {
         );
         assert!(!tecla(&mut app, Tecla::Caractere('-')));
         assert!(app.claro, "na passphrase, '-' não troca o tema");
-        assert_eq!(
-            app.importacao.as_ref().expect("aberta").passphrase,
-            "-"
-        );
+        assert_eq!(app.importacao.as_ref().expect("aberta").passphrase, "-");
         assert!(!tecla(&mut app, Tecla::Caractere('+')));
         assert!(
             !app.idioma_ui_pendente,
@@ -1306,10 +1306,7 @@ mod testes {
         assert!(app.item_idioma_ui_marcado(0), "automático em vigor");
         let idx_pt = 1 + IDIOMAS_UI.iter().position(|l| *l == IdiomaUi::Pt).unwrap();
         assert!(app.item_idioma_ui_marcado(idx_pt), "idioma efetivo marcado");
-        assert_eq!(
-            app.foco_idioma_ui, 0,
-            "o foco abre no automático em vigor"
-        );
+        assert_eq!(app.foco_idioma_ui, 0, "o foco abre no automático em vigor");
 
         for _ in 0..ITENS_IDIOMA_UI * 2 {
             app.mover_foco_idioma_ui(1);

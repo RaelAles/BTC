@@ -3075,7 +3075,10 @@ mod testes {
         app.inicial = false;
         app.aba = Aba::Assinar;
         app.foco_menu = Aba::Assinar.indice();
-        app.seletor = Some(Seletor::novo_em(PathBuf::from("."), crate::i18n::IdiomaUi::Pt));
+        app.seletor = Some(Seletor::novo_em(
+            PathBuf::from("."),
+            crate::i18n::IdiomaUi::Pt,
+        ));
         app.entrar_na_lista();
         assert_eq!(app.contexto(), Contexto::Lista);
         assert_eq!(
@@ -3090,7 +3093,10 @@ mod testes {
         app.inicial = false;
         app.aba = Aba::Assinar;
         app.foco_menu = Aba::Assinar.indice();
-        app.seletor = Some(Seletor::novo_em(PathBuf::from("."), crate::i18n::IdiomaUi::Pt));
+        app.seletor = Some(Seletor::novo_em(
+            PathBuf::from("."),
+            crate::i18n::IdiomaUi::Pt,
+        ));
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
@@ -3189,7 +3195,8 @@ mod testes {
         );
         let com_criar = "[ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
         let sem_criar = "[ ▲ ▼ ] mover · [ esc ] cancelar";
-        let globais_com_criar = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
+        let globais_com_criar =
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
         let globais_sem_criar = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ esc ] cancelar";
         /* No campo de texto os atalhos globais não funcionam: sem legenda. */
         app.focar_passfrase(CampoPassfrase::Texto);
