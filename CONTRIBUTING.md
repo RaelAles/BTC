@@ -20,10 +20,3 @@ Thank you for your interest in contributing.
 
 Follow the style of the existing code and keep the pull request focused on a
 single change.
-
-## Documentation
-
-Documentation is maintained in English in `README.md` and
-`cofre-btc/README.md`. The wallet interface is translated into several
-languages, but there is no separate translated README; security and known
-limitations stay in `README.md` and `SECURITY.md`.
