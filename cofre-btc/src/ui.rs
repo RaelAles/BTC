@@ -741,23 +741,23 @@ fn legenda(app: &App, largura: u16) -> String {
     saida
 }
 
-/// Rodapé: a legenda dos atalhos à esquerda e, à direita, a impressão digital
-/// (quando há chave), o botão de tema e o botão de idioma — o tema fica ao
-/// lado esquerdo do idioma, que ocupa o canto direito. O botão de idioma
-/// mostra o código do idioma em vigor; enquanto a tela de idiomas está aberta
-/// ele é o item em vigor (`--support`) e não age.
+/// Rodapé: o botão de idioma à esquerda, antes da legenda dos atalhos, e, à
+/// direita, a impressão digital (quando há chave) e o botão de tema — o tema
+/// ocupa o canto oposto ao idioma. O botão de idioma mostra o código do idioma
+/// em vigor; enquanto a tela de idiomas está aberta ele é o item em vigor
+/// (`--support`) e não age.
 fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<AlvoAcao> {
     let lang = app.idioma_ui;
     let mut acoes = Vec::new();
     let largura_idioma = 2u16;
 
-    /* Botão de idioma: ocupa o canto direito do rodapé. */
-    let x_idioma = status.x + status.width.saturating_sub(RESPIRO_H + largura_idioma);
+    /* Botão de idioma: ocupa o canto esquerdo do rodapé, antes dos atalhos. */
+    let x_idioma = status.x + RESPIRO_H;
 
     /* Botão de tema: ○ no escuro, ● no claro, como no rodapé do sistema,
-    colado à esquerda do botão de idioma, com uma coluna de respiro. */
+    no canto direito, na extremidade oposta ao botão de idioma. */
     let glifo = if app.claro { "●" } else { "○" };
-    let x_tema = x_idioma.saturating_sub(2);
+    let x_tema = status.x + status.width.saturating_sub(RESPIRO_H + 1);
     let cor_idioma = if app.idioma_ui_pendente {
         t.support
     } else {
@@ -794,9 +794,9 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         x_tema
     };
 
-    /* A legenda começa no canto esquerdo e termina antes do que vem à direita
-    (impressão digital, tema e idioma), para nenhum atalho ficar sob eles. */
-    let x_legenda = status.x + RESPIRO_H;
+    /* A legenda começa depois do botão de idioma e termina antes do que vem à
+    direita (impressão digital e tema), para nenhum atalho ficar sob eles. */
+    let x_legenda = x_idioma + largura_idioma + 1;
     let x_fim = x_antes_impressao.saturating_sub(1);
     let largura = x_fim.saturating_sub(x_legenda);
     f.render_widget(
