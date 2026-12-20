@@ -1,20 +1,19 @@
 name: Release do Cofre BTC
 
-# Publica o assinador quando uma tag `vX.Y.Z` é empurrada. A tag precisa
-# apontar para um commit cujo Cargo.toml tenha a mesma versão e que já
-# contenha esta automação. O filtro `v*.*.*` evita que tags de revisão
-# `v<numero>` (sem pontos) disparem o workflow; a checagem de versão ainda
-# valida o formato e a igualdade com o Cargo.toml.
+# Publica o assinador quando uma tag `vXXXXXXXXXX` (v seguido de 10 dígitos)
+# é empurrada. A tag precisa apontar para um commit que já contenha esta
+# automação. A versão dos assets vem de `[package] version` em
+# `cofre-btc/Cargo.toml`; a tag apenas identifica o release.
 # O workflow_dispatch serve para reexecutar a publicação de uma tag existente
 # sem criar outra tag.
 on:
   push:
     tags:
-      - "v*.*.*"
+      - "v[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]"
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag existente no formato vX.Y.Z"
+        description: "Tag existente no formato vXXXXXXXXXX (v + 10 dígitos)"
         required: true
         type: string
 
@@ -53,28 +52,26 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Versão da tag confere com o Cargo.toml
+      - name: Tag no padrão vXXXXXXXXXX e versão do Cargo.toml
         env:
           TAG_ENTRADA: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           tag=${TAG_ENTRADA:-$GITHUB_REF_NAME}
-          if ! [[ "$tag" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-            echo "erro: tag fora do padrão vX.Y.Z: $tag" >&2
+          if ! [[ "$tag" =~ ^v([0-9]{10})$ ]]; then
+            echo "erro: tag fora do padrão vXXXXXXXXXX: $tag" >&2
             exit 1
           fi
-          version=${BASH_REMATCH[1]}
-          test -n "$version"
           cargo_version=$(awk -F'"' '
             /^\[package\]/ { p = 1; next }
             /^\[/ { p = 0 }
             p && /^version = / { print $2; exit }
           ' cofre-btc/Cargo.toml)
-          echo "tag=$tag versão=$version Cargo.toml=$cargo_version"
-          test "$version" = "$cargo_version"
+          test -n "$cargo_version"
+          echo "tag=$tag versão=$cargo_version (Cargo.toml)"
           {
             echo "TAG=$tag"
-            echo "VERSAO=$version"
+            echo "VERSAO=$cargo_version"
           } >> "$GITHUB_ENV"
 
       # O crate não tem dependências normais, mas o Cargo.lock resolve as
