@@ -387,10 +387,11 @@ tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 ## Release
 
 O release do Cofre BTC é publicado no GitHub pelo workflow
-`.github/workflows/release-cofre-btc.yml` a cada tag `vX.Y.Z`; a
-versão da tag tem de ser igual à de `[package] version` em `cofre-btc/Cargo.toml`
-e a tag precisa conter esta automação. O workflow fixa o toolchain `rustc
-1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em release, exige o
+`.github/workflows/release-cofre-btc.yml` a cada tag `vXXXXXXXXXX` (v seguido
+de 10 dígitos); a versão dos assets vem de `[package] version` em
+`cofre-btc/Cargo.toml` e a tag precisa conter esta automação. O workflow fixa o
+toolchain `rustc 1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em
+release, exige o
 build reprodutível em `tools/verificar-build-repro.sh` e anexa ao release:
 
 - `cofre-btc-<versão>-x86_64-unknown-linux-musl` — executável único, estático
@@ -589,7 +590,7 @@ O Cofre BTC só é publicável quando passar, no mesmo commit:
    `tools/build-repro.sh` gera `cofre-btc.sha256` e, com
    `ALVO=x86_64-unknown-linux-musl`, o binário estático publicado. O workflow
    `.github/workflows/release-cofre-btc.yml` publica o binário, o pacote de
-   fontes e o `SHA256SUMS` a cada tag `v*`.
+   fontes e o `SHA256SUMS` a cada tag `vXXXXXXXXXX`.
 
 A auditoria independente continua pendente. Sem ela, o binário não deve ser
 usado com fundos reais.
