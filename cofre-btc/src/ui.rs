@@ -545,12 +545,10 @@ fn atalhos(app: &App) -> Vec<String> {
             .passfrase
             .as_ref()
             .is_some_and(|p| p.campo == CampoPassfrase::Texto),
-        Contexto::Importacao => !app.importacao.as_ref().is_some_and(|i| {
-            matches!(
-                i.campo,
-                CampoImportacao::Palavra(_) | CampoImportacao::Passphrase
-            )
-        }),
+        Contexto::Importacao => !app
+            .importacao
+            .as_ref()
+            .is_some_and(|i| i.campo == CampoImportacao::Passphrase),
         _ => true,
     };
     if globais_visiveis {
@@ -3111,7 +3109,7 @@ mod testes {
         app.abrir_importacao();
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
         );
 
         let frase = std::iter::repeat_n("abandon", 23)
@@ -3124,8 +3122,8 @@ mod testes {
             app.importacao.as_ref().expect("aberta").campo,
             CampoImportacao::Passphrase
         );
-        /* No campo de texto (palavra ou passphrase) os atalhos globais não
-        funcionam: a legenda não os anuncia. */
+        /* No campo da passphrase os atalhos globais não funcionam: a legenda
+        não os anuncia. Nos campos de palavra e nos botões eles funcionam. */
         let com_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
         assert_eq!(legenda(&app, 100), com_enter);
 
@@ -3149,7 +3147,8 @@ mod testes {
             "foco no cancelar"
         );
 
-        let sem_enter_sugestoes = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
+        let sem_enter_sugestoes =
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
         for campo in [
             CampoImportacao::Palavra(0),
             CampoImportacao::Palavra(PALAVRAS - 1),

@@ -6,7 +6,9 @@
 //! subcomandos nem argumentos de linha de comando. O caminho de geração de
 //! chave e o PSBT são conferidos pelos testes em `cargo test --locked`.
 
-use cofre_btc::app::{Aba, App, Coleta, Contexto, Fonte, ITENS_IDIOMA_UI};
+use cofre_btc::app::{
+    Aba, App, CampoImportacao, Coleta, Contexto, Fonte, ITENS_IDIOMA_UI,
+};
 use cofre_btc::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use cofre_btc::nucleo::bip39;
 use cofre_btc::nucleo::entropia;
@@ -175,8 +177,26 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
 
     /* Importação: o teclado é do formulário; Enter aceita a sugestão e
     avança (confirma na passphrase e no botão `importar`), Esc volta. Não há
-    atalho de letra ou dígito para confirmar a importação. */
+    atalho de letra ou dígito para confirmar a importação. Fora do campo da
+    passphrase, `+` e `-` continuam sendo os atalhos globais. */
     if estado.importacao.is_some() {
+        let no_campo_passphrase = estado
+            .importacao
+            .as_ref()
+            .is_some_and(|i| i.campo == CampoImportacao::Passphrase);
+        if !no_campo_passphrase && !mods.ctrl && !mods.alt {
+            match codigo {
+                Tecla::Caractere('+') => {
+                    estado.abrir_idioma_ui();
+                    return false;
+                }
+                Tecla::Caractere('-') => {
+                    estado.claro = !estado.claro;
+                    return false;
+                }
+                _ => {}
+            }
+        }
         match codigo {
             Tecla::Esc => estado.cancelar_importacao(),
             Tecla::Enter => estado.enter_importacao(),
@@ -195,8 +215,26 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
     }
 
     /* Passphrase do keygen: o campo recebe o texto e `Enter` (ou o `criar`)
-    gera a chave; Esc volta à fonte de entropia e a frase pendente cai. */
+    gera a chave; Esc volta à fonte de entropia e a frase pendente cai. Fora
+    do campo de texto, `+` e `-` continuam sendo os atalhos globais. */
     if estado.passfrase.is_some() {
+        let no_texto = estado
+            .passfrase
+            .as_ref()
+            .is_some_and(|p| p.no_texto());
+        if !no_texto && !mods.ctrl && !mods.alt {
+            match codigo {
+                Tecla::Caractere('+') => {
+                    estado.abrir_idioma_ui();
+                    return false;
+                }
+                Tecla::Caractere('-') => {
+                    estado.claro = !estado.claro;
+                    return false;
+                }
+                _ => {}
+            }
+        }
         match codigo {
             Tecla::Esc => estado.voltar_passfrase(),
             Tecla::Enter => estado.enter_passfrase(),
@@ -1190,6 +1228,71 @@ mod testes {
 
         assert!(!tecla(&mut app, Tecla::Esc));
         assert!(!app.idioma_ui_pendente, "Esc fecha a tela de idiomas");
+    }
+
+    #[test]
+    fn os_atalhos_globais_funcionam_fora_do_campo_de_texto_da_passphrase() {
+        /* Janela passphrase: no campo de texto os sinais entram no texto; no
+        botão, `-` troca o tema e `+` abre os idiomas. */
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Segredo::novo("frase pendente".to_string()),
+            Idioma::Portuguese,
+            Fonte::Automatico,
+        );
+        app.claro = false;
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(!app.claro, "no campo de texto, '-' entra no texto");
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "-"
+        );
+        app.focar_passfrase(cofre_btc::app::CampoPassfrase::BotaoCriar);
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(app.claro, "no botão, '-' troca o tema");
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(app.idioma_ui_pendente, "no botão, '+' abre os idiomas");
+        app.fechar_idioma_ui();
+
+        /* Importação: no campo da passphrase os sinais entram no texto; nos
+        campos de palavra e nos botões, valem os atalhos globais. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.claro = false;
+        app.focar_importacao(CampoImportacao::Palavra(0));
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(app.claro, "na palavra, '-' troca o tema");
+        let frase = std::iter::repeat_n("abandon", 23)
+            .chain(std::iter::once("art"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        app.colar_importacao(&frase);
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").campo,
+            CampoImportacao::Passphrase
+        );
+        assert!(!tecla(&mut app, Tecla::Caractere('-')));
+        assert!(app.claro, "na passphrase, '-' não troca o tema");
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").passphrase,
+            "-"
+        );
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(
+            !app.idioma_ui_pendente,
+            "na passphrase, '+' entra no texto e não abre os idiomas"
+        );
+        assert!(
+            app.importacao
+                .as_ref()
+                .expect("aberta")
+                .passphrase
+                .ends_with('+'),
+            "'+' entra no texto da passphrase"
+        );
+        app.focar_importacao(CampoImportacao::BotaoCancelar);
+        assert!(!tecla(&mut app, Tecla::Caractere('+')));
+        assert!(app.idioma_ui_pendente, "no botão, '+' abre os idiomas");
     }
 
     #[test]
