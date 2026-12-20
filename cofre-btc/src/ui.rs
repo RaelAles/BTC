@@ -532,15 +532,10 @@ fn opcoes_fonte(fonte: Fonte, lang: IdiomaUi) -> Vec<&'static str> {
     }
 }
 
-/// Atalhos da tela em vigor, com os globais do rodapé primeiro (`+` abre os
-/// idiomas e `-` troca o tema), exibidos em todas as telas, exceto quando o
-/// foco está num campo de texto da passphrase ou da importação: ali os sinais
-/// entram como texto e os atalhos globais não funcionam, então a legenda não
-/// os anuncia. A legenda é metadado: caixa normal, colchetes e `--dim`.
-fn atalhos(app: &App) -> Vec<String> {
-    let lang = app.idioma_ui;
-    let mut lista = Vec::new();
-    let globais_visiveis = match app.contexto() {
+/// Os atalhos globais valem neste contexto? Ficam fora dos campos de texto
+/// da passphrase (do keygen e da importação), onde os sinais são texto.
+fn globais_visiveis(app: &App) -> bool {
+    match app.contexto() {
         Contexto::Passfrase => !app
             .passfrase
             .as_ref()
@@ -550,8 +545,18 @@ fn atalhos(app: &App) -> Vec<String> {
             .as_ref()
             .is_some_and(|i| i.campo == CampoImportacao::Passphrase),
         _ => true,
-    };
-    if globais_visiveis {
+    }
+}
+
+/// Atalhos da tela em vigor, com os globais do rodapé primeiro (`+` abre os
+/// idiomas e `-` troca o tema), exibidos em todas as telas, exceto quando o
+/// foco está num campo de texto da passphrase ou da importação: ali os sinais
+/// entram como texto e os atalhos globais não funcionam, então a legenda não
+/// os anuncia. A legenda é metadado: caixa normal, colchetes e `--dim`.
+fn atalhos(app: &App) -> Vec<String> {
+    let lang = app.idioma_ui;
+    let mut lista = Vec::new();
+    if globais_visiveis(app) {
         lista.push(format!("[ + ] {}", lang.t(Txt::Idioma)));
         lista.push(format!("[ - ] {}", lang.t(Txt::Tema)));
     }
@@ -781,7 +786,7 @@ fn desenhar_status(f: &mut Frame, app: &App, status: Rect, t: &Tema) -> Vec<Alvo
         Paragraph::new(Line::from("·")).style(Style::new().fg(t.sep)),
         Rect::new(x_sep_idioma, status.y, 1, 1),
     );
-    if !app.idioma_ui_pendente {
+    if !app.idioma_ui_pendente && globais_visiveis(app) {
         acoes.push((
             Acao::AbrirIdiomaUi,
             Rect::new(x_idioma, status.y, largura_idioma, 1),
@@ -2854,7 +2859,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         )];
         taxa.extend(valor_com_sinal(a.fee, false, t));
         taxa.push(Span::styled(format!(" · {pct:.2}%"), Style::new().fg(t.fg)));
-        if a.fee_nota.is_some() {
+        if a.fee_acima_500 {
             taxa.push(Span::styled(
                 format!("  [ {} ]", lang.t(Txt::Acima500)),
                 Style::new().fg(t.warning),
@@ -3070,7 +3075,7 @@ mod testes {
         app.inicial = false;
         app.aba = Aba::Assinar;
         app.foco_menu = Aba::Assinar.indice();
-        app.seletor = Some(Seletor::novo(PathBuf::from(".")));
+        app.seletor = Some(Seletor::novo_em(PathBuf::from("."), crate::i18n::IdiomaUi::Pt));
         app.entrar_na_lista();
         assert_eq!(app.contexto(), Contexto::Lista);
         assert_eq!(
@@ -3085,7 +3090,7 @@ mod testes {
         app.inicial = false;
         app.aba = Aba::Assinar;
         app.foco_menu = Aba::Assinar.indice();
-        app.seletor = Some(Seletor::novo(PathBuf::from(".")));
+        app.seletor = Some(Seletor::novo_em(PathBuf::from("."), crate::i18n::IdiomaUi::Pt));
         assert_eq!(app.contexto(), Contexto::ListaSemFoco);
         assert_eq!(
             legenda(&app, 100),
