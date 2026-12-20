@@ -533,34 +533,21 @@ fn opcoes_fonte(fonte: Fonte, lang: IdiomaUi) -> Vec<&'static str> {
 }
 
 /// Atalhos da tela em vigor, com os globais do rodapé primeiro (`+` abre os
-/// idiomas e `-` troca o tema). A legenda é metadado: caixa normal,
-/// colchetes e `--dim`, como o resto do rodapé.
+/// idiomas e `-` troca o tema), exibidos em todas as telas. A legenda é
+/// metadado: caixa normal, colchetes e `--dim`, como o resto do rodapé.
 fn atalhos(app: &App) -> Vec<String> {
     let lang = app.idioma_ui;
-    let ctx = app.contexto();
-    let mut lista = Vec::new();
-    /* Importação e passphrase recebem os sinais como texto do campo; os
-    atalhos globais não valem ali e a legenda não os anuncia. Na própria tela
-    de idiomas o `+` não age (o item em vigor não responde, como o botão de
-    idioma do sistema), mas o `-` continua trocando o tema. */
-    if !matches!(ctx, Contexto::Importacao | Contexto::Passfrase) {
-        if ctx != Contexto::IdiomaUi {
-            lista.push(format!("[ + ] {}", lang.t(Txt::Idioma)));
-        }
-        lista.push(format!("[ - ] {}", lang.t(Txt::Tema)));
-    }
+    let mut lista = vec![
+        format!("[ + ] {}", lang.t(Txt::Idioma)),
+        format!("[ - ] {}", lang.t(Txt::Tema)),
+    ];
     let globais = lista.len();
     lista.extend(atalhos_da_tela(app));
     /* O passo de página só entra quando o desenho da tela em vigor mediu
     conteúdo além da janela (`rolagem_max`); fica logo depois dos atalhos
     globais. */
     if app.rolagem_max.get() > 0 {
-        let posicao = if globais == 0 {
-            usize::from(!lista.is_empty())
-        } else {
-            globais
-        };
-        lista.insert(posicao, format!("[ pgup/pgdn ] {}", lang.t(Txt::Rolar)));
+        lista.insert(globais, format!("[ pgup/pgdn ] {}", lang.t(Txt::Rolar)));
     }
     lista
 }
@@ -3103,7 +3090,7 @@ mod testes {
         app.abrir_importacao();
         assert_eq!(
             legenda(&app, 100),
-            "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar"
         );
 
         let frase = std::iter::repeat_n("abandon", 23)
@@ -3116,10 +3103,10 @@ mod testes {
             app.importacao.as_ref().expect("aberta").campo,
             CampoImportacao::Passphrase
         );
-        let com_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
+        let com_enter = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ enter ] importar · [ esc ] cancelar";
         assert_eq!(legenda(&app, 100), com_enter);
 
-        let sem_enter = "[ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ esc ] cancelar";
+        let sem_enter = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ ◄ ► ] palavras · [ esc ] cancelar";
 
         for campo in [CampoImportacao::BotaoImportar, CampoImportacao::Passphrase] {
             app.focar_importacao(campo);
@@ -3130,7 +3117,8 @@ mod testes {
         app.focar_importacao(CampoImportacao::BotaoCancelar);
         assert_eq!(legenda(&app, 100), sem_enter, "foco no cancelar");
 
-        let sem_enter_sugestoes = "[ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
+        let sem_enter_sugestoes =
+            "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] sugestões · [ ◄ ► ] palavras · [ esc ] cancelar";
         for campo in [
             CampoImportacao::Palavra(0),
             CampoImportacao::Palavra(PALAVRAS - 1),
@@ -3160,8 +3148,8 @@ mod testes {
             Idioma::Portuguese,
             Fonte::Automatico,
         );
-        let com_criar = "[ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
-        let sem_criar = "[ ▲ ▼ ] mover · [ esc ] cancelar";
+        let com_criar = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ enter ] criar · [ esc ] cancelar";
+        let sem_criar = "[ + ] idioma · [ - ] tema · [ ▲ ▼ ] mover · [ esc ] cancelar";
         app.focar_passfrase(CampoPassfrase::Texto);
         assert_eq!(legenda(&app, 100), com_criar, "foco no texto");
         app.focar_passfrase(CampoPassfrase::BotaoCriar);
