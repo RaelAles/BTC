@@ -3497,9 +3497,8 @@ function selectCoins(utxos, amountSats, feeRate, recipientScript, changeScript) 
    entra no máximo. Sem esse corte, `selectCoins` deixaria a nota de fora e
    devolveria troco num envio "de tudo". Assim o máximo anunciado é sempre
    aceito e gasto até o fim.
-   Com `quoteRates`, devolve também `quotes`: a taxa e o troco de cada nível
-   estimado para o mesmo valor, que a legenda do seletor usa em BTC e no
-   percentual sobre a soma das saídas. */
+   Com `quoteRates`, devolve também `quotes`: a taxa de cada nível estimado
+   para o mesmo valor, que a legenda do seletor mostra em BTC. */
 function sendLimits({ utxos, address, feeRate, amountSats, changeScript, quoteRates }) {
   const rateKvb = feeRateKvb(feeRate);
   const recipientScript = BTC.scriptFromAddress(address);
@@ -3546,11 +3545,9 @@ function sendLimits({ utxos, address, feeRate, amountSats, changeScript, quoteRa
     limits.quotes = quoteRates.map(rate => {
       try {
         const pick = selectCoins(utxos, amountSats, rate, recipientScript, changeScript);
-        return {
-          fee_rate: rate, fee_sats: pick.fee, change_sats: pick.change, vsize: pick.vsize
-        };
+        return { fee_rate: rate, fee_sats: pick.fee, vsize: pick.vsize };
       } catch (e) {
-        return { fee_rate: rate, fee_sats: null, change_sats: null, vsize: null };
+        return { fee_rate: rate, fee_sats: null, vsize: null };
       }
     });
   }
