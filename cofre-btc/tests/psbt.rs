@@ -8,6 +8,11 @@ use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
 use cofre_btc::contas;
 use cofre_btc::i18n::IdiomaUi;
+use cofre_btc::nucleo::bip32::{self, Xpriv};
+use cofre_btc::nucleo::bip39;
+use cofre_btc::nucleo::endereco::{self, Rede};
+use cofre_btc::nucleo::psbt as nucleo_psbt;
+use cofre_btc::nucleo::secp::curva::Ponto;
 use cofre_btc::psbt::{self, Carteira, Destino, Tipo};
 use serde_json::Value;
 
@@ -37,6 +42,64 @@ fn tipo(nome: &str) -> Tipo {
         "p2tr" => Tipo::P2tr,
         outro => panic!("tipo inesperado: {outro}"),
     }
+}
+
+fn indices_do_caminho(caminho: &str) -> Vec<u32> {
+    caminho
+        .trim()
+        .split('/')
+        .skip(1)
+        .map(|parte| {
+            let endurecido = parte.ends_with('\'') || parte.ends_with('h');
+            let numero: u32 = parte.trim_end_matches(['\'', 'h']).parse().expect("índice");
+            numero | if endurecido { 0x8000_0000 } else { 0 }
+        })
+        .collect()
+}
+
+/// PSBT do vetor `com_troco` com a saída própria (index 1) trocada por uma
+/// chave derivada em `caminho`, com o script de `tipo`. Sem `manter_pagamento`,
+/// remove a saída externa para sobrar só a saída própria na revisão.
+fn psbt_com_saida_em(v: &Value, caminho: &str, tipo: Tipo, manter_pagamento: bool) -> Vec<u8> {
+    let caso = &v["casos"]["com_troco"];
+    let mut psbt = nucleo_psbt::ler(&bytes(&caso["psbt"])).expect("psbt do vetor");
+    let origem_antiga = psbt.saidas[1]
+        .do_tipo(0x02)
+        .first()
+        .expect("origem da saída de troco")
+        .valor
+        .clone();
+    let mut impressao = [0u8; 4];
+    impressao.copy_from_slice(&origem_antiga[..4]);
+    if !manter_pagamento {
+        psbt.tx.saidas.remove(0);
+        psbt.saidas.remove(0);
+    }
+    let indice_saida = if manter_pagamento { 1 } else { 0 };
+    let frase = v["mnemonic"].as_str().expect("frase");
+    let passphrase = v["passphrase"].as_str().unwrap_or("");
+    let idioma = bip39::idioma_da_frase(frase).expect("idioma da frase");
+    assert!(bip39::validar(frase, idioma), "frase do vetor inválida");
+    let seed = bip39::frase_para_seed(frase, passphrase);
+    let mestre = Xpriv::mestre(&seed[..], bip32::XPRV).expect("chave mestra");
+    let no = mestre
+        .derivar_caminho(caminho)
+        .expect("derivação do caminho");
+    let ponto = Ponto::multiplicar_gerador(&no.chave);
+    let endereco = endereco::de_chave(tipo, &ponto, Rede::Principal).expect("endereço");
+    psbt.tx.saidas[indice_saida].script = endereco.script;
+    let mapa = &mut psbt.saidas[indice_saida];
+    mapa.remover(0x02);
+    let mut chave = vec![0x02u8];
+    chave.extend_from_slice(&ponto.comprimido().expect("pública"));
+    let mut valor = impressao.to_vec();
+    for indice in indices_do_caminho(caminho) {
+        valor.extend_from_slice(&indice.to_le_bytes());
+    }
+    mapa.definir(chave, valor);
+    psbt.globais
+        .definir_simples(0x00, psbt.tx.serializar_sem_testemunha());
+    psbt.escrever()
 }
 
 #[test]
@@ -232,6 +295,50 @@ fn o_psbt_finalizado_usa_o_vsize_real_na_taxa_por_vb() {
         conferidos += 1;
     }
     assert_eq!(conferidos, v["casos"].as_object().expect("casos").len());
+}
+
+#[test]
+fn troco_exige_caminho_exato_da_conta_tipo_e_indice_limitado() {
+    let v = vetores();
+    let c = carteira(&v);
+    let casos = [
+        ("m/84'/0'/0'/1/2000000000", Tipo::P2wpkh, "índice absurdo"),
+        (
+            "m/84'/0'/0'/7/7/1/0",
+            Tipo::P2wpkh,
+            "fora do formato da conta",
+        ),
+        ("m/84'/0'/0'/1/0", Tipo::P2pkh, "tipo de script trocado"),
+    ];
+    for (caminho, tipo_saida, motivo) in casos {
+        /* Com o pagamento externo junto, o PSBT passa a ter dois destinos
+        externos e é recusado na revisão. */
+        let com_pagamento = psbt_com_saida_em(&v, caminho, tipo_saida, true);
+        assert!(
+            psbt::analisar_em(&com_pagamento, &c, IdiomaUi::Pt).is_err(),
+            "{motivo}: o PSBT com pagamento e saída fora do padrão deveria ser recusado"
+        );
+        assert!(
+            psbt::assinar_em(&com_pagamento, &c, &mut || [0u8; 32], IdiomaUi::Pt).is_err(),
+            "{motivo}: não pode assinar o PSBT recusado"
+        );
+
+        /* Sem o pagamento, a saída existe e é revisada, mas nunca como troco:
+        fica externa e o caminho aparece na análise. */
+        let sozinha = psbt_com_saida_em(&v, caminho, tipo_saida, false);
+        let a = psbt::analisar_em(&sozinha, &c, IdiomaUi::Pt)
+            .unwrap_or_else(|e| panic!("{motivo}: análise recusou: {e}"));
+        assert_eq!(
+            a.saidas[0].destino,
+            Destino::Externo,
+            "{motivo}: saída fora do padrão não pode ser troco"
+        );
+        assert_eq!(
+            a.saidas[0].path.as_deref(),
+            Some(caminho),
+            "{motivo}: a análise guarda o caminho para a tela mostrar"
+        );
+    }
 }
 
 #[test]
