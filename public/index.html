@@ -291,47 +291,20 @@
             <h3><span class="prompt" aria-hidden="true">##</span> o que é esta ferramenta</h3>
             <p>O Monitor BTC é uma carteira de acompanhamento. Você cola a chave pública da sua carteira Bitcoin (<code>xpub</code>, <code>zpub</code> ou <code>ypub</code>) e ele mostra o saldo, os endereços para receber e o histórico de transações. Ele não pede senha, não guarda nada e não tem a chave privada: só lê o que já existe na rede.</p>
             <p>A derivação acontece no navegador: a xpub não é enviada ao servidor; ele recebe só scripthashes, txids e transações.</p>
-            <p>Ele também prepara o envio. Você informa o valor e o destino; a taxa é calculada ao vivo e a ferramenta monta um arquivo de transação (PSBT v0) para ser assinado em outro programa. Depois de assinado, o arquivo volta para cá e pode ser transmitido. Quem assina é você, no <a class="prose-link" href="https://github.com/RaelAles/BTC/tree/main/cofre-btc">Cofre BTC</a>, offline; a chave privada nunca passa por esta tela.</p>
+            <p>Ele também prepara o envio. Você informa o valor e o destino; a taxa é calculada ao vivo e a ferramenta monta um arquivo de transação (PSBT v0) para ser assinado em outro programa. Depois de assinado, o arquivo volta para cá e pode ser transmitido. Quem assina é você, no <a class="prose-link" href="https://github.com/RaelAles/BTC/releases/latest">Cofre BTC</a>, offline; a chave privada nunca passa por esta tela.</p>
             <p>Nada fica guardado: a chave, o saldo, os endereços e os arquivos ficam só na memória da aba e somem ao fechar ou recarregar a página; o navegador não guarda nem o tema nem o idioma.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> como usar</h3>
             <p><b>Acompanhar.</b> Na tela “carteira”, cole a chave pública no campo indicado. O saldo e os endereços aparecem sozinhos. Em “receber”, copie o endereço do tipo que o pagador aceita. Em “histórico”, veja as transações agrupadas pelo txid, com o que entrou, o que saiu e a taxa.</p>
             <p><b>Enviar.</b> Ainda em “carteira”, desça até “enviar”. Digite o valor e o destino; a taxa aparece sozinha e o arquivo é montado na hora. Clique em “baixar”. Assine esse arquivo no Cofre BTC, offline. Depois volte, abra “transmitir”, escolha o arquivo assinado, confira o resumo e clique em “confirmar”.</p>
-            <p><b>Cofre BTC.</b> O assinador é o <a class="prose-link" href="https://github.com/RaelAles/BTC/tree/main/cofre-btc">Cofre BTC</a>, um programa de terminal em Rust que funciona offline, sem servidor e sem internet. Baixe o binário do release ou compile com <code>cargo build --release</code> em <code>cofre-btc/</code> e rode-o no computador que guarda a chave.</p>
+            <p><b>Cofre BTC.</b> O assinador é o <a class="prose-link" href="https://github.com/RaelAles/BTC/releases/latest">Cofre BTC</a>, um programa de terminal em Rust que funciona offline, sem servidor e sem internet. Baixe o binário do release ou compile com <code>cargo build --release</code> em <code>cofre-btc/</code> e rode-o no computador que guarda a chave.</p>
             <p><b>Acelerar.</b> Se uma transação sua ficar presa no mempool, o histórico oferece a ação <b>acelerar</b>, que escolhe sozinha entre substituir a transação e criar uma filha. O RBF mantém as entradas e os destinos e tira a taxa extra do troco; o CPFP monta um PSBT filho que gasta uma saída sua e devolve o resto para a carteira; o pai não muda. Um recebimento pendente também aceita o CPFP: a filha gasta a saída que chegou para você, e quem pagou não precisa assinar nada. A taxa do pacote exige a taxa de quem pagou, então esse clique pede ao servidor as transações anteriores do pagador — só as que faltam, e só nesse momento; o botão avisa antes. Assine o arquivo no Cofre BTC e importe em “carteira”, no bloco “transmitir”. Se o Cofre BTC mostrar a saída como externa, não assine. Se o caminho escolhido for recusado, o outro é tentado sozinho e o PSBT dele baixa no mesmo clique; só quando os dois caminhos falham o botão fica indisponível com um motivo curto.</p>
             <p><b>Telas.</b> O menu no alto alterna entre “carteira”, “histórico” e “sobre”.</p>
 
             <h3><span class="prompt" aria-hidden="true">##</span> apoiar</h3>
             <p>O Monitor BTC é gratuito. Se ele ajuda você, considere <a class="prose-link" href="https://raelales.com/apoiar" target="_blank" rel="noopener noreferrer">apoiar o projeto</a>.</p>
 
-            <h3><span class="prompt" aria-hidden="true">##</span> os BIPs usados</h3>
-            <p>Os BIPs são as regras públicas do Bitcoin que a ferramenta segue. Eles cobrem a chave, os endereços e o arquivo de transação.</p>
-            <p><b>Chave e contas.</b></p>
-            <ul>
-              <li><b>BIP32</b> — chave pública estendida e derivação dos endereços.</li>
-              <li><b>BIP43</b> — tipo da conta no caminho da chave.</li>
-              <li><b>BIP44</b> — conta antiga (endereços começando com <code>1</code>).</li>
-              <li><b>BIP49</b> — conta segwit aninhada (endereços começando com <code>3</code>).</li>
-              <li><b>BIP84</b> — conta segwit nativa (endereços começando com <code>bc1q</code>).</li>
-              <li><b>BIP86</b> — conta Taproot (endereços começando com <code>bc1p</code>).</li>
-            </ul>
-            <p><b>Endereços.</b></p>
-            <ul>
-              <li><b>BIP13</b> — formato do endereço que começa com <code>3</code>, usado no BIP49.</li>
-              <li><b>BIP16</b> — regra do endereço que começa com <code>3</code>, usado no BIP49.</li>
-              <li><b>BIP141</b> — regra dos endereços segwit.</li>
-              <li><b>BIP173</b> — escrita dos endereços <code>bc1q</code>.</li>
-              <li><b>BIP341</b> — chave pública do endereço <code>bc1p</code> (Taproot).</li>
-              <li><b>BIP350</b> — escrita dos endereços <code>bc1p</code>.</li>
-            </ul>
-            <p><b>Transação.</b></p>
-            <ul>
-              <li><b>BIP125</b> — sinalização de substituição (RBF). As transações novas sinalizam.</li>
-              <li><b>BIP174</b> — formato do arquivo de transação (PSBT).</li>
-              <li><b>BIP371</b> — dados do Taproot dentro do arquivo de transação.</li>
-            </ul>
             <p>A ferramenta trabalha só com a rede principal do Bitcoin.</p>
-            <p><b>Última atualização:</b> <time datetime="2026-12-17">17 de dezembro de 2026</time>.</p>
           </div>
         </section>
 
@@ -388,6 +361,6 @@
 
 <script src="/dist/wallet-local.min.js" defer integrity="sha384-E68G3qKldPYBGk+eWv/KgnYiTCNec1RjXTZ1zkuX7wKF7TLLwCMAA7kZBLtafY+/"></script>
 <script src="/dist/qr-local.min.js" defer integrity="sha384-Mz5VhkPz/isy179yj8f1by/Ra3vck65gKkGb/yVpUt3PN8Cim11bGbs4jH1q0scm"></script>
-<script src="/dist/app.min.js" defer integrity="sha384-KwUgCk8G7y1fwp39kP1Xplxy18WyUfZbTHcKwM++VjrG9mVJY7ixlAPOAbsITUaP"></script>
+<script src="/dist/app.min.js" defer integrity="sha384-dTQy6vN721HfOwoZsgTzXMC+4/R+glaMUDRpDxdKd9r/J1jUz1wMDDtrk9ln5Pyg"></script>
 </body>
 </html>
