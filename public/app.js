@@ -882,8 +882,8 @@
     var s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
-  /* Percentual da taxa sobre o valor enviado, com casas suficientes para
-     taxas pequenas não virarem 0. */
+  /* Percentual da taxa sobre a soma de todas as saídas, com casas
+     suficientes para taxas pequenas não virarem 0. */
   function fmtPercent(part, whole) {
     var pct = Number(part) / Number(whole) * 100;
     if (!isFinite(pct) || pct <= 0) return '0';
@@ -2004,8 +2004,8 @@
   /* ---------------------------------------------------------- enviar */
   /* Não há escolha de taxa: um número só, o `estimatefee(2)` do Bitcoin
      Core (ver ESTIMATE_TARGETS em src/electrum.js). O valor vem do
-     /api/fees e o percentual sobre o valor enviado, do preview do valor e do
-     destino digitados. */
+     /api/fees e o percentual sobre a soma das saídas (valor mais troco), do
+     preview do valor e do destino digitados. */
 
   /* A taxa vem do servidor em sat/vB e PODE ter casas (0,12; 1,075; 1,926):
      o valor exato é sat/kvB. */
@@ -2189,8 +2189,9 @@
   }
 
   /* A taxa em sat/vB não depende do valor nem do destino: aparece assim que
-     a estimativa chega. O custo em BTC (e o percentual) é que só entra
-     quando o preview cotou o par valor/destino digitado — ver renderFeeLine. */
+     a estimativa chega. O custo em BTC (e o percentual sobre a soma das
+     saídas) é que só entra quando o preview cotou o par valor/destino
+     digitado — ver renderFeeLine. */
   function updateFeeVisibility() {
     var section = $('#fee-section');
     if (!section) return;
@@ -2242,7 +2243,7 @@
          parte, as opções não piscam para `—` quando só a taxa muda */
       if (Array.isArray(j.quotes)) {
         var byRate = {};
-        j.quotes.forEach(function (q) { byRate[q.fee_rate] = q.fee_sats; });
+        j.quotes.forEach(function (q) { byRate[q.fee_rate] = q; });
         state.feeQuotes = { amount: j.amount_sats, address: j.recipient, byRate: byRate };
       }
     } catch (e) {
@@ -2295,10 +2296,12 @@
     if (!line) return;
     var rate = feeRateNow();
     if (!(rate > 0)) { line.textContent = ''; return; }
-    var fee = feeQuotes()[rate];
+    var quote = feeQuotes()[rate];
+    var fee = quote ? Number(quote.fee_sats) || 0 : 0;
     var amount = amountSats();
+    var totalOut = amount + (quote ? Number(quote.change_sats) || 0 : 0);
     line.textContent = t('taxa {rate} sat/vB', { rate: dec(rate) }) +
-      (fee > 0 && amount > 0 ? ' · ' + dec(fmtPercent(fee, amount)) + '%' : '');
+      (fee > 0 && totalOut > 0 ? ' · ' + dec(fmtPercent(fee, totalOut)) + '%' : '');
   }
 
   /* Taxa ao vivo: a rota usa a conexão da sessão quando ela existe e o
@@ -2475,8 +2478,8 @@
        inseridas antes da taxa, como no resumo do transmitir. A marcação de
        valor do sistema (VG-COR-16) fica só nas linhas de valor, com o sinal
        no texto e a cor reforçando: o que sai leva `-`, o que volta leva `+`.
-       Cada valor leva também, depois do separador `|`, a fatia que representa
-       do saldo da conta (`sharePct`), em --dim. */
+       O percentual fica só na linha da taxa, sobre a soma de todas as
+       saídas (valor mais troco), como no resumo do Cofre BTC. */
     var metaBody = $('#send-meta tbody');
     var feeRow = $('#send-meta-fee-row');
     if (metaBody && feeRow) {
@@ -2486,7 +2489,7 @@
       );
       (j.inputs || []).forEach(function (inp) {
         var value = metaRow(t('entrada'));
-        value.td.innerHTML = signedBtcShare(inp.value, 'in');
+        value.td.innerHTML = signedBtc(inp.value, 'in');
         value.tr.setAttribute('data-send-row', '');
         metaBody.insertBefore(value.tr, feeRow);
         var address = metaRow(t('endereço'), true);
@@ -2497,7 +2500,7 @@
       (j.outputs || []).forEach(function (out) {
         var change = out.own === 'troco';
         var value = metaRow(t(change ? 'troco' : 'saída'));
-        value.td.innerHTML = signedBtcShare(out.value, change ? 'in' : 'out');
+        value.td.innerHTML = signedBtc(out.value, change ? 'in' : 'out');
         value.tr.setAttribute('data-send-row', '');
         metaBody.insertBefore(value.tr, feeRow);
         /* O destino externo leva o marcador no próprio endereço, no mesmo tom
@@ -2514,9 +2517,15 @@
         metaBody.insertBefore(address.tr, feeRow);
       });
     }
-    /* A taxa é a efetiva da transação montada, já com o pó somado. */
+    /* A taxa é a efetiva da transação montada, já com o pó somado. O
+       percentual é sobre a soma de todas as saídas (valor mais troco). */
     var fee = $('#send-meta-fee');
-    if (fee) fee.innerHTML = signedBtcShare(Number(j.fee_sats) || 0, 'out');
+    if (fee) {
+      var feeSats = Number(j.fee_sats) || 0;
+      var totalOut = Number(j.total_out) ||
+        (j.outputs || []).reduce(function (s, o) { return s + (Number(o.value) || 0); }, 0);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, totalOut);
+    }
 
     /* Divergência entre o PSBT e o formulário. Não é prova de nada (o
        servidor pode mentir igual nos dois), mas pega troca acidental, bug e
@@ -2799,7 +2808,12 @@
     broadcastCell('#broadcast-meta-txid', j.txid);
     broadcastCell('#broadcast-meta-vsize', fmtInt(j.vsize) + ' vB');
     var fee = $('#broadcast-meta-fee');
-    if (fee) fee.innerHTML = signedBtcShare(j.fee_sats, 'out');
+    if (fee) {
+      var feeSats = Number(j.fee_sats) || 0;
+      var totalOut = Number(j.total_out) ||
+        (j.outputs || []).reduce(function (s, o) { return s + (Number(o.value) || 0); }, 0);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, totalOut);
+    }
 
     var metaBody = $('#broadcast-meta tbody');
     var feeRow = $('#broadcast-meta-fee-row');
@@ -2811,7 +2825,7 @@
       (j.outputs || []).forEach(function (out) {
         var change = out.own === 'troco';
         var value = metaRow(t(change ? 'troco' : 'saída'));
-        value.td.innerHTML = signedBtcShare(out.value, change ? 'in' : 'out');
+        value.td.innerHTML = signedBtc(out.value, change ? 'in' : 'out');
         value.tr.setAttribute('data-broadcast-output', '');
         metaBody.insertBefore(value.tr, feeRow);
         /* O destino externo leva o marcador no próprio endereço, no tom do
@@ -2965,19 +2979,14 @@
       parts.join('<span class="value-sep">/</span>');
   }
 
-  /* Percentual de uma linha de valor sobre o saldo total da conta — o mesmo
-     número da tela da carteira, que é do que o envio é uma fatia —, precedido
-     do separador `|` (o mesmo divisor das linhas de dados do extrato). Uma
-     base só para todas as linhas da tabela: a taxa sobre o valor enviado é
-     outra pergunta e tem lugar próprio, a linha de taxa. As casas seguem o
-     tamanho: uma casa no valor grande (25.4%), duas no médio e três no
+  /* Percentual da taxa sobre a soma de todas as saídas (valor mais troco),
+     precedido do separador `|`, como no resumo do Cofre BTC. As casas seguem
+     o tamanho: uma casa no valor grande (25.4%), duas no médio e três no
      pequeno; abaixo de 0.001% o piso `<0.001%` diz que é pequeno sem fingir
-     precisão. Sem saldo conhecido, nenhuma linha ganha percentual. */
-  function sharePct(sats) {
-    var b = state.data && state.data.balance;
-    var total = b ? Number(b.total) || 0 : 0;
-    if (!(total > 0)) return '';
-    var pct = (Number(sats) || 0) / total * 100;
+     precisão. */
+  function feePct(sats, total) {
+    if (!(Number(total) > 0)) return '';
+    var pct = (Number(sats) || 0) / Number(total) * 100;
     if (!isFinite(pct) || pct <= 0) {
       return ' <span class="value-sep" aria-hidden="true">|</span> <span class="value-pct">0%</span>';
     }
@@ -2986,12 +2995,6 @@
       : pct.toFixed(3);
     if (text === '0.000') text = '<0.001';
     return ' <span class="value-sep" aria-hidden="true">|</span> <span class="value-pct">' + dec(text) + '%</span>';
-  }
-
-  /* Valor com sinal seguido da fatia sobre o saldo (resumo do PSBT): o
-     percentual completa a legenda, não compete com o valor. */
-  function signedBtcShare(sats, dir) {
-    return signedBtc(sats, dir) + sharePct(sats);
   }
 
   /* Extrato por transação (VG-LST-01): cada endereço da carteira que
