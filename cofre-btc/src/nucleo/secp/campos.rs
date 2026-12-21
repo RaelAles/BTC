@@ -61,7 +61,7 @@ const EXP_N_MENOS_2: [u64; 4] = [
 ];
 /// (n − 1) / 2, para saber se o escalar é "alto" (metade de cima).
 const METADE_N: [u64; 4] = [
-    0x7fff_ffff_ffff_ffff,
+    0xdfe9_2f46_681b_20a0,
     0x5d57_6e73_57a4_501d,
     0xffff_ffff_ffff_ffff,
     0x7fff_ffff_ffff_ffff,
@@ -515,6 +515,47 @@ mod testes {
         assert_eq!(a.inverter().unwrap().multiplicar(&a), Fp::UM);
     }
 
+    fn somar_mod(a: [u64; 4], b: [u64; 4], modulo: &[u64; 4]) -> [u64; 4] {
+        let (soma, transporte) = adc4(&a, &b);
+        if transporte == 0 {
+            let (reduzido, emprestimo) = sbb4(&soma, modulo);
+            if emprestimo == 0 {
+                reduzido
+            } else {
+                soma
+            }
+        } else {
+            // 2^256 − modulo; a soma seguinte não transborda porque a + b < 2·modulo.
+            let (complemento, _) = sbb4(&[0; 4], modulo);
+            adc4(&soma, &complemento).0
+        }
+    }
+
+    fn potencia_de_dois_modulo(expoente: usize, modulo: &[u64; 4]) -> [u64; 4] {
+        let mut valor = [1, 0, 0, 0];
+        for _ in 0..expoente {
+            valor = somar_mod(valor, valor, modulo);
+        }
+        valor
+    }
+
+    /// As constantes de Montgomery não são valores mágicos: saem de P e de N.
+    #[test]
+    fn constantes_de_montgomery_saem_de_p_e_n() {
+        assert_eq!(R2_P, potencia_de_dois_modulo(512, &P));
+        assert_eq!(R2_N, potencia_de_dois_modulo(512, &N));
+
+        fn inverso_mod_2_64(a: u64) -> u64 {
+            let mut x = a;
+            for _ in 0..6 {
+                x = x.wrapping_mul(2u64.wrapping_sub(a.wrapping_mul(x)));
+            }
+            x
+        }
+        assert_eq!(N0_P, 0u64.wrapping_sub(inverso_mod_2_64(P[0])));
+        assert_eq!(N0_N, 0u64.wrapping_sub(inverso_mod_2_64(N[0])));
+    }
+
     #[test]
     fn p_vira_zero_e_p_menos_1_vira_menos_um() {
         // p recusado como valor de Fp.
@@ -595,19 +636,37 @@ mod testes {
         assert_eq!(a.somar(&a.negar()), Fn::ZERO);
     }
 
+    /// (n − 1) / 2 derivado de `N`, e não copiado da constante sob teste.
+    fn metade_de_n() -> [u64; 4] {
+        // n é ímpar, então (n − 1) / 2 == n >> 1.
+        let mut metade = [0u64; 4];
+        for i in 0..4 {
+            let proximo = if i + 1 < 4 { N[i + 1] & 1 } else { 0 };
+            metade[i] = (N[i] >> 1) | (proximo << 63);
+        }
+        metade
+    }
+
+    fn fn_de_limbos(limbos: [u64; 4]) -> Fn {
+        let mut b = [0u8; 32];
+        for i in 0..4 {
+            b[(3 - i) * 8..(4 - i) * 8].copy_from_slice(&limbos[i].to_be_bytes());
+        }
+        Fn::de_bytes(&b).expect("escalar canônico")
+    }
+
     #[test]
     fn metade_de_n_marca_alto_e_baixo() {
+        let derivada = metade_de_n();
+        assert_eq!(METADE_N, derivada, "METADE_N tem de ser (n − 1) / 2");
         assert!(!Fn::de_u64(1).e_alto());
         assert!(!Fn::de_u64(0).e_alto());
-        let metade = Fn::de_bytes_reduzindo(&{
-            let mut b = [0u8; 32];
-            for i in 0..4 {
-                b[(3 - i) * 8..(4 - i) * 8].copy_from_slice(&METADE_N[i].to_be_bytes());
-            }
-            b
-        });
+        let metade = fn_de_limbos(derivada);
         assert!(!metade.e_alto());
-        assert!(metade.somar(&Fn::UM).e_alto());
+        assert_eq!(metade.normalizar_baixo(), metade);
+        let acima = metade.somar(&Fn::UM);
+        assert!(acima.e_alto());
+        assert_eq!(acima.normalizar_baixo(), metade);
     }
 
     #[test]
