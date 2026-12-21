@@ -1,35 +1,35 @@
 ## Cofre BTC {{VERSAO}}
 
-Assinador offline de PSBT v0 em terminal (TUI), sem dependências de runtime e
-sem código de terceiro no binário.
+Offline PSBT v0 signer in the terminal (TUI), with no runtime dependencies and
+no third-party code in the binary.
 
 ### Assets
 
-| Arquivo | Conteúdo |
+| File | Contents |
 | --- | --- |
-| `cofre-btc-{{VERSAO}}-{{ALVO}}` | executável único, estático, para Linux x86_64 (`{{ALVO}}`); não depende da glibc |
-| `cofre-btc-{{VERSAO}}-src.tar.gz` | fontes versionadas de `cofre-btc/`, com `Cargo.lock` e `LICENSE`, para compilar na própria máquina |
-| `SHA256SUMS` | sha256 dos dois arquivos acima |
+| `cofre-btc-{{VERSAO}}-{{ALVO}}` | single static executable for Linux x86_64 (`{{ALVO}}`); does not depend on glibc |
+| `cofre-btc-{{VERSAO}}-src.tar.gz` | versioned sources of `cofre-btc/`, with `Cargo.lock` and `LICENSE`, to build on your own machine |
+| `SHA256SUMS` | sha256 of the two files above |
 
-### Conferir os arquivos
+### Verify the files
 
 ```sh
 sha256sum -c SHA256SUMS
 ```
 
-### Executar o binário
+### Run the binary
 
 ```sh
 chmod +x cofre-btc-{{VERSAO}}-{{ALVO}}
 ./cofre-btc-{{VERSAO}}-{{ALVO}}
 ```
 
-### Compilar a partir das fontes
+### Build from source
 
-Requer Rust 1.100.1 (o mesmo toolchain do build publicado). O crate não tem
-dependências normais; o `Cargo.lock` inclui as dev-dependencies dos testes, e
-por isso o Cargo consulta o índice do registry na primeira vez (com rede).
-Esse código de terceiro dos testes não entra no binário.
+Requires Rust 1.100.1 (the same toolchain used for the published build). The
+crate has no normal dependencies; `Cargo.lock` includes the test
+dev-dependencies, so Cargo queries the registry index the first time (with
+network access). That third-party test code is not included in the binary.
 
 ```sh
 tar -xzf cofre-btc-{{VERSAO}}-src.tar.gz
@@ -38,12 +38,12 @@ cargo build --release --locked
 ./target/release/cofre-btc
 ```
 
-Para conferir os testes, rode `cargo test --locked --release` (baixa as
-dev-dependencies; depois `--offline` também funciona).
+To run the tests, use `cargo test --locked --release` (downloads the
+dev-dependencies; `--offline` also works afterwards).
 
-### Reproduzir o binário publicado
+### Reproduce the published binary
 
-O sha256 tem de coincidir com o do binário em `SHA256SUMS`.
+The sha256 must match the binary in `SHA256SUMS`.
 
 ```sh
 rustup toolchain install 1.100.1 --profile minimal
@@ -53,8 +53,8 @@ RUSTUP_TOOLCHAIN=1.100.1 ALVO={{ALVO}} tools/build-repro.sh build
 sha256sum build/cofre-btc
 ```
 
-### Aviso
+### Warning
 
-O Cofre BTC ainda não passou por auditoria independente. Leia o modelo de
-ameaças em `cofre-btc/README.md` antes de usar; sem auditoria, o assinador não
-deve ser usado com fundos reais.
+Cofre BTC has not yet undergone an independent audit. Read the threat model in
+`cofre-btc/README.md` before using it; without an audit, the signer must not be
+used with real funds.
