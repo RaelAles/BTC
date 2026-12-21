@@ -2218,6 +2218,32 @@ fn btc(sats: u64) -> String {
     format!("{}.{:08}", sats / 100_000_000, sats % 100_000_000)
 }
 
+/// Percentual da taxa sobre as saídas sem troco, com a mesma regra de
+/// `feePctText` em `public/app.js`: uma casa a partir de 10%, duas a partir
+/// de 1% e três abaixo disso; abaixo de 0.001% o piso `<0.001%` evita fingir
+/// precisão. Sem taxa ou sem base (só troco), não há percentual.
+fn pct_taxa(fee: u64, base: u64) -> Option<String> {
+    if fee == 0 || base == 0 {
+        return None;
+    }
+    let pct = fee as f64 * 100.0 / base as f64;
+    if !pct.is_finite() || pct <= 0.0 {
+        return None;
+    }
+    let texto = if pct >= 10.0 {
+        format!("{pct:.1}")
+    } else if pct >= 1.0 {
+        format!("{pct:.2}")
+    } else {
+        format!("{pct:.3}")
+    };
+    if texto == "0.000" {
+        Some("<0.001".to_string())
+    } else {
+        Some(texto)
+    }
+}
+
 /// Corta pelo início até caber em `largura` colunas de tela (não em
 /// caracteres: coreano e japonês ocupam duas colunas por sinal).
 fn encurtar_inicio(texto: &str, largura: usize) -> String {
@@ -2848,25 +2874,21 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             }
             linhas.push(Line::from(valor));
         }
-        /* O percentual é sobre as saídas que não são troco (o que é
-        enviado a alguém), não sobre o total das saídas. */
-        let total_saidas: u64 = a
-            .saidas
-            .iter()
-            .filter(|s| s.destino != crate::psbt::Destino::Troco)
-            .map(|s| s.valor)
-            .sum();
-        let pct = if total_saidas > 0 {
-            a.fee as f64 * 100.0 / total_saidas as f64
-        } else {
-            0.0
-        };
+        /* O percentual é sobre as saídas que não são troco (inclui envio
+        para endereço de recebimento da própria carteira; só o troco volta),
+        não sobre o total das saídas. Regra canônica: ver `feePctText` em
+        `public/app.js`. */
         let mut taxa = vec![Span::styled(
             format!("{:<10}", lang.t(Txt::Taxa)),
             Style::new().fg(t.dim),
         )];
         taxa.extend(valor_com_sinal(a.fee, false, t));
-        taxa.push(Span::styled(format!(" · {pct:.2}%"), Style::new().fg(t.fg)));
+        if let Some(pct) = pct_taxa(a.fee, a.total_enviado) {
+            taxa.push(Span::styled(
+                format!(" · {pct}%"),
+                Style::new().fg(t.fg),
+            ));
+        }
         if a.fee_acima_500 {
             taxa.push(Span::styled(
                 format!("  [ {} ]", lang.t(Txt::Acima500)),
@@ -2981,6 +3003,16 @@ mod testes {
 
     fn area() -> Rect {
         Rect::new(0, 0, 18, 20)
+    }
+
+    #[test]
+    fn o_percentual_da_taxa_segue_a_regra_do_web_app() {
+        assert_eq!(pct_taxa(0, 100_000), None, "sem taxa não há percentual");
+        assert_eq!(pct_taxa(1_000, 0), None, "sem base não há percentual");
+        assert_eq!(pct_taxa(12_500, 100_000).as_deref(), Some("12.5"));
+        assert_eq!(pct_taxa(2_500, 100_000).as_deref(), Some("2.50"));
+        assert_eq!(pct_taxa(500, 100_000).as_deref(), Some("0.500"));
+        assert_eq!(pct_taxa(1, 100_000_000).as_deref(), Some("<0.001"));
     }
 
     #[test]

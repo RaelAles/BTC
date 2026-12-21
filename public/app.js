@@ -882,14 +882,6 @@
     var s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
-  /* Percentual da taxa sobre o valor enviado ao destino (saídas sem troco),
-     com casas suficientes para taxas pequenas não virarem 0. */
-  function fmtPercent(part, whole) {
-    var pct = Number(part) / Number(whole) * 100;
-    if (!isFinite(pct) || pct <= 0) return '0';
-    var digits = pct >= 10 ? 0 : pct >= 1 ? 1 : pct >= 0.1 ? 2 : 3;
-    return pct.toFixed(digits);
-  }
   /* Só chave estendida pública de conta: xpub, zpub ou ypub. O campo nem
      aceita outra coisa: o filtro abaixo bloqueia a digitação/colagem que não
      case com um dos três prefixos e só deixa passar caracteres do alfabeto
@@ -2298,8 +2290,9 @@
     if (!(rate > 0)) { line.textContent = ''; return; }
     var fee = feeQuotes()[rate];
     var amount = amountSats();
+    var pct = feePctText(fee, amount);
     line.textContent = t('taxa {rate} sat/vB', { rate: dec(rate) }) +
-      (fee > 0 && amount > 0 ? ' · ' + dec(fmtPercent(fee, amount)) + '%' : '');
+      (pct ? ' · ' + dec(pct) + '%' : '');
   }
 
   /* Taxa ao vivo: a rota usa a conexão da sessão quando ela existe e o
@@ -2476,8 +2469,8 @@
        inseridas antes da taxa, como no resumo do transmitir. A marcação de
        valor do sistema (VG-COR-16) fica só nas linhas de valor, com o sinal
        no texto e a cor reforçando: o que sai leva `-`, o que volta leva `+`.
-       O percentual fica só na linha da taxa, sobre as saídas sem troco (o
-       que é enviado a alguém), como no resumo do Cofre BTC. */
+       O percentual fica só na linha da taxa, sobre as saídas sem troco
+       (`naoTroco`), como no resumo do Cofre BTC. */
     var metaBody = $('#send-meta tbody');
     var feeRow = $('#send-meta-fee-row');
     if (metaBody && feeRow) {
@@ -2515,15 +2508,13 @@
         metaBody.insertBefore(address.tr, feeRow);
       });
     }
-    /* A taxa é a efetiva da transação montada, já com o pó somado. O
-       percentual é sobre as saídas sem troco (o que é enviado a alguém). */
+    /* A taxa é a efetiva da transação montada, já com o pó somado. A base
+       do percentual é a regra canônica de `naoTroco` (saídas sem troco,
+       incluindo envio para endereço de recebimento da própria carteira). */
     var fee = $('#send-meta-fee');
     if (fee) {
       var feeSats = Number(j.fee_sats) || 0;
-      var enviado = (j.outputs || []).reduce(function (s, o) {
-        return s + (o.own === 'troco' ? 0 : (Number(o.value) || 0));
-      }, 0);
-      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, enviado);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, naoTroco(j.outputs));
     }
 
     /* Divergência entre o PSBT e o formulário. Não é prova de nada (o
@@ -2809,10 +2800,7 @@
     var fee = $('#broadcast-meta-fee');
     if (fee) {
       var feeSats = Number(j.fee_sats) || 0;
-      var enviado = (j.outputs || []).reduce(function (s, o) {
-        return s + (o.own === 'troco' ? 0 : (Number(o.value) || 0));
-      }, 0);
-      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, enviado);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, naoTroco(j.outputs));
     }
 
     var metaBody = $('#broadcast-meta tbody');
@@ -2979,22 +2967,40 @@
       parts.join('<span class="value-sep">/</span>');
   }
 
-  /* Percentual da taxa sobre as saídas sem troco (o que é enviado a alguém),
-     precedido do separador `|`, como no resumo do Cofre BTC. As casas seguem
-     o tamanho: uma casa no valor grande (25.4%), duas no médio e três no
-     pequeno; abaixo de 0.001% o piso `<0.001%` diz que é pequeno sem fingir
-     precisão. */
-  function feePct(sats, total) {
-    if (!(Number(total) > 0)) return '';
-    var pct = (Number(sats) || 0) / Number(total) * 100;
-    if (!isFinite(pct) || pct <= 0) {
-      return ' <span class="value-sep" aria-hidden="true">|</span> <span class="value-pct">0%</span>';
-    }
+  /* Base do percentual da taxa: soma das saídas sem troco. Inclui o envio
+     para endereço de recebimento da própria carteira (`own: 'recebimento'`),
+     porque o valor sai da carteira; só o troco volta e fica fora. Regra
+     canônica: repetida em `pct_taxa` no Cofre BTC (`cofre-btc/src/ui.rs`). */
+  function naoTroco(outputs) {
+    return (outputs || []).reduce(function (s, o) {
+      return s + (o.own === 'troco' ? 0 : (Number(o.value) || 0));
+    }, 0);
+  }
+
+  /* Percentual da taxa sobre `naoTroco`, com um só arredondamento para o
+     formulário e os resumos do PSBT e do broadcast. Casas adaptativas: uma
+     no valor grande (25.4%), duas no médio e três no pequeno; abaixo de
+     0.001% o piso `<0.001%` diz que é pequeno sem fingir precisão. Sem taxa
+     ou sem base, não há percentual. */
+  function feePctText(sats, total) {
+    var n = Number(sats);
+    var base = Number(total);
+    if (!(n > 0) || !(base > 0)) return '';
+    var pct = n / base * 100;
+    if (!isFinite(pct) || pct <= 0) return '';
     var text = pct >= 10 ? pct.toFixed(1)
       : pct >= 1 ? pct.toFixed(2)
       : pct.toFixed(3);
-    if (text === '0.000') text = '<0.001';
-    return ' <span class="value-sep" aria-hidden="true">|</span> <span class="value-pct">' + dec(text) + '%</span>';
+    if (text === '0.000') return '<0.001';
+    return text;
+  }
+
+  /* Percentual formatado para o resumo, precedido do separador `|`, como no
+     resumo do Cofre BTC. O `<` do piso é escapado porque vai em innerHTML. */
+  function feePct(sats, total) {
+    var text = feePctText(sats, total);
+    if (!text) return '';
+    return ' <span class="value-sep" aria-hidden="true">|</span> <span class="value-pct">' + esc(dec(text)) + '%</span>';
   }
 
   /* Extrato por transação (VG-LST-01): cada endereço da carteira que
