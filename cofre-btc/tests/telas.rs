@@ -4034,7 +4034,7 @@ fn a_tela_de_idiomas_da_interface_lista_os_nove_e_aplica_a_escolha() {
     let automatico =
         posicao_de(&terminal, corpo_do_card(), "AUTOMÁTICO").expect("automático na tela");
     assert_eq!(
-        texto(&terminal, Rect::new(automatico.x - 2, automatico.y, 1, 1),),
+        texto(&terminal, Rect::new(automatico.x - 2, automatico.y, 1, 1)),
         "►",
         "o ► marca o automático em vigor ao abrir"
     );

@@ -25,12 +25,19 @@ if [ -z "$VERSAO" ]; then
     echo "erro: versão não encontrada em Cargo.toml" >&2
     exit 1
 fi
+case "$VERSAO" in
+    .*|*[!0-9A-Za-z._-]*)
+        echo "erro: VERSAO inválida: '$VERSAO'" >&2
+        exit 1 ;;
+esac
 NOME="cofre-btc-$VERSAO"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/$NOME"
-tar -C "$RAIZ" --exclude=target --exclude=build --exclude=.git \
-    -cf - . | tar -C "$TMP/$NOME" -xf -
+git -C "$REPO" ls-files -z -- cofre-btc |
+    sed -z 's|^cofre-btc/||' |
+    tar -C "$RAIZ" --null -T - -cf - |
+    tar -C "$TMP/$NOME" -xf -
 # A licença fica na raiz do repositório; o pacote precisa levá-la junto.
 if [ -f "$RAIZ/LICENSE" ]; then
     cp "$RAIZ/LICENSE" "$TMP/$NOME/LICENSE"

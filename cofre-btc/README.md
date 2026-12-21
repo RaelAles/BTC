@@ -389,10 +389,11 @@ tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 O release do Cofre BTC é publicado no GitHub pelo workflow
 `.github/workflows/release-cofre-btc.yml` a cada tag `vXXXXXXXXXX` (v seguido
 de 10 dígitos); a versão dos assets e do título do release é a tag sem o `v`
-inicial e a tag precisa conter esta automação. O workflow fixa o
+inicial (não é a `version` de `[package]` em `Cargo.toml`, que permanece
+`0.2.0`) e a tag precisa conter esta automação. O workflow fixa o
 toolchain `rustc 1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em
-release, exige o
-build reprodutível em `tools/verificar-build-repro.sh` e anexa ao release:
+release, exige o build reprodutível em `tools/verificar-build-repro.sh` e
+anexa ao release:
 
 - `cofre-btc-<versão>-x86_64-unknown-linux-musl` — executável único, estático
   (`static-pie`, não depende da glibc), para Linux x86_64;
@@ -404,7 +405,7 @@ O pacote de fontes é reproduzível: extraído, ele gera o mesmo binário byte a
 byte com o mesmo toolchain e o alvo musl. Para gerá-lo localmente:
 
 ```bash
-tools/empacotar-fontes.sh build   # grava build/cofre-btc-<versão>-src.tar.gz
+VERSAO=2635533547 tools/empacotar-fontes.sh build   # versão = tag sem o `v`
 ```
 
 Para compilar a partir das fontes, com Rust 1.100.1:

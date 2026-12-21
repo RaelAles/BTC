@@ -16,6 +16,11 @@ on:
         description: "Tag existente no formato vXXXXXXXXXX (v + 10 dígitos)"
         required: true
         type: string
+      sobrescrever:
+        description: "Sobrescrever assets e notas de um release já publicado"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -41,6 +46,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.tag || github.ref }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Toolchain e alvo do release
@@ -63,6 +69,16 @@ jobs:
             exit 1
           fi
           versao=${BASH_REMATCH[1]}
+          if [ "$versao" = "0000000000" ]; then
+            echo "erro: versão inválida: $versao" >&2
+            exit 1
+          fi
+          git fetch --no-tags origin main
+          commit=$(git rev-parse "${tag}^{commit}")
+          if ! git merge-base --is-ancestor "$commit" origin/main; then
+            echo "erro: a tag $tag não está em main" >&2
+            exit 1
+          fi
           echo "tag=$tag versão=$versao (da tag)"
           {
             echo "TAG=$tag"
@@ -82,7 +98,11 @@ jobs:
         run: |
           set -euo pipefail
           cd cofre-btc
-          verificado=$(./tools/verificar-build-repro.sh | awk '{print $NF}')
+          verificado=$(./tools/verificar-build-repro.sh | awk '/^ok/ {print $NF}')
+          if [[ ! "$verificado" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "erro: hash inválido de verificar-build-repro.sh: '$verificado'" >&2
+            exit 1
+          fi
           ./tools/build-repro.sh build >/dev/null
           gerado=$(awk '{print $1}' build/cofre-btc.sha256)
           echo "build reprodutível: $verificado"
@@ -113,6 +133,7 @@ jobs:
       - name: Publica o release no GitHub
         env:
           GH_TOKEN: ${{ github.token }}
+          SOBRESCREVER: ${{ inputs.sobrescrever }}
         run: |
           set -euo pipefail
           assets=(
@@ -121,6 +142,10 @@ jobs:
             "dist/SHA256SUMS"
           )
           if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "${SOBRESCREVER:-false}" != "true" ]; then
+              echo "erro: release $TAG já existe (use sobrescrever=true para substituir)" >&2
+              exit 1
+            fi
             gh release upload "$TAG" "${assets[@]}" --clobber
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notas.md"
           else

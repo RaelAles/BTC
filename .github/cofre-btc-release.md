@@ -11,6 +11,10 @@ no third-party code in the binary.
 | `cofre-btc-{{VERSAO}}-src.tar.gz` | versioned sources of `cofre-btc/`, with `Cargo.lock` and `LICENSE`, to build on your own machine |
 | `SHA256SUMS` | sha256 of the two files above |
 
+The release version comes from the tag (without the leading `v`);
+`[package] version` in `Cargo.toml` stays `0.2.0` and is independent of the
+tag.
+
 ### Verify the files
 
 ```sh
@@ -46,6 +50,9 @@ dev-dependencies; `--offline` also works afterwards).
 The sha256 must match the binary in `SHA256SUMS`.
 
 ```sh
+tar -xzf cofre-btc-{{VERSAO}}-src.tar.gz
+grep 'cofre-btc-{{VERSAO}}-{{ALVO}}' SHA256SUMS
+cd cofre-btc-{{VERSAO}}
 rustup toolchain install 1.100.1 --profile minimal
 rustup target add {{ALVO}} --toolchain 1.100.1
 cargo +1.100.1 fetch --locked

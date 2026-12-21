@@ -10,11 +10,11 @@ Recorded against the local dev server with the public test wallet.
 
 Monitor BTC — paste an xpub, see balance, receive addresses and history, and build a PSBT:
 
-![Monitor BTC demo](monitor-btc.gif)
+![Monitor BTC demo](.github/assets/monitor-btc.gif)
 
 Cofre BTC — restore the wallet offline, review the PSBT and sign:
 
-![Cofre BTC demo](cofre-btc.gif)
+![Cofre BTC demo](.github/assets/cofre-btc.gif)
 
 ## Commands
 
@@ -22,9 +22,9 @@ Requires Node.js >= 22.19.0; the JavaScript test suite runs without installing d
 
 - `npm test` — full JS suite (`node --test test/*.test.mjs`), no `node_modules` needed.
 - Single test: `node --test test/electrum.test.mjs` (or `node --test --test-name-pattern "..." test/foo.test.mjs`).
-- `npm ci --ignore-scripts` — build/validation tooling only (esbuild, wrangler).
+- `npm ci --ignore-scripts` — build/validation tooling only (esbuild, wrangler; plus `@noble/curves`, `@scure/bip32` and `bitcoinjs-lib`, used only by `npm run oracle:vetores`).
 - `npm run build` — minifies `public/*.css|js` into `public/dist/` and rewrites SRI hashes in `public/index.html`; `npm run check:assets` verifies they are current. `npm run test:build` runs the build test (needs esbuild).
-- `npm run sync:browser-core` — regenerates `public/wallet-local.js` from `src/*.js` (add `-- --check` to verify).
+- `npm run sync:browser-core` — regenerates `public/wallet-local.js` from the wallet modules in `src/` (`btc-core.js`, `electrum.js`, `derivation.js`, `address-totals.js`, `psbt.js`, `broadcast.js`, `wallet-sync.js`) (add `-- --check` to verify).
 - `npm run dev` / `npm run deploy` — Wrangler dev/deploy (`predev`/`predeploy` run the build).
 - `node test/dev-server.mjs` — local Worker + fake Electrum server on `http://127.0.0.1:8787/`, no Cloudflare or network needed.
 - `npm run check:core` — optional cross-check against a real `bitcoind` (needs `bitcoind`/`bitcoin-cli` in PATH); `npm run oracle:vetores` regenerates oracle vectors.
