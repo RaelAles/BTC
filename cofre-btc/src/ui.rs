@@ -2884,10 +2884,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         )];
         taxa.extend(valor_com_sinal(a.fee, false, t));
         if let Some(pct) = pct_taxa(a.fee, a.total_enviado) {
-            taxa.push(Span::styled(
-                format!(" · {pct}%"),
-                Style::new().fg(t.fg),
-            ));
+            taxa.push(Span::styled(format!(" · {pct}%"), Style::new().fg(t.fg)));
         }
         if a.fee_acima_500 {
             taxa.push(Span::styled(
