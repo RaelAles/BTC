@@ -388,8 +388,8 @@ tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
 
 O release do Cofre BTC é publicado no GitHub pelo workflow
 `.github/workflows/release-cofre-btc.yml` a cada tag `vXXXXXXXXXX` (v seguido
-de 10 dígitos); a versão dos assets vem de `[package] version` em
-`cofre-btc/Cargo.toml` e a tag precisa conter esta automação. O workflow fixa o
+de 10 dígitos); a versão dos assets e do título do release é a tag sem o `v`
+inicial e a tag precisa conter esta automação. O workflow fixa o
 toolchain `rustc 1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em
 release, exige o
 build reprodutível em `tools/verificar-build-repro.sh` e anexa ao release:

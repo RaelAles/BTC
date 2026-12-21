@@ -2,8 +2,8 @@ name: Release do Cofre BTC
 
 # Publica o assinador quando uma tag `vXXXXXXXXXX` (v seguido de 10 dígitos)
 # é empurrada. A tag precisa apontar para um commit que já contenha esta
-# automação. A versão dos assets vem de `[package] version` em
-# `cofre-btc/Cargo.toml`; a tag apenas identifica o release.
+# automação. A versão dos assets e do título do release vem da tag, sem o `v`
+# inicial (ex.: v2635532859 -> 2635532859).
 # O workflow_dispatch serve para reexecutar a publicação de uma tag existente
 # sem criar outra tag.
 on:
@@ -52,7 +52,7 @@ jobs:
           rustc --version
           cargo --version
 
-      - name: Tag no padrão vXXXXXXXXXX e versão do Cargo.toml
+      - name: Tag no padrão vXXXXXXXXXX e versão a partir da tag
         env:
           TAG_ENTRADA: ${{ inputs.tag }}
         run: |
@@ -62,16 +62,11 @@ jobs:
             echo "erro: tag fora do padrão vXXXXXXXXXX: $tag" >&2
             exit 1
           fi
-          cargo_version=$(awk -F'"' '
-            /^\[package\]/ { p = 1; next }
-            /^\[/ { p = 0 }
-            p && /^version = / { print $2; exit }
-          ' cofre-btc/Cargo.toml)
-          test -n "$cargo_version"
-          echo "tag=$tag versão=$cargo_version (Cargo.toml)"
+          versao=${BASH_REMATCH[1]}
+          echo "tag=$tag versão=$versao (da tag)"
           {
             echo "TAG=$tag"
-            echo "VERSAO=$cargo_version"
+            echo "VERSAO=$versao"
           } >> "$GITHUB_ENV"
 
       # O crate não tem dependências normais, mas o Cargo.lock resolve as
@@ -102,7 +97,7 @@ jobs:
           mkdir -p dist
           cp cofre-btc/build/cofre-btc "dist/$bin"
           chmod 0755 "dist/$bin"
-          ./cofre-btc/tools/empacotar-fontes.sh dist
+          VERSAO="$VERSAO" ./cofre-btc/tools/empacotar-fontes.sh dist
           test -f "dist/$src"
           (cd dist && sha256sum "$bin" "$src" > SHA256SUMS)
           esperado=$(awk '{print $1}' cofre-btc/build/cofre-btc.sha256)
