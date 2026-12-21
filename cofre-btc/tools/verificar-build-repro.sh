@@ -8,8 +8,8 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/a" "$TMP/b" "$TMP/out-a" "$TMP/out-b"
 tar -cf - -C "$RAIZ" --exclude=target --exclude=build . | tar -xf - -C "$TMP/a"
 tar -cf - -C "$RAIZ" --exclude=target --exclude=build . | tar -xf - -C "$TMP/b"
-A=$("$TMP/a/tools/build-repro.sh" "$TMP/out-a" | tail -n 1)
-B=$("$TMP/b/tools/build-repro.sh" "$TMP/out-b" | tail -n 1)
+A=$("$TMP/a/tools/build-repro.sh" "$TMP/out-a" | tail -n 1 | awk '{print $1}')
+B=$("$TMP/b/tools/build-repro.sh" "$TMP/out-b" | tail -n 1 | awk '{print $1}')
 if [ "$A" != "$B" ]; then
     echo "FALHA: hashes diferentes" >&2
     echo "  a: $A" >&2
