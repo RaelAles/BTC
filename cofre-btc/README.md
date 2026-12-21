@@ -1,428 +1,429 @@
-# Cofre BTC — assinador offline em terminal
+# Cofre BTC — offline terminal signer
 
-Status: **assinador com interface exclusivamente de terminal (TUI), sem CLI e sem dependência externa.**
-Entropia, BIP39, BIP32, as quatro contas, importação das 24 palavras (lista
-deduzida, passphrase opcional), revisão do PSBT e assinatura ECDSA (RFC 6979)
-/ Schnorr (BIP 340, com `aux` novo por entrada) estão no binário, sobre código
-escrito no próprio crate: `[dependencies]` está vazio e o CI recusa qualquer
-coisa que apareça ali. O binário não aceita subcomandos nem argumentos: um
-argumento é recusado com recado e código 2, e sem argumentos abre direto o
-menu, com a única entrada de dados no teclado/mouse do terminal.
+Status: **signer with a terminal-only interface (TUI), no CLI and no external dependency.**
+Entropy, BIP39, BIP32, the four accounts, import of the 24 words (deduced
+list, optional passphrase), PSBT review and ECDSA signing (RFC 6979)
+/ Schnorr (BIP 340, with a fresh `aux` per input) are in the binary, on code
+written in the crate itself: `[dependencies]` is empty and CI rejects anything
+that appears there. The binary accepts neither subcommands nor arguments: an
+argument is refused with a message and exit code 2, and with no arguments it
+opens the menu directly, with the only data input through the terminal
+keyboard/mouse.
 
-A paridade do PSBT com os vetores versionados do Monitor é conferida byte a
-byte em `tests/psbt.rs`; a assinatura cruzada no Bitcoin Core em regtest tem
-harness em `tests/psbt_core_regtest.rs` (marcado `#[ignore]` porque exige
-`bitcoind`/`bitcoin-cli` no PATH; rode com `-- --ignored --nocapture`). O
-confronto com o Core 32.1
-foi executado e passou; o critério de release reprodutível está em
-`tools/build-repro.sh`. O binário não participa de nenhum caminho de
-publicação.
+PSBT parity with the Monitor's versioned vectors is checked byte by byte in
+`tests/psbt.rs`; cross-signing on Bitcoin Core in regtest has a harness in
+`tests/psbt_core_regtest.rs` (marked `#[ignore]` because it requires
+`bitcoind`/`bitcoin-cli` in PATH; run with `-- --ignored --nocapture`). The
+comparison against Core 32.1 was executed and passed; the reproducible release
+criterion is in `tools/build-repro.sh`. The binary takes part in no
+publication path.
 
 ## Menu
 
-A abertura é amnésica: nada é lido nem gravado no sistema. A primeira tela
-traz quatro opções, na coluna de referência do fluxo — a mesma das telas
-seguintes, para o menu não pular de uma para outra:
+Opening is amnesiac: nothing is read from or written to the system. The first
+screen has four options, in the flow's reference column — the same as the
+following screens, so the menu does not jump from one to another:
 
-| Item | Mouse | Teclado |
+| Item | Mouse | Keyboard |
 | --- | --- | --- |
-| Gerar | clique | `1`, `↑↓`, `Tab`, `Enter` |
-| Restaurar | clique | `2`, `↑↓`, `Tab`, `Enter` |
-| Sobre | clique | `3`, `↑↓`, `Tab`, `Enter` |
-| Sair | clique | `↑↓`, `Tab`, `Enter`, `Esc`, `q` |
+| Generate | click | `1`, `↑↓`, `Tab`, `Enter` |
+| Restore | click | `2`, `↑↓`, `Tab`, `Enter` |
+| About | click | `3`, `↑↓`, `Tab`, `Enter` |
+| Exit | click | `↑↓`, `Tab`, `Enter`, `Esc`, `q` |
 
-`Sobre` abre a explicação da ferramenta; `Esc`, `Enter` ou o `voltar`
-devolvem à abertura. `Sair`, `Esc` ou `q` encerram a sessão.
+`About` opens the tool explanation; `Esc`, `Enter` or `back` return to the
+opening. `Exit`, `Esc` or `q` end the session.
 
-`Gerar` abre a escolha da lista BIP39: as dez oficiais, no próprio idioma, com
-português na primeira posição e as demais em ordem alfabética. As opções ficam
-numa coluna só: o bloco é centralizado no card com a largura de referência do
-fluxo e os nomes alinham à esquerda dentro dele, então nomes de tamanhos
-diferentes não pulam de coluna (nem a coluna muda de uma tela para outra). `↑↓`/`Tab` percorrem a ordem, `Enter`
-escolhe, `1`–`9` escolhem direto pela posição (`1` é o primeiro idioma e
-`9`, o nono) e `0` escolhe o décimo,
-o clique escolhe e `Esc` volta sem gerar. A escolha não é lembrada:
-cada geração pergunta de novo.
+`Generate` opens the BIP39 list choice: the ten official ones, in their own
+language, with Portuguese in the first position and the others in
+alphabetical order. The options stay in a single column: the block is centered
+in the card with the flow's reference width and the names align to the left
+inside it, so names of different sizes do not jump columns (nor does the
+column change from one screen to another). `↑↓`/`Tab` walk the order, `Enter`
+chooses, `1`–`9` choose directly by position (`1` is the first language and
+`9` the ninth) and `0` chooses the tenth, click chooses and `Esc` goes back
+without generating. The choice is not remembered: each generation asks again.
 
-O **idioma da interface** é escolhido à parte, no botão do canto esquerdo do
-rodapé (o código em vigor, como `PT`/`EN`), com o botão de tema no canto
-direito, na outra ponta, ou pelo atalho `+`. A tela de
-idiomas segue a skill ASCII UI: `automático` primeiro, os nove idiomas de
-tradução completa (`català`, `deutsch`, `english`, `español`, `français`,
-`galego`, `italiano`, `nederlands`, `português`) em ordem alfabética pelo nome
-exibido e `voltar` por último. O automático resolve por `LC_ALL`,
-`LC_MESSAGES` ou `LANG`, com português de reserva; a escolha manual vale só
-para a sessão e nada é gravado. O item em vigor fica em `--support` e sai do
-clique; ao abrir, o `►` fica nesse item (o automático, quando em vigor) e as
-setas pulam os marcados; com o automático em vigor, o idioma efetivo também
-fica marcado. A escolha, o `voltar` e o `Esc` fecham a tela e devolvem a origem ao
-mesmo ponto de leitura. A escolha de idioma retraduz os recados estáticos da
-confirmação de assinatura e do PSBT já assinado; erros já produzidos (leitura
-do arquivo, análise do PSBT, assinatura e derivação) permanecem no idioma em
-que foram gerados. A tela da lista BIP39 (`LISTA BIP39`), no fluxo do
-`Gerar`, continua separada desta: aquela escolhe as dez listas oficiais de
-palavras e não é lembrada.
+The **interface language** is chosen separately, on the button in the left
+corner of the footer (the active code, such as `PT`/`EN`), with the theme
+button in the right corner, at the other end, or by the `+` shortcut. The
+language screen follows the ASCII UI skill: `automatic` first, the nine
+fully translated languages (`català`, `deutsch`, `english`, `español`,
+`français`, `galego`, `italiano`, `nederlands`, `português`) in alphabetical
+order by displayed name and `back` last. Automatic resolves via `LC_ALL`,
+`LC_MESSAGES` or `LANG`, with Portuguese as fallback; the manual choice lasts
+only for the session and nothing is saved. The active item is in `--support`
+and is not clickable; on opening, `►` stays on that item (automatic, when
+active) and the arrows skip the marked ones; with automatic active, the
+effective language is also marked. The choice, `back` and `Esc` close the
+screen and return to the origin at the same reading point. Changing the
+language retranslates the static messages of the signing confirmation and of
+the already signed PSBT; errors already produced (file reading, PSBT parsing,
+signing and derivation) remain in the language in which they were generated.
+The BIP39 list screen (`BIP39 list`), in the `Generate` flow, remains separate
+from this one: that one chooses the ten official word lists and is not
+remembered.
 
-Escolhida a lista, a tela **entropia** oferece a fonte, com setas/Tab, `1`/`2`/`3`,
-`Enter` ou clique; abaixo das três vem `VOLTAR`, que fecha a tela e devolve à
-lista de idiomas (setas/Tab, `Enter` ou clique; `Esc` faz o mesmo):
+Once the list is chosen, the **entropy** screen offers the source, with
+arrows/Tab, `1`/`2`/`3`, `Enter` or click; below the three comes `BACK`, which
+closes the screen and returns to the language list (arrows/Tab, `Enter` or
+click; `Esc` does the same):
 
-| Fonte | O que faz |
+| Source | What it does |
 | --- | --- |
-| Automático | 256 bits do CSPRNG do sistema, sem lançamento manual |
-| Moeda | 256 lançamentos: `cara` = 0, `coroa` = 1 |
-| Dado | 256 lançamentos: a sequência contínua de faces `1`–`6` passa pelo SHA-256, e os 32 bytes do hash são a entropia |
+| Automatic | 256 bits from the system CSPRNG, with no manual flipping |
+| Coin | 256 flips: `heads` = 0, `tails` = 1 |
+| Die | 256 rolls: the continuous sequence of faces `1`–`6` goes through SHA-256, and the 32 bytes of the hash are the entropy |
 
-Moeda e dado abrem a coleta: cada escolha registra um lançamento, o contador
-`LANÇAMENTOS  n / 256` e a barra de 32 células (oito lançamentos cada) mostram o
-andamento, `backspace` desfaz o último lançamento (`DESFAZER`, inativo enquanto
-não há lançamento) e `Esc` cancela a coleta (`CANCELAR`), voltando à fonte (os
-lançamentos pendentes caem). Na
-moeda, `cara` = 0 e `coroa` = 1 preenchem os
-256 bits. No dado, cada face `1`–`6` entra numa string ASCII contínua, sem
-separadores; aos 256 lançamentos o SHA-256 dessa string vira a entropia de
-256 bits para o BIP39 — é o método verificável do artigo, com a mesma contagem
-de 256 lançamentos do Cofre BTC. A moeda fica numa coluna (`cara`/`coroa`); o dado,
-em duas (1 2 3 na primeira, 4 5 6 na segunda). Aos 256 lançamentos a frase
-nasce na lista BIP39 escolhida, como no automático. `↑↓`/`Tab` percorrem os itens na
-ordem da grade (1…6 e, depois, `DESFAZER` e `CANCELAR`) e `◄►` transitam
-entre as colunas (no dado); `Enter` registra a face em foco — no `DESFAZER`,
-desfaz o último lançamento; no `CANCELAR`, cancela a coleta —
-como o clique, e no dado `1`–`6` registram direto, levando o foco à face
-apertada.
+Coin and die open the collection: each choice records a roll, the
+`ROLLS  n / 256` counter and the 32-cell bar (eight rolls each) show the
+progress, `backspace` undoes the last roll (`UNDO`, inactive while there is no
+roll) and `Esc` cancels collection (`CANCEL`), returning to the source (the
+pending rolls are dropped). On the coin, `heads` = 0 and `tails` = 1 fill the
+256 bits. On the die, each face `1`–`6` enters a continuous ASCII string, with
+no separators; at 256 rolls the SHA-256 of that string becomes the 256-bit
+entropy for BIP39 — it is the article's verifiable method, with the same count
+of 256 rolls as Cofre BTC. The coin stays in one column (`heads`/`tails`); the
+die in two (1 2 3 in the first, 4 5 6 in the second). At 256 rolls the phrase
+is born in the chosen BIP39 list, as in automatic. `↑↓`/`Tab` walk the items in
+grid order (1…6 and then `UNDO` and `CANCEL`) and `◄►` move between columns (on
+the die); `Enter` records the face in focus — on `UNDO`, undoes the last roll;
+on `CANCEL`, cancels collection — like clicking, and on the die `1`–`6` record
+directly, moving focus to the pressed face.
 
-Com a frase pronta (no automático ou aos 256 lançamentos), a última tela do
-`Gerar` é a **passphrase** — a janela entre a entropia e a tela Chave: o campo
-recebe o texto que entra no PBKDF2 junto com a frase, `[ vazio gera sem
-passphrase ]` lembra o caso do campo vazio (a passphrase é opcional) e `Enter`,
-o `CRIAR` ou o clique geram a chave e abrem a tela Chave. `Esc` e o
-`CANCELAR` fecham a janela e devolvem à fonte de entropia, com o foco na fonte
-em que a frase nasceu: a frase pendente cai (e é zerada), e gerar de novo
-passa pela fonte. `↑↓`/`Tab` percorrem o campo, o `CRIAR` e o `CANCELAR`,
-circulando. As duas ações ficam na coluna de referência do fluxo, alinhadas ao
-`GERAR` da abertura e às ações da coleta, então a margem esquerda não pula
-de uma tela para a outra; o texto só entra com o foco no campo, e `backspace`
-apaga. Nada é gravado em disco: a passphrase aparece na tela Chave e no desenho
-do terminal, como a frase.
+With the phrase ready (in automatic or at 256 rolls), the last screen of
+`Generate` is the **passphrase** — the window between entropy and the Key
+screen: the field receives the text that goes into PBKDF2 together with the
+phrase, `[ empty generates without passphrase ]` reminds of the empty-field
+case (the passphrase is optional) and `Enter`, `CREATE` or click generate the
+key and open the Key screen. `Esc` and `CANCEL` close the window and return to
+the entropy source, with focus on the source where the phrase was born: the
+pending phrase is dropped (and zeroed), and generating again goes through the
+source. `↑↓`/`Tab` walk the field, `CREATE` and `CANCEL`, cycling. The two
+actions are in the flow's reference column, aligned with `GENERATE` on the
+opening and the collection actions, so the left margin does not jump from one
+screen to the other; text only enters with focus in the field, and `backspace`
+erases. Nothing is written to disk: the passphrase appears on the Key screen
+and in the terminal drawing, like the phrase.
 
-`Restaurar` abre a importação das 24 palavras; `Esc` fecha sem importar.
-Depois da escolha (chave em memória), a coluna da esquerda entra no lugar:
+`Restore` opens the import of the 24 words; `Esc` closes without importing.
+After the choice (key in memory), the left column takes its place:
 
-| Item | Mouse | Teclado |
+| Item | Mouse | Keyboard |
 | --- | --- | --- |
-| Chave | clique | `1`, `↑↓`, `Tab` |
-| QRCode | clique | `2`, `↑↓`, `Tab` |
-| Assinar | clique | `3` |
-| Sair | clique | `Esc`, `Enter`, `↑↓`, `Tab` |
+| Key | click | `1`, `↑↓`, `Tab` |
+| QRCode | click | `2`, `↑↓`, `Tab` |
+| Sign | click | `3` |
+| Exit | click | `Esc`, `Enter`, `↑↓`, `Tab` |
 
-Na lista de arquivos da aba Assinar, `↑`/`↓` percorrem as pastas e os arquivos e
-`Enter` entra na pasta ou abre o arquivo; `←`/`→` não têm efeito ali (só giram
-as contas na aba QRCode), e o `►` continua na aba Assinar do menu.
+In the file list of the Sign tab, `↑`/`↓` walk folders and files and
+`Enter` enters the folder or opens the file; `←`/`→` have no effect there (they
+only switch accounts in the QRCode tab), and `►` stays on the Sign tab of the
+menu.
 
-Dentro das telas: `-` troca o tema e `+` abre a tela de idiomas da interface
-(os dois não agem nos campos de texto da passphrase — do keygen e da
-importação —, onde os sinais são texto do campo); quando o conteúdo passa da
-altura da janela,
-`PgUp`/`PgDn` e as setas ▲/▼ rolam o conteúdo. A legenda do rodapé mostra
-`[ + ] idioma` e `[ - ] tema` nas telas em que valem.
+Inside the screens: `-` switches the theme and `+` opens the interface
+language screen (the two do not act in the passphrase text fields — of keygen
+and import — where the signs are field text); when content exceeds the window
+height,
+`PgUp`/`PgDn` and the ▲/▼ arrows scroll the content. The footer legend shows
+`[ + ] language` and `[ - ] theme` on the screens where they apply.
 
-A aba **QRCode** mostra as chaves públicas estendidas (`xpub`) das quatro
-contas, uma por vez, cada uma num QR de 41×41 módulos (versão 6, nível L,
-modo byte, 111 caracteres em base58), com o título da janela no topo e os
-botões dos quatro BIPs (`BIP86`, `BIP84`, `BIP49`, `BIP44`) na última linha
-do painel, abaixo do código; logo abaixo do QR, separada dele por uma única
-linha, fica a `xpub` da conta em foco, quebrada na largura do painel (duas
-linhas a partir de 74 colunas e três linhas entre 67 e 73 colunas) e acima
-dos botões. As
-setas ◄/► giram entre as quatro contas (o botão da conta em vigor recebe o
-`►`, e o clique no botão também escolhe) e a legenda anuncia o atalho. O QR
-tem zona de silêncio de 4 módulos nos quatro lados (2 linhas em cima e
-embaixo), como exige a ISO 18004, e não reduz a margem em janela baixa. O QR
-é desenhado com blocos `█`, `▀` e `▄` (duas linhas de módulo por linha de
-terminal, para os módulos ficarem quadrados) em preto e branco fixos,
-independentes do tema e de `NO_COLOR`, porque o leitor óptico precisa de
-contraste. São dados públicos: nada de frase, passphrase ou chave privada
-entra no QR. A aba precisa de pelo menos 67 colunas por 37 linhas de terminal,
-ou 74 colunas por 36 linhas (a `xpub` passa de duas para três linhas abaixo
-de 74 colunas); abaixo disso ela mostra `[ erro ] terminal pequeno para o QR`
-com o que falta em colunas e linhas, em vez de cortar o código, e sem chave na
-sessão mostra o estado vazio como a tela Chave. A marca d'água ♠ fica de fora
-nessa aba para não invadir a zona de silêncio.
+The **QRCode** tab shows the extended public keys (`xpub`) of the four
+accounts, one at a time, each in a 41×41 module QR code (version 6, level L,
+byte mode, 111 base58 characters), with the window title at the top and the
+buttons of the four BIPs (`BIP86`, `BIP84`, `BIP49`, `BIP44`) on the last line
+of the panel, below the code; right below the QR, separated from it by a single
+line, is the `xpub` of the account in focus, wrapped to the panel width (two
+lines from 74 columns and three lines between 67 and 73 columns) and above
+the buttons. The ◄/► arrows switch between the four accounts (the button of
+the active account receives `►`, and clicking the button also chooses) and the
+legend announces the shortcut. The QR has a 4-module quiet zone on all four
+sides (2 lines above and below), as ISO 18004 requires, and does not reduce
+the margin in a short window. The QR is drawn with `█`, `▀` and `▄` blocks
+(two module lines per terminal line, so the modules are square) in fixed black
+and white, independent of the theme and of `NO_COLOR`, because the optical
+reader needs contrast. These are public data: no phrase, passphrase or private
+key enters the QR. The tab needs at least 67 columns by 37 terminal lines, or
+74 columns by 36 lines (the `xpub` goes from two to three lines below 74
+columns); below that it shows `[ error ] terminal too small for the QR` with
+what is missing in columns and lines, instead of cutting the code, and with no
+key in the session it shows the empty state like the Key screen. The ♠
+watermark stays out of that tab so it does not invade the quiet zone.
 
-A tela **Chave** mostra tudo o que a sessão tem, sem gesto, no molde de
-seções e na ordem da derivação (`## entropia`, `## mnemonic`,
-`## privadas`, `## públicas`): os bits da entropia, a frase mnemônica, a
-passphrase — a seção `## passphrase` só aparece quando há passphrase, logo
-após a mnemonic — e as chaves privadas e públicas das quatro contas.
-O fingerprint (a impressão digital da raiz) fica no rodapé, à esquerda do
-botão de tema e à direita da legenda, só com os 8 hex, e some quando não há
-chave na sessão; o botão de idioma fica no canto esquerdo, antes da legenda, e
-o botão de tema no canto direito.
-Quando o conteúdo passa da altura da janela, `PgUp`/`PgDn` e as setas ▲/▼
-rolam em vez de a tela cortar uma chave ao meio; o rodapé lembra os dois
-atalhos.
+The **Key** screen shows everything the session has, without a gesture, in the
+section mold and in derivation order (`## entropy`, `## mnemonic`,
+`## private`, `## public`): the entropy bits, the mnemonic phrase, the
+passphrase — the `## passphrase` section only appears when there is a
+passphrase, right after the mnemonic — and the private and public keys of the
+four accounts.
+The fingerprint (the root's fingerprint) is in the footer, to the left of the
+theme button and to the right of the legend, with only the 8 hex characters,
+and disappears when there is no key in the session; the language button is in
+the left corner, before the legend, and
+the theme button in the right corner.
+When the content exceeds the window height, `PgUp`/`PgDn` and the ▲/▼ arrows
+scroll instead of the screen cutting a key in half; the footer reminds of the
+two shortcuts.
 
-`Restaurar`, na abertura, importa uma carteira existente: as 24 palavras em 24
-campos, em três colunas centralizadas e próximas, numeradas de cima para baixo
-(1–8, 9–16, 17–24). Logo abaixo da grade, separada por uma linha em branco, vem
-a passphrase opcional (que entra no PBKDF2), com o rótulo e o valor em
-linhas separadas; depois de outra linha em branco, vem o contador
-`[ n de 24 palavras ]`.
-As faixas ficam centralizadas, o número de cada palavra e o rótulo da
-passphrase usam a cor dos botões, e o valor digitado usa a mesma cor das
-palavras
-da lista. O foco não desloca o rótulo nem o valor: o `►` e o cursor aparecem
-nas laterais, sem mudar a posição centralizada. O bloco todo —
-grade, passphrase, legendas, sugestões (até oito linhas) e botões — fica
-centralizado verticalmente entre o título e a marca, com margens iguais. Os
-botões ficam centralizados, um abaixo do outro e sem o atalho ao lado; eles
-entram na seleção das setas, e `Enter` sobre eles confirma ou cancela. `Enter`
-e `Esc` continuam no rodapé. O `IMPORTAR` fica inativo (`--dim`, fora do clique
-e das setas) até as 24 palavras formarem um mnemônico BIP39 válido — palavras
-conhecidas e checksum correto — e as palavras estarem confirmadas: `Enter` ou
-espaço confirmam a palavra em foco, sair dela com as setas ou pelo clique
-confirma uma palavra inteira, e colar marca todas as palavras coladas como
-confirmadas. Com o foco na passphrase ou no botão `importar` e o mnemônico
-válido, o rodapé exibe `[ enter ] importar`; `Enter` no botão ou na passphrase
-confirma a importação (no `cancelar`, `Enter` cancela, e a legenda não anuncia
-importar). Com o foco na lista de palavras o botão fica inativo e a legenda
-some.
-Esta tela não tem legenda de `[ erro ]`: tecla ou palavra recusada é
-simplesmente ignorada.
-Enquanto você digita, o painel abaixo oferece as palavras do BIP39 que
-começam com o texto; a primeira palavra consulta as dez listas e, a partir da
-segunda, só as listas em que as palavras anteriores cabem (`abacate` só existe
-em português, então os campos seguintes consultam só o português). No 24º
-campo, o painel mostra só as oito palavras que fecham um checksum válido com
-as 23 primeiras; se essas 23 ainda não estiverem completas, aparece o aviso
-`[ complete as 23 primeiras palavras ]` no lugar da lista, e se as 23 já estão
-inteiras mas não pertencem à mesma lista, aparece `[ as 23 não fecham numa
-lista ]`. Um caractere
-só entra se o campo continuar sendo começo de alguma palavra da lista em vigor
-— dígito e letra fora dela são recusados na hora, e maiúsculas entram como
-minúsculas. Colar distribui as palavras a partir do campo em foco e é tudo ou
-nada: se uma palavra não couber na lista, nada é alterado. `↑`/`↓` (e
-`Tab`/`Shift+Tab`) percorrem as sugestões; no fim delas, com a palavra
-preenchida, descem para as opções do menu (passphrase → importar →
-cancelar), e `↑` faz o inverso. `←`/`→` andam entre as palavras — só as
-preenchidas e a última não preenchida; com prefixo incompleto, `←` não sai; na
-palavra vazia/incompleta, `→` sai para o `cancelar`
-e, na primeira palavra, `←` também vai ao `cancelar`. A passphrase entra nessa
-sequência como a 25ª palavra: `→` da 24ª desce a ela e, dela, para a primeira
-opção do menu (`importar` quando ativo, senão `cancelar`); `←` desfaz o mesmo
-caminho (`cancelar` → `importar` → passphrase → 24ª) e, com o `importar`
-inativo, `←` no `cancelar` volta à palavra 01 — o mesmo limite de onde `←`
-entra no `cancelar`. No fim do caminho, `→`
-dá a volta ao campo em que a digitação continua — a primeira palavra não
-preenchida e, com as 24 inteiras, a passphrase —, como `←` na primeira palavra
-volta ao `cancelar`. Sem a lista completa a
-passphrase fica fora da sequência e `←` nas opções volta à palavra de onde se
-saiu. `Enter` aceita a
-sugestão em destaque e avança — no campo vazio, escolhe a palavra marcada na
-lista; o espaço só aceita com prefixo digitado e, no campo vazio, apenas
-avança. Na passphrase, `Enter` confirma. A passphrase só é
-acionada com as 24 palavras inteiras. A validação final é a mesma: a frase tem
-de fechar em uma das dez listas.
-Na tela **Assinar**, a lista de arquivos da pasta atual abre junto com a aba e
-já recebe o foco (`3` ou o clique na aba), mantendo o `►` no item Assinar do
-menu; `Esc` e `Tab` devolvem o foco ao menu sem fechar a lista; com o foco no
-menu, `3`, `Enter` ou o clique numa entrada devolvem o foco à lista. Com a
-lista em foco, os atalhos `1`, `2` e `3` ficam desativados; no menu Assinar
-(lista sem foco), `Esc` encerra a sessão como nas telas Chave, QRCode e Sair.
-Dentro da lista, as setas `↑`/`↓` percorrem as pastas e os arquivos, e o
-`VOLTAR` no fim (Enter nele devolve o foco ao menu); `Enter` entra
-na pasta selecionada ou abre o arquivo. `Enter` na
-revisão assina e grava `assinado-<nome>`
-(base64) na **mesma pasta** do PSBT importado; `9` também marca e aciona `ASSINAR`
-(legenda `[ 9 ] assinar`) e, armada a confirmação, `CONFIRMAR` (legenda
-`[ 9 ] confirmar`), sem tirar o `Enter` sobre o botão em foco; as setas e
-`Tab` também percorrem os botões `ASSINAR` e `CANCELAR` da revisão (o `►`
-marca o foco e `Enter` aciona o botão em foco); num PSBT que já chegou
-assinado, `Enter` não descarta
-a revisão — avisa e só `Esc` ou o clique em `CANCELAR` voltam à lista. Os
-atalhos `1`, `2` e `3` não saem da revisão modal. Como o próprio `9` arma e
-confirma, dois toques seguidos no `9` (repetição de tecla ou dedo duplo) já
-assinam e gravam o arquivo: é o risco conhecido do atalho, que o `Enter`/
-clique em dois passos não cobre. Depois
-de assinar, a confirmação mostra o botão `VOLTAR` (e `Esc` ou `Enter` também
-voltam à lista). `Esc`
-na revisão descarta o carregamento e devolve a lista da pasta do PSBT, já
-com o foco nela. A coluna
-da esquerda fica sem
-marca apenas enquanto a importação ou as telas do fluxo estão abertas: a lista
-de arquivos mora dentro da aba Assinar.
+`Restore`, on the opening, imports an existing wallet: the 24 words in 24
+fields, in three centered and close columns, numbered from top to bottom
+(1–8, 9–16, 17–24). Right below the grid, separated by a blank line, comes
+the optional passphrase (which enters PBKDF2), with the label and the value on
+separate lines; after another blank line comes the counter
+`[ n of 24 words ]`.
+The rows are centered, the number of each word and the passphrase label use the
+color of the buttons, and the typed value uses the same color as the words
+in the list. Focus does not shift the label or the value: `►` and the cursor
+appear at the sides, without changing the centered position. The whole block —
+grid, passphrase, legends, suggestions (up to eight lines) and buttons — is
+vertically centered between the title and the mark, with equal margins. The
+buttons are centered, one below the other and without the shortcut beside them;
+they enter the arrows selection, and `Enter` on them confirms or cancels.
+`Enter` and `Esc` remain in the footer. `IMPORT` is inactive (`--dim`, out of
+click and arrows) until the 24 words form a valid BIP39 mnemonic — known words
+and correct checksum — and the words are confirmed: `Enter` or space confirm
+the word in focus, leaving it with the arrows or by clicking confirms a whole
+word, and pasting marks all pasted words as confirmed. With focus on the
+passphrase or the `import` button and the mnemonic valid, the footer shows
+`[ enter ] import`; `Enter` on the button or on the passphrase confirms the
+import (on `cancel`, `Enter` cancels, and the legend does not announce
+import). With focus on the word list the button is inactive and the legend
+disappears.
+This screen has no `[ error ]` legend: a refused key or word is simply
+ignored.
+While you type, the panel below offers the BIP39 words that start with the
+text; the first word queries the ten lists and, from the second on, only the
+lists in which the previous words fit (`abacate` only exists in Portuguese, so
+the following fields query only Portuguese). In the 24th field, the panel shows
+only the eight words that close a valid checksum with the first 23; if those 23
+are not complete yet, the warning `[ complete the first 23 words ]` appears
+instead of the list, and if the 23 are complete but do not belong to the same
+list, `[ the 23 do not close in a list ]` appears. A character only enters if
+the field continues to be the beginning of some word in the active list —
+digits and letters outside it are refused on the spot, and uppercase letters
+enter as lowercase. Pasting distributes the words starting from the field in
+focus and is all or nothing: if a word does not fit the list, nothing is
+changed. `↑`/`↓` (and `Tab`/`Shift+Tab`) walk the suggestions; at their end,
+with the word filled, they go down to the menu options (passphrase → import →
+cancel), and `↑` does the reverse. `←`/`→` move between the words — only the
+filled ones and the last unfilled one; with an incomplete prefix, `←` does not
+leave; on the empty/incomplete word, `→` leaves to `cancel` and, on the first
+word, `←` also goes to `cancel`. The passphrase enters this sequence as the
+25th word: `→` from the 24th goes down to it and, from it, to the first menu
+option (`import` when active, otherwise `cancel`); `←` reverses the same path
+(`cancel` → `import` → passphrase → 24th) and, with `import` inactive, `←` on
+`cancel` goes back to word 01 — the same limit from which `←` enters `cancel`.
+At the end of the path, `→` wraps around to the field where typing continues —
+the first unfilled word and, with all 24 filled, the passphrase — as `←` on the
+first word goes back to `cancel`. Without the complete list the passphrase is
+out of the sequence and `←` on the options goes back to the word from which
+you left. `Enter` accepts the suggestion in focus and advances — on the empty
+field, it chooses the word marked in the list; space only accepts with a typed
+prefix and, on the empty field, only advances. On the passphrase, `Enter`
+confirms. The passphrase is only triggered with all 24 words filled in. The
+final validation is the same: the phrase must close in one of the ten lists.
+On the **Sign** screen, the file list of the current folder opens together
+with the tab and immediately receives focus (`3` or clicking the tab), keeping
+`►` on the Sign item of the menu; `Esc` and `Tab` return focus to the menu
+without closing the list; with focus on the menu, `3`, `Enter` or clicking an
+entry return focus to the list. With the list in focus, the `1`, `2` and `3`
+shortcuts are disabled; on the Sign menu (list without focus), `Esc` ends the
+session as on the Key, QRCode and Exit screens.
+Inside the list, the `↑`/`↓` arrows walk folders and files, and
+`BACK` at the end (Enter on it returns focus to the menu); `Enter` enters the
+selected folder or opens the file. `Enter` on the
+review signs and writes `assinado-<name>`
+(base64) in the **same folder** as the imported PSBT; `9` also marks and triggers `SIGN`
+(legend `[ 9 ] sign`) and, once confirmation is armed, `CONFIRM` (legend
+`[ 9 ] confirm`), without removing `Enter` on the button in focus; the arrows and
+`Tab` also walk the `SIGN` and `CANCEL` buttons of the review (`►` marks focus
+and `Enter` triggers the button in focus); on a PSBT that already arrived
+signed, `Enter` does not discard
+the review — it warns and only `Esc` or clicking `CANCEL` return to the list. The
+`1`, `2` and `3` shortcuts do not leave the modal review. As `9` itself arms and
+confirms, two presses in a row on `9` (key repeat or double finger) already
+sign and write the file: it is the known risk of the shortcut, which `Enter`/
+two-step click does not cover. After
+signing, the confirmation shows the `BACK` button (and `Esc` or `Enter` also
+return to the list). `Esc`
+on the review discards the loading and returns to the PSBT's folder list,
+already with focus on it. The left column
+has no
+mark only while the import or the flow screens are open: the file list
+lives inside the Sign tab.
 
-Quatro consequências do terminal que valem saber:
+Four consequences of the terminal worth knowing:
 
-- com o mouse capturado, selecionar texto no terminal passa a exigir `Shift`;
-- as chaves estendidas têm 111 caracteres e quebram conforme a largura; as
-  telas rolam com `PgUp`/`PgDn`, as setas ▲/▼ e a roda do mouse, então o
-  conteúdo inteiro fica alcançável — a rolagem anda de linha em linha, então
-  a janela pode cortar uma chave ao meio;
-- o que é desenhado fica no *scrollback* do terminal. A frase e as chaves
-  privadas ficam à vista o tempo todo; a frase importada aparece enquanto você
-  digita — limpe o terminal ao terminar;
-- o PSBT assinado é um arquivo público gravado na pasta do original; a frase e
-  a passphrase nunca são gravadas em disco.
+- with the mouse captured, selecting text in the terminal now requires `Shift`;
+- the extended keys have 111 characters and wrap according to the width; the
+  screens scroll with `PgUp`/`PgDn`, the ▲/▼ arrows and the mouse wheel, so the
+  whole content is reachable — scrolling moves line by line, so
+  the window can cut a key in half;
+- what is drawn stays in the terminal's *scrollback*. The phrase and the
+  private keys stay in view all the time; the imported phrase appears while you
+  type — clear the terminal when you finish;
+- the signed PSBT is a public file written to the original's folder; the phrase
+  and the passphrase are never written to disk.
 
-## Visual: o sistema ASCII UI no terminal
+## Visual: the ASCII UI system in the terminal
 
-O desenho segue a skill `ascii-ui` (`SKILL.md`, `estilo.css`): um card só,
-moldura de caracteres, uma monoespaçada, caixa alta só no que responde ao
-clique, colchetes só em estado/metadado, tabela sem listra nem linha vertical
-e a marca ♠ diluída no canto do conteúdo.
+The drawing follows the `ascii-ui` skill (`SKILL.md`, `estilo.css`): a single
+card, character frame, one monospace font, uppercase only on what responds to
+click, brackets only in state/metadata, a table without stripes or vertical
+lines and the ♠ mark blended into the corner of the content.
 
-Transportado do CSS para o terminal:
+Transported from CSS to the terminal:
 
-| Do sistema | Aqui |
+| From the system | Here |
 | --- | --- |
-| `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--success`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, com os valores do `:root` e a composição alfa sobre o `--panel` que o navegador faz; nada de hex solto no desenho |
-| `.edge` (`+---+`) | régua em cima, entre conteúdo e rodapé, e embaixo |
-| `.menu` / `.status` (`padding: 8px 16px`) | menu com uma linha em branco antes do primeiro item; rodapé em uma linha entre réguas; duas colunas de respiro nas laterais |
-| `.content` (`padding: var(--content-pad)`) | uma linha em branco no topo e no fim, duas colunas em cada lado: a tela não encosta na moldura nem na régua vertical |
-| `.rule` (`=`) | régua sob o título de cada tela |
-| `h2` em caixa alta, centralizado | título da tela |
-| `button` (caixa alta, `--accent`, sem preenchimento) | rótulo da ação, com o atalho como metadado `[ enter ]` |
-| `[aria-current="page"]` (`--support`) | item do menu em vigor, com `►` |
-| `button:hover` (`--fg`, VG-EFE-08) | o rótulo em `--accent` sob o ponteiro troca por `--fg`, sem a transição de .15 s (o meio não anima); o alvo é o mesmo `Mapa` do clique, então o ponteiro acende exatamente o que o clique acerta; item em vigor (`--support`) e fora de alcance (`--dim`) ficam como estão |
-| `.field-box` | `+---+` em cima e embaixo do card; na importação, as 24 palavras viram células compactas de uma linha para caberem em três colunas |
-| `.data-table` | contas como itens: título e endereço inteiro, sem listra |
-| `.list-empty` / `[ vazio ]` | `[ vazio ] nenhuma chave nesta sessão` |
-| `.status-msg.error` / `[ erro ]` | `[ erro ] não use este binário para transações reais` |
-| `.watermark` (♠) | `♠` em `--watermark` no canto do conteúdo |
-| `#screen-language` / `.lang-list` / `.lang-item` | duas telas em `src/ui.rs`: a da lista BIP39 (dez itens em `--accent`, foco em `--support`, menu sem marca) e a de idiomas da interface (`automático` + nove idiomas em ordem alfabética + `voltar`; escolha e resultado em `--support`, fora do clique, `►` abre no item em vigor e acompanha o foco disponível, menu sem marca) |
-| `#psbt-import` / `.field-upload` | ação `escolher arquivo` e a lista de arquivos dentro da aba Assinar: pastas primeiro, `..` para voltar, foco em `--support` quando o teclado entra na lista |
-| `.review-readout` / `.data-table` | revisão do PSBT: arquivo, sequência, locktime, entradas com valor e endereço na mesma linha, saídas/destino, troco/endereço e taxa; linha em branco entre o cabeçalho (arquivo) e o restante e entre o locktime e as entradas (o txid só aparece depois de assinar) |
-| `.value-in` / `.value-out` (`--success`/`--error`) | valor em BTC da revisão com o sinal ao lado: `+` no que entra (entrada e troco), `-` no que sai (pagamento e taxa), no verde de sucesso e no vermelho de erro |
-| `.status-msg.ok` | `[ ok ] PSBT assinado; arquivo gravado.` |
-| `.scroll-arrow` (`▲`/`▼`, `--accent`) | seta na última coluna do conteúdo, só do lado em que ainda há conteúdo; o clique ou `PgUp`/`PgDn` rola 80% da área |
-| botão de tema `○`/`●` | mesmo glifo, no rodapé, com `-` ou clique; fica no canto direito e o fingerprint da chave à esquerda dele |
-| botão de idioma (`PT`, `EN`…) | código do idioma em vigor no canto esquerdo do rodapé, antes da legenda, com `+` ou clique; com a tela de idiomas aberta é o item em vigor (`--support`) e não age; `[ + ] idioma` e `[ - ] tema` ficam na legenda |
+| `--bg`, `--panel`, `--fg`, `--dim`, `--fg-weak`, `--line`, `--sep`, `--accent`, `--support`, `--success`, `--error`, `--warning`, `--watermark` | `src/tema.rs`, with the values from `:root` and the alpha composition over `--panel` that the browser performs; no loose hex in the drawing |
+| `.edge` (`+---+`) | rule at the top, between content and footer, and at the bottom |
+| `.menu` / `.status` (`padding: 8px 16px`) | menu with one blank line before the first item; footer on one line between rules; two breathing columns at the sides |
+| `.content` (`padding: var(--content-pad)`) | one blank line at the top and bottom, two columns on each side: the screen does not touch the frame or the vertical rule |
+| `.rule` (`=`) | rule under the title of each screen |
+| `h2` in uppercase, centered | screen title |
+| `button` (uppercase, `--accent`, no fill) | action label, with the shortcut as `[ enter ]` metadata |
+| `[aria-current="page"]` (`--support`) | active menu item, with `►` |
+| `button:hover` (`--fg`, VG-EFE-08) | the label in `--accent` under the pointer switches to `--fg`, without the .15 s transition (the middle does not animate); the target is the same `Map` as the click, so the pointer lights exactly what the click hits; active item (`--support`) and out of reach (`--dim`) stay as they are |
+| `.field-box` | `+---+` above and below the card; on import, the 24 words become compact one-line cells to fit in three columns |
+| `.data-table` | accounts as items: title and full address, no stripes |
+| `.list-empty` / `[ empty ]` | `[ empty ] no key in this session` |
+| `.status-msg.error` / `[ error ]` | `[ error ] do not use this binary for real transactions` |
+| `.watermark` (♠) | `♠` in `--watermark` in the corner of the content |
+| `#screen-language` / `.lang-list` / `.lang-item` | two screens in `src/ui.rs`: the BIP39 list (ten items in `--accent`, focus in `--support`, menu without mark) and the interface language one (`automatic` + nine languages in alphabetical order + `back`; choice and result in `--support`, out of click, `►` opens on the active item and follows the available focus, menu without mark) |
+| `#psbt-import` / `.field-upload` | `choose file` action and the file list inside the Sign tab: folders first, `..` to go back, focus in `--support` when the keyboard enters the list |
+| `.review-readout` / `.data-table` | PSBT review: file, sequence, locktime, inputs with value and address on the same line, outputs/destination, change/address and fee; blank line between the header (file) and the rest and between the locktime and the inputs (the txid only appears after signing) |
+| `.value-in` / `.value-out` (`--success`/`--error`) | value in BTC of the review with the sign beside it: `+` on what comes in (input and change), `-` on what goes out (payment and fee), in success green and error red |
+| `.status-msg.ok` | `[ ok ] PSBT signed; file written.` |
+| `.scroll-arrow` (`▲`/`▼`, `--accent`) | arrow in the last column of the content, only on the side where there is still content; clicking or `PgUp`/`PgDn` scrolls 80% of the area |
+| theme button `○`/`●` | same glyph, in the footer, with `-` or click; it stays in the right corner and the key fingerprint to its left |
+| language button (`PT`, `EN`…) | active language code in the left corner of the footer, before the legend, with `+` or click; with the language screen open it is the active item (`--support`) and does not act; `[ + ] language` and `[ - ] theme` stay in the legend |
 
-Não transportado, porque o meio não tem: grão (canvas), escala tipográfica,
-a escala de espaço em `rem` (cada passo vira linha ou coluna inteira),
-movimento e `prefers-reduced-motion`, contorno de foco (o terminal tem um
-foco só) e link de salto.
+Not transported, because the medium does not have it: grain (canvas),
+typographic scale, the spacing scale in `rem` (each step becomes a whole line
+or column), movement and `prefers-reduced-motion`, focus outline (the terminal
+has a single focus) and skip link.
 
-Sete adaptações, e o motivo:
+Seven adaptations, and why:
 
-1. **menu em coluna** — o sistema tem menu horizontal com `·` entre itens; o
-   produto pediu coluna à esquerda. Mesmo componente (caixa alta, `--accent`,
-   item em vigor em `--support`), layout diferente.
-2. **régua vertical** — a separação menu/conteúdo usa `|` em `--line`, o mesmo
-   `.edge` girado.
-3. **escuro é o padrão** (VG-FND-04). O tema do sistema é lido de `COLORFGBG`
-   quando existe; `NO_COLOR` desliga a cor e mantém a moldura. O claro só entra
-   por escolha da sessão, como no sistema.
-4. **duas telas de idioma sem memória** — a escolha da lista BIP39 continua
-   sem memória (muda a frase de 24 palavras e a derivação; o `►` do menu vira
-   foco do teclado e a escolha termina quando a tela fecha). A tela de idiomas
-   da interface segue a skill: `automático` primeiro (resolvido por
-   `LC_ALL`/`LC_MESSAGES`/`LANG`), os nove idiomas em ordem alfabética e
-   `voltar` no fim; a escolha e o resultado ficam em `--support` e fora do foco
-   e do clique, a escolha manual vale só para a sessão e nada é gravado.
-5. **seletor de arquivo em tela** — o Monitor usa o seletor do sistema; no
-   terminal, a pasta e o arquivo viram uma lista dentro da aba Assinar, com
-   `..`, pastas antes dos arquivos e o mesmo `►` de foco, mantendo o `►` na
-   aba Assinar; `←`/`→` percorrem as entradas e `Enter` entra na pasta ou abre
-   o arquivo. A lista já aparece quando a aba abre; `Esc` devolve o foco ao
-   menu.
-6. **QR em blocos** — a aba QRCode usa `█`, `▀` e `▄` (blocos Unicode) em
-   preto e branco fixos, fora do repertório ASCII do resto da tela: é a
-   exceção necessária para o código ser lido por câmera com módulos quadrados.
-   O QR é escrito no próprio crate (`src/qr.rs`), sem dependência nova.
-7. **importação em grade** — o Monitor usa campos para as 24 palavras; o
-   terminal mostra um campo por palavra em três colunas centralizadas, com a
-   numeração descendo por coluna, e o painel de sugestões embaixo. O `►` marca
-   o campo em foco (e a sugestão em destaque), e a lista aparece já no campo
-   vazio, só com palavras das listas BIP39 compatíveis com as anteriores.
+1. **column menu** — the system has a horizontal menu with `·` between items;
+   the product asked for a left column. Same component (uppercase, `--accent`,
+   active item in `--support`), different layout.
+2. **vertical rule** — the menu/content separation uses `|` in `--line`, the
+   same `.edge` rotated.
+3. **dark is the default** (VG-FND-04). The system theme is read from
+   `COLORFGBG` when it exists; `NO_COLOR` turns off color and keeps the frame.
+   Light only enters by session choice, as in the system.
+4. **two language screens without memory** — the BIP39 list choice remains
+   without memory (it changes the 24-word phrase and the derivation; the menu's
+   `►` becomes keyboard focus and the choice ends when the screen closes). The
+   interface language screen follows the skill: `automatic` first (resolved by
+   `LC_ALL`/`LC_MESSAGES`/`LANG`), the nine languages in alphabetical order and
+   `back` at the end; the choice and the result stay in `--support` and out of
+   focus and click, the manual choice lasts only for the session and nothing is
+   saved.
+5. **on-screen file selector** — the Monitor uses the system selector; in the
+   terminal, the folder and the file become a list inside the Sign tab, with
+   `..`, folders before files and the same focus `►`, keeping `►` on the Sign
+   tab; `←`/`→` walk the entries and `Enter` enters the folder or opens the
+   file. The list already appears when the tab opens; `Esc` returns focus to
+   the menu.
+6. **block QR** — the QRCode tab uses `█`, `▀` and `▄` (Unicode blocks) in
+   fixed black and white, outside the ASCII repertoire of the rest of the
+   screen: it is the necessary exception for the code to be read by a camera
+   with square modules. The QR is written in the crate itself (`src/qr.rs`),
+   with no new dependency.
+7. **grid import** — the Monitor uses fields for the 24 words; the terminal
+   shows one field per word in three centered columns, with the numbering going
+   down by column, and the suggestion panel below. `►` marks the field in focus
+   (and the highlighted suggestion), and the list appears already on the empty
+   field, with only words from BIP39 lists compatible with the previous ones.
 
-## Como testar
+## How to test
 
-Os testes usam os mesmos vetores oficiais que o `npm test`
-(cópia versionada em `tests/data/official-bip.json`, a mesma de
-`test/vectors/official-bip.json`) e, para o PSBT, `tests/psbt-vectors.json`,
-um arquivo versionado com a análise e o PSBT assinado com `aux` zerado:
-`tests/psbt.rs` exige os mesmos bytes, o mesmo txid e o mesmo vsize. As recusas
-(taxa zero, dois destinos externos, P2WSH, script não padronizado, origem
-ausente, `non_witness_utxo` ausente, time lock, `witness_script`, SIGHASH
-diferente de `SIGHASH_DEFAULT` no Taproot e de `SIGHASH_ALL` fora dele, prevout
-que não fecha com o txid, `witness_utxo` e `non_witness_utxo` divergentes, PSBT
-já assinado, outpoint repetido e assinatura parcial existente) também são
-verificadas.
+The tests use the same official vectors as `npm test`
+(versioned copy in `tests/data/official-bip.json`, the same one as
+`test/vectors/official-bip.json`) and, for PSBT, `tests/psbt-vectors.json`,
+a versioned file with the analysis and the PSBT signed with `aux` zeroed:
+`tests/psbt.rs` requires the same bytes, the same txid and the same vsize. The
+refusals (zero fee, two external destinations, P2WSH, non-standard script,
+missing origin, missing `non_witness_utxo`, time lock, `witness_script`,
+SIGHASH other than `SIGHASH_DEFAULT` on Taproot and `SIGHASH_ALL` outside it,
+prevout that does not match the txid, diverging `witness_utxo` and
+`non_witness_utxo`, already signed PSBT, repeated outpoint and existing
+partial signature) are also checked.
 
-Antes de qualquer build de release:
+Before any release build:
 
 ```bash
 cd cofre-btc
-cargo test --locked          # vetores oficiais, PSBT, telas, idiomas, tokens, clique, hover e entropia
+cargo test --locked          # official vectors, PSBT, screens, languages, tokens, click, hover and entropy
 cargo build --release --locked --offline
-cargo run --locked           # Cofre BTC: abre na tela gerar / restaurar / sobre / sair
+cargo run --locked           # Cofre BTC: opens on the generate / restore / about / exit screen
 ```
 
-Não existe mais subcomando de linha de comando: a derivação, a geração, a
-revisão e a assinatura só acontecem pelo Cofre BTC. Para a assinatura cruzada no
-Bitcoin Core (regtest, sem rede), se `bitcoind` e `bitcoin-cli` estiverem
-instalados:
+There is no longer a command-line subcommand: derivation, generation, review
+and signing only happen through Cofre BTC. For cross-signing on
+Bitcoin Core (regtest, no network), if `bitcoind` and `bitcoin-cli` are
+installed:
 
 ```bash
 cargo test --locked --test psbt_core_regtest -- --ignored --nocapture
 ```
 
-O teste sobe o Core, deriva os endereços das quatro contas por descritor,
-financia cada uma, assina um PSBT com o núcleo do Cofre BTC e exige que
-`sendrawtransaction` aceite a transação com o mesmo txid. Ele fica marcado
-`#[ignore]` no `cargo test` normal para o CI não sugerir uma cobertura que não
-houve; sem `bitcoind`/`bitcoin-cli` no PATH, a execução manual falha com a
-instrução do comando.
+The test starts Core, derives the addresses of the four accounts by descriptor,
+funds each one, signs a PSBT with Cofre BTC's core and requires
+`sendrawtransaction` to accept the transaction with the same txid. It stays marked
+`#[ignore]` in the normal `cargo test` so CI does not suggest coverage that did not
+happen; without `bitcoind`/`bitcoin-cli` in PATH, the manual run fails with the
+command instruction.
 
-Para conferir o build reprodutível (duas cópias do checkout em caminhos
-diferentes, mesmo `Cargo.lock` e mesmo toolchain):
+To check the reproducible build (two copies of the checkout in different paths,
+same `Cargo.lock` and same toolchain):
 
 ```bash
 tools/verificar-build-repro.sh
-tools/build-repro.sh build   # grava build/cofre-btc e build/cofre-btc.sha256
+tools/build-repro.sh build   # writes build/cofre-btc and build/cofre-btc.sha256
 ```
 
 ## Release
 
-O release do Cofre BTC é publicado no GitHub pelo workflow
-`.github/workflows/release-cofre-btc.yml` a cada tag `vXXXXXXXXXX` (v seguido
-de 10 dígitos); a versão dos assets e do título do release é a tag sem o `v`
-inicial (não é a `version` de `[package]` em `Cargo.toml`, que permanece
-`0.2.0`) e a tag precisa conter esta automação. O workflow fixa o
-toolchain `rustc 1.100.1` com que o `Cargo.lock` foi gerado, roda os testes em
-release, exige o build reprodutível em `tools/verificar-build-repro.sh` e
-anexa ao release:
+The Cofre BTC release is published on GitHub by the
+`.github/workflows/release-cofre-btc.yml` workflow on each tag `vXXXXXXXXXX`
+(v followed by 10 digits); the version in the assets and in the release title is the tag without the leading `v` (it is not the `version` of `[package]` in `Cargo.toml`, which remains
+`0.2.0`) and the tag must contain this automation. The workflow pins the
+`rustc 1.100.1` toolchain with which `Cargo.lock` was generated, runs the tests in
+release, requires the reproducible build in `tools/verificar-build-repro.sh` and
+attaches to the release:
 
-- `cofre-btc-<versão>-x86_64-unknown-linux-musl` — executável único, estático
-  (`static-pie`, não depende da glibc), para Linux x86_64;
-- `cofre-btc-<versão>-src.tar.gz` — fontes versionadas de `cofre-btc/`, com
-  `Cargo.lock` e `LICENSE`, para compilar na própria máquina;
-- `SHA256SUMS` — sha256 dos dois arquivos acima.
+- `cofre-btc-<version>-x86_64-unknown-linux-musl` — single, static executable
+  (`static-pie`, does not depend on glibc), for Linux x86_64;
+- `cofre-btc-<version>-src.tar.gz` — versioned sources of `cofre-btc/`, with
+  `Cargo.lock` and `LICENSE`, to build on your own machine;
+- `SHA256SUMS` — sha256 of the two files above.
 
-O pacote de fontes é reproduzível: extraído, ele gera o mesmo binário byte a
-byte com o mesmo toolchain e o alvo musl. Para gerá-lo localmente:
+The source package is reproducible: once extracted, it generates the same binary byte
+by byte with the same toolchain and musl target. To generate it locally:
 
 ```bash
-VERSAO=2635533547 tools/empacotar-fontes.sh build   # versão = tag sem o `v`
+VERSAO=2635533547 tools/empacotar-fontes.sh build   # version = tag without the `v`
 ```
 
-Para compilar a partir das fontes, com Rust 1.100.1:
+To build from the sources, with Rust 1.100.1:
 
 ```bash
-tar -xzf cofre-btc-<versão>-src.tar.gz
-cd cofre-btc-<versão>
-cargo build --release --locked          # o binário não usa dependências normais
+tar -xzf cofre-btc-<version>-src.tar.gz
+cd cofre-btc-<version>
+cargo build --release --locked          # the binary uses no normal dependencies
 ./target/release/cofre-btc
 ```
 
-O `Cargo.lock` resolve também as dev-dependencies dos testes, então o Cargo
-consulta o índice do registry na primeira vez (com rede); depois
-`cargo build --release --locked --offline` funciona. As dev-dependencies não
-entram no binário; para rodar os testes, `cargo test --locked --release` as
-baixa. Para reproduzir o binário estático do release (os scripts usam
-`--offline`, por isso o `fetch` prévio):
+`Cargo.lock` also resolves the dev-dependencies of the tests, so Cargo
+queries the registry index the first time (with network); afterwards
+`cargo build --release --locked --offline` works. Dev-dependencies do not
+enter the binary; to run the tests, `cargo test --locked --release`
+downloads them. To reproduce the static release binary (the scripts use
+`--offline`, hence the prior `fetch`):
 
 ```bash
 rustup toolchain install 1.100.1 --profile minimal
@@ -432,219 +433,219 @@ RUSTUP_TOOLCHAIN=1.100.1 ALVO=x86_64-unknown-linux-musl tools/build-repro.sh bui
 sha256sum build/cofre-btc
 ```
 
-O sha256 tem de bater com o do binário em `SHA256SUMS`. Sem `ALVO`, o
-`tools/build-repro.sh` compila para o host (glibc); o `ALVO` também é aceito
-pelo `tools/verificar-build-repro.sh`.
+The sha256 has to match the one in the binary in `SHA256SUMS`. Without `ALVO`,
+`tools/build-repro.sh` builds for the host (glibc); `ALVO` is also accepted
+by `tools/verificar-build-repro.sh`.
 
-## Por que um aplicativo de terminal
+## Why a terminal application
 
-O Cofre BTC existe para ter uma superfície menor que o navegador e para não carregar
-código de terceiro: o binário só usa `std` e `extern "C"` do Linux (`termios`,
-`poll`, `getrandom`, `prctl`, `setrlimit`). A curva secp256k1 é escrita em
-Rust com seleção por máscara e conferida contra `libsecp256k1` nos testes; o
-segredo usa `Segredo` com escrita volátil e zerização dos buffers principais;
-o processo aplica `PR_SET_DUMPABLE=0` e `RLIMIT_CORE=0`, sem subcomandos nem
-argv de segredo; e o build é reprodutível em `tools/verificar-build-repro.sh`.
+Cofre BTC exists to have a smaller surface than the browser and to carry no
+third-party code: the binary only uses `std` and Linux `extern "C"` (`termios`,
+`poll`, `getrandom`, `prctl`, `setrlimit`). The secp256k1 curve is written in
+Rust with mask-based selection and checked against `libsecp256k1` in the tests;
+the secret uses `Segredo` with volatile writes and zeroing of the main buffers;
+the process applies `PR_SET_DUMPABLE=0` and `RLIMIT_CORE=0`, with no subcommands or
+secret argv; and the build is reproducible in `tools/verificar-build-repro.sh`.
 
-O preço, e ele é real: a criptografia da curva, do hash e do BIP32 é escrita
-no próprio crate, então precisa de auditoria independente; e um binário
-compilado não é auditável no editor. Os testes diferenciais contra
-`libsecp256k1`/`bitcoin` e os vetores oficiais são o portão, não uma prova de
-ausência de bugs.
+The price, and it is real: the curve, hash and BIP32 cryptography is written
+in the crate itself, so it needs independent audit; and a compiled binary is
+not auditable in the editor. The differential tests against
+`libsecp256k1`/`bitcoin` and the official vectors are the gate, not proof that
+there are no bugs.
 
-## Escopo
+## Scope
 
-Entra:
+Included:
 
-- geração de chave a partir de 256 bits de entropia (dado físico com 256
-  lançamentos e SHA-256, moeda com 256 lançamentos ou `getrandom(2)` do
-  kernel), com as dez listas oficiais do BIP39;
-- derivação das mesmas quatro contas do Monitor (`m/86'/0'/0'`, `m/84'/0'/0'`,
+- key generation from 256 bits of entropy (physical die data with 256
+  rolls and SHA-256, coin with 256 flips or kernel `getrandom(2)`),
+  with the ten official BIP39 lists;
+- derivation of the same four Monitor accounts (`m/86'/0'/0'`, `m/84'/0'/0'`,
   `m/49'/0'/0'`, `m/44'/0'/0'`);
-- importação das 24 palavras do BIP39, com a lista deduzida e a passphrase
-  opcional, como na tela “chave” do Monitor;
-- revisão e assinatura de **PSBT v0** montado pelo Monitor (o Monitor continua
-  sendo quem monta e transmite), com o seletor de arquivo no Cofre BTC e o assinado
-  gravado ao lado do original;
-- **somente rede principal (mainnet)**. PSBT de testnet/regtest não é
-  suportado; os endereços mostrados na revisão são sempre mainnet.
+- import of the 24 BIP39 words, with the deduced list and the optional
+  passphrase, as on the Monitor's “key” screen;
+- review and signing of **PSBT v0** built by the Monitor (the Monitor remains
+  the one that builds and broadcasts), with the file selector in Cofre BTC and the signed file
+  written next to the original;
+- **mainnet only**. Testnet/regtest PSBTs are not
+  supported; the addresses shown in the review are always mainnet.
 
-Não entra (depende de decisão explícita e de harness novo):
+Not included (depends on an explicit decision and a new harness):
 
 - testnet/regtest;
-- PSBT v2, SIGHASH diferente de `SIGHASH_DEFAULT` no Taproot, script path;
-- montar transação, escolher moeda, estimar taxa, falar com Electrum — nada de
-  rede no assinador, em nenhuma fase;
-- carteira de longa duração: o Cofre BTC é uma sessão.
+- PSBT v2, SIGHASH other than `SIGHASH_DEFAULT` on Taproot, script path;
+- building a transaction, coin selection, fee estimation, talking to Electrum — no
+  network in the signer, at any stage;
+- long-lived wallet: Cofre BTC is a session.
 
-## Política de dependências
+## Dependency policy
 
-Regra: **o binário não leva código de terceiro**. `[dependencies]` está vazio:
-tudo o que o assinador precisa está em `src/nucleo` (primitivas, curva, BIP39,
-BIP32, endereços, transação, sighash, PSBT, segredo em memória) e em
-`src/term.rs` (modo bruto, eventos e ANSI, falando com `termios` por
+Rule: **the binary carries no third-party code**. `[dependencies]` is empty:
+everything the signer needs is in `src/nucleo` (primitives, curve, BIP39,
+BIP32, addresses, transaction, sighash, PSBT, in-memory secret) and in
+`src/term.rs` (raw mode, events and ANSI, talking to `termios` through
 `extern "C"`).
 
-| Peça | De onde vem | Como é conferido |
+| Piece | Where it comes from | How it is checked |
 | --- | --- | --- |
-| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `src/nucleo/hash.rs`, escrito aqui | FIPS 180-4, RFC 4231, BIP39 oficial, diferencial contra `bitcoin_hashes` |
-| NFKD | `src/nucleo/nfkd.rs` + tabela gerada do UCD | o `NormalizationTest.txt` oficial (19 mil linhas) |
-| base58, bech32/bech32m, base64, hex | `src/nucleo/`, escrito aqui | vetores de BIP173/BIP350 e diferencial contra os crates |
-| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `src/nucleo/secp/`, escrito aqui | **vetores oficiais do BIP340** e diferencial byte a byte contra o `libsecp256k1` |
-| BIP39, BIP32, endereços | `src/nucleo/`, escrito aqui | vetores oficiais dos BIPs 32/39/49/84/86 e confronto com o Monitor |
-| Transação e sighash (legado, BIP143, BIP341) | `src/nucleo/tx.rs`, `sighash.rs` | vetores oficiais do BIP341 e diferencial contra o `bitcoin` |
-| PSBT v0 | `src/nucleo/psbt.rs` | paridade byte a byte com os vetores versionados e as 13 recusas |
-| Terminal | `src/term.rs` | testes do decodificador (teclado, mouse, colagem) e do renderizador ANSI |
-| QR Code (modo byte, nível L, versões 1–10) | `src/qr.rs`, escrito aqui | matriz conferida contra implementação externa da ISO/IEC 18004 e reconstruída célula a célula a partir da tela |
-| Segredo em memória | `src/nucleo/segredo.rs` | escrita volátil e barreira de compilação |
+| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `src/nucleo/hash.rs`, written here | FIPS 180-4, RFC 4231, official BIP39, differential against `bitcoin_hashes` |
+| NFKD | `src/nucleo/nfkd.rs` + table generated from UCD | the official `NormalizationTest.txt` (19 thousand lines) |
+| base58, bech32/bech32m, base64, hex | `src/nucleo/`, written here | BIP173/BIP350 vectors and differential against the crates |
+| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `src/nucleo/secp/`, written here | **official BIP340 vectors** and byte-by-byte differential against `libsecp256k1` |
+| BIP39, BIP32, addresses | `src/nucleo/`, written here | official vectors from BIPs 32/39/49/84/86 and comparison with the Monitor |
+| Transaction and sighash (legacy, BIP143, BIP341) | `src/nucleo/tx.rs`, `sighash.rs` | official BIP341 vectors and differential against `bitcoin` |
+| PSBT v0 | `src/nucleo/psbt.rs` | byte-by-byte parity with the versioned vectors and the 13 refusals |
+| Terminal | `src/term.rs` | tests of the decoder (keyboard, mouse, paste) and of the ANSI renderer |
+| QR Code (byte mode, level L, versions 1–10) | `src/qr.rs`, written here | matrix checked against an external ISO/IEC 18004 implementation and rebuilt cell by cell from the screen |
+| In-memory secret | `src/nucleo/segredo.rs` | volatile writes and compile barrier |
 
-As bibliotecas de referência (`bitcoin`, `bip39`) ficam em `[dev-dependencies]`:
-são os juízes dos testes e **não entram no binário**. O CI cobra o invariante:
+The reference libraries (`bitcoin`, `bip39`) stay in `[dev-dependencies]`:
+they are the judges of the tests and **do not enter the binary**. CI enforces the invariant:
 
 ```sh
-cargo tree -e normal --prefix none | wc -l   # tem de ser 1
-cargo build --release --offline              # sem registry, sem rede (cache do Cargo preenchido)
+cargo tree -e normal --prefix none | wc -l   # must be 1
+cargo build --release --offline              # no registry, no network (Cargo cache filled)
 ```
 
-`tests/nucleo_sem_dependencias.rs` confere o mesmo no código: nenhum `use` nem
-caminho qualificado de crate externo dentro de `src/nucleo` e `src/term.rs`.
+`tests/nucleo_sem_dependencias.rs` checks the same in code: no external crate `use` or qualified
+path inside `src/nucleo` and `src/term.rs`.
 
-Versões de *dev* são **exatas** (`=`) e o `Cargo.lock` está commitado; o build
-de release usa `cargo --locked --offline`.
+*Dev* versions are **exact** (`=`) and `Cargo.lock` is committed; the release
+build uses `cargo --locked --offline`.
 
-## Auditoria confrontada com implementações externas
+## Audit against external implementations
 
-O núcleo não é conferido apenas contra testes escritos no próprio projeto:
-cada peça é confrontada com uma referência externa, e o valor esperado não é
-calculado pelo nosso código.
+The core is not checked only against tests written in the project itself:
+each piece is confronted with an external reference, and the expected value is not
+computed by our code.
 
-| Peça | Referência externa | Onde |
+| Piece | External reference | Where |
 | --- | --- | --- |
-| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `bitcoin_hashes` (crate de terceiro) e vetores FIPS/RFC | `tests/hash_vectors.rs` |
-| NFKD | `NormalizationTest.txt` oficial do Unicode | `tests/nfkd_conformance.rs` |
-| BIP39/BIP32/endereços | crates `bip39` e `bitcoin` (rust-bitcoin/libsecp256k1) e vetores oficiais dos BIPs | `tests/bip39_bip32_endereco.rs`, `tests/vetores.rs` |
-| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `libsecp256k1` (C do Bitcoin Core, via crate `secp256k1`) e vetores oficiais BIP340 | `tests/secp_diferencial.rs` |
-| ECDSA/Schnorr/Taproot/BIP32/endereços/sighash/PSBT | `@noble/curves`, `@scure/bip32` e `bitcoinjs-lib` no oráculo versionado `tests/data/oracle-core.json` | `tests/oracle_externo.rs` |
-| Transação, sighash e PSBT | crate `bitcoin`/`bitcoin_hashes` e vetores oficiais BIP143/BIP341 | `tests/sighash_diferencial.rs`, `tests/psbt_diferencial.rs` |
-| PSBT assinado | vetores versionados e, quando o Core está instalado, `bitcoind` em regtest | `tests/psbt.rs`, `tests/psbt_core_regtest.rs` |
-| PSBT final | `verificar_final_ecdsa`/`verificar_final_schnorr` chamadas depois da finalização; txid final conferido quando o scriptSig não muda o txid | `src/nucleo/psbt.rs`, `src/psbt.rs` |
+| SHA-256/512, RIPEMD-160, HMAC, PBKDF2 | `bitcoin_hashes` (third-party crate) and FIPS/RFC vectors | `tests/hash_vectors.rs` |
+| NFKD | official Unicode `NormalizationTest.txt` | `tests/nfkd_conformance.rs` |
+| BIP39/BIP32/addresses | `bip39` and `bitcoin` crates (rust-bitcoin/libsecp256k1) and official BIP vectors | `tests/bip39_bip32_endereco.rs`, `tests/vetores.rs` |
+| secp256k1, ECDSA RFC 6979, Schnorr BIP340 | `libsecp256k1` (Bitcoin Core C, via the `secp256k1` crate) and official BIP340 vectors | `tests/secp_diferencial.rs` |
+| ECDSA/Schnorr/Taproot/BIP32/addresses/sighash/PSBT | `@noble/curves`, `@scure/bip32` and `bitcoinjs-lib` in the versioned oracle `tests/data/oracle-core.json` | `tests/oracle_externo.rs` |
+| Transaction, sighash and PSBT | `bitcoin`/`bitcoin_hashes` crates and official BIP143/BIP341 vectors | `tests/sighash_diferencial.rs`, `tests/psbt_diferencial.rs` |
+| Signed PSBT | versioned vectors and, when Core is installed, `bitcoind` in regtest | `tests/psbt.rs`, `tests/psbt_core_regtest.rs` |
+| Final PSBT | `verificar_final_ecdsa`/`verificar_final_schnorr` called after finalization; final txid checked when the scriptSig does not change the txid | `src/nucleo/psbt.rs`, `src/psbt.rs` |
 
-O teste `tests/oracle_externo.rs` foi o que revelou um erro real de borda no
-RFC 6979: o nonce usava o digest cru em vez de `bits2octets(h1)` (reduzido
-módulo `n`), então um digest `>= n` gerava uma assinatura diferente do
-libsecp256k1/noble. Foi corrigido e está coberto pelo oráculo.
+The `tests/oracle_externo.rs` test revealed a real edge-case bug in
+RFC 6979: the nonce used the raw digest instead of `bits2octets(h1)` (reduced
+modulo `n`), so a digest `>= n` generated a signature different from
+libsecp256k1/noble. It was fixed and is covered by the oracle.
 
-O que isso **não** substitui: o harness de teste e a integração são escritos no
-projeto; um erro de integração ou uma omissão nos casos só aparece em revisão
-humana independente. Para uma auditoria de terceiro, o material verificável é
-o `Cargo.lock`, os vetores versionados, o oráculo externo e o hash do build
-reprodutível. O script `scripts/check-core-concordance.mjs` do repositório
-raiz pertence ao Monitor BTC (compara o núcleo JavaScript contra o Core) e não
-depende do Cofre BTC; o Cofre BTC tem o próprio harness em Rust.
+What this does **not** replace: the test harness and the integration are written in the
+project; an integration error or an omission in the cases only appears in human
+independent review. For a third-party audit, the verifiable material is
+`Cargo.lock`, the versioned vectors, the external oracle and the reproducible
+build hash. The root repository's `scripts/check-core-concordance.mjs` script belongs to
+Monitor BTC (it compares the JavaScript core against Core) and does not
+depend on Cofre BTC; Cofre BTC has its own harness in Rust.
 
-### Confronto funcional com a `libsecp256k1`
+### Functional comparison with `libsecp256k1`
 
-A referência dos testes é o C vendorizado em `secp256k1-sys 0.14.1`
-(`libsecp256k1 0.8.0`, via `secp256k1 0.33.1`); o `bitcoin` continua na série
-`0.32.103`, que traz a `secp256k1 0.29.100` apenas para os tipos de BIP32 e
-endereço do próprio crate. Para cada peça que o Cofre BTC usa e que a
-`libsecp256k1` também oferece, a decisão foi:
+The tests' reference is the C vendored in `secp256k1-sys 0.14.1`
+(`libsecp256k1 0.8.0`, via `secp256k1 0.33.1`); `bitcoin` remains on the
+`0.32.103` series, which brings `secp256k1 0.29.100` only for the BIP32 and
+address types of the crate itself. For each piece that Cofre BTC uses and that
+`libsecp256k1` also offers, the decision was:
 
-| Nossa peça | Referência (`libsecp256k1`) | Decisão |
+| Our piece | Reference (`libsecp256k1`) | Decision |
 | --- | --- | --- |
-| `Fp` (corpo) e `Fn` (escalares) — Montgomery, soma/sub/mul/negação/`de_bytes`/`de_bytes_reduzindo` | `fe_*`, `scalar_*` | Mantida a aritmética Montgomery (diferencial contra a referência passa). Portados: máscara volátil, `de_bytes_reduzindo` sem ramo, `cmov`/`negar_condicional` e limpeza dos temporários. `safegcd` é só desempenho; ficou a exponenciação de expoente público. |
-| Inversão (`Fp::inverter`/`Fn::inverter`) | `fe_inv`/`scalar_inverse` (`safegcd`) | Mantida a exponenciação (expoente público, mais simples). No ECDSA a inversão do nonce já confirmado não nulo usa `inverter_nao_zero`, sem ramo extra. |
-| `Ponto` — `somar`, `dobrar`, `multiplicar`, `multiplicar_gerador`, `afim`, SEC1/x-only | `gej_*`, `ge_*`, `ecmult`, `ecmult_gen` | Mantida a janela fixa de 4 bits com seleção por máscara (sem ramo dependente de segredo). Portados `Ponto::zerar` e limpeza da tabela/acumulador. Tabela pré-computada grande e *blinding* opcional não foram portados (desempenho/DPA físico; continuam possíveis). |
-| ECDSA RFC 6979 e DER | `ecdsa_sign_inner`, `ecdsa_sig_sign`, `nonce_function_rfc6979`, `ecdsa_verify` | Paridade byte a byte nos testes. Mantidos RFC 6979 e low-s; portada a limpeza do ponto R; o `Drbg` já zerava `k`/`v` no `Drop`. |
-| Schnorr BIP 340 | `nonce_function_bip340`, `schnorrsig_sign_internal`, `schnorrsig_verify` | Portados: `cmov` para nonce zero, `memczero` da saída inválida, negação condicional sem ramo e zerização de `d`/`t`/`k`/etc. Corrigida a verificação para `r < p` (corpo) e `s < n` (escalar), como `fe_set_b32_limit`/`scalar_set_b32`. Mantida a autoverificação pós-assinatura (a libsecp não faz dentro de `sign`). |
-| Ajuste de chave x-only/BIP341 | `keypair_xonly_tweak_add`, `xonly_pubkey_tweak_add` | Paridade com a referência nos vetores e no teste diferencial; sem alteração de lógica. |
-| SHA-256/HMAC/RFC 6979 e BIP 340 tagged hash | `hash_impl.h` (`sha256`, `hmac_sha256`, `rfc6979_hmac_sha256`) | Mantidos os nossos (vetores/diferencial batem; já limpam buffers). *Midstates* pré-computados não portados (desempenho). |
-| Limpeza de segredo | `scalar_clear`, `fe_clear`, `gej_clear`, `memclear_explicit`, `sha256_clear` | Portado o padrão onde o segredo passa: escalares, pontos, `ChaveDeEntrada` (`Drop`), `aux` e temporários de BIP32; limpeza volátil. Continua melhor esforço, como na própria libsecp. |
-| Módulos não usados | `ecdh`, `musig`, `ellswift`, `recovery`, `silentpayments`, `scratch` | Fora do escopo do Cofre BTC; não portados. |
+| `Fp` (field) and `Fn` (scalars) — Montgomery, add/sub/mul/negation/`de_bytes`/`de_bytes_reduzindo` | `fe_*`, `scalar_*` | Montgomery arithmetic kept (differential against the reference passes). Ported: volatile mask, branchless `de_bytes_reduzindo`, `cmov`/`negar_condicional` and cleanup of temporaries. `safegcd` is performance only; public-exponent exponentiation stayed. |
+| Inversion (`Fp::inverter`/`Fn::inverter`) | `fe_inv`/`scalar_inverse` (`safegcd`) | Exponentiation kept (public exponent, simpler). In ECDSA, inversion of the confirmed non-zero nonce uses `inverter_nao_zero`, with no extra branch. |
+| `Ponto` — `somar`, `dobrar`, `multiplicar`, `multiplicar_gerador`, `afim`, SEC1/x-only | `gej_*`, `ge_*`, `ecmult`, `ecmult_gen` | Fixed 4-bit window kept with mask-based selection (no branch dependent on the secret). Ported `Ponto::zerar` and cleanup of the table/accumulator. Large precomputed table and optional *blinding* were not ported (performance/physical DPA; they remain possible). |
+| ECDSA RFC 6979 and DER | `ecdsa_sign_inner`, `ecdsa_sig_sign`, `nonce_function_rfc6979`, `ecdsa_verify` | Byte-by-byte parity in the tests. RFC 6979 and low-s kept; cleanup of point R ported; `Drbg` already zeroed `k`/`v` in `Drop`. |
+| Schnorr BIP 340 | `nonce_function_bip340`, `schnorrsig_sign_internal`, `schnorrsig_verify` | Ported: `cmov` for zero nonce, `memczero` for invalid output, branchless conditional negation and zeroing of `d`/`t`/`k`/etc. Fixed verification to `r < p` (field) and `s < n` (scalar), like `fe_set_b32_limit`/`scalar_set_b32`. Post-signature self-verification kept (libsecp does not do it inside `sign`). |
+| x-only/BIP341 key tweak | `keypair_xonly_tweak_add`, `xonly_pubkey_tweak_add` | Parity with the reference in the vectors and in the differential test; no logic change. |
+| SHA-256/HMAC/RFC 6979 and BIP 340 tagged hash | `hash_impl.h` (`sha256`, `hmac_sha256`, `rfc6979_hmac_sha256`) | Ours kept (vectors/differential match; they already clean buffers). Precomputed *midstates* not ported (performance). |
+| Secret cleanup | `scalar_clear`, `fe_clear`, `gej_clear`, `memclear_explicit`, `sha256_clear` | Ported the pattern wherever the secret passes: scalars, points, `ChaveDeEntrada` (`Drop`), `aux` and BIP32 temporaries; volatile cleanup. Remains best effort, as in libsecp itself. |
+| Unused modules | `ecdh`, `musig`, `ellswift`, `recovery`, `silentpayments`, `scratch` | Outside Cofre BTC's scope; not ported. |
 
-Evidência: `tests/secp_diferencial.rs` (somas, dobras, negação e
-multiplicação de pontos; bordas de `Fn`/`Fp`; e verificação BIP340 em bordas
-de `r`/`s`), `tests/psbt_diferencial.rs`, `tests/oracle_externo.rs`,
-`tests/psbt.rs` e `tests/hash_vectors.rs`.
+Evidence: `tests/secp_diferencial.rs` (point additions, doublings, negation and
+multiplication; `Fn`/`Fp` edges; and BIP340 verification at `r`/`s` edges),
+`tests/psbt_diferencial.rs`, `tests/oracle_externo.rs`,
+`tests/psbt.rs` and `tests/hash_vectors.rs`.
 
-## Contrato de verificação (critério de pronto, não sugestão)
+## Verification contract (definition of done, not a suggestion)
 
-O Cofre BTC só é publicável quando passar, no mesmo commit:
+Cofre BTC is only publishable when it passes, in the same commit:
 
-1. ✅ `cargo test --locked` — os mesmos vetores dos BIPs 39/49/84/86 contra o
-   binário: conta, endereço de recebimento, troco, `internal_key`,
-   `output_key` e `scriptPubKey`, além da comparação das quatro contas contra
-   o crate de referência;
-2. ✅ `tests/psbt_core_regtest.rs` deriva os endereços das quatro contas pelo
-   Bitcoin Core (`deriveaddresses`) e confere os scripts; executado contra o
-   Core 32.1 em regtest;
-3. ✅ paridade com os vetores versionados: `tests/psbt.rs` compara análise e
-   assinatura byte a byte (com o `aux` do Schnorr fixo, zeros),
-   `tests/vetores.rs` confere os vetores oficiais contra o crate de referência
-   e `tests/oracle_externo.rs` confronta o núcleo com o oráculo de terceiro
+1. ✅ `cargo test --locked` — the same BIPs 39/49/84/86 vectors against the
+   binary: account, receiving address, change, `internal_key`,
+   `output_key` and `scriptPubKey`, besides comparing the four accounts against
+   the reference crate;
+2. ✅ `tests/psbt_core_regtest.rs` derives the addresses of the four accounts through
+   Bitcoin Core (`deriveaddresses`) and checks the scripts; executed against
+   Core 32.1 in regtest;
+3. ✅ parity with the versioned vectors: `tests/psbt.rs` compares analysis and
+   signature byte by byte (with the Schnorr `aux` fixed, zeros),
+   `tests/vetores.rs` checks the official vectors against the reference crate
+   and `tests/oracle_externo.rs` confronts the core with the third-party oracle
    `tests/data/oracle-core.json` (noble/curves, scure/bip32, bitcoinjs-lib);
-4. ✅ assinatura cruzada em regtest: o harness `tests/psbt_core_regtest.rs`
-   assina PSBTs das quatro contas e exige `sendrawtransaction` aceito pelo
-   Core; executado contra o Core 32.1;
-5. 🔶 build reprodutível: `tools/verificar-build-repro.sh` constrói o mesmo
-   commit em dois caminhos diferentes e compara o binário byte a byte;
-   `tools/build-repro.sh` gera `cofre-btc.sha256` e, com
-   `ALVO=x86_64-unknown-linux-musl`, o binário estático publicado. O workflow
-   `.github/workflows/release-cofre-btc.yml` publica o binário, o pacote de
-   fontes e o `SHA256SUMS` a cada tag `vXXXXXXXXXX`.
+4. ✅ cross-signing in regtest: the `tests/psbt_core_regtest.rs` harness
+   signs PSBTs of the four accounts and requires `sendrawtransaction` accepted by
+   Core; executed against Core 32.1;
+5. 🔶 reproducible build: `tools/verificar-build-repro.sh` builds the same
+   commit in two different paths and compares the binary byte by byte;
+   `tools/build-repro.sh` generates `cofre-btc.sha256` and, with
+   `ALVO=x86_64-unknown-linux-musl`, the published static binary. The workflow
+   `.github/workflows/release-cofre-btc.yml` publishes the binary, the source package
+   and `SHA256SUMS` on each `vXXXXXXXXXX` tag.
 
-A auditoria independente continua pendente. Sem ela, o binário não deve ser
-usado com fundos reais.
+The independent audit is still pending. Without it, the binary should not be
+used with real funds.
 
-## Modelo de ameaças (resumo)
+## Threat model (summary)
 
-Máquina isolada, terminal aberto só para a operação, sem rede:
+Isolated machine, terminal open only for the operation, no network:
 
-- o Cofre BTC roda como processo de usuário num SO de uso geral: keylogger, rootkit
-  e swap veem o segredo; core dump e ptrace são desligados por
-  `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). Cada
-  `Segredo` mora num `Box` estável e tenta `mlock(2)` no seu buffer, com
-  `RLIMIT_MEMLOCK` elevado até o teto permitido; `mlockall` não é usado de
-  propósito (travar toda a memória faria uma alocação grande do Cofre BTC falhar).
-  `mlock` é melhor esforço: `String`/`Vec` que crescem podem realocar e sair
-  da página travada, e se o limite do sistema negar a trava o segredo
-  continua existindo sem a garantia contra swap; a mitigação principal segue
-  sendo Tails sem swap + máquina dedicada;
-- as cópias de renderização da frase/passphrase/chaves (`Span`, `Cell`,
-  `Buffer` e a string de diff) são zeradas ao cair; a tela física e o
-  histórico do terminal, não;
-- binário compilado não é auditável no editor. Mitigação: build reprodutível e
-  hash publicado; sem isso, o binário é uma caixa-preta;
-- terminal é superfície: sequência de escape, colagem, histórico de shell. O
-  PSBT entra pelo seletor de arquivo do Cofre BTC, nunca por argumento de linha de
-  comando; a frase entra digitada ou colada no formulário, e não fica no
-  histórico do shell;
-- o Cofre BTC lê o PSBT e grava o assinado (público) na pasta do original; a frase e
-  a passphrase nunca são gravadas. A frase importada aparece na tela enquanto é
-  digitada.
+- Cofre BTC runs as a user process on a general-purpose OS: keylogger, rootkit
+  and swap see the secret; core dump and ptrace are disabled by
+  `endurecer_processo()` (`PR_SET_DUMPABLE=0`, `RLIMIT_CORE=0`). Each
+  `Segredo` lives in a stable `Box` and tries `mlock(2)` on its buffer, with
+  `RLIMIT_MEMLOCK` raised up to the allowed ceiling; `mlockall` is not used on
+  purpose (locking all memory would make a large Cofre BTC allocation fail).
+  `mlock` is best effort: `String`/`Vec` that grow can reallocate and leave
+  the locked page, and if the system limit denies the lock the secret
+  continues to exist without the swap guarantee; the main mitigation remains
+  Tails without swap + a dedicated machine;
+- the rendering copies of the phrase/passphrase/keys (`Span`, `Cell`,
+  `Buffer` and the diff string) are zeroed on drop; the physical screen and the
+  terminal history are not;
+- a compiled binary is not auditable in the editor. Mitigation: reproducible build and
+  published hash; without that, the binary is a black box;
+- the terminal is a surface: escape sequences, paste, shell history. The
+  PSBT enters through Cofre BTC's file selector, never as a command-line
+  argument; the phrase is typed or pasted into the form, and does not stay in the
+  shell history;
+- Cofre BTC reads the PSBT and writes the signed file (public) to the original's folder; the phrase and
+  the passphrase are never written. The imported phrase appears on the screen while it is
+  typed.
 
-## Fases
+## Phases
 
-1. ~~**Esqueleto**~~: diretório, plano, `Cargo.toml`, `main.rs` que só dizia que
-   não estava pronto.
-2. ✅ **Núcleo**: entropia → BIP39 → BIP32 → as quatro contas; critérios 1 e
-   3 verdes (`cargo test --locked`, com os vetores oficiais e o diferencial
-   contra `bitcoin`/`bip39`). Hoje o núcleo é escrito no crate; o
-   `bitcoin`/`libsecp256k1` ficou só como juiz dos testes.
-   ✅ **Casca da interface** (antecipada): abertura em Gerar/Restaurar e menu
-   clicável com as telas Chave, QRCode e Assinar sobre o núcleo. O desenho é conferido
-   no buffer (`tests/telas.rs`), inclusive a posição de cada botão clicável.
-3. ✅ **Leitura de PSBT v0 e revisão**: entradas com valor e endereço,
-   saídas/destino, troco/endereço, taxa, locktime, sequência e as recusas do
-   `analyzePsbt`, com `tests/psbt.rs` comparando com os vetores versionados.
-4. ✅ **Assinatura**: ECDSA RFC 6979 e BIP 340 com `aux` novo por entrada,
-   finalização, txid/vsize reais e o arquivo `assinado-` gravado ao lado do
-   original; paridade byte a byte com os vetores versionados. O harness de
-   assinatura cruzada no Core (`tests/psbt_core_regtest.rs`) foi executado e
-   passou contra o Core 32.1, fechando o critério 4.
-5. 🔶 **Cofre BTC e release**: interface exclusiva de terminal (TUI), sem CLI; build reprodutível em
-   `tools/verificar-build-repro.sh`; release automatizado pelo workflow
-   `.github/workflows/release-cofre-btc.yml`; falta a auditoria independente.
+1. ~~**Skeleton**~~: directory, plan, `Cargo.toml`, `main.rs` that only said it
+   was not ready.
+2. ✅ **Core**: entropy → BIP39 → BIP32 → the four accounts; criteria 1 and
+   3 green (`cargo test --locked`, with the official vectors and the differential
+   against `bitcoin`/`bip39`). Today the core is written in the crate;
+   `bitcoin`/`libsecp256k1` stayed only as judge of the tests.
+   ✅ **Interface shell** (ahead of time): opening in Generate/Restore and a
+   clickable menu with the Key, QRCode and Sign screens over the core. The drawing is checked
+   in the buffer (`tests/telas.rs`), including the position of each clickable button.
+3. ✅ **PSBT v0 reading and review**: inputs with value and address,
+   outputs/destination, change/address, fee, locktime, sequence and the refusals of
+   `analyzePsbt`, with `tests/psbt.rs` comparing with the versioned vectors.
+4. ✅ **Signing**: ECDSA RFC 6979 and BIP 340 with a fresh `aux` per input,
+   finalization, real txid/vsize and the `assinado-` file written next to the
+   original; byte-by-byte parity with the versioned vectors. The cross-signing harness on Core
+   (`tests/psbt_core_regtest.rs`) was executed and passed against Core 32.1,
+   closing criterion 4.
+5. 🔶 **Cofre BTC and release**: terminal-only interface (TUI), no CLI; reproducible build in
+   `tools/verificar-build-repro.sh`; release automated by the workflow
+   `.github/workflows/release-cofre-btc.yml`; independent audit still missing.
 
-Cada fase é um commit que deixa o repositório consistente: `npm test` verde e
-nenhum artefato pela metade.
+Each phase is a commit that leaves the repository consistent: `npm test` green and
+no half-finished artifact.
