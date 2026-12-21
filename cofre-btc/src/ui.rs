@@ -2848,8 +2848,16 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             }
             linhas.push(Line::from(valor));
         }
-        let pct = if a.total_out > 0 {
-            a.fee as f64 * 100.0 / a.total_out as f64
+        /* O percentual é sobre as saídas que não são troco (o que é
+        enviado a alguém), não sobre o total das saídas. */
+        let total_saidas: u64 = a
+            .saidas
+            .iter()
+            .filter(|s| s.destino != crate::psbt::Destino::Troco)
+            .map(|s| s.valor)
+            .sum();
+        let pct = if total_saidas > 0 {
+            a.fee as f64 * 100.0 / total_saidas as f64
         } else {
             0.0
         };

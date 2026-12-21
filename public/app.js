@@ -882,8 +882,8 @@
     var s = Math.max(0, Math.floor(Number(totalSeconds) || 0));
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
   }
-  /* Percentual da taxa sobre a soma de todas as saídas, com casas
-     suficientes para taxas pequenas não virarem 0. */
+  /* Percentual da taxa sobre o valor enviado ao destino (saídas sem troco),
+     com casas suficientes para taxas pequenas não virarem 0. */
   function fmtPercent(part, whole) {
     var pct = Number(part) / Number(whole) * 100;
     if (!isFinite(pct) || pct <= 0) return '0';
@@ -2004,8 +2004,8 @@
   /* ---------------------------------------------------------- enviar */
   /* Não há escolha de taxa: um número só, o `estimatefee(2)` do Bitcoin
      Core (ver ESTIMATE_TARGETS em src/electrum.js). O valor vem do
-     /api/fees e o percentual sobre a soma das saídas (valor mais troco), do
-     preview do valor e do destino digitados. */
+     /api/fees e o percentual sobre o valor enviado (sem o troco), do preview
+     do valor e do destino digitados. */
 
   /* A taxa vem do servidor em sat/vB e PODE ter casas (0,12; 1,075; 1,926):
      o valor exato é sat/kvB. */
@@ -2189,8 +2189,8 @@
   }
 
   /* A taxa em sat/vB não depende do valor nem do destino: aparece assim que
-     a estimativa chega. O custo em BTC (e o percentual sobre a soma das
-     saídas) é que só entra quando o preview cotou o par valor/destino
+     a estimativa chega. O custo em BTC (e o percentual sobre o valor
+     enviado) é que só entra quando o preview cotou o par valor/destino
      digitado — ver renderFeeLine. */
   function updateFeeVisibility() {
     var section = $('#fee-section');
@@ -2243,7 +2243,7 @@
          parte, as opções não piscam para `—` quando só a taxa muda */
       if (Array.isArray(j.quotes)) {
         var byRate = {};
-        j.quotes.forEach(function (q) { byRate[q.fee_rate] = q; });
+        j.quotes.forEach(function (q) { byRate[q.fee_rate] = q.fee_sats; });
         state.feeQuotes = { amount: j.amount_sats, address: j.recipient, byRate: byRate };
       }
     } catch (e) {
@@ -2296,12 +2296,10 @@
     if (!line) return;
     var rate = feeRateNow();
     if (!(rate > 0)) { line.textContent = ''; return; }
-    var quote = feeQuotes()[rate];
-    var fee = quote ? Number(quote.fee_sats) || 0 : 0;
+    var fee = feeQuotes()[rate];
     var amount = amountSats();
-    var totalOut = amount + (quote ? Number(quote.change_sats) || 0 : 0);
     line.textContent = t('taxa {rate} sat/vB', { rate: dec(rate) }) +
-      (fee > 0 && totalOut > 0 ? ' · ' + dec(fmtPercent(fee, totalOut)) + '%' : '');
+      (fee > 0 && amount > 0 ? ' · ' + dec(fmtPercent(fee, amount)) + '%' : '');
   }
 
   /* Taxa ao vivo: a rota usa a conexão da sessão quando ela existe e o
@@ -2478,8 +2476,8 @@
        inseridas antes da taxa, como no resumo do transmitir. A marcação de
        valor do sistema (VG-COR-16) fica só nas linhas de valor, com o sinal
        no texto e a cor reforçando: o que sai leva `-`, o que volta leva `+`.
-       O percentual fica só na linha da taxa, sobre a soma de todas as
-       saídas (valor mais troco), como no resumo do Cofre BTC. */
+       O percentual fica só na linha da taxa, sobre as saídas sem troco (o
+       que é enviado a alguém), como no resumo do Cofre BTC. */
     var metaBody = $('#send-meta tbody');
     var feeRow = $('#send-meta-fee-row');
     if (metaBody && feeRow) {
@@ -2518,13 +2516,14 @@
       });
     }
     /* A taxa é a efetiva da transação montada, já com o pó somado. O
-       percentual é sobre a soma de todas as saídas (valor mais troco). */
+       percentual é sobre as saídas sem troco (o que é enviado a alguém). */
     var fee = $('#send-meta-fee');
     if (fee) {
       var feeSats = Number(j.fee_sats) || 0;
-      var totalOut = Number(j.total_out) ||
-        (j.outputs || []).reduce(function (s, o) { return s + (Number(o.value) || 0); }, 0);
-      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, totalOut);
+      var enviado = (j.outputs || []).reduce(function (s, o) {
+        return s + (o.own === 'troco' ? 0 : (Number(o.value) || 0));
+      }, 0);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, enviado);
     }
 
     /* Divergência entre o PSBT e o formulário. Não é prova de nada (o
@@ -2810,9 +2809,10 @@
     var fee = $('#broadcast-meta-fee');
     if (fee) {
       var feeSats = Number(j.fee_sats) || 0;
-      var totalOut = Number(j.total_out) ||
-        (j.outputs || []).reduce(function (s, o) { return s + (Number(o.value) || 0); }, 0);
-      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, totalOut);
+      var enviado = (j.outputs || []).reduce(function (s, o) {
+        return s + (o.own === 'troco' ? 0 : (Number(o.value) || 0));
+      }, 0);
+      fee.innerHTML = signedBtc(feeSats, 'out') + feePct(feeSats, enviado);
     }
 
     var metaBody = $('#broadcast-meta tbody');
@@ -2979,7 +2979,7 @@
       parts.join('<span class="value-sep">/</span>');
   }
 
-  /* Percentual da taxa sobre a soma de todas as saídas (valor mais troco),
+  /* Percentual da taxa sobre as saídas sem troco (o que é enviado a alguém),
      precedido do separador `|`, como no resumo do Cofre BTC. As casas seguem
      o tamanho: uma casa no valor grande (25.4%), duas no médio e três no
      pequeno; abaixo de 0.001% o piso `<0.001%` diz que é pequeno sem fingir
