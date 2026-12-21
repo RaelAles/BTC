@@ -244,6 +244,27 @@ function pick(utxos, amountSats, rate = RATE) {
   const limits = sendLimits({ utxos: rows, address: destination, feeRate: RATE });
   assert.equal(limits.available_sats, 306200);
 
+  /* As cotas por nível usam a mesma seleção de entradas do PSBT; quando o
+     valor não cabe na taxa pedida, o nível fica com `fee_sats: null`. */
+  const quoted = sendLimits({
+    utxos: rows, address: destination, feeRate: RATE, amountSats: 150000,
+    changeScript, quoteRates: [1, 10, 1000]
+  });
+  assert.equal(quoted.quotes.length, 3, 'uma cota por nível pedido');
+  for (const q of quoted.quotes) {
+    let expected = null;
+    try {
+      expected = selectCoins(rows, 150000, q.fee_rate, destScript, changeScript);
+    } catch (e) { expected = null; }
+    assert.equal(q.fee_sats, expected ? expected.fee : null,
+      'cota de ' + q.fee_rate + ' sat/vB usa a taxa da mesma seleção');
+    assert.equal(q.vsize, expected ? expected.vsize : null,
+      'cota de ' + q.fee_rate + ' sat/vB reporta o vsize da mesma seleção');
+  }
+  assert.ok(quoted.quotes.some(q => q.fee_sats > 0), 'há nível cotado com sucesso');
+  assert.ok(quoted.quotes.some(q => q.fee_sats === null),
+    'nível em que o valor não cabe fica sem taxa');
+
   /* No máximo: gasta tudo o que compensa gastar, sem troco, e nunca cobra
      mais do que o limite anunciou. A nota de 200 sats fica para trás porque
      incluí-la custa ~580 sats de taxa a mais: o número anunciado é

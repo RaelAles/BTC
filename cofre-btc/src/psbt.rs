@@ -88,7 +88,11 @@ pub struct Analise {
     pub psbt: Psbt,
     pub entradas: Vec<Entrada>,
     pub saidas: Vec<Saida>,
-    pub total_out: u64,
+    /// Soma das saídas que não são troco: base do percentual da taxa.
+    /// Inclui envio para endereço de recebimento da própria carteira, porque
+    /// o valor sai da carteira; só o troco volta. Regra canônica: ver
+    /// `feePctText` em `public/app.js`.
+    pub total_enviado: u64,
     pub fee: u64,
     pub vsize: u64,
     /// O vsize é estimado (PSBT sem finalização) ou o real da final.
@@ -767,6 +771,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
 
     let mut saidas = Vec::with_capacity(psbt.tx.saidas.len());
     let mut total_out = 0u64;
+    let mut total_enviado = 0u64;
     for j in 0..psbt.tx.saidas.len() {
         let out = &psbt.tx.saidas[j];
         let mapa = &psbt.saidas[j];
@@ -804,6 +809,11 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
         total_out = total_out
             .checked_add(out.valor)
             .ok_or(lang.t(Txt::SaidasSomaLimite))?;
+        if destino != Destino::Troco {
+            total_enviado = total_enviado
+                .checked_add(out.valor)
+                .ok_or(lang.t(Txt::SaidasSomaLimite))?;
+        }
         saidas.push(Saida {
             index: j,
             valor: out.valor,
@@ -878,7 +888,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
         psbt,
         entradas,
         saidas,
-        total_out,
+        total_enviado,
         fee,
         vsize,
         vsize_estimado: vsize_ainda_estimado,
