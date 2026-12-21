@@ -3385,6 +3385,10 @@ fn a_revisao_lista_as_entradas_e_marca_o_que_entra_e_o_que_sai() {
         !linhas[troco + 1].trim().is_empty(),
         "sem linha em branco depois do troco:\n{corpo}"
     );
+    assert!(
+        corpo.contains("m/84'/0'/0'/1/0"),
+        "o caminho de derivação do troco aparece na revisão:\n{corpo}"
+    );
 
     /* As cores são as do sistema: --success no que entra, --error no que sai. */
     let mais = posicao_de(&terminal, conteudo(), "+0.00200000").expect("+ na revisão");

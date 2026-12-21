@@ -186,6 +186,7 @@ impl IdiomaUi {
             Chave::Privadas => ["privades", "private", "private", "privadas", "privées", "privadas", "private", "privé", "privadas"][i],
             Chave::Publicas => ["públiques", "öffentliche", "public", "públicas", "publiques", "públicas", "pubbliche", "openbaar", "públicas"][i],
             Chave::Arquivo => ["fitxer", "datei", "file", "archivo", "fichier", "ficheiro", "file", "bestand", "arquivo"][i],
+            Chave::Caminho => ["camí", "pfad", "path", "ruta", "chemin", "camiño", "percorso", "pad", "caminho"][i],
             Chave::Txid => ["txid", "txid", "txid", "txid", "txid", "txid", "txid", "txid", "txid"][i],
             Chave::Sequencia => ["seqüència", "sequenz", "sequence", "secuencia", "séquence", "secuencia", "sequenza", "reeks", "sequência"][i],
             Chave::Locktime => ["locktime", "locktime", "locktime", "locktime", "locktime", "locktime", "locktime", "locktime", "locktime"][i],
@@ -354,6 +355,7 @@ pub enum Chave {
     Privadas,
     Publicas,
     Arquivo,
+    Caminho,
     Txid,
     Sequencia,
     Locktime,
@@ -431,7 +433,7 @@ pub enum Chave {
 }
 
 /// Todas as chaves, para os testes percorrerem a tabela inteira.
-pub const TODAS_CHAVES: [Chave; 142] = [
+pub const TODAS_CHAVES: [Chave; 143] = [
     Chave::Idioma,
     Chave::Idiomas,
     Chave::ListaBip39,
@@ -500,6 +502,7 @@ pub const TODAS_CHAVES: [Chave; 142] = [
     Chave::Privadas,
     Chave::Publicas,
     Chave::Arquivo,
+    Chave::Caminho,
     Chave::Txid,
     Chave::Sequencia,
     Chave::Locktime,
@@ -612,7 +615,7 @@ mod testes {
     fn todos_os_textos_tem_os_mesmos_marcadores() {
         /* A contagem de `{}` é a mesma nas nove colunas de cada chave e o
         `fmt` consome todos os marcadores quando recebe os argumentos. */
-        assert_eq!(TODAS_CHAVES.len(), 142);
+        assert_eq!(TODAS_CHAVES.len(), 143);
         for chave in TODAS_CHAVES {
             let base = IdiomaUi::Pt.t(chave).matches("{}").count();
             for idioma in TODOS {

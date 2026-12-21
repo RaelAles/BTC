@@ -21,6 +21,11 @@ use crate::nucleo::tx::{OutPoint, Transacao, TxOut};
 
 const ENDURECIDO: u32 = 0x8000_0000;
 
+/// Maior índice aceito numa saída própria (troco ou recebimento). O Monitor
+/// varre cada ramo com margem de 50 endereços; este teto é folgado para
+/// carteiras antigas e barra índices escolhidos para ficar fora da varredura.
+pub const LIMITE_INDICE_SAIDA: u32 = 10_000;
+
 /* ------------------------------------------------------------------ tipos */
 
 /// Conta pública da sessão: o xpub da conta (o que o lado watch-only tem) e a
@@ -597,6 +602,35 @@ fn tentar_caminho(
     )))
 }
 
+/// Só é saída própria (troco/recebimento) o caminho exato de uma das contas
+/// da sessão, com ramo 0 ou 1, índice dentro do limite e o mesmo tipo de
+/// script da conta. Qualquer outro caminho derivado da seed fica externo: o
+/// assinador não pode chamar de troco um destino que a carteira não varre.
+fn destino_da_saida(carteira: &Carteira, chave: &ChaveDerivada) -> Destino {
+    let indices = &chave.caminho;
+    if indices.len() != 5 {
+        return Destino::Externo;
+    }
+    if indices[3] >= ENDURECIDO || indices[4] >= ENDURECIDO || indices[4] >= LIMITE_INDICE_SAIDA {
+        return Destino::Externo;
+    }
+    let Some(conta) = carteira
+        .contas
+        .iter()
+        .find(|c| c.caminho.as_slice() == &indices[..3])
+    else {
+        return Destino::Externo;
+    };
+    if conta.tipo != chave.tipo {
+        return Destino::Externo;
+    }
+    match indices[3] {
+        0 => Destino::Recebimento,
+        1 => Destino::Troco,
+        _ => Destino::Externo,
+    }
+}
+
 fn chave_derivada(
     caminho: Vec<u32>,
     chain: u32,
@@ -790,11 +824,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
                 let chave = procura(carteira, &mut mestre, origens, tipo, &out.script, lang)?;
                 match chave {
                     Some(k) => {
-                        let d = if k.chain == 1 {
-                            Destino::Troco
-                        } else {
-                            Destino::Recebimento
-                        };
+                        let d = destino_da_saida(carteira, &k);
                         (d, Some(k.path.clone()))
                     }
                     None => (Destino::Externo, None),

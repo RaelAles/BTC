@@ -2866,6 +2866,12 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                 s.endereco.clone(),
                 Style::new().fg(if externo { t.warning } else { t.fg }),
             ));
+            if let Some(caminho) = &s.path {
+                valor.push(Span::styled(
+                    format!(" · {} {caminho}", lang.t(Txt::Caminho)),
+                    Style::new().fg(t.dim),
+                ));
+            }
             if externo {
                 valor.push(Span::styled(
                     format!(" [ {} ]", lang.t(Txt::Externo)),
