@@ -2,7 +2,9 @@
 # Empacota os arquivos de cofre-btc/ para compilar na própria máquina.
 # Uso: tools/empacotar-fontes.sh [diretório-de-saída]
 # Gera cofre-btc-<versão>-src.tar.gz com prefixo cofre-btc-<versão>/,
-# incluindo Cargo.lock e LICENSE. O pacote é determinístico: ordem estável,
+# incluindo Cargo.lock e LICENSE. A versão vem de `VERSAO` no ambiente, se
+# definida; caso contrário, de `[package] version` em Cargo.toml. O pacote é
+# determinístico: ordem estável,
 # mtime fixo, umask fixo na extração e gzip sem nome nem timestamp. Requer GNU
 # tar (--sort=name e --mtime).
 set -eu
@@ -12,11 +14,13 @@ REPO=$(CDPATH= cd -- "$RAIZ/.." && pwd)
 DESTINO=${1:-"$RAIZ/build"}
 mkdir -p "$DESTINO"
 DESTINO=$(CDPATH= cd -- "$DESTINO" && pwd)
-VERSAO=$(awk -F'"' '
-    /^\[package\]/ { pacote = 1; next }
-    /^\[/ { pacote = 0 }
-    pacote && /^version = / { print $2; exit }
-' "$RAIZ/Cargo.toml")
+if [ -z "${VERSAO:-}" ]; then
+    VERSAO=$(awk -F'"' '
+        /^\[package\]/ { pacote = 1; next }
+        /^\[/ { pacote = 0 }
+        pacote && /^version = / { print $2; exit }
+    ' "$RAIZ/Cargo.toml")
+fi
 if [ -z "$VERSAO" ]; then
     echo "erro: versão não encontrada em Cargo.toml" >&2
     exit 1
