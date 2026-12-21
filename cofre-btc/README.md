@@ -448,10 +448,9 @@ the process applies `PR_SET_DUMPABLE=0` and `RLIMIT_CORE=0`, with no subcommands
 secret argv; and the build is reproducible in `tools/verificar-build-repro.sh`.
 
 The price, and it is real: the curve, hash and BIP32 cryptography is written
-in the crate itself, so it needs independent audit; and a compiled binary is
-not auditable in the editor. The differential tests against
-`libsecp256k1`/`bitcoin` and the official vectors are the gate, not proof that
-there are no bugs.
+in the crate itself; and a compiled binary is not auditable in the editor. The
+differential tests against `libsecp256k1`/`bitcoin` and the official vectors are
+the gate, not proof that there are no bugs.
 
 ## Scope
 
@@ -594,9 +593,6 @@ Cofre BTC is only publishable when it passes, in the same commit:
    `.github/workflows/release-cofre-btc.yml` publishes the binary, the source package
    and `SHA256SUMS` on each `vXXXXXXXXXX` tag.
 
-The independent audit is still pending. Without it, the binary should not be
-used with real funds.
-
 ## Threat model (summary)
 
 Isolated machine, terminal open only for the operation, no network:
@@ -645,7 +641,7 @@ Isolated machine, terminal open only for the operation, no network:
    closing criterion 4.
 5. 🔶 **Cofre BTC and release**: terminal-only interface (TUI), no CLI; reproducible build in
    `tools/verificar-build-repro.sh`; release automated by the workflow
-   `.github/workflows/release-cofre-btc.yml`; independent audit still missing.
+   `.github/workflows/release-cofre-btc.yml`.
 
 Each phase is a commit that leaves the repository consistent: `npm test` green and
 no half-finished artifact.
