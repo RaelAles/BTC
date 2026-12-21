@@ -4,6 +4,18 @@
 
 A watch-only Bitcoin wallet that runs in the browser and on Cloudflare Workers: you paste a public extended key to see balance, receive addresses and history, prepare transactions, and accelerate them, while signing happens offline in a separate terminal program. It stores nothing and never handles private keys.
 
+## Demo
+
+Recorded against the local dev server with the public test wallet.
+
+Monitor BTC — paste an xpub, see balance, receive addresses and history, and build a PSBT:
+
+![Monitor BTC demo](monitor-btc.gif)
+
+Cofre BTC — restore the wallet offline, review the PSBT and sign:
+
+![Cofre BTC demo](cofre-btc.gif)
+
 ## Commands
 
 Requires Node.js >= 22.19.0; the JavaScript test suite runs without installing dependencies (a guard test in `test/no-third-party.test.mjs` enforces that tests import only Node built-ins and project files).
