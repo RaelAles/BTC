@@ -1848,7 +1848,7 @@ fn tela_sair(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     }
     let altura = (area.y + area.height).saturating_sub(topo);
     let linhas = quebrar_estilos(linhas, area.width);
-    let total = linhas.len() as u16;
+    let total = linhas.len().min(u16::MAX as usize) as u16;
     ajustar_rolagem(app, topo, altura, total);
     escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
     Vec::new()
@@ -2094,7 +2094,7 @@ fn tela_chave(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao> {
     segundo modelo de quebra para divergir do `Paragraph`. */
     let altura = (area.y + area.height).saturating_sub(topo);
     let linhas = quebrar_estilos(linhas, area.width);
-    let total = linhas.len() as u16;
+    let total = linhas.len().min(u16::MAX as usize) as u16;
     ajustar_rolagem(app, topo, altura, total);
     escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
 
@@ -2749,7 +2749,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
     quando há conteúdo escondido. */
     let escrever_tela = |f: &mut Frame, linhas: Vec<Line>, altura: u16| {
         let linhas = quebrar_estilos(linhas, area.width);
-        let total = linhas.len() as u16;
+        let total = linhas.len().min(u16::MAX as usize) as u16;
         ajustar_rolagem(app, topo, altura, total);
         escrever_rolado(f, area, topo, altura, linhas, app.rolagem.get(), t);
     };

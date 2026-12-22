@@ -10,7 +10,7 @@ use crate::tema::{self, Tema};
 use std::cell::Cell;
 use std::collections::HashSet;
 use std::fs;
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -1951,10 +1951,12 @@ impl App {
         }
     }
 
-    /// A tecla só entra no campo de texto; nas ações, é ignorada.
+    /// A tecla só entra no campo de texto; nas ações, é ignorada. O controle
+    /// também fica de fora: a passphrase é uma linha, e um caractere
+    /// invisível mudaria a chave derivada sem aviso.
     pub fn digitar_passfrase(&mut self, c: char) {
         if let Some(p) = self.passfrase.as_mut() {
-            if p.no_texto() {
+            if p.no_texto() && !c.is_control() {
                 p.texto.push(c);
             }
         }
@@ -2177,7 +2179,13 @@ impl App {
                     i.atualizar_sugestoes();
                 }
             }
-            CampoImportacao::Passphrase => i.passphrase.push(c),
+            /* A passphrase é uma linha: o controle (inclusive o C1 que o
+            decodificador entrega como `Caractere`) não entra. */
+            CampoImportacao::Passphrase => {
+                if !c.is_control() {
+                    i.passphrase.push(c);
+                }
+            }
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
     }
@@ -2355,11 +2363,18 @@ impl App {
     pub fn abrir_psbt(&mut self, caminho: &Path) -> Result<(), String> {
         let ler_erro =
             |e: std::io::Error| self.fmt_texto(Txt::NaoFoiPossivelLerArquivo, &[&e.to_string()]);
-        let meta = fs::metadata(caminho).map_err(ler_erro)?;
-        if meta.len() > 4 * 1024 * 1024 {
+        /* Lê no máximo 4 MiB + 1: um byte além do teto basta para recusar. O
+        limite é imposto na própria leitura, em vez de confiar num `metadata`
+        que pode mudar entre a checagem e o `read`. */
+        let arquivo = fs::File::open(caminho).map_err(ler_erro)?;
+        let mut dados = Vec::new();
+        arquivo
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_end(&mut dados)
+            .map_err(ler_erro)?;
+        if dados.len() > 4 * 1024 * 1024 {
             return Err(self.texto(Txt::ArquivoGrandeDemais).to_string());
         }
-        let dados = fs::read(caminho).map_err(ler_erro)?;
         let bytes = psbt::decodificar_arquivo_em(&dados, self.idioma_ui)?;
         let carteira = self.carteira()?;
         let analise = psbt::analisar_em(&bytes, &carteira, self.idioma_ui)?;
@@ -2487,6 +2502,29 @@ impl App {
 mod testes {
     use super::frase_de_teste as frase_valida;
     use super::*;
+
+    /// Pasta temporária que se apaga no fim do teste, mesmo quando um
+    /// `assert` falha. (A dos testes de `main.rs` não chega à lib.)
+    struct PastaTemporaria(std::path::PathBuf);
+
+    impl PastaTemporaria {
+        fn nova(nome: &str) -> Self {
+            let carimbo = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("relógio")
+                .as_nanos();
+            let dir = std::env::temp_dir()
+                .join(format!("cofre-btc-{nome}-{}-{carimbo}", std::process::id()));
+            std::fs::create_dir_all(&dir).expect("pasta temporária");
+            PastaTemporaria(dir)
+        }
+    }
+
+    impl Drop for PastaTemporaria {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
 
     #[test]
     fn o_estado_padrao_nasce_em_portugues_sem_ler_o_ambiente() {
@@ -2652,6 +2690,46 @@ mod testes {
             crate::contas::derivar_frase_em(&frase, "", IdiomaUi::Pt).expect("deriva");
         assert_eq!(chave.fingerprint, com_senha);
         assert_ne!(chave.fingerprint, sem_senha);
+    }
+
+    #[test]
+    fn a_digitacao_da_passphrase_ignora_caracteres_de_controle() {
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Zeroizing::novo("pendente".to_string()),
+            Language::Portuguese,
+            Fonte::Automatico,
+        );
+        fn texto(app: &App) -> String {
+            app.passfrase
+                .as_ref()
+                .expect("aberta")
+                .texto
+                .as_str()
+                .to_string()
+        }
+
+        /* O C1 chega do teclado como `Caractere`; invisível, mudaria a chave
+        derivada sem o operador ver. Ele não entra. */
+        app.digitar_passfrase('\u{85}');
+        assert_eq!(texto(&app), "", "o controle não vira passphrase");
+        app.digitar_passfrase('a');
+        assert_eq!(texto(&app), "a", "a tecla comum entra depois do controle");
+    }
+
+    #[test]
+    fn abrir_psbt_recusa_arquivo_alem_de_4_mib() {
+        let pasta = PastaTemporaria::nova("psbt-grande");
+        let caminho = pasta.0.join("grande.psbt");
+        fs::write(&caminho, vec![b'x'; 4 * 1024 * 1024 + 1]).expect("grava");
+
+        let mut app = App::novo();
+        let erro = app.abrir_psbt(&caminho).unwrap_err();
+        assert_eq!(
+            erro,
+            app.texto(Txt::ArquivoGrandeDemais).to_string(),
+            "um byte além do teto é recusado com o aviso da tela"
+        );
     }
 
     #[test]
@@ -3013,6 +3091,27 @@ mod testes {
         assert_eq!(campo(&app), CampoImportacao::Palavra(1), "o 2 fica atrás");
         app.focar_importacao(CampoImportacao::Passphrase);
         assert_eq!(campo(&app), CampoImportacao::Palavra(1), "lista incompleta");
+    }
+
+    #[test]
+    fn a_passphrase_da_importacao_ignora_caracteres_de_controle() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        /* A frase inteira abre o campo da passphrase para o clique. */
+        app.colar_importacao(&frase_valida());
+        app.focar_importacao(CampoImportacao::Passphrase);
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").campo,
+            CampoImportacao::Passphrase
+        );
+        fn texto(app: &App) -> String {
+            app.importacao.as_ref().expect("aberta").passphrase.clone()
+        }
+
+        app.digitar_importacao('\u{85}');
+        assert_eq!(texto(&app), "", "o controle não vira passphrase");
+        app.digitar_importacao('a');
+        assert_eq!(texto(&app), "a", "a tecla comum entra depois do controle");
     }
 
     #[test]

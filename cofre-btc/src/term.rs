@@ -83,6 +83,18 @@ pub fn e_terminal() -> bool {
     unsafe { isatty(STDIN) == 1 && isatty(STDOUT) == 1 }
 }
 
+/* Teto defensivo contra terminal hostil: o ioctl devolve qualquer
+ws_col/ws_row, e o Buffer aloca largura×altura células (~40 bytes cada).
+65535×65535 ≈ 4,3 bilhões de células derrubaria o processo por OOM;
+1000×1000 cobre qualquer terminal real. */
+const MAXIMO_COLUNAS: u16 = 1000;
+const MAXIMO_LINHAS: u16 = 1000;
+
+/// Limita o tamanho da janela ao teto defensivo.
+fn limitar_tamanho(col: u16, lin: u16) -> (u16, u16) {
+    (col.min(MAXIMO_COLUNAS), lin.min(MAXIMO_LINHAS))
+}
+
 /// Tamanho da janela em (colunas, linhas).
 pub fn tamanho() -> Option<(u16, u16)> {
     if !e_terminal() {
@@ -93,7 +105,7 @@ pub fn tamanho() -> Option<(u16, u16)> {
     if ok != 0 || janela.ws_col == 0 || janela.ws_row == 0 {
         return None;
     }
-    Some((janela.ws_col, janela.ws_row))
+    Some(limitar_tamanho(janela.ws_col, janela.ws_row))
 }
 
 /// Modo bruto do terminal, restaurado quando o guarda cai.
@@ -476,8 +488,12 @@ impl Decodificador {
                     return Some((None, usado));
                 }
                 let codigo = campos[0];
-                let coluna = campos[1].max(1) as u16 - 1;
-                let linha = campos[2].max(1) as u16 - 1;
+                // Clamp antes do `as u16`: um terminal hostil manda
+                // coordenada ≥ 65536, o truncamento daria 0 e o -1
+                // entraria em underflow. Coordenada absurda simplesmente
+                // não acerta alvo nenhum.
+                let coluna = campos[1].min(u16::MAX as u32).max(1) as u16 - 1;
+                let linha = campos[2].min(u16::MAX as u32).max(1) as u16 - 1;
                 let solto = finalizador == b'm';
                 let botao = if codigo & 32 != 0 {
                     // Bit 32 é movimento; o de baixo diz se há botão apertado.
@@ -803,6 +819,31 @@ mod testes {
                 modificadores: Modificadores::NENHUM,
             }]
         );
+    }
+
+    #[test]
+    fn mouse_sgr_com_coordenada_gigante_nao_entra_em_panico() {
+        // Terminal hostil manda coordenada ≥ 65536: o clamp antes da
+        // subtração impede o underflow, e a coordenada absurda simplesmente
+        // não acerta alvo nenhum.
+        let mut d = Decodificador::novo();
+        let eventos = d.decodificar(b"\x1b[<0;70000;70000M");
+        assert_eq!(eventos.len(), 1, "um evento de mouse");
+        match &eventos[0] {
+            Evento::Mouse { coluna, linha, .. } => {
+                // 70000 vira 65535 no clamp e 65534 depois do -1.
+                assert_eq!(*coluna, 65534);
+                assert_eq!(*linha, 65534);
+            }
+            outro => panic!("esperava Evento::Mouse, veio {outro:?}"),
+        }
+    }
+
+    #[test]
+    fn limitar_tamanho_corta_exagero_e_mantem_o_normal() {
+        assert_eq!(limitar_tamanho(65535, 65535), (1000, 1000));
+        assert_eq!(limitar_tamanho(80, 24), (80, 24));
+        assert_eq!(limitar_tamanho(1000, 1000), (1000, 1000));
     }
 
     #[test]
