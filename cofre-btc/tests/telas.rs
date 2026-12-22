@@ -1971,6 +1971,35 @@ fn a_tela_chave_rola_quando_o_conteudo_nao_cabe() {
 }
 
 #[test]
+fn o_total_da_rolagem_satura_em_u16_em_vez_de_truncar() {
+    /* Conteúdo maior que 65535 linhas (um PSBT com dezenas de milhares de
+    entradas, por exemplo): o total satura em `u16::MAX` em vez de truncar com
+    `as`, que enrolaria a conta da rolagem. A passphrase vira uma palavra só
+    de 70000 linhas: sem espaço, a quebra é dentro da palavra, uma linha a
+    cada `area.width` colunas. */
+    let mut app = App::novo();
+    com_chave(&mut app);
+    let passphrase = "x".repeat(70000 * 82);
+    app.chave.as_mut().expect("chave").passphrase = Zeroizing::novo(passphrase);
+
+    let (_, _) = desenhar(&app);
+    assert_eq!(
+        app.rolagem_max.get(),
+        u16::MAX - app.rolagem_altura.get(),
+        "o total de 70000 linhas satura em u16::MAX"
+    );
+
+    /* A rolagem chega ao fim saturado, sem zerar nem esconder o começo. */
+    app.rolar(i32::from(u16::MAX));
+    let (_, _) = desenhar(&app);
+    assert_eq!(
+        app.rolagem.get(),
+        u16::MAX - app.rolagem_altura.get(),
+        "a rolagem para no fim saturado do conteúdo"
+    );
+}
+
+#[test]
 fn as_setas_de_rolagem_aparecem_em_todas_as_telas_que_nao_cabem() {
     /* Em terminal curto todo o conteúdo passa da altura: cada tela mostra o ▼
     na última coluna do conteúdo e devolve o alvo de clique da seta. O tamanho

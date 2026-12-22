@@ -26,6 +26,15 @@ const ENDURECIDO: u32 = 0x8000_0000;
 /// carteiras antigas e barra índices escolhidos para ficar fora da varredura.
 pub const LIMITE_INDICE_SAIDA: u32 = 10_000;
 
+/// Teto de níveis por caminho declarado numa origem. Carteiras padrão não
+/// passam de 5; 32 é folgado e impede que um PSBT hostil declare caminhos de
+/// até 255 níveis (o teto do BIP32) e force derivações caras — DoS local.
+const MAX_NIVEIS_ORIGEM: usize = 32;
+
+/// Teto de origens escaneadas por mapa. O assinador só varre carteiras
+/// padrão; o teto barra PSBT hostil com milhares de origens de caminho longo.
+const MAX_ORIGENS: usize = 64;
+
 /* ------------------------------------------------------------------ tipos */
 
 /// Conta pública da sessão: o xpub da conta (o que o lado watch-only tem) e a
@@ -356,6 +365,10 @@ struct Origem {
     folhas: usize,
 }
 
+/// Origens do BIP32 (0x06 em entradas, 0x02 em saídas). A chave declarada não
+/// é validada na curva, então o custo de conferir cada origem é a derivação
+/// inteira do caminho; origens com caminho mais fundo que o teto são
+/// ignoradas (não recusa o PSBT) e `MAX_ORIGENS` limita o total.
 fn origens_bip32(mapa: &Mapa, campo: u8) -> Vec<Origem> {
     mapa.do_tipo(campo)
         .into_iter()
@@ -366,12 +379,15 @@ fn origens_bip32(mapa: &Mapa, campo: u8) -> Vec<Origem> {
             }
             let mut impressao = [0u8; 4];
             impressao.copy_from_slice(&valor[..4]);
-            let caminho = valor[4..]
+            let caminho: Vec<u32> = valor[4..]
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]))
                 .collect();
+            if caminho.len() > MAX_NIVEIS_ORIGEM {
+                return None;
+            }
             Some(Origem {
                 chave: campo.chave[1..].to_vec(),
                 impressao,
@@ -379,9 +395,13 @@ fn origens_bip32(mapa: &Mapa, campo: u8) -> Vec<Origem> {
                 folhas: 0,
             })
         })
+        .take(MAX_ORIGENS)
         .collect()
 }
 
+/// Origens do Taproot (0x16 em entradas, 0x07 em saídas). Mesmos tetos do
+/// BIP32: caminho mais fundo que o teto é ignorado e `MAX_ORIGENS` limita o
+/// total, para um PSBT hostil não forçar derivações caras.
 fn origens_tap(mapa: &Mapa, campo: u8) -> Vec<Origem> {
     mapa.do_tipo(campo)
         .into_iter()
@@ -398,12 +418,15 @@ fn origens_tap(mapa: &Mapa, campo: u8) -> Vec<Origem> {
             }
             let mut impressao = [0u8; 4];
             impressao.copy_from_slice(&valor[pos..pos + 4]);
-            let caminho = valor[pos + 4..]
+            let caminho: Vec<u32> = valor[pos + 4..]
                 .as_chunks::<4>()
                 .0
                 .iter()
                 .map(|p| u32::from_le_bytes([p[0], p[1], p[2], p[3]]))
                 .collect();
+            if caminho.len() > MAX_NIVEIS_ORIGEM {
+                return None;
+            }
             Some(Origem {
                 chave: campo.chave[1..].to_vec(),
                 impressao,
@@ -411,6 +434,7 @@ fn origens_tap(mapa: &Mapa, campo: u8) -> Vec<Origem> {
                 folhas: n,
             })
         })
+        .take(MAX_ORIGENS)
         .collect()
 }
 
@@ -1175,5 +1199,71 @@ mod testes {
         let mut malformado = p2tr.clone();
         malformado[1] = 0x13;
         assert!(matches!(classe_do_script(&malformado), Classe::Outro));
+    }
+
+    /// Chave de um campo de origem (0x06/0x16): o tipo + a chave em si,
+    /// distinta por `i` para montar mapas com muitos campos.
+    fn chave_de_origem(tipo: u8, tam_chave: usize, i: u8) -> Vec<u8> {
+        let mut chave = vec![tipo];
+        chave.resize(1 + tam_chave, i);
+        chave
+    }
+
+    /// Valor de um BIP32 derivation: impressão de 4 bytes + `niveis` índices.
+    fn valor_bip32(niveis: usize) -> Vec<u8> {
+        let mut valor = vec![0xaa, 0xbb, 0xcc, 0xdd];
+        for i in 0..niveis {
+            valor.extend_from_slice(&(i as u32).to_le_bytes());
+        }
+        valor
+    }
+
+    /// Valor de um tap_bip32_derivation: varint com zero folhas (só key path)
+    /// + impressão de 4 bytes + `niveis` índices.
+    fn valor_tap(niveis: usize) -> Vec<u8> {
+        let mut valor = vec![0x00];
+        valor.extend_from_slice(&[0xaa, 0xbb, 0xcc, 0xdd]);
+        for i in 0..niveis {
+            valor.extend_from_slice(&(i as u32).to_le_bytes());
+        }
+        valor
+    }
+
+    #[test]
+    fn origem_bip32_com_caminho_fundo_demais_e_ignorada() {
+        let mut mapa = Mapa::default();
+        mapa.definir(
+            chave_de_origem(0x06, 33, 0),
+            valor_bip32(MAX_NIVEIS_ORIGEM + 1),
+        );
+        assert!(origens_bip32(&mapa, 0x06).is_empty());
+    }
+
+    #[test]
+    fn origens_bip32_cortam_no_teto_de_origens() {
+        let mut mapa = Mapa::default();
+        for i in 0..100 {
+            mapa.definir(chave_de_origem(0x06, 33, i), valor_bip32(1));
+        }
+        assert_eq!(origens_bip32(&mapa, 0x06).len(), MAX_ORIGENS);
+    }
+
+    #[test]
+    fn origem_tap_com_caminho_fundo_demais_e_ignorada() {
+        let mut mapa = Mapa::default();
+        mapa.definir(
+            chave_de_origem(0x16, 32, 0),
+            valor_tap(MAX_NIVEIS_ORIGEM + 1),
+        );
+        assert!(origens_tap(&mapa, 0x16).is_empty());
+    }
+
+    #[test]
+    fn origens_tap_cortam_no_teto_de_origens() {
+        let mut mapa = Mapa::default();
+        for i in 0..100 {
+            mapa.definir(chave_de_origem(0x16, 32, i), valor_tap(1));
+        }
+        assert_eq!(origens_tap(&mapa, 0x16).len(), MAX_ORIGENS);
     }
 }

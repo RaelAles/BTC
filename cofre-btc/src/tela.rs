@@ -549,7 +549,8 @@ pub fn largura_de(c: char) -> u16 {
 /// Largura de um texto em colunas de terminal, sem alocar um `Span` só para
 /// medir. Útil também para não copiar segredo para um `Span` temporário.
 pub fn largura_texto(texto: &str) -> usize {
-    texto.chars().map(largura_de).sum::<u16>() as usize
+    // Soma em usize: texto gigante (passphrase sem teto) estouraria u16.
+    texto.chars().map(|c| largura_de(c) as usize).sum::<usize>()
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -1322,6 +1323,15 @@ mod testes {
         /* Ideograma que só caberia pela metade fica de fora. */
         let buffer = desenhar(Paragraph::new("a日"), 2, 1);
         assert_eq!(buffer.texto(Rect::new(0, 0, 2, 1)), "a ");
+    }
+
+    #[test]
+    fn texto_muito_largo_nao_estoura_largura() {
+        // Passphrase colada não tem teto: 40000 ideogramas de duas colunas
+        // somam 80000, acima de u16::MAX, e não podem enrolar nem panificar.
+        let texto = "\u{4E00}".repeat(40000);
+        assert_eq!(largura_texto(&texto), 80000);
+        assert_eq!(Span::raw(texto).width(), 80000);
     }
 
     #[test]

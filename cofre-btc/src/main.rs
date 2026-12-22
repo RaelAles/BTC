@@ -219,7 +219,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
-            Tecla::Caractere(c) => estado.digitar_importacao(c),
+            Tecla::Caractere(c) if !mods.ctrl && !mods.alt => estado.digitar_importacao(c),
             _ => {}
         }
         return false;
@@ -244,7 +244,7 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
             Tecla::Caractere('c') if mods.ctrl => return true,
-            Tecla::Caractere(c) => estado.digitar_passfrase(c),
+            Tecla::Caractere(c) if !mods.ctrl && !mods.alt => estado.digitar_passfrase(c),
             _ => {}
         }
         return false;
@@ -1294,6 +1294,82 @@ mod testes {
         app.focar_importacao(CampoImportacao::BotaoCancelar);
         assert!(!tecla(&mut app, Tecla::Caractere('+')));
         assert!(app.idioma_ui_pendente, "no botão, '+' abre os idiomas");
+    }
+
+    #[test]
+    fn ctrl_e_alt_nao_digitam_na_passphrase_do_keygen() {
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Segredo::novo("frase pendente".to_string()),
+            Idioma::Portuguese,
+            Fonte::Automatico,
+        );
+        let ctrl = Modificadores {
+            ctrl: true,
+            alt: false,
+        };
+        let alt = Modificadores {
+            ctrl: false,
+            alt: true,
+        };
+        assert!(!teclado(&mut app, Tecla::Caractere('a'), ctrl));
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "",
+            "Ctrl+A não digita no campo da passphrase"
+        );
+        assert!(!teclado(&mut app, Tecla::Caractere('a'), alt));
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "",
+            "Alt+A não digita no campo da passphrase"
+        );
+        assert!(
+            teclado(&mut app, Tecla::Caractere('c'), ctrl),
+            "Ctrl+C continua encerrando a sessão"
+        );
+    }
+
+    #[test]
+    fn ctrl_e_alt_nao_digitam_na_passphrase_da_importacao() {
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao(&cofre_btc::app::frase_de_teste());
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").campo,
+            CampoImportacao::Passphrase,
+            "com as 24 palavras, o foco vai para a passphrase"
+        );
+        let ctrl = Modificadores {
+            ctrl: true,
+            alt: false,
+        };
+        let alt = Modificadores {
+            ctrl: false,
+            alt: true,
+        };
+        assert!(!teclado(&mut app, Tecla::Caractere('a'), ctrl));
+        assert!(
+            app.importacao
+                .as_ref()
+                .expect("aberta")
+                .passphrase
+                .is_empty(),
+            "Ctrl+A não digita na passphrase da importação"
+        );
+        assert!(!teclado(&mut app, Tecla::Caractere('a'), alt));
+        assert!(
+            app.importacao
+                .as_ref()
+                .expect("aberta")
+                .passphrase
+                .is_empty(),
+            "Alt+A não digita na passphrase da importação"
+        );
+        assert!(
+            teclado(&mut app, Tecla::Caractere('c'), ctrl),
+            "Ctrl+C continua encerrando a sessão"
+        );
     }
 
     #[test]
