@@ -20,6 +20,8 @@ use super::segredo::sobrescrever;
 use super::sighash;
 use super::tx::{escrever_varint, ler_varint, push_dados, Transacao, TxOut};
 
+use std::collections::HashSet;
+
 const MARCA: [u8; 5] = [0x70, 0x73, 0x62, 0x74, 0xff];
 
 /// Campos que o finalizador apaga depois de gerar os campos finais.
@@ -84,6 +86,10 @@ impl Mapa {
 
     fn ler(bytes: &[u8], pos: &mut usize) -> Result<Mapa, String> {
         let mut mapa = Mapa::default();
+        // Chaves já vistas: a detecção de repetição fica O(1) amortizado em
+        // vez de varrer o mapa a cada campo — um PSBT de 4 MiB cheio de
+        // campos seria um DoS quadrático.
+        let mut vistas: HashSet<Vec<u8>> = HashSet::new();
         loop {
             let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")?;
             if tamanho == 0 {
@@ -100,7 +106,7 @@ impl Mapa {
             if chave.is_empty() {
                 return Err("PSBT inválido: chave vazia em um mapa".into());
             }
-            if mapa.campos.iter().any(|c| c.chave == chave) {
+            if !vistas.insert(chave.clone()) {
                 return Err("PSBT inválido: chave repetida em um mapa".into());
             }
             let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")?;
@@ -499,11 +505,26 @@ impl Psbt {
             if tx.txid() != outpoint.txid {
                 return Err("o non_witness_utxo não é a transação do outpoint".into());
             }
+            // Com os dois UTXOs presentes, eles têm de descrever o mesmo
+            // gasto; o núcleo cruza os dois antes de entregar o prevout.
+            if let Some(valor) = mapa.simples(0x01) {
+                let mut pos = 0usize;
+                let declarado = TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido")?;
+                if declarado.valor != saida.valor || declarado.script != saida.script {
+                    return Err("witness_utxo contradiz o non_witness_utxo".into());
+                }
+            }
             return Ok(saida.clone());
         }
         if let Some(valor) = mapa.simples(0x01) {
             let mut pos = 0usize;
-            return TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido".into());
+            let saida = TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido")?;
+            /* Consumo exato, como na validação do mapa e na camada de app:
+            bytes sobrando depois da saída invalidam o witness_utxo. */
+            if pos != valor.len() {
+                return Err("witness_utxo com bytes extras".into());
+            }
+            return Ok(saida);
         }
         Err("a entrada não traz o UTXO (non_witness_utxo ou witness_utxo)".into())
     }
@@ -572,10 +593,12 @@ fn tipo_de_sighash(mapa: &Mapa, tipo: Tipo) -> Result<u32, String> {
 fn entradas_ja_assinadas(psbt: &Psbt) -> bool {
     psbt.entradas.iter().any(|mapa| {
         // partial_sig tem chave `0x02 || pubkey`: não é `simples(0x02)`.
+        // Campo final com valor vazio não é assinatura: só a presença da
+        // chave não conta (mesma regra do `assinado()` da camada de app).
         mapa.do_tipo(0x02).iter().any(|c| !c.valor.is_empty())
-            || mapa.simples(0x07).is_some()
-            || mapa.simples(0x08).is_some()
-            || mapa.simples(0x13).is_some()
+            || mapa.simples(0x07).is_some_and(|v| !v.is_empty())
+            || mapa.simples(0x08).is_some_and(|v| !v.is_empty())
+            || mapa.simples(0x13).is_some_and(|v| !v.is_empty())
             || !mapa.do_tipo(0x14).is_empty()
     })
 }
@@ -590,6 +613,11 @@ pub fn assinar<F>(psbt: &mut Psbt, chaves: &[ChaveDeEntrada], mut aux: F) -> Res
 where
     F: FnMut(usize) -> Result<[u8; 32], String>,
 {
+    // Defesa em profundidade: a camada de app recusa antes, mas o núcleo
+    // não assina um PSBT vazio de entradas ou de saídas.
+    if psbt.tx.entradas.is_empty() || psbt.tx.saidas.is_empty() {
+        return Err("PSBT sem entradas ou saídas".into());
+    }
     if entradas_ja_assinadas(psbt) {
         return Err(
             "este PSBT já tem assinatura (parcial ou final); o assinador só assina PSBT sem assinatura"
@@ -700,11 +728,9 @@ where
             }
 
             let interna_impar = interna.afim().map(|(_, y)| y.e_impar()).unwrap_or(false);
-            let mut base = if interna_impar {
-                chave.segredo.negar()
-            } else {
-                chave.segredo
-            };
+            // Seleção sem ramo: o bit de paridade da chave interna não pode
+            // virar um desvio que o vaze (scalar_cond_negate da libsecp256k1).
+            let mut base = chave.segredo.negar_condicional(interna_impar);
             let mut ajustada = base.somar(&tweak);
             let mut aux_bytes = match aux(indice) {
                 Ok(a) => a,
@@ -967,6 +993,11 @@ pub fn transacao_final(psbt: &Psbt) -> Result<Transacao, String> {
                 pilha.push(dado.to_vec());
                 pos += n;
             }
+            // Consumo exato, como em `verificar_final_schnorr`: bytes
+            // sobrando depois dos itens invalidam a testemunha final.
+            if pos != valor.len() {
+                return Err(format!("entrada {i}: testemunha final com bytes sobrando"));
+            }
         }
         // Um witness em entrada não-segwit invalida a transação.
         if !pilha.is_empty() && !(eh_segwit || eh_p2sh) {
@@ -1101,6 +1132,11 @@ pub fn verificar_final_ecdsa(psbt: &Psbt, indice: usize, tipo: Tipo) -> bool {
     }
 
     let tipo_sighash = assinatura[assinatura.len() - 1] as u32;
+    // O assinador só produz SIGHASH_ALL (0x01); qualquer outro byte não
+    // corresponde a um digest que esta função calcula e invalida a entrada.
+    if tipo_sighash != sighash::ALL {
+        return false;
+    }
     let Some(parsed) = assinatura::der_decodificar(&assinatura[..assinatura.len() - 1]) else {
         return false;
     };

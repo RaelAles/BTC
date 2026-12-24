@@ -19,7 +19,7 @@ use cofre_btc::{contas, entropia, tema};
 use serde_json::Value;
 use std::fs;
 use std::path::PathBuf;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const LARGURA: u16 = 100;
 const ALTURA: u16 = 30;
@@ -1236,6 +1236,80 @@ fn a_passphrase_vazia_gera_a_carteira_sem_passphrase() {
     assert_eq!(chave.passphrase.as_str(), "");
     let (sem_senha, _) = contas::derivar_frase_em(&frase, "", IdiomaUi::Pt).expect("deriva");
     assert_eq!(chave.fingerprint, sem_senha);
+}
+
+#[test]
+fn o_descarte_de_invisivel_acende_o_recado_na_linha_em_branco_da_janela() {
+    /* Um invisível descartado acende o recado na linha em branco do bloco —
+    acima das ações no keygen, entre o valor e o contador na importação —
+    sem deslocar os demais elementos; um caractere válido o apaga. */
+    let recado = "[ ! ] caractere invisível ignorado; confira a passphrase.";
+
+    let mut app = App::novo();
+    app.abrir_passfrase(
+        Zeroizing::novo(frase_valida()),
+        Idioma::English,
+        Fonte::Automatico,
+    );
+    let (_, mapa_limpo) = desenhar(&app);
+    let criar = mapa_limpo
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::ConfirmarPassfrase).then_some(*r))
+        .expect("botão criar");
+
+    app.digitar_passfrase('\u{200B}');
+    let (terminal, mapa) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    assert!(corpo.contains(recado), "o recado aparece:\n{corpo}");
+    let criar_com_recado = mapa
+        .acoes
+        .iter()
+        .find_map(|(a, r)| (*a == Acao::ConfirmarPassfrase).then_some(*r))
+        .expect("botão criar com recado");
+    assert_eq!(
+        criar_com_recado.y, criar.y,
+        "o recado ocupa a linha em branco, sem empurrar as ações"
+    );
+    assert!(
+        texto(
+            &terminal,
+            Rect::new(
+                corpo_do_card().x,
+                criar_com_recado.y - 1,
+                corpo_do_card().width,
+                1
+            )
+        )
+        .contains(recado),
+        "o recado fica na linha imediatamente acima das ações"
+    );
+
+    app.digitar_passfrase('a');
+    let (terminal, _) = desenhar(&app);
+    assert!(
+        !texto(&terminal, corpo_do_card()).contains(recado),
+        "um caractere válido apaga o recado"
+    );
+
+    /* Na importação, o mesmo recado aparece entre o valor e o contador. */
+    let mut app = App::novo();
+    app.abrir_importacao();
+    app.colar_importacao(&frase_valida());
+    app.digitar_importacao('\u{200B}');
+    let (terminal, _) = desenhar(&app);
+    let corpo = texto(&terminal, corpo_do_card());
+    let linhas: Vec<&str> = corpo.lines().collect();
+    /* O campo em foco não mostra o `[ vazia ]`: a âncora é o rótulo do campo,
+    com o recado duas linhas abaixo dele. */
+    let rotulo = linhas
+        .iter()
+        .position(|l| l.contains("passphrase"))
+        .expect("rótulo da passphrase");
+    assert!(
+        linhas[rotulo + 2].contains(recado),
+        "o recado fica na linha entre o valor e o contador:\n{corpo}"
+    );
 }
 
 #[test]
@@ -3664,6 +3738,9 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
 
     app.ativar_foco_revisao();
     assert!(app.assinado.is_none(), "armou de novo");
+    /* A segunda ativação só vale 300 ms depois do armar (anti-auto-repeat):
+    o teste move o instante para trás em vez de dormir. */
+    app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
     app.ativar_foco_revisao();
     assert!(app.assinado.is_some(), "o segundo acionamento assina");
     assert!(app.assinado_em.is_some());
