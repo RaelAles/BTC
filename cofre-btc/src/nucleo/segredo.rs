@@ -81,7 +81,20 @@ impl Zeravel for String {
         // SAFETY: `String` é UTF-8; zerar bytes produz NULs, que são UTF-8
         // válidos, então o invariante do tipo se mantém.
         let bytes = unsafe { self.as_mut_vec() };
-        sobrescrever(bytes);
+        // Zera também a cauda da capacidade: bytes já escritos (ex.: uma
+        // passphrase editada com backspace) ficam além do `len` atual e
+        // continuam na memória — mesma técnica do `Vec<u8>`.
+        let capacidade = bytes.capacity();
+        if capacidade > 0 {
+            let ptr = bytes.as_mut_ptr();
+            for i in 0..capacidade {
+                // SAFETY: `i < capacity` está dentro da alocação do `Vec`;
+                // `write_volatile` não lê o byte, então a região ainda não
+                // inicializada também é um destino válido.
+                unsafe { std::ptr::write_volatile(ptr.add(i), 0u8) };
+            }
+            std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        }
         bytes.clear();
     }
     fn travar(&self) {

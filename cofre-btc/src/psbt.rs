@@ -264,7 +264,7 @@ fn assinado(mapa: &Mapa) -> bool {
     mapa.do_tipo(0x02)
         .iter()
         .any(|c| c.chave.len() > 1 && !c.valor.is_empty())
-        || mapa.simples(0x13).is_some()
+        || mapa.simples(0x13).is_some_and(|v| !v.is_empty())
         || mapa.simples(0x07).map(|v| !v.is_empty()).unwrap_or(false)
         || mapa.simples(0x08).map(|v| !v.is_empty()).unwrap_or(false)
 }
@@ -882,6 +882,17 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
 
     if saidas.iter().any(|s| s.destino == Destino::Outro) {
         return Err(lang.t(Txt::SaidaNaoPadronizada).into());
+    }
+    /* A política declara 1 destino externo + no máximo 1 troco: duas saídas
+    próprias de troco embaçam o resumo (qual delas volta para a carteira?) e
+    o assinador recusa antes de mostrar qualquer número. */
+    if saidas
+        .iter()
+        .filter(|s| s.destino == Destino::Troco)
+        .count()
+        > 1
+    {
+        return Err(lang.t(Txt::MaisDeUmTroco).into());
     }
     let externas: Vec<&Saida> = saidas
         .iter()

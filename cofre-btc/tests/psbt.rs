@@ -7,7 +7,7 @@
 use bitcoin::base64::engine::general_purpose::STANDARD as BASE64;
 use bitcoin::base64::Engine as _;
 use cofre_btc::contas;
-use cofre_btc::i18n::IdiomaUi;
+use cofre_btc::i18n::{Chave, IdiomaUi};
 use cofre_btc::nucleo::bip32::{self, Xpriv};
 use cofre_btc::nucleo::bip39;
 use cofre_btc::nucleo::endereco::{self, Rede};
@@ -339,6 +339,32 @@ fn troco_exige_caminho_exato_da_conta_tipo_e_indice_limitado() {
             "{motivo}: a análise guarda o caminho para a tela mostrar"
         );
     }
+}
+
+#[test]
+fn duas_saidas_de_troco_sao_recusadas() {
+    let v = vetores();
+    let c = carteira(&v);
+    let caso = &v["casos"]["com_troco"];
+    let mut psbt = nucleo_psbt::ler(&bytes(&caso["psbt"])).expect("psbt do vetor");
+    /* Duplica a saída própria (o troco) do vetor: a política é 1 destino
+    externo + no máximo 1 troco, e duas saídas de troco embaçam o resumo. */
+    let saida_tx = psbt.tx.saidas[1].clone();
+    let mapa_troco = psbt.saidas[1].clone();
+    psbt.tx.saidas.push(saida_tx);
+    psbt.saidas.push(mapa_troco);
+    psbt.globais
+        .definir_simples(0x00, psbt.tx.serializar_sem_testemunha());
+    let psbt = psbt.escrever();
+
+    let erro = psbt::analisar_em(&psbt, &c, IdiomaUi::Pt)
+        .err()
+        .expect("duas saídas de troco deveriam ser recusadas");
+    assert_eq!(erro, IdiomaUi::Pt.t(Chave::MaisDeUmTroco));
+    assert!(
+        psbt::assinar_em(&psbt, &c, &mut || [0u8; 32], IdiomaUi::Pt).is_err(),
+        "não pode assinar o PSBT recusado"
+    );
 }
 
 #[test]

@@ -200,6 +200,7 @@ impl IdiomaUi {
             Chave::PsbtJaTemAssinatura => ["aquest PSBT ja té signatura; només es pot mostrar.", "dieses PSBT hat bereits eine signatur; es kann nur angezeigt werden.", "this PSBT already has a signature; it can only be displayed.", "este PSBT ya tiene firma; solo se puede mostrar.", "ce PSBT a déjà une signature ; il ne peut qu'être affiché.", "este PSBT xa ten sinatura; só se pode mostrar.", "questo PSBT ha già una firma; può solo essere mostrato.", "deze PSBT heeft al een handtekening; hij kan alleen worden weergegeven.", "este PSBT já tem assinatura; ele só pode ser exibido."][i],
             Chave::PsbtJaChegouAssinado => ["aquest PSBT ja ha arribat signat; fes servir Esc per cancel·lar la revisió.", "dieses PSBT kam bereits signiert an; verwende Esc, um die prüfung abzubrechen.", "this PSBT arrived already signed; use Esc to cancel the review.", "este PSBT ya llegó firmado; usa Esc para cancelar la revisión.", "ce PSBT est arrivé déjà signé ; utilisez Échap pour annuler la révision.", "este PSBT xa chegou asinado; usa Esc para cancelar a revisión.", "questo PSBT è arrivato già firmato; usa Esc per annullare la revisione.", "deze PSBT kwam al ondertekend aan; gebruik Esc om de beoordeling te annuleren.", "este PSBT já chegou assinado; use Esc para cancelar a revisão."][i],
             Chave::Pressione9Confirmar => ["prem 9, Enter o clica a confirma; Esc cancel·la.", "drücke 9, Enter oder klicke auf bestätigen; Esc bricht ab.", "press 9, Enter or click confirm; Esc cancels.", "pulsa 9, Enter o haz clic en confirmar; Esc cancela.", "appuyez sur 9, Entrée ou cliquez sur confirmer ; Échap annule.", "preme 9, Enter ou clica en confirmar; Esc cancela.", "premi 9, Invio o fai clic su conferma; Esc annulla.", "druk op 9, Enter of klik op bevestigen; Esc annuleert.", "pressione 9, Enter ou clique em confirmar; Esc cancela."][i],
+            Chave::CaractereInvisivelIgnorado => ["caràcter invisible ignorat; comprova la passphrase.", "unsichtbares zeichen ignoriert; prüfe die passphrase.", "invisible character ignored; check the passphrase.", "carácter invisible ignorado; revisa la passphrase.", "caractère invisible ignoré ; vérifiez la passphrase.", "carácter invisible ignorado; comproba a passphrase.", "carattere invisibile ignorato; controlla la passphrase.", "onzichtbaar teken genegeerd; controleer de passphrase.", "caractere invisível ignorado; confira a passphrase."][i],
             Chave::Acima500 => ["per sobre de 500 sat/vB", "über 500 sat/vB", "above 500 sat/vB", "por encima de 500 sat/vB", "au-dessus de 500 sat/vB", "por riba de 500 sat/vB", "oltre 500 sat/vB", "boven 500 sat/vB", "acima de 500 sat/vB"][i],
             Chave::NenhumPsbtRevisao => ["cap PSBT en revisió.", "kein PSBT in prüfung.", "no PSBT under review.", "ningún PSBT en revisión.", "aucun PSBT en révision.", "ningún PSBT en revisión.", "nessun PSBT in revisione.", "geen PSBT in beoordeling.", "nenhum PSBT em revisão."][i],
             Chave::PsbtJaAssinadoSessao => ["aquest PSBT ja s'ha signat en aquesta sessió.", "dieses PSBT wurde in dieser sitzung bereits signiert.", "this PSBT has already been signed in this session.", "este PSBT ya se ha firmado en esta sesión.", "ce PSBT a déjà été signé dans cette session.", "este PSBT xa foi asinado nesta sesión.", "questo PSBT è già stato firmato in questa sessione.", "deze PSBT is in deze sessie al ondertekend.", "este PSBT já foi assinado nesta sessão."][i],
@@ -247,6 +248,7 @@ impl IdiomaUi {
             Chave::SaidaNaoPadronizada => ["una sortida: script no estàndard; el signador només signa PSBT amb sortides estàndard.", "ein ausgang: nicht standardisiertes script; der signierer signiert nur PSBT mit standardisierten ausgängen.", "an output: non-standard script; the signer only signs PSBTs with standard outputs.", "una salida: script no estándar; el firmador solo firma PSBT con salidas estándar.", "une sortie : script non standard ; le signataire ne signe que des PSBT avec des sorties standard.", "unha saída: script non estándar; o asinador só asina PSBT con saídas estándar.", "un'uscita: script non standard; il firmatario firma solo PSBT con uscite standard.", "een uitvoer: niet-standaard script; de ondertekenaar ondertekent alleen PSBT's met standaard uitvoer.", "uma saída: script não padronizado; o assinador só assina PSBT com saídas padronizadas."][i],
             Chave::SaidaSemOrigemBip32 => ["una sortida: hi ha una sortida pròpia sense origen BIP32; el canvi no es pot identificar; comprova-ho al coordinador.", "ein ausgang: es gibt einen eigenen ausgang ohne BIP32-ursprung; das wechselgeld kann nicht erkannt werden; prüfe es im koordinator.", "an output: there is an own output without BIP32 origin; change cannot be identified; check in the coordinator.", "una salida: hay una salida propia sin origen BIP32; el cambio no se puede identificar; compruébalo en el coordinador.", "une sortie : il y a une sortie propre sans origine BIP32 ; le change ne peut pas être identifié ; vérifiez dans le coordinateur.", "unha saída: hai unha saída propia sen orixe BIP32; o troco non se pode identificar; compróbao no coordinador.", "un'uscita: c'è un'uscita propria senza origine BIP32; il resto non può essere identificato; controlla nel coordinatore.", "een uitvoer: er is een eigen uitvoer zonder BIP32-herkomst; het wisselgeld kan niet worden geïdentificeerd; controleer in de coördinator.", "uma saída: há saída própria sem origem BIP32; o troco não pode ser identificado; confira no coordenador."][i],
             Chave::MaisDeUmDestinoExterno => ["una sortida: més d'una destinació externa; el signador només signa un pagament extern per PSBT.", "ein ausgang: mehr als ein externes ziel; der signierer signiert nur eine externe zahlung pro PSBT.", "an output: more than one external destination; the signer only signs one external payment per PSBT.", "una salida: más de un destino externo; el firmador solo firma un pago externo por PSBT.", "une sortie : plus d'une destination externe ; le signataire ne signe qu'un paiement externe par PSBT.", "unha saída: máis dun destino externo; o asinador só asina un pagamento externo por PSBT.", "un'uscita: più di una destinazione esterna; il firmatario firma solo un pagamento esterno per PSBT.", "een uitvoer: meer dan één externe bestemming; de ondertekenaar ondertekent slechts één externe betaling per PSBT.", "uma saída: mais de um destino externo; o assinador só assina um pagamento externo por PSBT."][i],
+            Chave::MaisDeUmTroco => ["una sortida: més d'un canvi; el signador només signa un canvi per PSBT.", "ein ausgang: mehr als ein wechselgeld; der signierer signiert nur ein wechselgeld pro PSBT.", "an output: more than one change output; the signer only signs one change output per PSBT.", "una salida: más de un cambio; el firmador solo firma un cambio por PSBT.", "une sortie : plus d'un change ; le signataire ne signe qu'un change par PSBT.", "unha saída: máis dun troco; o asinador só asina un troco por PSBT.", "un'uscita: più di un resto; il firmatario firma solo un resto per PSBT.", "een uitvoer: meer dan één wisselgeld; de ondertekenaar ondertekent slechts één wisselgeld per PSBT.", "uma saída: mais de uma saída de troco; o assinador só assina uma saída de troco por PSBT."][i],
             Chave::SaidasMaioresEntradas => ["les sortides superen les entrades; la comissió seria negativa. PSBT inconsistent.", "ausgänge übertreffen eingänge; die gebühr wäre negativ. PSBT inkonsistent.", "outputs exceed inputs; the fee would be negative. Inconsistent PSBT.", "las salidas superan las entradas; la comisión sería negativa. PSBT inconsistente.", "les sorties dépassent les entrées ; les frais seraient négatifs. PSBT incohérent.", "as saídas superan as entradas; a taxa sería negativa. PSBT inconsistente.", "le uscite superano gli ingressi; la commissione sarebbe negativa. PSBT incoerente.", "uitvoer overschrijdt invoer; de vergoeding zou negatief zijn. Inconsistente PSBT.", "saídas somam mais que as entradas; a taxa seria negativa. PSBT inconsistente."][i],
             Chave::TaxaZero => ["PSBT amb taxa zero: la xarxa pot rebutjar la transacció.", "PSBT mit null gebühr: das netzwerk kann die transaktion ablehnen.", "PSBT with zero fee: the network may reject the transaction.", "PSBT con comisión cero: la red puede rechazar la transacción.", "PSBT avec frais nuls : le réseau peut refuser la transaction.", "PSBT con taxa cero: a rede pode rexeitar a transacción.", "PSBT con commissione zero: la rete può rifiutare la transazione.", "PSBT met nul vergoeding: het netwerk kan de transactie weigeren.", "PSBT com taxa zero: a rede pode recusar a transação."][i],
             Chave::PsbtJaAssinado => ["aquest PSBT ja té signatura (parcial o final); el signador només signa PSBT sense signatura.", "dieses PSBT hat bereits eine signatur (teilweise oder endgültig); der signierer signiert nur PSBT ohne signatur.", "this PSBT already has a signature (partial or final); the signer only signs PSBT without a signature.", "este PSBT ya tiene firma (parcial o final); el firmador solo firma PSBT sin firma.", "ce PSBT a déjà une signature (partielle ou finale) ; le signataire ne signe que des PSBT sans signature.", "este PSBT xa ten sinatura (parcial ou final); o asinador só asina PSBT sen sinatura.", "questo PSBT ha già una firma (parziale o finale); il firmatario firma solo PSBT senza firma.", "deze PSBT heeft al een handtekening (gedeeltelijk of definitief); de ondertekenaar ondertekent alleen PSBT's zonder handtekening.", "este PSBT já tem assinatura (parcial ou final); o assinador só assina PSBT sem assinatura."][i],
@@ -369,6 +371,7 @@ pub enum Chave {
     PsbtJaTemAssinatura,
     PsbtJaChegouAssinado,
     Pressione9Confirmar,
+    CaractereInvisivelIgnorado,
     Acima500,
     NenhumPsbtRevisao,
     PsbtJaAssinadoSessao,
@@ -416,6 +419,7 @@ pub enum Chave {
     SaidaNaoPadronizada,
     SaidaSemOrigemBip32,
     MaisDeUmDestinoExterno,
+    MaisDeUmTroco,
     SaidasMaioresEntradas,
     TaxaZero,
     PsbtJaAssinado,
@@ -433,7 +437,7 @@ pub enum Chave {
 }
 
 /// Todas as chaves, para os testes percorrerem a tabela inteira.
-pub const TODAS_CHAVES: [Chave; 143] = [
+pub const TODAS_CHAVES: [Chave; 145] = [
     Chave::Idioma,
     Chave::Idiomas,
     Chave::ListaBip39,
@@ -516,6 +520,7 @@ pub const TODAS_CHAVES: [Chave; 143] = [
     Chave::PsbtJaTemAssinatura,
     Chave::PsbtJaChegouAssinado,
     Chave::Pressione9Confirmar,
+    Chave::CaractereInvisivelIgnorado,
     Chave::Acima500,
     Chave::NenhumPsbtRevisao,
     Chave::PsbtJaAssinadoSessao,
@@ -563,6 +568,7 @@ pub const TODAS_CHAVES: [Chave; 143] = [
     Chave::SaidaNaoPadronizada,
     Chave::SaidaSemOrigemBip32,
     Chave::MaisDeUmDestinoExterno,
+    Chave::MaisDeUmTroco,
     Chave::SaidasMaioresEntradas,
     Chave::TaxaZero,
     Chave::PsbtJaAssinado,
@@ -615,7 +621,7 @@ mod testes {
     fn todos_os_textos_tem_os_mesmos_marcadores() {
         /* A contagem de `{}` é a mesma nas nove colunas de cada chave e o
         `fmt` consome todos os marcadores quando recebe os argumentos. */
-        assert_eq!(TODAS_CHAVES.len(), 143);
+        assert_eq!(TODAS_CHAVES.len(), 145);
         for chave in TODAS_CHAVES {
             let base = IdiomaUi::Pt.t(chave).matches("{}").count();
             for idioma in TODOS {

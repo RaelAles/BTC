@@ -12,6 +12,7 @@
 use crate::nucleo::segredo::Zeravel;
 use crate::tela::Buffer;
 use std::io::{self, Write};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /* ------------------------------------------------------------ termios/ioctl */
 
@@ -44,10 +45,29 @@ extern "C" {
     fn isatty(fd: i32) -> i32;
     fn poll(fds: *mut PollFd, quantidade: u64, espera_ms: i32) -> i32;
     fn read(fd: i32, destino: *mut std::ffi::c_void, quanto: usize) -> isize;
+    /* `write` é símbolo do runtime do std; o nome próprio evita a colisão
+    sem trocar o símbolo ligado (a assinatura é a exata do `write` do std). */
+    #[link_name = "write"]
+    fn escrever(fd: i32, origem: *const std::ffi::c_void, quanto: usize) -> isize;
+    fn signal(signum: i32, tratador: usize) -> usize;
+    fn raise(signum: i32) -> i32;
 }
 
 const STDIN: i32 = 0;
 const STDOUT: i32 = 1;
+
+// Sinais de morte do processo (asm-generic/signal.h).
+const SIGHUP: i32 = 1;
+const SIGINT: i32 = 2;
+const SIGQUIT: i32 = 3;
+const SIGABRT: i32 = 6;
+const SIGSEGV: i32 = 11;
+const SIGPIPE: i32 = 13;
+const SIGTERM: i32 = 15;
+const SIG_DFL: usize = 0;
+// Syscall interrompida por sinal (asm-generic/errno-base.h): o `write` do
+// tratador pode sair interrompido e precisa tentar de novo.
+const EINTR: i32 = 4;
 
 // Constantes do Linux (asm-generic/termbits.h).
 const ISIG: u32 = 0o000001;
@@ -113,6 +133,85 @@ pub struct ModoBruto {
     original: Termios,
 }
 
+/* ------------------------------------------------------ restauração por sinal */
+
+/// Cópia do `termios` original, para o tratador de sinal devolver o terminal
+/// ao modo canônico quando o processo morre sem passar pelo `Drop`.
+///
+/// # Segurança
+/// O processo é single-threaded (só o laço da TUI existe) e o `static mut` é
+/// escrito uma única vez, no `ModoBruto::entrar`, *antes* de `TERMINAL_ATIVO`
+/// ficar `true`; o tratador só lê a cópia com a flag ligada. Um sinal que
+/// chegue no meio da escrita vê a flag desligada e não restaura nada: o
+/// terminal já está em modo bruto, e restaurar com a cópia pela metade
+/// escreveria lixo nele.
+static mut TERMINAL_ORIGINAL: Termios = Termios {
+    c_iflag: 0,
+    c_oflag: 0,
+    c_cflag: 0,
+    c_lflag: 0,
+    c_line: 0,
+    c_cc: [0u8; 32],
+    c_ispeed: 0,
+    c_ospeed: 0,
+};
+
+/// `true` enquanto o terminal está em modo bruto: o tratador de sinal só
+/// restaura quando há o que restaurar.
+static TERMINAL_ATIVO: AtomicBool = AtomicBool::new(false);
+
+/// Tratador de sinais que matam o processo (SIGTERM, SIGHUP, SIGQUIT,
+/// SIGPIPE, SIGSEGV, ...): nessa morte o `Drop` da `Sessao`/`ModoBruto` não
+/// roda, e sem isto o terminal ficaria preso em modo bruto e na tela
+/// alternativa. Só syscalls async-signal-safe (`write`/`tcsetattr`/`signal`/
+/// `raise`): sem alocação e sem locks. Depois de restaurar, devolve o sinal
+/// ao comportamento padrão e o re-envia, para o processo morrer com o status
+/// do sinal (o núcleo não é gravado: o endurecimento desliga o core dump).
+extern "C" fn tratar_sinal(signum: i32) {
+    if TERMINAL_ATIVO.load(Ordering::Relaxed) {
+        // O mesmo roteiro de saída do `Sessao::drop`: tela alternativa off,
+        // mouse off, colagem off, cores reset e cursor visível.
+        let saida = b"\x1b[?1006l\x1b[?1003l\x1b[?1000l\x1b[?2004l\x1b[0m\x1b[?25h\x1b[?1049l";
+        let original = std::ptr::addr_of!(TERMINAL_ORIGINAL);
+        unsafe {
+            /* O `write` pode sair pela metade ou ser interrompido por outro
+            sinal (EINTR): o laço insiste até tudo sair, sem alocação e sem
+            locks. Um erro de verdade encerra o laço e o roteiro segue com o
+            que deu. */
+            let mut pos = 0usize;
+            while pos < saida.len() {
+                let escrito = escrever(STDOUT, saida[pos..].as_ptr().cast(), saida.len() - pos);
+                if escrito > 0 {
+                    pos += escrito as usize;
+                } else if escrito == 0
+                    || std::io::Error::last_os_error().raw_os_error() != Some(EINTR)
+                {
+                    break;
+                }
+            }
+            tcsetattr(STDIN, TCSAFLUSH, original);
+        }
+    }
+    unsafe {
+        signal(signum, SIG_DFL);
+        raise(signum);
+    }
+}
+
+/// Instala os tratadores de morte antes de entrar no modo bruto (o `main`
+/// chama antes do `Sessao::entrar`): a flag nasce desligada, então o tratador
+/// é inócuo até o modo bruto existir, e não há janela entre o modo bruto e o
+/// tratador instalado em que um sinal deixaria o terminal preso. Não é
+/// preciso desinstalar: o processo termina ou segue até o `Drop` da sessão,
+/// que restaura o terminal pela via normal.
+pub fn instalar_tratadores_de_sinal() {
+    for sinal in [SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGSEGV, SIGPIPE, SIGTERM] {
+        unsafe {
+            signal(sinal, tratar_sinal as *const () as usize);
+        }
+    }
+}
+
 impl ModoBruto {
     /// Entra em modo bruto (sem eco, sem canonical, sem sinais de teclado) e
     /// devolve o guarda. `None` quando a entrada não é um terminal.
@@ -142,15 +241,29 @@ impl ModoBruto {
         if unsafe { tcsetattr(STDIN, TCSAFLUSH, &bruto) } != 0 {
             return None;
         }
+        /* Guarda a cópia para o tratador de sinal e só então liga a flag:
+        entre os dois passos o terminal já está em modo bruto (o `tcsetattr`
+        de cima rodou), mas um sinal encontra a flag desligada e não
+        restaura — restaurar com a cópia só pela metade escreveria lixo. */
+        unsafe {
+            std::ptr::write_volatile(std::ptr::addr_of_mut!(TERMINAL_ORIGINAL), original);
+        }
+        TERMINAL_ATIVO.store(true, Ordering::SeqCst);
         Some(ModoBruto { original })
     }
 }
 
 impl Drop for ModoBruto {
     fn drop(&mut self) {
+        /* O `tcsetattr` vem antes de a flag cair: um sinal entre os dois
+        ainda vê a flag ligada e restaura de novo — a segunda restauração é
+        inócua —, e a flag só cai com o terminal já devolvido ao modo
+        original. Com a ordem inversa, um sinal nesse meio pularia a
+        restauração e o terminal morreria em modo bruto. */
         unsafe {
             tcsetattr(STDIN, TCSAFLUSH, &self.original);
         }
+        TERMINAL_ATIVO.store(false, Ordering::SeqCst);
     }
 }
 
@@ -211,7 +324,7 @@ pub enum Botao {
     Movimento,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(PartialEq, Eq)]
 pub enum Evento {
     Tecla(Tecla, Modificadores),
     Mouse {
@@ -224,6 +337,39 @@ pub enum Evento {
     Foco(bool),
 }
 
+/* O texto colado pode ser mnemônico/passphrase: o `Debug` nunca mostra o
+conteúdo (só o tamanho) e o `Drop` zera o `String` antes da liberação. O
+`Clone` foi removido de propósito: copiar um `Colar` duplicaria o segredo. */
+impl std::fmt::Debug for Evento {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Evento::Tecla(tecla, mods) => f.debug_tuple("Tecla").field(tecla).field(mods).finish(),
+            Evento::Mouse {
+                botao,
+                coluna,
+                linha,
+                modificadores,
+            } => f
+                .debug_struct("Mouse")
+                .field("botao", botao)
+                .field("coluna", coluna)
+                .field("linha", linha)
+                .field("modificadores", modificadores)
+                .finish(),
+            Evento::Colar(texto) => write!(f, "Colar({} bytes)", texto.len()),
+            Evento::Foco(foco) => f.debug_tuple("Foco").field(foco).finish(),
+        }
+    }
+}
+
+impl Drop for Evento {
+    fn drop(&mut self) {
+        if let Evento::Colar(texto) = self {
+            texto.zerar();
+        }
+    }
+}
+
 /// Estado do decodificador: colagem entre eventos exige memória, e uma
 /// sequência partida entre duas leituras fica pendente até completar.
 #[derive(Default)]
@@ -231,6 +377,16 @@ pub struct Decodificador {
     colando: bool,
     acumulado: String,
     resto: Vec<u8>,
+}
+
+impl Drop for Decodificador {
+    fn drop(&mut self) {
+        /* Uma colagem pode ter chegado pela metade (marcador de início sem o
+        de fim): o texto acumulado é segredo em potencial e não pode ficar na
+        memória liberada. O `resto` é zerado junto, por consistência. */
+        self.acumulado.zerar();
+        self.resto.zerar();
+    }
 }
 
 impl Decodificador {
@@ -866,6 +1022,17 @@ mod testes {
         let eventos = d.decodificar(b"\x1b[200~abc\x1b[201~");
         assert_eq!(eventos, vec![Evento::Colar("abc".into())]);
         assert!(!d.colando());
+    }
+
+    #[test]
+    fn o_debug_do_evento_de_colagem_nao_vaza_o_texto() {
+        let evento = Evento::Colar("abandon abandon abandon".into());
+        let formatado = format!("{evento:?}");
+        assert!(
+            !formatado.contains("abandon"),
+            "o Debug não mostra o texto colado: {formatado}"
+        );
+        assert!(formatado.contains("Colar"), "{formatado}");
     }
 
     #[test]

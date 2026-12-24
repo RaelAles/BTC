@@ -12,6 +12,7 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Aba {
@@ -164,6 +165,10 @@ pub struct Importacao {
     pub palavras: [String; PALAVRAS],
     pub campo: CampoImportacao,
     pub passphrase: String,
+    /// Recado do rodapé: um caractere invisível foi descartado da passphrase
+    /// e a carteira derivada pode diferir da digitada. Some quando um
+    /// caractere válido entra ou a janela fecha.
+    pub aviso: Option<String>,
     /// Sugestões do campo em foco, na ordem oficial de cada lista, sem
     /// repetição; a palavra digitada inteira vem primeiro. No campo vazio
     /// entram todas as palavras das listas candidatas. Vazio nas frases
@@ -282,6 +287,7 @@ impl Importacao {
             palavras: std::array::from_fn(|_| String::new()),
             campo: CampoImportacao::Palavra(0),
             passphrase: String::new(),
+            aviso: None,
             sugestoes: Vec::new(),
             destaque: 0,
             ultima_palavra: 0,
@@ -929,6 +935,10 @@ pub struct Passfrase {
     pub idioma: Language,
     /// Fonte de entropia em que a frase nasceu: o foco volta nela.
     pub fonte: Fonte,
+    /// Recado do rodapé: um caractere invisível foi descartado do texto e a
+    /// chave derivada pode diferir da digitada. Some quando um caractere
+    /// válido entra ou a janela fecha.
+    pub aviso: Option<String>,
 }
 
 impl Passfrase {
@@ -938,6 +948,7 @@ impl Passfrase {
             campo: CampoPassfrase::Texto,
             idioma,
             fonte,
+            aviso: None,
         }
     }
 
@@ -1022,9 +1033,22 @@ impl Seletor {
                 for e in leitura.flatten() {
                     let caminho = e.path();
                     let nome = e.file_name().to_string_lossy().to_string();
-                    let dir = fs::metadata(&caminho).map(|m| m.is_dir()).unwrap_or(false);
-                    let entrada = EntradaArquivo { nome, caminho, dir };
-                    if dir {
+                    /* Só pastas e arquivos comuns entram na lista: um FIFO,
+                    socket ou dispositivo bloquearia o `File::open` do PSBT
+                    sem Ctrl+C (o modo bruto desliga o ISIG) — não listado,
+                    não pode ser escolhido. */
+                    let Some(tipo) = fs::metadata(&caminho).ok().map(|m| m.file_type()) else {
+                        continue;
+                    };
+                    if !tipo.is_dir() && !tipo.is_file() {
+                        continue;
+                    }
+                    let entrada = EntradaArquivo {
+                        nome,
+                        caminho,
+                        dir: tipo.is_dir(),
+                    };
+                    if tipo.is_dir() {
                         dirs.push(entrada);
                     } else {
                         arquivos.push(entrada);
@@ -1101,6 +1125,34 @@ impl AvisoId {
             AvisoId::PsbtJaChegouAssinado => Txt::PsbtJaChegouAssinado,
         }
     }
+}
+
+/// A passphrase é uma linha: só entram caracteres visíveis. Além dos
+/// controles (`is_control`, inclusive o C1 que o decodificador entrega como
+/// `Caractere`), ficam de fora os demais invisíveis do Unicode: as faixas de
+/// formato Cf — ZWSP (U+200B), ZWNJ/ZWJ (U+200C/U+200D), marcas de direção
+/// bidi (U+202A–U+202E), U+2060–U+206F e o BOM (U+FEFF) —, os separadores
+/// de linha/parágrafo (U+2028/U+2029), o Hangul filler (U+3164), o Arabic
+/// Letter Mark (U+061C), o separador vocálico mongol (U+180E), os tag
+/// characters (U+E0000–U+E007F) e os variation selectors (U+FE00–U+FE0F).
+/// Qualquer um deles é invisível na tela e mudaria a seed e o fingerprint
+/// sem o operador ver — o descarte acende o recado do rodapé da janela.
+fn passfrase_permitido(c: char) -> bool {
+    if c.is_control() {
+        return false;
+    }
+    !matches!(
+        c as u32,
+        0x061C
+            | 0x180E
+            | 0x200B..=0x200F
+            | 0x2028..=0x202E
+            | 0x2060..=0x206F
+            | 0x3164
+            | 0xE0000..=0xE007F
+            | 0xFE00..=0xFE0F
+            | 0xFEFF
+    )
 }
 
 pub struct App {
@@ -1200,6 +1252,11 @@ pub struct App {
     /// explícito (Enter/clique) antes de abrir a chave e gravar o arquivo.
     /// Qualquer mudança de foco ou cancelamento desarma.
     pub confirmar_assinatura: bool,
+    /// Instante em que a confirmação foi armada: a segunda ativação só vale
+    /// 300 ms depois, para o auto-repeat do teclado (um `9` ou `Enter`
+    /// segurado) não armar e confirmar em milissegundos. Cada tentativa antes
+    /// do prazo reinicia a janela: um toque segurado nunca assina.
+    assinatura_armada_em: Option<Instant>,
     /// O `voltar` da lista está em foco, depois da última entrada. Use
     /// `lista_no_voltar`; só vale com o foco na lista.
     foco_lista_voltar: bool,
@@ -1258,6 +1315,7 @@ impl App {
             psbt_caminho: None,
             foco_revisao: AcaoRevisao::Assinar,
             confirmar_assinatura: false,
+            assinatura_armada_em: None,
             foco_lista_voltar: false,
             ponteiro: None,
         }
@@ -1485,9 +1543,22 @@ impl App {
     /// avisos, como uma falha de assinatura).
     fn desarmar_confirmacao(&mut self) {
         self.confirmar_assinatura = false;
+        self.assinatura_armada_em = None;
         if self.aviso_id == Some(AvisoId::ConfirmarAssinatura) {
             self.limpar_aviso();
         }
+    }
+
+    /// Instante em que a confirmação foi armada, quando está armada. O par
+    /// getter/setter existe para os testes do binário simularem o tempo
+    /// decorrido sem dormir.
+    pub fn assinatura_armada_em(&self) -> Option<Instant> {
+        self.assinatura_armada_em
+    }
+
+    /// Substitui o instante do armar (mesmo contrato do getter: testes).
+    pub fn definir_assinatura_armada_em(&mut self, instante: Option<Instant>) {
+        self.assinatura_armada_em = instante;
     }
 
     /// Marca o botão `acao` como foco da revisão. O atalho `9` e o clique no
@@ -1527,11 +1598,26 @@ impl App {
     /// repetido por acidente depois de abrir o arquivo não grava a assinatura
     /// no primeiro toque.
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
+        /* Anti-auto-repeat: o segundo acionamento só vale 300 ms depois do
+        armar. Um `9` (ou Enter) segurado repete a tecla a cada ~30 ms; cada
+        repetição dentro da janela é ignorada e reinicia a contagem, então
+        segurar a tecla nunca arma e confirma em milissegundos. */
+        const PAUSA_ANTI_REPETICAO: std::time::Duration = std::time::Duration::from_millis(300);
+        let agora = Instant::now();
         if !self.confirmar_assinatura {
             self.confirmar_assinatura = true;
+            self.assinatura_armada_em = Some(agora);
             self.avisar_id(AvisoId::ConfirmarAssinatura);
             return Ok(());
         }
+        if self
+            .assinatura_armada_em
+            .is_none_or(|t| agora.duration_since(t) < PAUSA_ANTI_REPETICAO)
+        {
+            self.assinatura_armada_em = Some(agora);
+            return Ok(());
+        }
+        self.assinatura_armada_em = None;
         self.assinar_psbt()
     }
 
@@ -1952,23 +2038,45 @@ impl App {
     }
 
     /// A tecla só entra no campo de texto; nas ações, é ignorada. O controle
-    /// também fica de fora: a passphrase é uma linha, e um caractere
-    /// invisível mudaria a chave derivada sem aviso.
+    /// e os invisíveis também ficam de fora: a passphrase é uma linha, e um
+    /// caractere invisível mudaria a chave derivada. O descarte acende o
+    /// recado no rodapé da janela; um caractere válido o apaga.
     pub fn digitar_passfrase(&mut self, c: char) {
-        if let Some(p) = self.passfrase.as_mut() {
-            if p.no_texto() && !c.is_control() {
-                p.texto.push(c);
-            }
+        let idioma = self.idioma_ui;
+        let Some(p) = self.passfrase.as_mut() else {
+            return;
+        };
+        if !p.no_texto() {
+            return;
+        }
+        if passfrase_permitido(c) {
+            p.texto.push(c);
+            p.aviso = None;
+        } else {
+            p.aviso = Some(idioma.t(Txt::CaractereInvisivelIgnorado).to_string());
         }
     }
 
-    /// Colar no campo de texto. O controle não entra: a passphrase é uma linha.
+    /// Colar no campo de texto. Controles e invisíveis não entram: a
+    /// passphrase é uma linha. Se algo for descartado, o recado do rodapé
+    /// acende; uma colagem só de válidos o apaga.
     pub fn colar_passfrase(&mut self, texto: &str) {
-        if let Some(p) = self.passfrase.as_mut() {
-            if p.no_texto() {
-                p.texto.extend(texto.chars().filter(|c| !c.is_control()));
+        let idioma = self.idioma_ui;
+        let Some(p) = self.passfrase.as_mut() else {
+            return;
+        };
+        if !p.no_texto() {
+            return;
+        }
+        let mut rejeitado = false;
+        for c in texto.chars() {
+            if passfrase_permitido(c) {
+                p.texto.push(c);
+            } else {
+                rejeitado = true;
             }
         }
+        p.aviso = rejeitado.then(|| idioma.t(Txt::CaractereInvisivelIgnorado).to_string());
     }
 
     pub fn apagar_passfrase(&mut self) {
@@ -2044,6 +2152,7 @@ impl App {
         self.assinado_em = None;
         self.psbt_caminho = None;
         self.confirmar_assinatura = false;
+        self.assinatura_armada_em = None;
         let entropia =
             entropia_da_frase(&frase).expect("a frase guardada já foi validada na derivação");
         self.chave = Some(Chave {
@@ -2157,6 +2266,7 @@ impl App {
     }
 
     pub fn digitar_importacao(&mut self, c: char) {
+        let idioma = self.idioma_ui;
         let Some(i) = self.importacao.as_mut() else {
             return;
         };
@@ -2180,10 +2290,15 @@ impl App {
                 }
             }
             /* A passphrase é uma linha: o controle (inclusive o C1 que o
-            decodificador entrega como `Caractere`) não entra. */
+            decodificador entrega como `Caractere`) e os invisíveis não
+            entram; o descarte acende o recado do rodapé, e um caractere
+            válido o apaga. */
             CampoImportacao::Passphrase => {
-                if !c.is_control() {
+                if passfrase_permitido(c) {
                     i.passphrase.push(c);
+                    i.aviso = None;
+                } else {
+                    i.aviso = Some(idioma.t(Txt::CaractereInvisivelIgnorado).to_string());
                 }
             }
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
@@ -2193,6 +2308,7 @@ impl App {
     /// Colar distribui as palavras a partir do campo em foco. É tudo ou nada:
     /// se uma palavra não couber nas listas candidatas, nada é alterado.
     pub fn colar_importacao(&mut self, texto: &str) {
+        let idioma = self.idioma_ui;
         let Some(i) = self.importacao.as_mut() else {
             return;
         };
@@ -2243,8 +2359,17 @@ impl App {
                 i.atualizar_sugestoes();
             }
             CampoImportacao::Passphrase => {
-                i.passphrase
-                    .extend(texto.chars().filter(|c| !c.is_control()));
+                /* Controles e invisíveis ficam de fora, como na digitação;
+                algo descartado acende o recado do rodapé. */
+                let mut rejeitado = false;
+                for c in texto.chars() {
+                    if passfrase_permitido(c) {
+                        i.passphrase.push(c);
+                    } else {
+                        rejeitado = true;
+                    }
+                }
+                i.aviso = rejeitado.then(|| idioma.t(Txt::CaractereInvisivelIgnorado).to_string());
             }
             CampoImportacao::BotaoImportar | CampoImportacao::BotaoCancelar => {}
         }
@@ -2363,6 +2488,18 @@ impl App {
     pub fn abrir_psbt(&mut self, caminho: &Path) -> Result<(), String> {
         let ler_erro =
             |e: std::io::Error| self.fmt_texto(Txt::NaoFoiPossivelLerArquivo, &[&e.to_string()]);
+        /* Um FIFO/socket/dispositivo bloqueia (ou falha) no `File::open` sem
+        Ctrl+C: a conferência do `metadata` é melhor esforço — o arquivo pode
+        mudar entre a checagem e o `open` —, mas recusa logo o que não é
+        arquivo comum. O `read` limitado a 4 MiB + 1 continua sendo a
+        proteção real. */
+        let meta = fs::metadata(caminho).map_err(ler_erro)?;
+        if !meta.file_type().is_file() {
+            return Err(ler_erro(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "não é um arquivo comum",
+            )));
+        }
         /* Lê no máximo 4 MiB + 1: um byte além do teto basta para recusar. O
         limite é imposto na própria leitura, em vez de confiar num `metadata`
         que pode mudar entre a checagem e o `read`. */
@@ -2392,6 +2529,7 @@ impl App {
         self.assinado_em = None;
         self.psbt_caminho = Some(caminho.to_path_buf());
         self.confirmar_assinatura = false;
+        self.assinatura_armada_em = None;
         self.limpar_aviso();
         self.entrar_aba_assinar();
         Ok(())
@@ -2410,6 +2548,7 @@ impl App {
         self.assinado = None;
         self.assinado_em = None;
         self.confirmar_assinatura = false;
+        self.assinatura_armada_em = None;
         self.limpar_aviso();
         self.foco_revisao = AcaoRevisao::Assinar;
         self.seletor = Some(Seletor::novo_em(dir, self.idioma_ui));
@@ -2479,6 +2618,7 @@ impl App {
         self.assinado = Some(assinado);
         self.assinado_em = Some(destino);
         self.confirmar_assinatura = false;
+        self.assinatura_armada_em = None;
         self.limpar_aviso();
         Ok(())
     }
@@ -2708,13 +2848,119 @@ mod testes {
                 .as_str()
                 .to_string()
         }
+        fn aviso(app: &App) -> bool {
+            app.passfrase.as_ref().expect("aberta").aviso.is_some()
+        }
 
         /* O C1 chega do teclado como `Caractere`; invisível, mudaria a chave
-        derivada sem o operador ver. Ele não entra. */
+        derivada sem o operador ver. Ele não entra, e o descarte acende o
+        recado do rodapé. */
         app.digitar_passfrase('\u{85}');
         assert_eq!(texto(&app), "", "o controle não vira passphrase");
+        assert!(aviso(&app), "o descarte avisa no rodapé");
         app.digitar_passfrase('a');
         assert_eq!(texto(&app), "a", "a tecla comum entra depois do controle");
+        assert!(!aviso(&app), "um caractere válido apaga o recado");
+
+        /* Os formatos Cf não são controle (`is_control` não os pega): o
+        filtro explícito é o que impede o ZWSP e os demais invisíveis de
+        entrarem. O mesmo vale para os separadores U+2028/U+2029, o Hangul
+        filler, o ALM, o separador mongol, os tags e os variation selectors. */
+        for invisivel in [
+            '\u{200B}',
+            '\u{200C}',
+            '\u{200D}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{202E}',
+            '\u{2060}',
+            '\u{061C}',
+            '\u{180E}',
+            '\u{3164}',
+            '\u{E0000}',
+            '\u{E007F}',
+            '\u{FE00}',
+            '\u{FE0F}',
+            '\u{FEFF}',
+        ] {
+            app.digitar_passfrase(invisivel);
+            assert_eq!(
+                texto(&app),
+                "a",
+                "U+{:04X} não vira passphrase",
+                invisivel as u32
+            );
+            assert!(aviso(&app), "U+{:04X} acende o recado", invisivel as u32);
+        }
+        app.digitar_passfrase('é');
+        assert_eq!(texto(&app), "aé", "o caractere visível continua entrando");
+        assert!(!aviso(&app), "o visível apaga o recado");
+    }
+
+    #[test]
+    fn a_colagem_da_passphrase_filtra_controles_e_invisiveis() {
+        let mut app = App::novo();
+        app.abrir_passfrase(
+            Zeroizing::novo("pendente".to_string()),
+            Language::Portuguese,
+            Fonte::Automatico,
+        );
+        app.colar_passfrase("a\u{200B}b\u{200C}\u{202A}c\u{2060}d\u{FEFF}e\u{85}f");
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "abcdef",
+            "a colagem tira os invisíveis e mantém os visíveis"
+        );
+        assert!(
+            app.passfrase.as_ref().expect("aberta").aviso.is_some(),
+            "algo descartado na colagem acende o recado"
+        );
+        app.colar_passfrase("gh");
+        assert_eq!(
+            app.passfrase.as_ref().expect("aberta").texto.as_str(),
+            "abcdefgh",
+            "a colagem limpa segue entrando"
+        );
+        assert!(
+            app.passfrase.as_ref().expect("aberta").aviso.is_none(),
+            "uma colagem só de válidos apaga o recado"
+        );
+
+        /* A importação usa o mesmo filtro no campo da passphrase, com o
+        mesmo recado no descarte. */
+        let mut app = App::novo();
+        app.abrir_importacao();
+        app.colar_importacao(&frase_de_teste());
+        app.colar_importacao("\u{200B}senha\u{200D}");
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").passphrase,
+            "senha",
+            "o invisível não entra pela colagem na importação"
+        );
+        assert!(
+            app.importacao.as_ref().expect("aberta").aviso.is_some(),
+            "o descarte na colagem acende o recado da importação"
+        );
+        app.digitar_importacao('\u{202E}');
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").passphrase,
+            "senha",
+            "o invisível também não entra digitado na importação"
+        );
+        assert!(
+            app.importacao.as_ref().expect("aberta").aviso.is_some(),
+            "o descarte digitado mantém o recado aceso"
+        );
+        app.digitar_importacao('!');
+        assert_eq!(
+            app.importacao.as_ref().expect("aberta").passphrase,
+            "senha!",
+            "o visível continua entrando na importação"
+        );
+        assert!(
+            app.importacao.as_ref().expect("aberta").aviso.is_none(),
+            "um caractere válido apaga o recado da importação"
+        );
     }
 
     #[test]
@@ -2729,6 +2975,42 @@ mod testes {
             erro,
             app.texto(Txt::ArquivoGrandeDemais).to_string(),
             "um byte além do teto é recusado com o aviso da tela"
+        );
+    }
+
+    #[test]
+    fn abrir_psbt_recusa_o_que_nao_e_arquivo_comum() {
+        let pasta = PastaTemporaria::nova("psbt-nao-arquivo");
+        let caminho = pasta.0.join("soquete.psbt");
+        /* Um socket de domínio Unix é arquivo especial: abrir para leitura
+        falha (e um FIFO bloquearia o processo). O `metadata` recusa antes do
+        `File::open`, com a mesma mensagem de erro de leitura. */
+        let _soquete =
+            std::os::unix::net::UnixListener::bind(&caminho).expect("soquete temporário");
+        let mut app = App::novo();
+        let erro = app.abrir_psbt(&caminho).unwrap_err();
+        assert_eq!(
+            erro,
+            app.fmt_texto(Txt::NaoFoiPossivelLerArquivo, &["não é um arquivo comum"]),
+            "o socket é recusado antes do open"
+        );
+    }
+
+    #[test]
+    fn o_seletor_nao_lista_socket_nem_outro_arquivo_especial() {
+        let pasta = PastaTemporaria::nova("seletor-especial");
+        fs::write(pasta.0.join("comum.psbt"), "x").expect("arquivo");
+        let _soquete =
+            std::os::unix::net::UnixListener::bind(pasta.0.join("soquete")).expect("soquete");
+        let s = Seletor::novo_em(pasta.0.clone(), IdiomaUi::Pt);
+        let nomes: Vec<&str> = s.entradas.iter().map(|e| e.nome.as_str()).collect();
+        assert!(
+            nomes.contains(&"comum.psbt"),
+            "o arquivo comum entra na lista: {nomes:?}"
+        );
+        assert!(
+            !nomes.contains(&"soquete"),
+            "o socket não entra na lista: {nomes:?}"
         );
     }
 

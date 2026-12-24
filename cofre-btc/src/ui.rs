@@ -1414,10 +1414,27 @@ fn tela_passfrase(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAca
         );
     }
 
+    /* Recado do descarte: um caractere invisível foi ignorado e a chave
+    derivada pode diferir da digitada. Ocupa a linha em branco entre a
+    legenda e as ações, para o bloco não mudar de altura enquanto se digita. */
+    if visivel(y + 3) {
+        if let Some(aviso) = &passfrase.aviso {
+            f.render_widget(
+                Paragraph::new(Line::from(Span::styled(
+                    format!("[ ! ] {aviso}"),
+                    Style::new().fg(t.dim),
+                )))
+                .alignment(Alignment::Center),
+                Rect::new(area.x, (y + 3) as u16, area.width, 1),
+            );
+        }
+    }
+
     /* As duas ações ficam na coluna de referência do fluxo, com o `►` do foco,
     como os itens da abertura, do idioma, das fontes e da coleta: o olho segue
     a mesma margem esquerda de uma tela para a outra. Uma linha em branco
-    separa a legenda das ações. */
+    separa a legenda das ações; quando um invisível foi descartado, o recado a
+    ocupa. */
     let y_acoes = y + 4;
     let x_acoes = coluna_do_fluxo(area, lang);
     let itens = [
@@ -2462,6 +2479,23 @@ fn tela_importar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao
             Acao::FocarImportacao(CampoImportacao::Passphrase),
             Rect::new(area.x, y_valor as u16, area.width, 1),
         ));
+    }
+
+    /* Recado do descarte: um caractere invisível foi ignorado na passphrase
+    e a carteira derivada pode diferir da digitada. Ocupa a linha em branco
+    entre o valor e o contador, para o bloco não mudar de altura enquanto se
+    digita. */
+    if let Some(aviso) = &imp.aviso {
+        if visivel(y_valor + 1) {
+            f.render_widget(
+                Paragraph::new(Line::from(Span::styled(
+                    format!("[ ! ] {aviso}"),
+                    Style::new().fg(t.dim),
+                )))
+                .alignment(Alignment::Center),
+                Rect::new(area.x, (y_valor + 1) as u16, area.width, 1),
+            );
+        }
     }
 
     /* Contador de palavras preenchidas, centralizado abaixo do valor. */

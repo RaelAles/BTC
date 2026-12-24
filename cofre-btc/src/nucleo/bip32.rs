@@ -250,14 +250,17 @@ impl Xpriv {
     pub fn bytes(&self) -> [u8; 78] {
         let mut chave = [0u8; 33];
         chave[1..].copy_from_slice(&self.chave.bytes());
-        dados_do_filho(
+        let saida = dados_do_filho(
             self.versao,
             self.profundidade,
             self.impressao_pai,
             self.filho,
             self.cadeia,
             chave,
-        )
+        );
+        // A cópia local do escalar não fica na pilha depois de usada.
+        sobrescrever(&mut chave);
+        saida
     }
 
     pub fn codificar(&self) -> String {
@@ -346,8 +349,9 @@ impl Xpub {
 /// Lê uma chave estendida em texto, conferindo versão, tipo de chave,
 /// profundidade e validade do escalar.
 pub fn decodificar(texto: &str) -> Option<ChaveEstendida> {
-    let bytes = base58::decodificar_check(texto)?;
+    let mut bytes = base58::decodificar_check(texto)?;
     if bytes.len() != 78 {
+        bytes.zerar();
         return None;
     }
     let versao = u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
@@ -361,17 +365,30 @@ pub fn decodificar(texto: &str) -> Option<ChaveEstendida> {
 
     // Profundidade zero obriga impressão digital e índice zerados.
     if profundidade == 0 && (impressao_pai != [0u8; 4] || filho != 0) {
+        bytes.zerar();
         return None;
     }
     // Filho endurecido com profundidade > 0 é normal; nada a conferir aqui.
 
     if VERSOES_PRIVADAS.contains(&versao) {
         if chave[0] != 0x00 {
+            bytes.zerar();
             return None;
         }
         let mut escalar = [0u8; 32];
         escalar.copy_from_slice(&chave[1..]);
-        let chave = Fn::de_bytes(&escalar)?;
+        let chave = match Fn::de_bytes(&escalar) {
+            Some(v) => v,
+            None => {
+                escalar.zerar();
+                bytes.zerar();
+                return None;
+            }
+        };
+        // O escalar já virou `Fn`: os bytes decodificados do Base58Check e o
+        // array local não ficam na pilha depois de usados.
+        escalar.zerar();
+        bytes.zerar();
         if chave.e_zero() {
             return None;
         }
@@ -386,7 +403,14 @@ pub fn decodificar(texto: &str) -> Option<ChaveEstendida> {
     }
 
     if VERSOES_PUBLICAS.contains(&versao) {
-        let ponto = Ponto::de_sec1(chave)?;
+        let ponto = match Ponto::de_sec1(chave) {
+            Some(p) => p,
+            None => {
+                bytes.zerar();
+                return None;
+            }
+        };
+        bytes.zerar();
         return Some(ChaveEstendida::Publica(Xpub {
             versao,
             profundidade,
@@ -397,6 +421,7 @@ pub fn decodificar(texto: &str) -> Option<ChaveEstendida> {
         }));
     }
 
+    bytes.zerar();
     None
 }
 

@@ -38,6 +38,12 @@ fn menu(idioma: IdiomaUi) -> i32 {
     /* Desliga core dump e ptrace antes de qualquer segredo existir. Em Tails
     o processo roda sem swap; o resto da memória é responsabilidade do SO. */
     cofre_btc::nucleo::endurecimento::endurecer_processo();
+    /* Os tratadores de morte entram antes do modo bruto: a flag do terminal
+    nasce desligada, então o tratador é inócuo até o modo bruto existir — e
+    não há janela entre o modo bruto e o tratador instalado em que um sinal
+    (SIGTERM, SIGHUP, SIGQUIT, SIGPIPE, SIGSEGV...) deixaria o terminal preso
+    em modo bruto, já que nessa morte o `Drop` não roda. */
+    term::instalar_tratadores_de_sinal();
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
     recado e o código de erro. */
     let Some(mut sessao) = term::Sessao::entrar() else {
@@ -131,10 +137,11 @@ fn laco(sessao: &mut term::Sessao, idioma: IdiomaUi) -> io::Result<()> {
                     _ => {}
                 },
                 /* Colar a frase inteira é o caminho natural para restaurar uma
-                carteira; as palavras entram a partir do campo em foco. */
-                Evento::Colar(texto) if !estado.idioma_ui_pendente => {
-                    estado.colar_importacao(&texto);
-                    estado.colar_passfrase(&texto);
+                carteira; as palavras entram a partir do campo em foco. O texto
+                é zerado quando o evento cai, no fim deste braço. */
+                Evento::Colar(ref texto) if !estado.idioma_ui_pendente => {
+                    estado.colar_importacao(texto);
+                    estado.colar_passfrase(texto);
                 }
                 _ => {}
             }
@@ -302,7 +309,10 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Direita => estado.mover_coluna_coleta(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere(digito) => {
+            /* O dígito registra (e deixa a seta na face apertada). Com Ctrl
+            ou Alt — AltGr é Alt+tecla — o atalho não dispara, como nos menus
+            principais. */
+            Tecla::Caractere(digito) if !mods.ctrl && !mods.alt => {
                 if let Some(n) = digito.to_digit(10) {
                     if n >= 1 {
                         /* A seta vai para a face apertada, além do bit. */
@@ -326,9 +336,15 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             Tecla::Baixo | Tecla::Tab => estado.mover_fonte(1),
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('1') => escolher_fonte(estado, Fonte::Automatico),
-            Tecla::Caractere('2') => escolher_fonte(estado, Fonte::Moeda),
-            Tecla::Caractere('3') => escolher_fonte(estado, Fonte::Dado),
+            /* 1/2/3 escolhem a fonte; com Ctrl ou Alt o atalho não dispara
+            (AltGr é Alt+tecla), como nos menus principais. */
+            Tecla::Caractere('1') if !mods.ctrl && !mods.alt => {
+                escolher_fonte(estado, Fonte::Automatico)
+            }
+            Tecla::Caractere('2') if !mods.ctrl && !mods.alt => {
+                escolher_fonte(estado, Fonte::Moeda)
+            }
+            Tecla::Caractere('3') if !mods.ctrl && !mods.alt => escolher_fonte(estado, Fonte::Dado),
             Tecla::Enter => {
                 if estado.fonte_no_voltar() {
                     estado.voltar_idioma();
@@ -408,15 +424,17 @@ fn teclado(estado: &mut App, codigo: Tecla, mods: Modificadores) -> bool {
             }
             Tecla::PageUp => estado.rolar_pagina(-1),
             Tecla::PageDown => estado.rolar_pagina(1),
-            Tecla::Caractere('1') => {
+            /* 1/2/3 abrem gerar, restaurar e sobre; com Ctrl ou Alt o atalho
+            não dispara (AltGr é Alt+tecla), como nos menus principais. */
+            Tecla::Caractere('1') if !mods.ctrl && !mods.alt => {
                 estado.foco_inicial = 0;
                 executar(estado, Acao::IniciarGerar);
             }
-            Tecla::Caractere('2') => {
+            Tecla::Caractere('2') if !mods.ctrl && !mods.alt => {
                 estado.foco_inicial = 1;
                 executar(estado, Acao::IniciarRestaurar);
             }
-            Tecla::Caractere('3') => {
+            Tecla::Caractere('3') if !mods.ctrl && !mods.alt => {
                 estado.foco_inicial = 2;
                 executar(estado, Acao::Sobre);
             }
@@ -656,6 +674,7 @@ mod testes {
     use cofre_btc::i18n::IdiomaUi;
     use cofre_btc::nucleo::bip39::Idioma;
     use cofre_btc::nucleo::contas;
+    use std::time::{Duration, Instant};
 
     /// Pasta temporária que se apaga no fim do teste, mesmo quando um
     /// `assert` falha.
@@ -1112,16 +1131,61 @@ mod testes {
         );
         assert!(app.analise.is_some(), "a revisão segue aberta");
 
+        /* O Enter confirma no botão marcado — depois da pausa anti-
+        auto-repeat, simulada movendo o instante do armar para trás. */
+        app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
         assert!(!tecla(&mut app, Tecla::Enter));
         assert!(app.assinado.is_some(), "o Enter confirma no botão marcado");
         assert_eq!(app.aba, Aba::Assinar);
 
-        /* O segundo toque do próprio `9` também confirma. */
+        /* O segundo toque do próprio `9` também confirma, passada a pausa. */
         let (mut app, _dir2) = app_em_revisao("revisao-9-dois");
         assert!(!tecla(&mut app, Tecla::Caractere('9')));
         assert!(app.confirmar_assinatura);
+        app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
         assert!(!tecla(&mut app, Tecla::Caractere('9')));
         assert!(app.assinado.is_some(), "o segundo toque assina");
+    }
+
+    #[test]
+    fn o_auto_repeat_do_9_nao_arma_e_confirma_em_milissegundos() {
+        let (mut app, _dir) = app_em_revisao("revisao-9-repeat");
+
+        /* Dois toques colados (auto-repeat): o segundo chega antes dos 300 ms
+        e não assina; a janela reinicia a cada tentativa precoce, então um
+        toque segurado nunca assina. O instante do armar é re-fixado antes de
+        cada toque precoce: o intervalo medido é ~0 e o teste não depende do
+        relógio real — uma pausa do CI entre dois toques não pode virar
+        assinatura. */
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
+        assert!(app.confirmar_assinatura, "o primeiro toque arma");
+        assert!(
+            app.assinatura_armada_em().is_some(),
+            "o armar marca o instante"
+        );
+        app.definir_assinatura_armada_em(Some(Instant::now()));
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
+        assert!(app.assinado.is_none(), "o repeat não assina");
+        assert!(
+            app.confirmar_assinatura,
+            "a confirmação segue armada para um toque real"
+        );
+        assert!(app.analise.is_some(), "a revisão segue aberta");
+
+        /* O Enter seguido do 9 também não confirma antes da pausa. */
+        app.definir_assinatura_armada_em(Some(Instant::now()));
+        assert!(!tecla(&mut app, Tecla::Enter));
+        assert!(app.assinado.is_none(), "Enter precoce não assina");
+        assert!(app.confirmar_assinatura, "segue armado");
+
+        /* Passados os 300 ms, o próximo toque assina. */
+        app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
+        assert!(!tecla(&mut app, Tecla::Caractere('9')));
+        assert!(app.assinado.is_some(), "passados 300 ms, o toque assina");
+        assert!(
+            app.assinatura_armada_em().is_none(),
+            "depois de assinar, o instante cai"
+        );
     }
 
     #[test]
@@ -1182,6 +1246,67 @@ mod testes {
             assert_eq!(app.aba, Aba::Chave, "{rotulo}+2 não troca de aba");
             assert!(!teclado(&mut app, Tecla::Caractere('3'), mods));
             assert_eq!(app.aba, Aba::Chave, "{rotulo}+3 não troca de aba");
+        }
+    }
+
+    #[test]
+    fn os_digitos_na_coleta_na_fonte_e_na_tela_inicial_nao_disparam_com_modificadores() {
+        for (rotulo, mods) in [
+            (
+                "Alt",
+                Modificadores {
+                    alt: true,
+                    ctrl: false,
+                },
+            ),
+            (
+                "Ctrl",
+                Modificadores {
+                    alt: false,
+                    ctrl: true,
+                },
+            ),
+        ] {
+            /* Coleta: AltGr (Alt+1) não registra o lançamento. */
+            let mut app = App::novo();
+            app.escolher_idioma(Idioma::English);
+            app.iniciar_coleta(Fonte::Moeda);
+            assert!(!teclado(&mut app, Tecla::Caractere('1'), mods));
+            assert_eq!(
+                app.coleta.as_ref().expect("coleta").n,
+                0,
+                "{rotulo}+1 não registra o lançamento"
+            );
+
+            /* Fonte: Alt+1 não escolhe o automático. */
+            let mut app = App::novo();
+            app.escolher_idioma(Idioma::English);
+            assert_eq!(app.foco_fonte, 0, "o foco nasce no automático");
+            app.mover_fonte(1);
+            assert!(!teclado(&mut app, Tecla::Caractere('1'), mods));
+            assert_eq!(app.foco_fonte, 1, "{rotulo}+1 não move o foco da fonte");
+            assert!(!teclado(&mut app, Tecla::Caractere('2'), mods));
+            assert_eq!(
+                app.foco_fonte, 1,
+                "{rotulo}+2 não escolhe a moeda na tela de fonte"
+            );
+            assert!(app.coleta.is_none(), "nenhuma coleta abriu");
+
+            /* Tela inicial: Alt+1 não abre o gerar. */
+            let mut app = App::novo();
+            assert!(app.inicial, "a tela inicial está aberta");
+            assert!(!teclado(&mut app, Tecla::Caractere('1'), mods));
+            assert!(
+                !app.idioma_pendente,
+                "{rotulo}+1 não abre a escolha de idioma (gerar)"
+            );
+            assert!(!teclado(&mut app, Tecla::Caractere('2'), mods));
+            assert!(
+                app.importacao.is_none(),
+                "{rotulo}+2 não abre a importação (restaurar)"
+            );
+            assert!(!teclado(&mut app, Tecla::Caractere('3'), mods));
+            assert!(!app.sobre, "{rotulo}+3 não abre o sobre");
         }
     }
 
