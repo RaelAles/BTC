@@ -3645,7 +3645,7 @@ fn a_legenda_da_revisao_nao_anuncia_enter() {
 }
 
 #[test]
-fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
+fn psbt_ja_assinado_cancela_a_revisao_no_enter() {
     let v = vetores_psbt();
     let caso = v["casos"]["p2wpkh"].clone();
     let mut app = app_com_frase(&v);
@@ -3680,25 +3680,11 @@ fn psbt_ja_assinado_nao_descarta_a_revisao_no_enter() {
 
     app.ativar_foco_revisao();
     assert!(
-        app.analise.is_some(),
-        "Enter não descarta a revisão sem confirmação"
+        app.analise.is_none(),
+        "Enter aciona o único botão, o cancelar"
     );
-    assert!(
-        app.aviso
-            .as_deref()
-            .is_some_and(|msg| msg.contains("já chegou assinado")),
-        "Enter avisa que o PSBT já chegou assinado"
-    );
-    let (terminal, _) = desenhar(&app);
-    let erro = posicao_de(&terminal, conteudo(), "[ erro ]").expect("recado de recusa");
-    assert!(
-        erro.y > cancelar.y,
-        "a recusa do Enter também fica no fim, abaixo do cancelar"
-    );
-
-    app.cancelar_analise();
-    assert!(app.analise.is_none());
-    assert!(app.seletor.is_some(), "Esc devolve à lista de arquivos");
+    assert!(app.seletor.is_some(), "Enter devolve à lista de arquivos");
+    assert!(app.aviso.is_none(), "o Enter cancela sem recado de recusa");
     fs::remove_dir_all(dir).expect("limpeza");
 }
 

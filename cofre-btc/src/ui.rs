@@ -715,7 +715,7 @@ fn atalhos_da_tela(app: &App) -> Vec<String> {
         legenda anuncia o Esc (o Enter também volta à lista de arquivos). */
         Contexto::RevisaoAssinada => vec![voltar()],
         /* Revisão sem o que assinar (PSBT já assinado antes desta sessão): o
-        Enter não descarta, e só o Esc (ou o clique em cancelar) volta à lista. */
+        Enter aciona o único botão, o `cancelar`, como o Esc ou o clique. */
         Contexto::RevisaoSemAssinar => vec![cancelar()],
         Contexto::Assinar => vec![
             mover(),
