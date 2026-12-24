@@ -83,7 +83,7 @@ pub enum Contexto {
     Revisao,
     /// Revisão depois de assinar: só o `voltar` (Esc).
     RevisaoAssinada,
-    /// Revisão de um PSBT que já chegou assinado: só o `cancelar` (Esc).
+    /// Revisão de um PSBT que já chegou assinado: só o `cancelar` (Esc ou Enter).
     RevisaoSemAssinar,
     /// Aba Assinar sem lista e sem revisão (estado vazio).
     Assinar,
@@ -1115,14 +1115,12 @@ pub fn frase_de_teste() -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum AvisoId {
     ConfirmarAssinatura,
-    PsbtJaChegouAssinado,
 }
 
 impl AvisoId {
     fn chave(self) -> Txt {
         match self {
             AvisoId::ConfirmarAssinatura => Txt::Pressione9Confirmar,
-            AvisoId::PsbtJaChegouAssinado => Txt::PsbtJaChegouAssinado,
         }
     }
 }
@@ -1622,13 +1620,9 @@ impl App {
     }
 
     /// Enter na revisão: aciona o botão em foco. Sem botões (resumo do
-    /// assinado), não faz nada. Num PSBT que já chegou assinado, Enter não
-    /// descarta a revisão: avisa e exige Esc ou o clique no `cancelar`.
+    /// assinado), não faz nada. No PSBT que já chegou assinado, o único botão
+    /// é o `cancelar`, então o Enter cancela a revisão como o Esc.
     pub fn ativar_foco_revisao(&mut self) {
-        if self.analise.as_ref().is_some_and(|a| a.ja_assinado) {
-            self.avisar_id(AvisoId::PsbtJaChegouAssinado);
-            return;
-        }
         match self.foco_revisao_em_vigor() {
             Some(AcaoRevisao::Assinar) => {
                 if let Err(e) = self.acionar_assinatura() {
