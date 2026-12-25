@@ -85,6 +85,35 @@ jobs:
             echo "VERSAO=$versao"
           } >> "$GITHUB_ENV"
 
+      - name: Cargo.toml e Cargo.lock acompanham a versão da tag
+        run: |
+          set -euo pipefail
+          # A versão do crate e a entrada do próprio pacote no lock passam a ser
+          # a da tag no formato `<tag>.0.0` (o Cargo exige semver X.Y.Z, então a
+          # tag sozinha é rejeitada); o commit tagueado continua com a versão
+          # anterior, mas o binário e o tarball de fontes publicados carregam a
+          # versão da tag.
+          versao_cargo="${VERSAO}.0.0"
+          tmp=$(mktemp)
+          awk -v versao="$versao_cargo" '
+            /^\[package\]/ { pacote = 1; print; next }
+            /^\[/ { pacote = 0 }
+            pacote && /^version = / { print "version = \"" versao "\""; next }
+            { print }
+          ' cofre-btc/Cargo.toml > "$tmp"
+          mv "$tmp" cofre-btc/Cargo.toml
+          tmp=$(mktemp)
+          awk -v versao="$versao_cargo" '
+            /^\[\[package\]\]/ { alvo = 0 }
+            /^name = "cofre-btc"$/ { alvo = 1 }
+            alvo && /^version = / { print "version = \"" versao "\""; alvo = 0; next }
+            { print }
+          ' cofre-btc/Cargo.lock > "$tmp"
+          mv "$tmp" cofre-btc/Cargo.lock
+          grep -qxF "version = \"$versao_cargo\"" cofre-btc/Cargo.toml
+          grep -A1 -xF 'name = "cofre-btc"' cofre-btc/Cargo.lock | grep -qxF "version = \"$versao_cargo\""
+          echo "Cargo.toml e Cargo.lock atualizados para $versao_cargo"
+
       # O crate não tem dependências normais, mas o Cargo.lock resolve as
       # dev-dependencies dos testes; o cache preenchido aqui permite que
       # build-repro.sh e verificar-build-repro.sh rodem com --offline.

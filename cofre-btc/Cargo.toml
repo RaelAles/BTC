@@ -8,7 +8,7 @@ name = "cofre-btc"
 version = "0.2.0"
 edition = "2021"
 publish = false
-description = "Assinador offline de PSBT v0"
+description = "Assinador Bitcoin offline para terminal, sem dependências"
 
 [dependencies]
 # Vazio de propósito: o binário não leva código de terceiro. Tudo o que o
