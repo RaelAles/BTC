@@ -2,52 +2,41 @@
 
 # BTC
 
-A watch-only Bitcoin wallet that runs in your browser and on Cloudflare Workers: you paste a public key to see balance, receive addresses, history and prepare or accelerate transactions, while private keys stay offline in a separate terminal signer. It stores nothing and never touches private keys.
-
-## Demo
-
-Recorded against the local dev server with the public test wallet.
-
-Monitor BTC — paste an xpub, see balance, receive addresses and history, and build a PSBT:
-
-![Monitor BTC demo](.github/assets/monitor-btc.gif)
-
-Cofre BTC — restore the wallet offline, review the PSBT and sign:
-
-![Cofre BTC demo](.github/assets/cofre-btc.gif)
+A Bitcoin wallet you can watch and manage from your browser without storing anything, paired with a separate offline terminal tool that keeps your private keys safe and signs transactions.
 
 ## Commands
 
-Requires Node.js >= 22.19.0. The main JS test suite runs without installing dependencies (a guard test enforces that tests import only Node built-ins and project files).
+Requires Node.js >= 22.19.0. The JS test suite imports only Node built-ins and project files, so it runs without installing dependencies.
 
-- `npm test` — full JS suite (`node --test test/*.test.mjs`), no `node_modules` needed.
-- Single test: `node --test test/electrum.test.mjs` (or `node --test --test-name-pattern "..." test/foo.test.mjs`).
-- `npm ci --ignore-scripts` — installs build/validation tooling only (esbuild, wrangler; plus oracle-only libs).
-- `npm run build` — minifies `public/*.css|js` into `public/dist/` and rewrites SRI hashes in `public/index.html`; `npm run check:assets` verifies they are current; `npm run test:build` runs the build test (needs esbuild).
-- `npm run sync:browser-core` — regenerates `public/wallet-local.js` from the wallet modules in `src/` (add `-- --check` to verify).
+- `npm test` — run the full JS suite (`node --test test/*.test.mjs`).
+- Single test: `node --test test/electrum.test.mjs` (add `--test-name-pattern "..."` to filter).
+- `npm ci --ignore-scripts` — install build/validation tooling (esbuild, wrangler, oracle libs).
+- `npm run build` — minify `public/*.css|js` into `public/dist/` and rewrite SRI hashes in `public/index.html`; `npm run check:assets` verifies them; `npm run test:build` runs the build check (needs esbuild).
+- `npm run sync:browser-core` — regenerate `public/wallet-local.js` from the `src/` wallet modules (add `-- --check` to verify).
 - `npm run dev` / `npm run deploy` — Wrangler dev/deploy (`predev`/`predeploy` run the build).
-- `node test/dev-server.mjs` — local Worker + fake Electrum server on `http://127.0.0.1:8787/`, no Cloudflare or network needed.
-- `npm run check:core` — optional cross-check against a real `bitcoind` (needs `bitcoind`/`bitcoin-cli` in PATH); `npm run oracle:vetores` regenerates oracle vectors.
+- `node test/dev-server.mjs` — local Worker plus fake Electrum server at `http://127.0.0.1:8787/`.
+- `npm run check:core` — optional cross-check against a real `bitcoind`; `npm run oracle:vetores` regenerates oracle vectors.
 
-For the Rust signer in `cofre-btc/` (no runtime dependencies; dev-dependencies are test oracles only):
+Rust offline signer (`cofre-btc/`, zero runtime dependencies):
 
 - `cargo test --locked --manifest-path cofre-btc/Cargo.toml` (add `--release` to catch release-only overflow behavior).
 - Single test: `cargo test --locked --manifest-path cofre-btc/Cargo.toml <test_name>`.
-- `cargo fmt --check --manifest-path cofre-btc/Cargo.toml` and `cargo clippy --locked --all-targets --manifest-path cofre-btc/Cargo.toml -- -D warnings`.
-- Bitcoin Core regtest signing harness (ignored by default): `cargo test --locked --manifest-path cofre-btc/Cargo.toml --test psbt_core_regtest -- --ignored --nocapture`.
-- `./cofre-btc/tools/verificar-build-repro.sh` verifies a reproducible release build.
+- `cargo fmt --check --manifest-path cofre-btc/Cargo.toml`
+- `cargo clippy --locked --all-targets --manifest-path cofre-btc/Cargo.toml -- -D warnings`
+- Regtest Bitcoin Core signing harness (ignored by default): `cargo test --locked --manifest-path cofre-btc/Cargo.toml --test psbt_core_regtest -- --ignored --nocapture`
+- `./cofre-btc/tools/verificar-build-repro.sh` — verifies a reproducible release build.
 
-CI (`.github/workflows/ci.yml`) runs two jobs: the Node job (`npm test`, `npm ci --ignore-scripts`, `npm audit --audit-level=high`, `npm run test:build`, `wrangler deploy --dry-run`) and the Rust job (fmt, clippy, tests in debug and release, zero-dependency tree check, offline release build, reproducible build).
+CI (`.github/workflows/ci.yml`) runs a Node job (`npm test`, `npm ci --ignore-scripts`, `npm audit --audit-level=high`, `npm run test:build`, `wrangler deploy --dry-run`) and a Rust job (fmt, clippy, debug and release tests, zero-dependency tree check, offline release build, reproducible build).
 
 ## Architecture
 
-The project has two independent halves that share test vectors and derivation conventions.
+Two independent halves share test vectors and derivation conventions; nothing is persisted in the browser or on the server.
 
-**Web wallet + Worker (JavaScript).** DOM-free ES modules in `src/` implement the wallet logic: `btc-core.js` (hashes, secp256k1, base58/bech32, BIP32/39 derivation, address encoding), `derivation.js` (xpub/ypub/zpub parsing and per-account address derivation), `address-totals.js`, `electrum.js` (Electrum client over `cloudflare:sockets` or injectable transport), `psbt.js`, `broadcast.js`, and `wallet-sync.js` (gap scanning, history, UTXOs, balances). `scripts/sync-browser-core.mjs` concatenates these into the generated `public/wallet-local.js` exposing `window.LocalWallet`; it is committed and must be regenerated, not edited by hand. `public/app.js` is the browser UI (uses `public/qr-local.js` for offline QR rendering).
+**Web wallet + Worker (JavaScript).** DOM-free ES modules in `src/` hold the wallet logic: `btc-core.js` (hashes, secp256k1, base58/bech32, BIP32/39, address encoding), `derivation.js` (xpub/ypub/zpub parsing and per-account derivation), `address-totals.js`, `electrum.js` (Electrum over `cloudflare:sockets` or injectable transport), `psbt.js` (coin selection, PSBT and CPFP construction), `broadcast.js`, and `wallet-sync.js` (gap scanning, history, UTXOs, balances). `scripts/sync-browser-core.mjs` concatenates these into the generated, committed `public/wallet-local.js` exposing `window.LocalWallet`; never edit it by hand. `public/app.js` is the browser UI, using `public/qr-local.js` for offline QR rendering.
 
-`src/worker-proxy.js` is the stateless Cloudflare Worker entry: it acts as Electrum proxy and broadcast relay, seeing only scripthashes, txids and raw transactions (never the xpub). In `wrangler.jsonc` all paths go through the Worker (`run_worker_first`), which serves static assets via `env.ASSETS`, fixes SPA-fallback 404s, rejects path-rewrite headers, rate-limits requests per IP in memory, and routes `/api/health`, `/api/proxy`, `/api/fees`, `/api/session`, `/api/events`. The `WATCH` Durable Object (`src/proxy-watcher.js`) holds the live Electrum connection and scripthash subscriptions for the session without using object storage; there is no D1/KV/R2 and no persistence. `src/config.js` holds security headers and Electrum settings.
+`src/worker-proxy.js` is the stateless Worker entry. `wrangler.jsonc` routes all paths through it (`run_worker_first`), so it serves static assets via `env.ASSETS`, fixes SPA-fallback 404s, rejects path-rewrite headers, rate-limits per IP in memory, and handles `/api/health`, `/api/proxy`, `/api/fees`, `/api/session`, `/api/events`. The `WATCH` Durable Object (`src/proxy-watcher.js`) holds the live Electrum connection and scripthash subscriptions per session without object storage; there is no D1/KV/R2 and no persistence. `src/config.js` holds security headers and Electrum settings. The Worker never sees the xpub — only scripthashes, txids and raw transactions.
 
-**Offline signer (Rust, `cofre-btc/`).** A terminal-only TUI (`main.rs` launches the menu; arguments are rejected with exit code 2) for generating/restoring a mnemonic, deriving the four accounts, reviewing PSBTs and producing signatures. The `nucleo/` module is a self-contained Bitcoin implementation (`hash`, `base58`/`base64`/`bech32`, `bip39`, `bip32`, `contas`, `endereco`, `secp/` curve arithmetic with ECDSA RFC 6979 and Schnorr BIP 340, `sighash`, `tx`, `psbt`, `segredo` secret buffers) so `[dependencies]` stays empty; integration tests check it against official BIP vectors and differential oracles (`bitcoin`, `secp256k1`, `bip39`). The presentation layer is `app.rs` (state machine), `ui.rs`, `tela.rs` (frame buffer), `term.rs` (raw terminal/mouse input), `tema.rs`, `i18n.rs`, `qr.rs` and `psbt.rs`. The binary signs only; it never broadcasts.
+**Offline signer (Rust, `cofre-btc/`).** A terminal-only TUI (`main.rs`; any argument exits with code 2) for generating/restoring a mnemonic, deriving the four accounts, reviewing PSBTs and producing signatures. `src/nucleo/` is a self-contained Bitcoin implementation (`hash`, `base58`/`base64`/`bech32`, `bip39`, `bip32`, `contas`, `endereco`, `secp/` curve arithmetic with ECDSA RFC 6979 and Schnorr BIP 340, `sighash`, `tx`, `psbt`, `segredo` zeroed secret buffers) so `[dependencies]` stays empty; an invariant test enforces this. Integration tests compare it against official BIP vectors and differential oracles (`bitcoin`, `secp256k1`, `bip39`). The UI layer comprises `app.rs` (state machine), `ui.rs`, `tela.rs` (frame buffer), `term.rs` (raw terminal/mouse input), `tema.rs`, `i18n.rs`, `qr.rs` and `psbt.rs`. The binary only signs and never broadcasts.
 
 ## Diagram
 
