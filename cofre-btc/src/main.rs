@@ -10,7 +10,7 @@ use cofre_btc::app::{Aba, App, CampoImportacao, Coleta, Contexto, Fonte, ITENS_I
 use cofre_btc::i18n::{Chave as Txt, IdiomaUi, TODOS as IDIOMAS_UI};
 use cofre_btc::nucleo::bip39;
 use cofre_btc::nucleo::entropia;
-use cofre_btc::nucleo::segredo::Segredo;
+use cofre_btc::nucleo::segredo::{Segredo, Zeravel};
 use cofre_btc::tela::{Buffer, Frame, Position, Rect};
 use cofre_btc::term::{self, Botao, Decodificador, Evento, Modificadores, Tecla};
 use cofre_btc::ui::{self, Acao};
@@ -41,8 +41,8 @@ fn menu(idioma: IdiomaUi) -> i32 {
     /* Os tratadores de morte entram antes do modo bruto: a flag do terminal
     nasce desligada, então o tratador é inócuo até o modo bruto existir — e
     não há janela entre o modo bruto e o tratador instalado em que um sinal
-    (SIGTERM, SIGHUP, SIGQUIT, SIGPIPE, SIGSEGV...) deixaria o terminal preso
-    em modo bruto, já que nessa morte o `Drop` não roda. */
+    (SIGTERM, SIGHUP, SIGQUIT, SIGINT) deixaria o terminal preso em modo
+    bruto, já que nessa morte o `Drop` não roda. */
     term::instalar_tratadores_de_sinal();
     /* Sem tty não há como desenhar. Em vez de pânico no meio da abertura, um
     recado e o código de erro. */
@@ -87,19 +87,18 @@ fn laco(sessao: &mut term::Sessao, idioma: IdiomaUi) -> io::Result<()> {
             precisa = false;
         }
 
-        let bytes = sessao.ler();
+        let mut bytes = sessao.ler();
         if bytes.is_empty() {
             continue;
         }
         precisa = true;
+        let mut sair = false;
         for evento in decodificador.decodificar(&bytes) {
             match evento {
                 Evento::Tecla(tecla, mods) => {
-                    if teclado(&mut estado, tecla, mods) {
-                        return Ok(());
-                    }
-                    if estado.sair {
-                        return Ok(());
+                    if teclado(&mut estado, tecla, mods) || estado.sair {
+                        sair = true;
+                        break;
                     }
                 }
                 /* A roda anda de linha em linha; o movimento do ponteiro só
@@ -130,7 +129,8 @@ fn laco(sessao: &mut term::Sessao, idioma: IdiomaUi) -> io::Result<()> {
                         } else if let Some(acao) = mapa.acao_em(pos) {
                             executar(&mut estado, acao);
                             if estado.sair {
-                                return Ok(());
+                                sair = true;
+                                break;
                             }
                         }
                     }
@@ -145,6 +145,10 @@ fn laco(sessao: &mut term::Sessao, idioma: IdiomaUi) -> io::Result<()> {
                 }
                 _ => {}
             }
+        }
+        bytes.zerar();
+        if sair {
+            return Ok(());
         }
     }
 }

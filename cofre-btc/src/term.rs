@@ -9,7 +9,7 @@
 //! descritor: o decodificador de bytes em eventos e o codificador de estilo em
 //! ANSI são funções puras, conferidas em `#[cfg(test)]`.
 
-use crate::nucleo::segredo::Zeravel;
+use crate::nucleo::segredo::{sobrescrever, Zeravel};
 use crate::tela::Buffer;
 use std::io::{self, Write};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,6 +38,26 @@ struct Winsize {
     ws_ypixel: u16,
 }
 
+/// `struct sigaction` do Linux x86_64 (glibc e musl usam o mesmo layout:
+/// tratador, máscara de 128 bytes, flags, padding e restorer).
+#[repr(C)]
+struct SigAction {
+    handler: usize,
+    mask: [u64; 16],
+    flags: i32,
+    _reservado: i32,
+    restorer: usize,
+}
+
+/// `stack_t` do Linux x86_64.
+#[repr(C)]
+struct StackT {
+    ss_sp: *mut std::ffi::c_void,
+    ss_flags: i32,
+    _reservado: i32,
+    ss_size: usize,
+}
+
 extern "C" {
     fn tcgetattr(fd: i32, termios: *mut Termios) -> i32;
     fn tcsetattr(fd: i32, acao: i32, termios: *const Termios) -> i32;
@@ -49,7 +69,8 @@ extern "C" {
     sem trocar o símbolo ligado (a assinatura é a exata do `write` do std). */
     #[link_name = "write"]
     fn escrever(fd: i32, origem: *const std::ffi::c_void, quanto: usize) -> isize;
-    fn signal(signum: i32, tratador: usize) -> usize;
+    fn sigaction(signum: i32, acao: *const SigAction, anterior: *mut SigAction) -> i32;
+    fn sigaltstack(ss: *const StackT, anterior: *mut StackT) -> i32;
     fn raise(signum: i32) -> i32;
 }
 
@@ -60,11 +81,10 @@ const STDOUT: i32 = 1;
 const SIGHUP: i32 = 1;
 const SIGINT: i32 = 2;
 const SIGQUIT: i32 = 3;
-const SIGABRT: i32 = 6;
-const SIGSEGV: i32 = 11;
-const SIGPIPE: i32 = 13;
 const SIGTERM: i32 = 15;
 const SIG_DFL: usize = 0;
+// Executar o tratador na pilha alternativa (asm-generic/signal.h).
+const SA_ONSTACK: i32 = 0x0800_0000;
 // Syscall interrompida por sinal (asm-generic/errno-base.h): o `write` do
 // tratador pode sair interrompido e precisa tentar de novo.
 const EINTR: i32 = 4;
@@ -161,12 +181,12 @@ static mut TERMINAL_ORIGINAL: Termios = Termios {
 static TERMINAL_ATIVO: AtomicBool = AtomicBool::new(false);
 
 /// Tratador de sinais que matam o processo (SIGTERM, SIGHUP, SIGQUIT,
-/// SIGPIPE, SIGSEGV, ...): nessa morte o `Drop` da `Sessao`/`ModoBruto` não
-/// roda, e sem isto o terminal ficaria preso em modo bruto e na tela
-/// alternativa. Só syscalls async-signal-safe (`write`/`tcsetattr`/`signal`/
-/// `raise`): sem alocação e sem locks. Depois de restaurar, devolve o sinal
-/// ao comportamento padrão e o re-envia, para o processo morrer com o status
-/// do sinal (o núcleo não é gravado: o endurecimento desliga o core dump).
+/// SIGINT): nessa morte o `Drop` da `Sessao`/`ModoBruto` não roda, e sem isto
+/// o terminal ficaria preso em modo bruto e na tela alternativa. Só syscalls
+/// async-signal-safe (`write`/`tcsetattr`/`sigaction`/`raise`): sem alocação
+/// e sem locks. Depois de restaurar, devolve o sinal ao comportamento padrão
+/// e o re-envia, para o processo morrer com o status do sinal (o núcleo não
+/// é gravado: o endurecimento desliga o core dump).
 extern "C" fn tratar_sinal(signum: i32) {
     if TERMINAL_ATIVO.load(Ordering::Relaxed) {
         // O mesmo roteiro de saída do `Sessao::drop`: tela alternativa off,
@@ -192,11 +212,23 @@ extern "C" fn tratar_sinal(signum: i32) {
             tcsetattr(STDIN, TCSAFLUSH, original);
         }
     }
+    let padrao = SigAction {
+        handler: SIG_DFL,
+        mask: [0u64; 16],
+        flags: 0,
+        _reservado: 0,
+        restorer: 0,
+    };
     unsafe {
-        signal(signum, SIG_DFL);
+        sigaction(signum, &padrao, std::ptr::null_mut());
         raise(signum);
     }
 }
+
+/// Pilha alternativa do tratador de sinal. Só é escrita antes de instalar os
+/// tratadores; o processo é single-threaded.
+const TAMANHO_PILHA_SINAL: usize = 64 * 1024;
+static mut PILHA_SINAL: [u8; TAMANHO_PILHA_SINAL] = [0u8; TAMANHO_PILHA_SINAL];
 
 /// Instala os tratadores de morte antes de entrar no modo bruto (o `main`
 /// chama antes do `Sessao::entrar`): a flag nasce desligada, então o tratador
@@ -204,10 +236,33 @@ extern "C" fn tratar_sinal(signum: i32) {
 /// tratador instalado em que um sinal deixaria o terminal preso. Não é
 /// preciso desinstalar: o processo termina ou segue até o `Drop` da sessão,
 /// que restaura o terminal pela via normal.
+///
+/// Usa `sigaction` (não `signal`), com `SA_ONSTACK` e uma pilha alternativa
+/// para o tratador continuar rodando mesmo se a pilha normal estiver
+/// comprometida. Fica de fora `SIGSEGV`/`SIGABRT` (o runtime do Rust instala
+/// o próprio tratador para relatar estouro de pilha) e `SIGPIPE` (o `std`
+/// ignora o sinal; instalar um tratador aqui transformaria um `write` em
+/// saída fechada em término do processo).
 pub fn instalar_tratadores_de_sinal() {
-    for sinal in [SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGSEGV, SIGPIPE, SIGTERM] {
+    let pilha = StackT {
+        ss_sp: std::ptr::addr_of_mut!(PILHA_SINAL).cast(),
+        ss_flags: 0,
+        _reservado: 0,
+        ss_size: TAMANHO_PILHA_SINAL,
+    };
+    unsafe {
+        let _ = sigaltstack(&pilha, std::ptr::null_mut());
+    }
+    let acao = SigAction {
+        handler: tratar_sinal as *const () as usize,
+        mask: [0u64; 16],
+        flags: SA_ONSTACK,
+        _reservado: 0,
+        restorer: 0,
+    };
+    for sinal in [SIGHUP, SIGINT, SIGQUIT, SIGTERM] {
         unsafe {
-            signal(sinal, tratar_sinal as *const () as usize);
+            let _ = sigaction(sinal, &acao, std::ptr::null_mut());
         }
     }
 }
@@ -403,13 +458,12 @@ impl Decodificador {
         let mut eventos = Vec::new();
         // Bytes que sobraram de uma leitura anterior entram na frente: uma
         // sequência pode chegar partida entre dois `read`.
-        let combinado;
+        let mut combinado = Vec::new();
         let bytes: &[u8] = if self.resto.is_empty() {
             bytes
         } else {
-            let mut juntos = std::mem::take(&mut self.resto);
-            juntos.extend_from_slice(bytes);
-            combinado = juntos;
+            combinado = std::mem::take(&mut self.resto);
+            combinado.extend_from_slice(bytes);
             &combinado
         };
         let mut pos = 0usize;
@@ -446,7 +500,7 @@ impl Decodificador {
                 };
                 if pos + largura > bytes.len() {
                     // Caractere partido: guarda para a próxima leitura.
-                    self.resto = bytes[pos..].to_vec();
+                    self.guardar_resto(&bytes[pos..]);
                     break;
                 }
                 let fim = pos + largura;
@@ -478,13 +532,13 @@ impl Decodificador {
                                 // Sequência CSI incompleta: guarda os bytes
                                 // para a próxima leitura em vez de perdê-los
                                 // como `Esc` + literais.
-                                self.resto = bytes[pos..].to_vec();
+                                self.guardar_resto(&bytes[pos..]);
                                 break;
                             }
                         },
                         b'O' => {
                             if pos + 3 > bytes.len() {
-                                self.resto = bytes[pos..].to_vec();
+                                self.guardar_resto(&bytes[pos..]);
                                 break;
                             }
                             match self.sequencia_ss3(&bytes[pos..]) {
@@ -553,7 +607,15 @@ impl Decodificador {
                 }
             }
         }
+        combinado.zerar();
         eventos
+    }
+
+    /// Guarda bytes para a próxima leitura, zerando o buffer anterior antes de
+    /// reutilizá-lo: uma sequência/colagem partida pode conter segredo.
+    fn guardar_resto(&mut self, bytes: &[u8]) {
+        self.resto.zerar();
+        self.resto.extend_from_slice(bytes);
     }
 
     fn sequencia_csi(&mut self, bytes: &[u8]) -> Option<(Option<Evento>, usize)> {
@@ -576,7 +638,7 @@ impl Decodificador {
             match parametros {
                 "200" => {
                     self.colando = true;
-                    self.acumulado.clear();
+                    self.acumulado.zerar();
                     return Some((None, usado));
                 }
                 "201" => {
@@ -784,9 +846,12 @@ impl Sessao {
         let mut buffer = [0u8; 256];
         let lidos = unsafe { read(STDIN, buffer.as_mut_ptr().cast(), buffer.len()) };
         if lidos <= 0 {
+            sobrescrever(&mut buffer);
             return Vec::new();
         }
-        buffer[..lidos as usize].to_vec()
+        let bytes = buffer[..lidos as usize].to_vec();
+        sobrescrever(&mut buffer);
+        bytes
     }
 }
 

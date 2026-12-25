@@ -89,7 +89,7 @@ impl Mapa {
         // Chaves já vistas: a detecção de repetição fica O(1) amortizado em
         // vez de varrer o mapa a cada campo — um PSBT de 4 MiB cheio de
         // campos seria um DoS quadrático.
-        let mut vistas: HashSet<Vec<u8>> = HashSet::new();
+        let mut vistas: HashSet<&[u8]> = HashSet::new();
         loop {
             let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")?;
             if tamanho == 0 {
@@ -106,7 +106,7 @@ impl Mapa {
             if chave.is_empty() {
                 return Err("PSBT inválido: chave vazia em um mapa".into());
             }
-            if !vistas.insert(chave.clone()) {
+            if !vistas.insert(trecho) {
                 return Err("PSBT inválido: chave repetida em um mapa".into());
             }
             let tamanho = ler_varint(bytes, pos).ok_or("PSBT truncado ou incompleto")?;
@@ -510,6 +510,9 @@ impl Psbt {
             if let Some(valor) = mapa.simples(0x01) {
                 let mut pos = 0usize;
                 let declarado = TxOut::ler(valor, &mut pos).ok_or("witness_utxo inválido")?;
+                if pos != valor.len() {
+                    return Err("witness_utxo com bytes extras".into());
+                }
                 if declarado.valor != saida.valor || declarado.script != saida.script {
                     return Err("witness_utxo contradiz o non_witness_utxo".into());
                 }

@@ -35,6 +35,43 @@ const MAX_NIVEIS_ORIGEM: usize = 32;
 /// padrão; o teto barra PSBT hostil com milhares de origens de caminho longo.
 const MAX_ORIGENS: usize = 64;
 
+/// Teto global de derivações na análise de um PSBT. Os tetos por mapa não
+/// bastam porque `procura` roda para cada entrada/saída: um PSBT hostil com
+/// centenas de mapas × `MAX_ORIGENS` origens multiplicaria o custo na thread
+/// da TUI. O orçamento é compartilhado entre todos os mapas.
+const MAX_DERIVACOES_PSBT: usize = 4096;
+
+/// Orçamento de derivações restante na análise do PSBT atual.
+struct Orcamento {
+    restantes: usize,
+}
+
+impl Orcamento {
+    fn novo() -> Orcamento {
+        Orcamento {
+            restantes: MAX_DERIVACOES_PSBT,
+        }
+    }
+
+    /// Consome `quantas` derivações; devolve `false` quando o teto é atingido.
+    fn cobrar(&mut self, quantas: usize) -> bool {
+        match self.restantes.checked_sub(quantas) {
+            Some(resto) => {
+                self.restantes = resto;
+                true
+            }
+            None => {
+                self.restantes = 0;
+                false
+            }
+        }
+    }
+
+    fn esgotado(&self) -> bool {
+        self.restantes == 0
+    }
+}
+
 /* ------------------------------------------------------------------ tipos */
 
 /// Conta pública da sessão: o xpub da conta (o que o lado watch-only tem) e a
@@ -464,16 +501,20 @@ fn procura(
     tipo: Tipo,
     script: &[u8],
     lang: IdiomaUi,
+    orcamento: &mut Orcamento,
 ) -> Result<Option<ChaveDerivada>, String> {
     let alvo = Alvo { tipo, script };
     for origem in origens {
+        if orcamento.esgotado() {
+            break;
+        }
         if tipo == Tipo::P2tr {
             // Só key path: origem com hash de folha não assina aqui.
             if origem.folhas != 0 {
                 continue;
             }
         }
-        if let Some(k) = candidato(carteira, mestre, &origem, &alvo, lang)? {
+        if let Some(k) = candidato(carteira, mestre, &origem, &alvo, lang, orcamento)? {
             return Ok(Some(k));
         }
     }
@@ -486,6 +527,7 @@ fn candidato(
     origem: &Origem,
     alvo: &Alvo<'_>,
     lang: IdiomaUi,
+    orcamento: &mut Orcamento,
 ) -> Result<Option<ChaveDerivada>, String> {
     let indices = &origem.caminho;
     let bem_formado = indices.len() >= 5
@@ -514,7 +556,7 @@ fn candidato(
     if indices.len() == 5 && bem_formado {
         if let Some(conta) = conta_prefixo {
             if da_raiz || origem.impressao == conta.fingerprint {
-                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo) {
+                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo, orcamento) {
                     return Ok(Some(k));
                 }
             }
@@ -526,16 +568,16 @@ fn candidato(
             // O prefixo não identifica a conta quando a xpub é simples (BIP44
             // e BIP86 usam a mesma versão): as quatro entram como candidatas.
             for conta in &carteira.contas {
-                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo) {
+                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo, orcamento) {
                     return Ok(Some(k));
                 }
             }
             if indices.len() != 5 {
-                if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
+                if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang, orcamento)? {
                     return Ok(Some(k));
                 }
             }
-        } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
+        } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang, orcamento)? {
             return Ok(Some(k));
         }
         return Ok(None);
@@ -544,10 +586,11 @@ fn candidato(
     if let Some(conta) = conta_prefixo {
         if origem.impressao == conta.fingerprint {
             if indices.len() == 5 && bem_formado {
-                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo) {
+                if let Some(k) = tentar_conta(conta, chain, index, origem, alvo, orcamento) {
                     return Ok(Some(k));
                 }
-            } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang)? {
+            } else if let Some(k) = tentar_caminho(carteira, mestre, origem, alvo, lang, orcamento)?
+            {
                 return Ok(Some(k));
             }
         }
@@ -558,7 +601,7 @@ fn candidato(
             .iter()
             .filter(|c| c.fingerprint == origem.impressao)
         {
-            if let Some(k) = tentar_conta(conta, chain, index, origem, alvo) {
+            if let Some(k) = tentar_conta(conta, chain, index, origem, alvo, orcamento) {
                 return Ok(Some(k));
             }
         }
@@ -572,8 +615,16 @@ fn tentar_conta(
     index: u32,
     origem: &Origem,
     alvo: &Alvo<'_>,
+    orcamento: &mut Orcamento,
 ) -> Option<ChaveDerivada> {
-    let filho = conta.xpub.derivar(chain)?.derivar(index)?;
+    if !orcamento.cobrar(1) {
+        return None;
+    }
+    let filho = conta.xpub.derivar(chain)?;
+    if !orcamento.cobrar(1) {
+        return None;
+    }
+    let filho = filho.derivar(index)?;
     let chave = filho.ponto;
     if !bate(&chave, origem, alvo.tipo) {
         return None;
@@ -593,7 +644,12 @@ fn tentar_caminho(
     origem: &Origem,
     alvo: &Alvo<'_>,
     lang: IdiomaUi,
+    orcamento: &mut Orcamento,
 ) -> Result<Option<ChaveDerivada>, String> {
+    let custo = origem.caminho.len().saturating_add(1);
+    if !orcamento.cobrar(custo) {
+        return Ok(None);
+    }
     if mestre.is_none() {
         *mestre = Some(carteira.privada(lang)?);
     }
@@ -734,6 +790,7 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
     }
 
     let mut mestre: Option<Xpriv> = None;
+    let mut orcamento = Orcamento::novo();
     let ja_assinado = psbt.entradas.iter().any(assinado);
 
     let mut entradas = Vec::with_capacity(psbt.entradas.len());
@@ -772,7 +829,15 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
         } else {
             origens_bip32(mapa, 0x06)
         };
-        let chave = procura(carteira, &mut mestre, origens, tipo, &prev.script, lang)?;
+        let chave = procura(
+            carteira,
+            &mut mestre,
+            origens,
+            tipo,
+            &prev.script,
+            lang,
+            &mut orcamento,
+        )?;
 
         if chave.is_none() && !ja_assinado {
             return Err(lang.t(Txt::EntradaSemOrigemBip32).into());
@@ -845,7 +910,15 @@ pub fn analisar_em(bytes: &[u8], carteira: &Carteira, lang: IdiomaUi) -> Result<
                 } else {
                     origens_bip32(mapa, 0x02)
                 };
-                let chave = procura(carteira, &mut mestre, origens, tipo, &out.script, lang)?;
+                let chave = procura(
+                    carteira,
+                    &mut mestre,
+                    origens,
+                    tipo,
+                    &out.script,
+                    lang,
+                    &mut orcamento,
+                )?;
                 match chave {
                     Some(k) => {
                         let d = destino_da_saida(carteira, &k);
