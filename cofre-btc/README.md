@@ -448,9 +448,10 @@ the process applies `PR_SET_DUMPABLE=0` and `RLIMIT_CORE=0`, with no subcommands
 secret argv; and the build is reproducible in `tools/verificar-build-repro.sh`.
 
 The price, and it is real: the curve, hash and BIP32 cryptography is written
-in the crate itself; and a compiled binary is not auditable in the editor. The
-differential tests against `libsecp256k1`/`bitcoin` and the official vectors are
-the gate, not proof that there are no bugs.
+in the crate itself, so it requires an independent audit; and a compiled binary
+is not auditable in the editor. The differential tests against
+`libsecp256k1`/`bitcoin` and the official vectors are the gate, not proof that
+there are no bugs.
 
 ## Scope
 
@@ -591,7 +592,11 @@ Cofre BTC is only publishable when it passes, in the same commit:
    `tools/build-repro.sh` generates `cofre-btc.sha256` and, with
    `ALVO=x86_64-unknown-linux-musl`, the published static binary. The workflow
    `.github/workflows/release-cofre-btc.yml` publishes the binary, the source package
-   and `SHA256SUMS` on each `vXXXXXXXXXX` tag.
+   and `SHA256SUMS` on each `vXXXXXXXXXX` tag; the independent audit is still
+   missing.
+
+The independent audit is still pending. Without it, the binary must not be
+used with real funds.
 
 ## Threat model (summary)
 

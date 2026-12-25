@@ -1127,29 +1127,49 @@ impl AvisoId {
 
 /// A passphrase é uma linha: só entram caracteres visíveis. Além dos
 /// controles (`is_control`, inclusive o C1 que o decodificador entrega como
-/// `Caractere`), ficam de fora os demais invisíveis do Unicode: as faixas de
-/// formato Cf — ZWSP (U+200B), ZWNJ/ZWJ (U+200C/U+200D), marcas de direção
-/// bidi (U+202A–U+202E), U+2060–U+206F e o BOM (U+FEFF) —, os separadores
-/// de linha/parágrafo (U+2028/U+2029), o Hangul filler (U+3164), o Arabic
-/// Letter Mark (U+061C), o separador vocálico mongol (U+180E), os tag
-/// characters (U+E0000–U+E007F) e os variation selectors (U+FE00–U+FE0F).
-/// Qualquer um deles é invisível na tela e mudaria a seed e o fingerprint
-/// sem o operador ver — o descarte acende o recado do rodapé da janela.
+/// `Caractere`), ficam de fora os invisíveis do Unicode, numa tabela gerada
+/// das categorias Cf e dos separadores de linha/parágrafo (Zl/Zp) do
+/// UnicodeData 15.1, mais os `Default_Ignorable_Code_Point` do
+/// DerivedCoreProperties 15.1. Ela cobre as faixas inteiras — U+00AD (soft
+/// hyphen), ZWSP/ZWJ (U+200B–U+200F), marcas de direção bidi
+/// (U+202A–U+202E), U+2060–U+206F, U+FEFF, os fillers Hangul e Khmer
+/// (U+115F/U+1160/U+17B4/U+17B5/U+3164/U+FFA0), os variation selectors
+/// (U+FE00–U+FE0F e U+E0100–U+E01EF), os tags (U+E0000–U+E007F), os
+/// controles egípcios (U+13430–U+1343F) e os de shorthand (U+1BCA0–U+1BCA3)
+/// — em vez de uma denylist enumerada e incompleta. Qualquer um deles é
+/// invisível na tela e mudaria a seed e o fingerprint sem o operador ver — o
+/// descarte acende o recado do rodapé da janela.
 fn passfrase_permitido(c: char) -> bool {
     if c.is_control() {
         return false;
     }
     !matches!(
         c as u32,
-        0x061C
-            | 0x180E
+        0x00AD
+            | 0x034F
+            | 0x0600..=0x0605
+            | 0x061C
+            | 0x06DD
+            | 0x070F
+            | 0x0890..=0x0891
+            | 0x08E2
+            | 0x115F..=0x1160
+            | 0x17B4..=0x17B5
+            | 0x180B..=0x180F
             | 0x200B..=0x200F
             | 0x2028..=0x202E
             | 0x2060..=0x206F
             | 0x3164
-            | 0xE0000..=0xE007F
             | 0xFE00..=0xFE0F
             | 0xFEFF
+            | 0xFFA0
+            | 0xFFF0..=0xFFFB
+            | 0x110BD
+            | 0x110CD
+            | 0x13430..=0x1343F
+            | 0x1BCA0..=0x1BCA3
+            | 0x1D173..=0x1D17A
+            | 0xE0000..=0xE0FFF
     )
 }
 
@@ -1550,11 +1570,13 @@ impl App {
     /// Instante em que a confirmação foi armada, quando está armada. O par
     /// getter/setter existe para os testes do binário simularem o tempo
     /// decorrido sem dormir.
+    #[doc(hidden)]
     pub fn assinatura_armada_em(&self) -> Option<Instant> {
         self.assinatura_armada_em
     }
 
     /// Substitui o instante do armar (mesmo contrato do getter: testes).
+    #[doc(hidden)]
     pub fn definir_assinatura_armada_em(&mut self, instante: Option<Instant>) {
         self.assinatura_armada_em = instante;
     }
@@ -1864,11 +1886,23 @@ impl App {
     }
 
     /// Recados estáticos (confirmação armada e PSBT já assinado) acompanham
-    /// o idioma novo pelo identificador; os demais erros ficam como foram
-    /// gerados no idioma de origem.
+    /// o idioma novo pelo identificador; os avisos de caractere invisível
+    /// das janelas de passphrase/importação abertas são retraduzidos aqui. Os
+    /// demais erros ficam como foram gerados no idioma de origem.
     fn retraduzir_avisos(&mut self) {
         if let Some(id) = self.aviso_id {
             self.avisar_id(id);
+        }
+        let invisivel = self.texto(Txt::CaractereInvisivelIgnorado).to_string();
+        if let Some(p) = self.passfrase.as_mut() {
+            if p.aviso.is_some() {
+                p.aviso = Some(invisivel.clone());
+            }
+        }
+        if let Some(i) = self.importacao.as_mut() {
+            if i.aviso.is_some() {
+                i.aviso = Some(invisivel);
+            }
         }
     }
 
@@ -2861,6 +2895,7 @@ mod testes {
         entrarem. O mesmo vale para os separadores U+2028/U+2029, o Hangul
         filler, o ALM, o separador mongol, os tags e os variation selectors. */
         for invisivel in [
+            '\u{00AD}',
             '\u{200B}',
             '\u{200C}',
             '\u{200D}',
@@ -2869,10 +2904,20 @@ mod testes {
             '\u{202E}',
             '\u{2060}',
             '\u{061C}',
+            '\u{115F}',
+            '\u{1160}',
+            '\u{17B4}',
+            '\u{17B5}',
             '\u{180E}',
             '\u{3164}',
+            '\u{13430}',
+            '\u{1343F}',
+            '\u{1BCA0}',
+            '\u{1BCA3}',
             '\u{E0000}',
             '\u{E007F}',
+            '\u{E0100}',
+            '\u{E01EF}',
             '\u{FE00}',
             '\u{FE0F}',
             '\u{FEFF}',

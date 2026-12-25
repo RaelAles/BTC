@@ -134,7 +134,11 @@ pub fn assinar(msg: &[u8; 32], segredo: &Fn) -> Option<Assinatura> {
         // libsecp256k1).
         let mut k_inv = k.inverter_nao_zero();
         k.zerar();
-        let mut s = k_inv.multiplicar(&e.somar(&r.multiplicar(segredo)));
+        let mut r_segredo = r.multiplicar(segredo);
+        let mut soma = e.somar(&r_segredo);
+        let mut s = k_inv.multiplicar(&soma);
+        r_segredo.zerar();
+        soma.zerar();
         k_inv.zerar();
         if s.e_zero() {
             // A cópia não normalizada cai da pilha; apaga antes de repetir.

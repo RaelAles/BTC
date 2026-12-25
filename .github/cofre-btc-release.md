@@ -59,3 +59,9 @@ cargo +1.100.1 fetch --locked
 RUSTUP_TOOLCHAIN=1.100.1 ALVO={{ALVO}} tools/build-repro.sh build
 sha256sum build/cofre-btc
 ```
+
+### Warning
+
+Cofre BTC has not yet undergone an independent audit. Read the threat model in
+`cofre-btc/README.md` before using it; without an audit, the signer must not be
+used with real funds.
