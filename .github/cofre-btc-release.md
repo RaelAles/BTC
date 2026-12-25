@@ -11,9 +11,12 @@ no third-party code in the binary.
 | `cofre-btc-{{VERSAO}}-src.tar.gz` | versioned sources of `cofre-btc/`, with `Cargo.lock` and `LICENSE`, to build on your own machine |
 | `SHA256SUMS` | sha256 of the two files above |
 
-The release version comes from the tag (without the leading `v`);
-`[package] version` in `Cargo.toml` stays `0.2.0` and is independent of the
-tag.
+The release version comes from the tag (without the leading `v`) and is
+written into `[package] version` in `Cargo.toml` and the crate's entry in
+`Cargo.lock` as `<tag>.0.0` (Cargo requires semver `X.Y.Z`, so the ten-digit
+tag alone is not accepted) before the build, so the published binary and the
+source tarball carry the version of the tag; the tagged commit itself keeps
+the previous version.
 
 ### Verify the files
 
