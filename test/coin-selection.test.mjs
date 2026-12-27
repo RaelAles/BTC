@@ -211,6 +211,25 @@ function pick(utxos, amountSats, rate = RATE) {
   console.log('ok   tipos misturados, determinismo e recusa por saldo insuficiente');
 }
 
+/* ---------------- 6b. entrada que não paga a própria taxa fica de fora ----- */
+{
+  /* Taxa 50 sat/vB: gastar uma entrada p2wpkh custa ~68 vB × 50 = 3.400 sats.
+     A nota de 3.000 sats não compensa entrar em nenhuma transação, como já
+     acontecia no máximo enviável (`economicalUtxos`). */
+  const small = note({ value: 3000, kind: 'p2wpkh', idx: 1 });
+  const big = note({ value: 120000, kind: 'p2tr', idx: 2 });
+  const picked = pick([small, big], 50000, 50);
+  assert.equal(picked.selected.length, 1);
+  assert.equal(picked.selected[0].txid, big.txid, 'a nota que não paga a taxa fica de fora');
+
+  /* Só com notas assim, o envio é recusado: juntá-las custaria mais do que
+     elas valem, então o saldo disponível aparece mas não vira candidato. */
+  assert.throws(
+    () => pick([small, note({ value: 3000, kind: 'p2wpkh', idx: 3 })], 1000, 50),
+    (e) => /saldo disponível insuficiente: disponível 6000 sats/.test(e.message));
+  console.log('ok   entrada que não paga a própria taxa fica de fora da escolha');
+}
+
 /* ---------------- 7. integração: a escolha chega no PSBT ---------------- */
 {
   const account = parseXpub(hd.accounts.bip86.xpub);

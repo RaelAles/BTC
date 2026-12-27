@@ -2001,7 +2001,6 @@
      valor guardado é o inteiro de satoshis, sem zeros à esquerda, então o
      backspace remove o último dígito de verdade. */
   var AMOUNT_DIGITS_MAX = 15;
-  var DUST_SATS = 546;
 
   function amountSats() {
     return state.amountDigits ? Number(BigInt(state.amountDigits)) : 0;
@@ -2092,6 +2091,9 @@
     var rate = feeRateNow();
     var hint = $('#send-amount-hint');
     var max = state.limits ? Number(state.limits.max_send_sats) || 0 : 0;
+    /* O piso de envio vem do servidor (`min_sats`, o DUST_SATS de psbt.js):
+       a mesma fonte vale para a tela e para o PSBT, sem repetir o valor. */
+    var minSats = state.limits ? Number(state.limits.min_sats) || 0 : 0;
     var amountProblem = state.amountError || null;
     var addressProblem = null;
     var hintSpec = null;
@@ -2105,13 +2107,13 @@
     }
     if (state.amountError) {
       /* o recado já está em amountProblem */
-    } else if (amount > 0 && amount < DUST_SATS) {
-      amountProblem = msg('valor abaixo do mínimo: {value}', { value: fmtBtc(DUST_SATS) });
+    } else if (state.limits && amount > 0 && amount < minSats) {
+      amountProblem = msg('valor abaixo do mínimo: {value}', { value: fmtBtc(minSats) });
     } else if (state.feesError && !feeRateOk(rate) && (amount > 0 || address)) {
       hintSpec = state.feesError;
     } else if (state.limits) {
       hintSpec = msg('máximo {value}', { value: fmtBtc(max) });
-      if (amount > 0 && max < DUST_SATS) {
+      if (amount > 0 && max < minSats) {
         amountProblem = msg('saldo insuficiente para enviar com essa taxa.');
       } else if (amount > max) {
         amountProblem = msg('valor acima do máximo enviável: {value}', { value: fmtBtc(max) });
@@ -2566,9 +2568,10 @@
   function psbtReady() {
     var amount = amountSats();
     var address = $('#send-address') ? $('#send-address').value.trim() : '';
-    return amount >= DUST_SATS && addressLooksValid(address) &&
+    var minSats = state.limits ? Number(state.limits.min_sats) || 0 : 0;
+    return !!state.limits && amount >= minSats && addressLooksValid(address) &&
       feeRateOk(feeRateNow()) &&
-      !!state.limits && Number(state.limits.max_send_sats) >= DUST_SATS &&
+      Number(state.limits.max_send_sats) >= minSats &&
       amount <= Number(state.limits.max_send_sats);
   }
 

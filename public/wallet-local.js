@@ -3474,10 +3474,14 @@ function bestFor(pool, amountSats, rateKvb, recipientScript, changeScript) {
 function selectCoins(utxos, amountSats, feeRate, recipientScript, changeScript) {
   const rateKvb = feeRateKvb(feeRate);
   const spendable = spendableUtxos(utxos);
-  const confirmed = spendable.filter(u => Number(u.height) > 0);
+  /* Entrada que vale menos que a taxa de gastá-la fica de fora, como já
+     acontece no máximo enviável (`sendLimits`): incluí-la custaria mais do
+     que ela vale. Ela continua no saldo, só não compensa entrar aqui. */
+  const economical = economicalUtxos(spendable, rateKvb, recipientScript);
+  const confirmed = economical.filter(u => Number(u.height) > 0);
   let pick = bestFor(confirmed, amountSats, rateKvb, recipientScript, changeScript);
-  if (!pick && confirmed.length !== spendable.length) {
-    pick = bestFor(spendable, amountSats, rateKvb, recipientScript, changeScript);
+  if (!pick && confirmed.length !== economical.length) {
+    pick = bestFor(economical, amountSats, rateKvb, recipientScript, changeScript);
   }
   if (pick) return finalize(pick);
   const available = spendable.reduce((s, u) => s + u.value, 0);
