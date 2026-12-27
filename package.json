@@ -21,7 +21,7 @@
     "sync:browser-core": "node scripts/sync-browser-core.mjs"
   },
   "devDependencies": {
-    "@noble/curves": "2.5.0",
+    "@noble/curves": "2.5.2",
     "@scure/bip32": "2.5.0",
     "bitcoinjs-lib": "7.0.5",
     "esbuild": "0.28.2",
