@@ -1435,6 +1435,7 @@ impl App {
     /// no topo. Não mexe na lista nem na revisão.
     fn entrar_aba_assinar(&mut self) {
         self.rolagem.set(0);
+        self.rolagem_max.set(0);
         self.aba = Aba::Assinar;
         self.foco_menu = Aba::Assinar.indice();
     }
@@ -1618,6 +1619,13 @@ impl App {
     /// repetido por acidente depois de abrir o arquivo não grava a assinatura
     /// no primeiro toque.
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
+        /* A assinatura só é liberada depois que o operador viu a revisão
+        inteira, até a taxa, rolando o conteúdo até o fim. Sem isso, nem arma
+        a confirmação: devolve o motivo e não grava nada. */
+        if !self.revisao_ate_o_fim() {
+            self.desarmar_confirmacao();
+            return Err(self.texto(Txt::RoleAteOFim).to_string());
+        }
         /* Anti-auto-repeat: o segundo acionamento só vale 300 ms depois do
         armar. Um `9` (ou Enter) segurado repete a tecla a cada ~30 ms; cada
         repetição dentro da janela é ignorada e reinicia a contagem, então
@@ -1747,6 +1755,14 @@ impl App {
         }
     }
 
+    /// A revisão do PSBT já foi vista até o fim? Quando o conteúdo passa da
+    /// janela, a última linha (a taxa, depois das entradas e saídas) só fica
+    /// à vista no fim da rolagem; com tudo à vista (`rolagem_max` zero) não
+    /// há nada escondido. Assinar exige esta condição.
+    pub fn revisao_ate_o_fim(&self) -> bool {
+        self.rolagem.get() >= self.rolagem_max.get()
+    }
+
     /// Zera a rolagem quando a tela muda; o desenho chama antes de cada tela.
     pub fn preparar_rolagem(&self, tela: Tela) {
         if self.rolagem_tela.get() != tela {
@@ -1765,6 +1781,11 @@ impl App {
             atual.saturating_add(delta.min(u16::MAX as i32) as u16)
         };
         self.rolagem.set(novo.min(self.rolagem_max.get()));
+        /* Sair do fim da revisão desarma a confirmação: o segundo toque só
+        vale enquanto destinos e taxa estão à vista. */
+        if self.em_revisao() && !self.revisao_ate_o_fim() {
+            self.desarmar_confirmacao();
+        }
     }
 
     /// Rola uma página: 80% da área visível, como as setas do sistema
@@ -2598,6 +2619,9 @@ impl App {
         let Some(analise) = self.analise.as_ref() else {
             return Err(self.texto(Txt::NenhumPsbtRevisao).to_string());
         };
+        if !self.revisao_ate_o_fim() {
+            return Err(self.texto(Txt::RoleAteOFim).to_string());
+        }
         if self.assinado.is_some() {
             return Err(self.texto(Txt::PsbtJaAssinadoSessao).to_string());
         }

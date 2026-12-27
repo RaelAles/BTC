@@ -199,6 +199,7 @@ impl IdiomaUi {
             Chave::PsbtAssinado => ["PSBT signat; fitxer desat.", "PSBT signiert; datei gespeichert.", "PSBT signed; file written.", "PSBT firmado; archivo guardado.", "PSBT signé ; fichier enregistré.", "PSBT asinado; ficheiro gardado.", "PSBT firmato; file salvato.", "PSBT ondertekend; bestand opgeslagen.", "PSBT assinado; arquivo gravado."][i],
             Chave::PsbtJaTemAssinatura => ["aquest PSBT ja té signatura; només es pot mostrar.", "dieses PSBT hat bereits eine signatur; es kann nur angezeigt werden.", "this PSBT already has a signature; it can only be displayed.", "este PSBT ya tiene firma; solo se puede mostrar.", "ce PSBT a déjà une signature ; il ne peut qu'être affiché.", "este PSBT xa ten sinatura; só se pode mostrar.", "questo PSBT ha già una firma; può solo essere mostrato.", "deze PSBT heeft al een handtekening; hij kan alleen worden weergegeven.", "este PSBT já tem assinatura; ele só pode ser exibido."][i],
             Chave::Pressione9Confirmar => ["prem 9, Enter o clica a confirma; Esc cancel·la.", "drücke 9, Enter oder klicke auf bestätigen; Esc bricht ab.", "press 9, Enter or click confirm; Esc cancels.", "pulsa 9, Enter o haz clic en confirmar; Esc cancela.", "appuyez sur 9, Entrée ou cliquez sur confirmer ; Échap annule.", "preme 9, Enter ou clica en confirmar; Esc cancela.", "premi 9, Invio o fai clic su conferma; Esc annulla.", "druk op 9, Enter of klik op bevestigen; Esc annuleert.", "pressione 9, Enter ou clique em confirmar; Esc cancela."][i],
+            Chave::RoleAteOFim => ["desplaça't fins al final per revisar les destinacions i la comissió abans de signar.", "scrolle bis zum Ende, um Ziele und Gebühr vor dem Signieren zu prüfen.", "scroll to the end to review the destinations and the fee before signing.", "desplázate hasta el final para revisar los destinos y la comisión antes de firmar.", "faites défiler jusqu'en bas pour vérifier les destinations et les frais avant de signer.", "despraz até o final para revisar os destinos e a taxa antes de asinar.", "scorri fino in fondo per rivedere le destinazioni e la commissione prima di firmare.", "scrol tot het einde om de bestemmingen en de kosten te controleren voordat je ondertekent.", "role até o fim para revisar os destinos e a taxa antes de assinar."][i],
             Chave::CaractereInvisivelIgnorado => ["caràcter invisible ignorat; comprova la passphrase.", "unsichtbares zeichen ignoriert; prüfe die passphrase.", "invisible character ignored; check the passphrase.", "carácter invisible ignorado; revisa la passphrase.", "caractère invisible ignoré ; vérifiez la passphrase.", "carácter invisible ignorado; comproba a passphrase.", "carattere invisibile ignorato; controlla la passphrase.", "onzichtbaar teken genegeerd; controleer de passphrase.", "caractere invisível ignorado; confira a passphrase."][i],
             Chave::Acima500 => ["per sobre de 500 sat/vB", "über 500 sat/vB", "above 500 sat/vB", "por encima de 500 sat/vB", "au-dessus de 500 sat/vB", "por riba de 500 sat/vB", "oltre 500 sat/vB", "boven 500 sat/vB", "acima de 500 sat/vB"][i],
             Chave::NenhumPsbtRevisao => ["cap PSBT en revisió.", "kein PSBT in prüfung.", "no PSBT under review.", "ningún PSBT en revisión.", "aucun PSBT en révision.", "ningún PSBT en revisión.", "nessun PSBT in revisione.", "geen PSBT in beoordeling.", "nenhum PSBT em revisão."][i],
@@ -369,6 +370,7 @@ pub enum Chave {
     PsbtAssinado,
     PsbtJaTemAssinatura,
     Pressione9Confirmar,
+    RoleAteOFim,
     CaractereInvisivelIgnorado,
     Acima500,
     NenhumPsbtRevisao,
@@ -435,7 +437,7 @@ pub enum Chave {
 }
 
 /// Todas as chaves, para os testes percorrerem a tabela inteira.
-pub const TODAS_CHAVES: [Chave; 144] = [
+pub const TODAS_CHAVES: [Chave; 145] = [
     Chave::Idioma,
     Chave::Idiomas,
     Chave::ListaBip39,
@@ -517,6 +519,7 @@ pub const TODAS_CHAVES: [Chave; 144] = [
     Chave::PsbtAssinado,
     Chave::PsbtJaTemAssinatura,
     Chave::Pressione9Confirmar,
+    Chave::RoleAteOFim,
     Chave::CaractereInvisivelIgnorado,
     Chave::Acima500,
     Chave::NenhumPsbtRevisao,
@@ -618,7 +621,7 @@ mod testes {
     fn todos_os_textos_tem_os_mesmos_marcadores() {
         /* A contagem de `{}` é a mesma nas nove colunas de cada chave e o
         `fmt` consome todos os marcadores quando recebe os argumentos. */
-        assert_eq!(TODAS_CHAVES.len(), 144);
+        assert_eq!(TODAS_CHAVES.len(), 145);
         for chave in TODAS_CHAVES {
             let base = IdiomaUi::Pt.t(chave).matches("{}").count();
             for idioma in TODOS {

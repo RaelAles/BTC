@@ -702,10 +702,12 @@ fn atalhos_da_tela(app: &App) -> Vec<String> {
         ],
         Contexto::Revisao => {
             let mut lista = vec![mover()];
-            if app.confirmar_assinatura {
-                lista.push(format!("[ 9 ] {}", lang.t(Txt::Confirmar)));
-            } else {
-                lista.push(format!("[ 9 ] {}", lang.t(Txt::Assinar)));
+            if app.revisao_ate_o_fim() {
+                if app.confirmar_assinatura {
+                    lista.push(format!("[ 9 ] {}", lang.t(Txt::Confirmar)));
+                } else {
+                    lista.push(format!("[ 9 ] {}", lang.t(Txt::Assinar)));
+                }
             }
             lista.push(cancelar());
             lista
@@ -1489,6 +1491,18 @@ fn acao(f: &mut Frame, area: Rect, y: u16, rotulo: &str, focado: bool, t: &Tema)
         Rect::new(area.x, y, area.width, 1),
     );
     Rect::new(area.x, y, area.width, 1)
+}
+
+/// Rótulo de ação inativa, na mesma coluna de `acao`: fica em `--dim`, sem
+/// `►` e sem alvo de clique, como o botão desabilitado das demais telas.
+fn acao_inativa(f: &mut Frame, area: Rect, y: u16, rotulo: &str, t: &Tema) {
+    f.render_widget(
+        Paragraph::new(Line::from(vec![
+            Span::styled("  ", Style::new().fg(t.support)),
+            Span::styled(rotulo.to_uppercase(), Style::new().fg(t.dim)),
+        ])),
+        Rect::new(area.x, y, area.width, 1),
+    );
 }
 
 /// Rótulo de ação sem o atalho ao lado, centralizado na área. O `►` marca o
@@ -2943,24 +2957,33 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
             y_acoes - 1
         };
         escrever_tela(f, linhas, y_assinar.saturating_sub(topo));
+        /* O botão fixo só responde depois de a revisão ser vista até o fim:
+        com conteúdo escondido ele aparece inativo e sem alvo de clique, e a
+        taxa só entra na tela quando a rolagem chega ao fim. */
+        let revisao_lida = app.revisao_ate_o_fim();
 
         if !a.ja_assinado {
             if y_assinar >= topo && y_assinar < y_acoes {
-                acoes.push((
-                    Acao::AssinarPsbt,
-                    acao(
-                        f,
-                        area,
-                        y_assinar,
-                        if app.confirmar_assinatura {
-                            lang.t(Txt::Confirmar)
-                        } else {
-                            lang.t(Txt::Assinar)
-                        },
-                        app.revisao_em_foco(AcaoRevisao::Assinar),
-                        t,
-                    ),
-                ));
+                let rotulo = if app.confirmar_assinatura && revisao_lida {
+                    lang.t(Txt::Confirmar)
+                } else {
+                    lang.t(Txt::Assinar)
+                };
+                if revisao_lida {
+                    acoes.push((
+                        Acao::AssinarPsbt,
+                        acao(
+                            f,
+                            area,
+                            y_assinar,
+                            rotulo,
+                            app.revisao_em_foco(AcaoRevisao::Assinar),
+                            t,
+                        ),
+                    ));
+                } else {
+                    acao_inativa(f, area, y_assinar, rotulo, t);
+                }
             }
             if y_acoes >= topo {
                 acoes.push((
@@ -3020,6 +3043,16 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
                     y_recado,
                     &format!("[ {} ]", lang.t(Txt::Atencao)),
                     lang.t(Txt::PsbtJaTemAssinatura),
+                    t.warning,
+                    t,
+                );
+            } else if !revisao_lida {
+                recado(
+                    f,
+                    area,
+                    y_recado,
+                    &format!("[ {} ]", lang.t(Txt::Atencao)),
+                    lang.t(Txt::RoleAteOFim),
                     t.warning,
                     t,
                 );
