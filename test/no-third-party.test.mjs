@@ -148,11 +148,11 @@ export function importsDe(texto) {
   const pkg = JSON.parse(read('package.json'));
   assert.equal(pkg.dependencies, undefined, 'não há dependência de produção');
   const ESPERADO = {
-    '@noble/curves': '2.5.0',
+    '@noble/curves': '2.5.2',
     '@scure/bip32': '2.5.0',
     'bitcoinjs-lib': '7.0.5',
     esbuild: '0.28.2',
-    wrangler: '4.173.1'
+    wrangler: '4.177.0'
   };
   assert.deepEqual(pkg.devDependencies, ESPERADO,
     'devDependencies exatas: acrescentar dependência exige revisar este teste');
