@@ -17,12 +17,13 @@ Requires Node.js >= 22.19.0. The JS test suite imports only Node built-ins and p
 - `node test/dev-server.mjs` — local Worker plus fake Electrum server at `http://127.0.0.1:8787/`.
 - `npm run check:core` — optional cross-check against a real `bitcoind`; `npm run oracle:vetores` regenerates oracle vectors.
 
-Rust offline signer (`cofre-btc/`, zero runtime dependencies):
+The Rust offline signer (`cofre-btc/`) has no runtime dependencies (`[dependencies]` is empty on purpose; `Cargo.lock` is committed and dev-dependencies are pinned exact):
 
 - `cargo test --locked --manifest-path cofre-btc/Cargo.toml` (add `--release` to catch release-only overflow behavior).
-- Single test: `cargo test --locked --manifest-path cofre-btc/Cargo.toml <test_name>`.
+- Single test: `cargo test --locked --manifest-path cofre-btc/Cargo.toml <test_name>`; one integration binary: `cargo test --locked --manifest-path cofre-btc/Cargo.toml --test psbt`.
 - `cargo fmt --check --manifest-path cofre-btc/Cargo.toml`
 - `cargo clippy --locked --all-targets --manifest-path cofre-btc/Cargo.toml -- -D warnings`
+- `cargo run --locked --manifest-path cofre-btc/Cargo.toml` — starts the TUI.
 - Regtest Bitcoin Core signing harness (ignored by default): `cargo test --locked --manifest-path cofre-btc/Cargo.toml --test psbt_core_regtest -- --ignored --nocapture`
 - `./cofre-btc/tools/verificar-build-repro.sh` — verifies a reproducible release build.
 
