@@ -3255,20 +3255,23 @@ function spendableUtxos(utxos) {
    entrada, e é isso que a comparação usa. */
 function economicalUtxos(utxos, rateKvb, recipientScript) {
   if (!utxos.length) return utxos;
-  const kinds = utxos.map(u => u.row.kind);
+  /* A taxa de gastar uma entrada depende só do tipo dela (e da contagem
+     total de entradas), não do valor nem da posição na lista: há quatro
+     pesos possíveis. Agrupa-se por tipo e calcula-se a taxa marginal uma
+     vez por tipo presente — no máximo quatro chamadas a estimateVsize —,
+     mantendo o corte O(n) mesmo com milhares de saídas de poeira. */
+  const kindKey = k =>
+    k === 'p2pkh' || k === 'p2sh-p2wpkh' || k === 'p2wpkh' ? k : 'p2tr';
+  const kinds = utxos.map(u => kindKey(u.row.kind));
   const feeAll = feeSats(rateKvb, BTC.estimateVsize(kinds, [recipientScript]));
-  /* Teto da taxa de uma entrada (p2pkh é a mais pesada). Acima dele a entrada
-     compensa com certeza, e a conta exata só roda para as pequenas — que são
-     poucas, mas podem ser muitas: com muitas, o corte continua O(n) vezes o
-     custo de uma vsize. */
-  const heaviest = feeSats(rateKvb,
-    BTC.estimateVsize(['p2pkh'], [recipientScript]) - BTC.estimateVsize([], [recipientScript]));
-  return utxos.filter((u, i) => {
-    if (u.value > heaviest) return true;
-    const rest = kinds.slice(0, i).concat(kinds.slice(i + 1));
+  const marginal = new Map();
+  for (const kind of new Set(kinds)) {
+    const rest = kinds.slice();
+    rest.splice(rest.indexOf(kind), 1);
     const feeRest = feeSats(rateKvb, BTC.estimateVsize(rest, [recipientScript]));
-    return u.value > feeAll - feeRest;
-  });
+    marginal.set(kind, feeAll - feeRest);
+  }
+  return utxos.filter((u, i) => u.value > marginal.get(kinds[i]));
 }
 
 /* Peso relativo de cada tipo de entrada, só para o desempate: gastar p2tr
@@ -3485,11 +3488,14 @@ function selectCoins(utxos, amountSats, feeRate, recipientScript, changeScript) 
   }
   if (pick) return finalize(pick);
   const available = spendable.reduce((s, u) => s + u.value, 0);
+  const economicalTotal = economical.reduce((s, u) => s + u.value, 0);
   const error = new Error('saldo disponível insuficiente: disponível ' + available +
-    ' sats, precisa de ' + amountSats + ' sats + taxa' +
+    ' sats (' + (available - economicalTotal) + ' em entradas que não pagam a própria taxa),' +
+    ' precisa de ' + amountSats + ' sats + taxa' +
     ' (entrada de terceiro no mempool só conta depois de confirmada)');
   error.available = available;
   error.needed = amountSats;
+  error.economical = economicalTotal;
   throw error;
 }
 

@@ -202,8 +202,8 @@ function pick(utxos, amountSats, rate = RATE) {
     'a ordem da lista do servidor não muda a escolha');
 
   assert.throws(() => pick([note({ value: 1000, idx: 1 }), note({ value: 2000, idx: 2 })], 100000),
-    (e) => /saldo disponível insuficiente: disponível 3000 sats, precisa de 100000 sats \+ taxa/
-      .test(e.message) && e.available === 3000 && e.needed === 100000);
+    (e) => /saldo disponível insuficiente: disponível 3000 sats \(0 em entradas que não pagam a própria taxa\), precisa de 100000 sats \+ taxa/
+      .test(e.message) && e.available === 3000 && e.economical === 3000 && e.needed === 100000);
 
   /* Entrada de terceiro no mempool não é saldo: fica fora mesmo sendo a única. */
   assert.throws(() => pick([note({ value: 500000, idx: 1, height: 0 })], 100000),
@@ -226,7 +226,8 @@ function pick(utxos, amountSats, rate = RATE) {
      elas valem, então o saldo disponível aparece mas não vira candidato. */
   assert.throws(
     () => pick([small, note({ value: 3000, kind: 'p2wpkh', idx: 3 })], 1000, 50),
-    (e) => /saldo disponível insuficiente: disponível 6000 sats/.test(e.message));
+    (e) => /saldo disponível insuficiente: disponível 6000 sats \(6000 em entradas que não pagam a própria taxa\), precisa de 1000 sats \+ taxa/
+      .test(e.message) && e.available === 6000 && e.economical === 0 && e.needed === 1000);
   console.log('ok   entrada que não paga a própria taxa fica de fora da escolha');
 }
 

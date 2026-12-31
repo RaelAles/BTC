@@ -703,7 +703,7 @@ fn atalhos_da_tela(app: &App) -> Vec<String> {
         Contexto::Revisao => {
             let mut lista = vec![mover()];
             if app.revisao_ate_o_fim() {
-                if app.confirmar_assinatura {
+                if app.confirmacao_armada() {
                     lista.push(format!("[ 9 ] {}", lang.t(Txt::Confirmar)));
                 } else {
                     lista.push(format!("[ 9 ] {}", lang.t(Txt::Assinar)));
@@ -1612,6 +1612,14 @@ fn ajustar_rolagem(app: &App, topo: u16, altura: u16, total: u16) {
     app.rolagem_max.set(max);
     app.rolagem_topo.set(topo);
     app.rolagem_altura.set(altura);
+    if app.em_revisao() {
+        app.marcar_revisao_medida();
+    }
+    /* Fechar o portão no meio do desenho (redimensionamento, conteúdo novo)
+    desarma a confirmação: sem isso, ela sobreviveria à perda da condição. */
+    if app.em_revisao() && !app.revisao_ate_o_fim() {
+        app.pedir_desarme_confirmacao();
+    }
 }
 
 /// Rola o mínimo para a linha em foco ficar dentro da janela: as setas nunca
@@ -2964,7 +2972,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
 
         if !a.ja_assinado {
             if y_assinar >= topo && y_assinar < y_acoes {
-                let rotulo = if app.confirmar_assinatura && revisao_lida {
+                let rotulo = if app.confirmacao_armada() && revisao_lida {
                     lang.t(Txt::Confirmar)
                 } else {
                     lang.t(Txt::Assinar)
@@ -3015,7 +3023,7 @@ fn tela_assinar(f: &mut Frame, app: &App, area: Rect, t: &Tema) -> Vec<AlvoAcao>
         vence o aviso estático do PSBT já assinado. */
         if y_recado >= topo {
             if let Some(aviso) = &app.aviso {
-                if app.confirmar_assinatura {
+                if app.aviso_e_atencao() {
                     recado(
                         f,
                         area,

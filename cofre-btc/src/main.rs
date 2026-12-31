@@ -578,7 +578,7 @@ fn executar(estado: &mut App, acao: Acao) {
             o `Enter` seguinte confirmar em vez de cancelar. */
             estado.focar_revisao(cofre_btc::app::AcaoRevisao::Assinar);
             if let Err(e) = estado.acionar_assinatura() {
-                estado.avisar(e);
+                estado.avisar_recusa_assinatura(e);
             }
         }
         Acao::Tema => estado.claro = !estado.claro,
@@ -734,6 +734,15 @@ mod testes {
         .expect("arquivo");
         app.ir_para(Aba::Assinar);
         app.abrir_psbt(&arquivo).expect("análise do PSBT");
+        /* Os testes de atalho partem de uma revisão já medida pelo desenho e
+        que cabe na tela; o portão falhar fechado antes do desenho é testado
+        em telas.rs. */
+        let mut quadro = Buffer::novo(Rect::new(0, 0, 100, 40));
+        {
+            let mut moldura = Frame::sobre(&mut quadro);
+            ui::desenhar(&mut moldura, &app);
+        }
+        assert!(app.revisao_ate_o_fim(), "a revisão cabe na janela do teste");
         assert_eq!(app.contexto(), Contexto::Revisao);
         (app, dir)
     }

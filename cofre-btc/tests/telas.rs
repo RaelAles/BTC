@@ -1740,6 +1740,7 @@ fn todas_as_telas() -> Vec<(&'static str, App)> {
     revisao_assinada
         .abrir_psbt(&arquivo_psbt)
         .expect("análise do PSBT");
+    desenhar_em(&revisao_assinada, 100, 50);
     revisao_assinada.assinar_psbt().expect("assinatura");
     casos.push(("revisao-assinada", revisao_assinada));
 
@@ -2716,6 +2717,27 @@ fn assinar_exige_rolar_a_revisao_ate_o_fim() {
     fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
     app.abrir_psbt(&arquivo).expect("análise do PSBT");
 
+    /* Sem o primeiro desenho, rolagem_max ainda não foi medido: o portão
+    falha fechado, mesmo com rolagem e máximo zerados. */
+    let erro = app
+        .acionar_assinatura()
+        .expect_err("não assina antes de o desenho medir a revisão");
+    assert!(
+        erro.contains("role até o fim"),
+        "motivo do bloqueio antes do desenho: {erro}"
+    );
+    assert!(
+        !app.confirmar_assinatura,
+        "não arma a confirmação antes de medir"
+    );
+    let erro = app
+        .assinar_psbt()
+        .expect_err("o caminho direto também espera a medição");
+    assert!(
+        erro.contains("role até o fim"),
+        "motivo do bloqueio direto antes do desenho: {erro}"
+    );
+
     /* Janela baixa: o conteúdo da revisão passa da altura e a taxa fica
     escondida até rolar. */
     let (terminal, mapa) = desenhar_em(&app, 80, 16);
@@ -2735,9 +2757,12 @@ fn assinar_exige_rolar_a_revisao_ate_o_fim() {
         "motivo do bloqueio: {erro}"
     );
     assert!(!app.confirmar_assinatura, "não arma a confirmação");
+    let erro = app
+        .assinar_psbt()
+        .expect_err("o caminho direto também exige a revisão até o fim");
     assert!(
-        app.assinar_psbt().is_err(),
-        "o caminho direto também exige a revisão até o fim"
+        erro.contains("role até o fim"),
+        "motivo do bloqueio direto: {erro}"
     );
 
     /* No fim da rolagem a taxa aparece e o botão volta a responder. */
@@ -2754,12 +2779,49 @@ fn assinar_exige_rolar_a_revisao_ate_o_fim() {
     );
     app.acionar_assinatura().expect("arma a confirmação");
     assert!(app.confirmar_assinatura);
+    /* Sair do fim depois de armar desarma a confirmação. */
+    app.rolar(-1);
+    assert!(
+        !app.confirmar_assinatura,
+        "rolar para cima depois de armar desarma a confirmação"
+    );
+    app.rolar(i32::MAX);
+    app.acionar_assinatura().expect("arma de novo");
+    assert!(app.confirmar_assinatura);
     app.mover_foco_revisao(1);
     app.mover_foco_revisao(-1);
     app.acionar_assinatura().expect("arma de novo");
     app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
     app.ativar_foco_revisao();
     assert!(app.assinado.is_some(), "no fim da revisão a assinatura sai");
+    fs::remove_dir_all(dir).expect("limpeza");
+}
+
+#[test]
+fn revisao_que_cabe_inteira_libera_a_assinatura_sem_rolar() {
+    let v = vetores_psbt();
+    let caso = v["casos"]["p2wpkh"].clone();
+    let mut app = app_com_frase(&v);
+    let dir = pasta_temporaria("revisao-cabe-inteira");
+    let arquivo = dir.join("teste.psbt");
+    fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
+    app.abrir_psbt(&arquivo).expect("análise do PSBT");
+
+    /* Janela alta: o conteúdo todo cabe e rolagem_max fica zero. */
+    let (_terminal, mapa) = desenhar_em(&app, 100, 50);
+    assert_eq!(app.rolagem_max.get(), 0, "a revisão cabe inteira");
+    assert!(
+        mapa.acoes.iter().any(|(a, _)| *a == Acao::AssinarPsbt),
+        "o botão ASSINAR responde de imediato"
+    );
+    app.acionar_assinatura().expect("arma a confirmação");
+    assert!(app.confirmar_assinatura);
+    app.definir_assinatura_armada_em(Some(Instant::now() - Duration::from_millis(301)));
+    app.ativar_foco_revisao();
+    assert!(
+        app.assinado.is_some(),
+        "assina sem rolar quando a revisão cabe inteira"
+    );
     fs::remove_dir_all(dir).expect("limpeza");
 }
 
@@ -3599,6 +3661,7 @@ fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
 
     let mut primeiro = app_com_frase(&v);
     primeiro.abrir_psbt(&arquivo).expect("análise");
+    desenhar_em(&primeiro, 100, 50);
     primeiro.assinar_psbt().expect("primeira assinatura");
     let destino = primeiro.assinado_em.clone().expect("caminho do assinado");
     let gravado = fs::read_to_string(&destino).expect("arquivo assinado");
@@ -3607,6 +3670,7 @@ fn a_assinatura_nao_sobrescreve_o_assinado_anterior() {
     `assinado-` já existe e o arquivo anterior não pode sumir. */
     let mut segundo = app_com_frase(&v);
     segundo.abrir_psbt(&arquivo).expect("análise de novo");
+    desenhar_em(&segundo, 100, 50);
     let erro = segundo.assinar_psbt().expect_err("não sobrescreve");
     assert!(
         erro.contains("já existe"),
@@ -3754,6 +3818,8 @@ fn assinar_exige_confirmacao_em_dois_acionamentos() {
     let arquivo = dir.join("teste.psbt");
     fs::write(&arquivo, caso["psbt"].as_str().expect("psbt")).expect("arquivo");
     app.abrir_psbt(&arquivo).expect("análise do PSBT");
+    desenhar_em(&app, 100, 50);
+    assert!(app.revisao_ate_o_fim(), "a revisão cabe na janela do teste");
 
     app.ativar_foco_revisao();
     assert!(app.assinado.is_none(), "o primeiro acionamento não assina");

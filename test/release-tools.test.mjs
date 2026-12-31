@@ -51,7 +51,8 @@ test('workflow de release aceita só tag vXXXXXXXXXX', () => {
       assert.ok(!re.test(ruim), `${re} deveria recusar ${ruim}`);
     }
   }
-  assert.match(workflow, /= "0000000000"/, 'workflow deveria recusar v0000000000');
+  assert.match(workflow, /\[\[ "\$versao" == 0\* \]\]/,
+    'workflow deveria recusar versão com zero à esquerda (ex.: v0000000000)');
 });
 
 test('empacotar-fontes usa VERSAO do ambiente ou Cargo.toml', (t) => {

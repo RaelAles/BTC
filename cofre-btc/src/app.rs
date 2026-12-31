@@ -1115,12 +1115,14 @@ pub fn frase_de_teste() -> String {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum AvisoId {
     ConfirmarAssinatura,
+    RoleAteOFim,
 }
 
 impl AvisoId {
     fn chave(self) -> Txt {
         match self {
             AvisoId::ConfirmarAssinatura => Txt::Pressione9Confirmar,
+            AvisoId::RoleAteOFim => Txt::RoleAteOFim,
         }
     }
 }
@@ -1275,6 +1277,15 @@ pub struct App {
     /// segurado) não armar e confirmar em milissegundos. Cada tentativa antes
     /// do prazo reinicia a janela: um toque segurado nunca assina.
     assinatura_armada_em: Option<Instant>,
+    /// O desenho fechou o portão de revisão (redimensionamento, conteúdo
+    /// novo) e pediu o desarme da confirmação. O desenho recebe `&App` e só
+    /// tem `Cell`; o desarme em si acontece no próximo evento (rolagem ou
+    /// acionamento), antes de qualquer assinatura.
+    desarmar_confirmacao_pendente: Cell<bool>,
+    /// O desenho da revisão em vigor já mediu o conteúdo (`rolagem_max`
+    /// real). Antes do primeiro desenho o portão de assinatura falha
+    /// fechado, em vez de aceitar `0 >= 0`.
+    revisao_medida: Cell<bool>,
     /// O `voltar` da lista está em foco, depois da última entrada. Use
     /// `lista_no_voltar`; só vale com o foco na lista.
     foco_lista_voltar: bool,
@@ -1334,6 +1345,8 @@ impl App {
             foco_revisao: AcaoRevisao::Assinar,
             confirmar_assinatura: false,
             assinatura_armada_em: None,
+            desarmar_confirmacao_pendente: Cell::new(false),
+            revisao_medida: Cell::new(false),
             foco_lista_voltar: false,
             ponteiro: None,
         }
@@ -1371,6 +1384,41 @@ impl App {
     pub fn avisar(&mut self, mensagem: String) {
         self.aviso = Some(mensagem);
         self.aviso_id = None;
+    }
+
+    /// Recado de recusa da assinatura: a orientação para rolar até o fim é
+    /// aviso (não erro) e acompanha o idioma pelo identificador, como o
+    /// texto desenhado pelo próprio portão.
+    pub fn avisar_recusa_assinatura(&mut self, mensagem: String) {
+        if mensagem == self.texto(Txt::RoleAteOFim) {
+            self.avisar_id(AvisoId::RoleAteOFim);
+        } else {
+            self.avisar(mensagem);
+        }
+    }
+
+    /// O recado em vigor é orientação (tom de atenção), não falha.
+    pub fn aviso_e_atencao(&self) -> bool {
+        self.confirmacao_armada() || self.aviso_id == Some(AvisoId::RoleAteOFim)
+    }
+
+    /// A confirmação em dois passos está armada e continua válida (o desenho
+    /// não fechou o portão desde o último evento).
+    pub fn confirmacao_armada(&self) -> bool {
+        self.confirmar_assinatura && !self.desarmar_confirmacao_pendente.get()
+    }
+
+    /// Marca, durante o desenho, que o portão fechou e a confirmação precisa
+    /// ser desarmada antes do próximo acionamento.
+    pub(crate) fn pedir_desarme_confirmacao(&self) {
+        self.desarmar_confirmacao_pendente.set(true);
+    }
+
+    /// Aplica o desarme pedido pelo desenho, se houver.
+    fn aplicar_desarme_pendente(&mut self) {
+        if self.desarmar_confirmacao_pendente.replace(false) {
+            self.desarmar_confirmacao();
+        }
     }
 
     /// Apaga o recado em vigor, seja estático ou montado.
@@ -1436,6 +1484,9 @@ impl App {
     fn entrar_aba_assinar(&mut self) {
         self.rolagem.set(0);
         self.rolagem_max.set(0);
+        /* Ainda não medido: o portão de revisão falha fechado até o primeiro
+        desenho (`ajustar_rolagem`) gravar o máximo real. */
+        self.revisao_medida.set(false);
         self.aba = Aba::Assinar;
         self.foco_menu = Aba::Assinar.indice();
     }
@@ -1560,9 +1611,10 @@ impl App {
 
     /// Desarma a confirmação e apaga o recado dela (sem tocar em outros
     /// avisos, como uma falha de assinatura).
-    fn desarmar_confirmacao(&mut self) {
+    pub(crate) fn desarmar_confirmacao(&mut self) {
         self.confirmar_assinatura = false;
         self.assinatura_armada_em = None;
+        self.desarmar_confirmacao_pendente.set(false);
         if self.aviso_id == Some(AvisoId::ConfirmarAssinatura) {
             self.limpar_aviso();
         }
@@ -1619,6 +1671,7 @@ impl App {
     /// repetido por acidente depois de abrir o arquivo não grava a assinatura
     /// no primeiro toque.
     pub fn acionar_assinatura(&mut self) -> Result<(), String> {
+        self.aplicar_desarme_pendente();
         /* A assinatura só é liberada depois que o operador viu a revisão
         inteira, até a taxa, rolando o conteúdo até o fim. Sem isso, nem arma
         a confirmação: devolve o motivo e não grava nada. */
@@ -1656,7 +1709,7 @@ impl App {
         match self.foco_revisao_em_vigor() {
             Some(AcaoRevisao::Assinar) => {
                 if let Err(e) = self.acionar_assinatura() {
-                    self.avisar(e);
+                    self.avisar_recusa_assinatura(e);
                 }
             }
             Some(AcaoRevisao::Cancelar) => self.cancelar_analise(),
@@ -1760,7 +1813,12 @@ impl App {
     /// à vista no fim da rolagem; com tudo à vista (`rolagem_max` zero) não
     /// há nada escondido. Assinar exige esta condição.
     pub fn revisao_ate_o_fim(&self) -> bool {
-        self.rolagem.get() >= self.rolagem_max.get()
+        self.revisao_medida.get() && self.rolagem.get() >= self.rolagem_max.get()
+    }
+
+    /// O desenho da revisão gravou a medida de rolagem em vigor.
+    pub(crate) fn marcar_revisao_medida(&self) {
+        self.revisao_medida.set(true);
     }
 
     /// Zera a rolagem quando a tela muda; o desenho chama antes de cada tela.
@@ -1774,6 +1832,7 @@ impl App {
     /// Rola a tela em vigor `delta` linhas (PgUp/PgDn e as setas), limitado ao
     /// máximo que o último desenho mediu.
     pub fn rolar(&mut self, delta: i32) {
+        self.aplicar_desarme_pendente();
         let atual = self.rolagem.get();
         let novo = if delta < 0 {
             atual.saturating_sub(delta.unsigned_abs().min(u16::MAX as u32) as u16)
@@ -2579,6 +2638,7 @@ impl App {
         self.psbt_caminho = Some(caminho.to_path_buf());
         self.confirmar_assinatura = false;
         self.assinatura_armada_em = None;
+        self.desarmar_confirmacao_pendente.set(false);
         self.limpar_aviso();
         self.entrar_aba_assinar();
         Ok(())
@@ -2598,6 +2658,7 @@ impl App {
         self.assinado_em = None;
         self.confirmar_assinatura = false;
         self.assinatura_armada_em = None;
+        self.desarmar_confirmacao_pendente.set(false);
         self.limpar_aviso();
         self.foco_revisao = AcaoRevisao::Assinar;
         self.seletor = Some(Seletor::novo_em(dir, self.idioma_ui));
@@ -2616,15 +2677,18 @@ impl App {
     /// sobrescrito: um `assinado-` que já exista (da rodada anterior) para a
     /// assinatura e pede outro nome, em vez de apagar a anterior em silêncio.
     pub fn assinar_psbt(&mut self) -> Result<(), String> {
-        let Some(analise) = self.analise.as_ref() else {
+        self.aplicar_desarme_pendente();
+        if self.analise.is_none() {
             return Err(self.texto(Txt::NenhumPsbtRevisao).to_string());
-        };
-        if !self.revisao_ate_o_fim() {
-            return Err(self.texto(Txt::RoleAteOFim).to_string());
         }
         if self.assinado.is_some() {
             return Err(self.texto(Txt::PsbtJaAssinadoSessao).to_string());
         }
+        if !self.revisao_ate_o_fim() {
+            self.desarmar_confirmacao();
+            return Err(self.texto(Txt::RoleAteOFim).to_string());
+        }
+        let analise = self.analise.as_ref().expect("analise verificada acima");
         let bytes = analise.psbt.escrever();
         let carteira = self.carteira()?;
         let mut aux = psbt::aux_do_sistema;

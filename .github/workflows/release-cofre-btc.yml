@@ -69,8 +69,8 @@ jobs:
             exit 1
           fi
           versao=${BASH_REMATCH[1]}
-          if [ "$versao" = "0000000000" ]; then
-            echo "erro: versão inválida: $versao" >&2
+          if [[ "$versao" == 0* ]]; then
+            echo "erro: versão inválida (não pode começar com zero): $versao" >&2
             exit 1
           fi
           git fetch --no-tags origin main
@@ -102,6 +102,7 @@ jobs:
             { print }
           ' cofre-btc/Cargo.toml > "$tmp"
           mv "$tmp" cofre-btc/Cargo.toml
+          chmod 0644 cofre-btc/Cargo.toml
           tmp=$(mktemp)
           awk -v versao="$versao_cargo" '
             /^\[\[package\]\]/ { alvo = 0 }
@@ -110,6 +111,7 @@ jobs:
             { print }
           ' cofre-btc/Cargo.lock > "$tmp"
           mv "$tmp" cofre-btc/Cargo.lock
+          chmod 0644 cofre-btc/Cargo.lock
           grep -qxF "version = \"$versao_cargo\"" cofre-btc/Cargo.toml
           grep -A1 -xF 'name = "cofre-btc"' cofre-btc/Cargo.lock | grep -qxF "version = \"$versao_cargo\""
           echo "Cargo.toml e Cargo.lock atualizados para $versao_cargo"

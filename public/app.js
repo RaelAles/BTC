@@ -2001,6 +2001,9 @@
      valor guardado é o inteiro de satoshis, sem zeros à esquerda, então o
      backspace remove o último dígito de verdade. */
   var AMOUNT_DIGITS_MAX = 15;
+  /* Piso usado na validação da tela quando os limites do servidor ainda não
+     chegaram ou vieram sem `min_sats` válido: o mesmo DUST_SATS de psbt.js. */
+  var DUST_SATS = 546;
 
   function amountSats() {
     return state.amountDigits ? Number(BigInt(state.amountDigits)) : 0;
@@ -2092,8 +2095,10 @@
     var hint = $('#send-amount-hint');
     var max = state.limits ? Number(state.limits.max_send_sats) || 0 : 0;
     /* O piso de envio vem do servidor (`min_sats`, o DUST_SATS de psbt.js):
-       a mesma fonte vale para a tela e para o PSBT, sem repetir o valor. */
+       a mesma fonte vale para a tela e para o PSBT. Sem limites ou com o
+       campo ausente/inválido, vale o piso local para a tela não liberar pó. */
     var minSats = state.limits ? Number(state.limits.min_sats) || 0 : 0;
+    if (!(minSats > 0)) minSats = DUST_SATS;
     var amountProblem = state.amountError || null;
     var addressProblem = null;
     var hintSpec = null;
@@ -2107,7 +2112,7 @@
     }
     if (state.amountError) {
       /* o recado já está em amountProblem */
-    } else if (state.limits && amount > 0 && amount < minSats) {
+    } else if (amount > 0 && minSats > 0 && amount < minSats) {
       amountProblem = msg('valor abaixo do mínimo: {value}', { value: fmtBtc(minSats) });
     } else if (state.feesError && !feeRateOk(rate) && (amount > 0 || address)) {
       hintSpec = state.feesError;
@@ -2569,6 +2574,7 @@
     var amount = amountSats();
     var address = $('#send-address') ? $('#send-address').value.trim() : '';
     var minSats = state.limits ? Number(state.limits.min_sats) || 0 : 0;
+    if (!(minSats > 0)) return false;
     return !!state.limits && amount >= minSats && addressLooksValid(address) &&
       feeRateOk(feeRateNow()) &&
       Number(state.limits.max_send_sats) >= minSats &&
